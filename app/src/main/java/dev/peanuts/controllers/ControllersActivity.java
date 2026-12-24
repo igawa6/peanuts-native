@@ -769,7 +769,7 @@ public final class ControllersActivity extends Activity implements InputManager.
 
     // ---- Buttons: which button of the controller presses which Switch button ----
 
-    private static final String[] WHAT = {"Confirm in most games", "Back", "", "", "", "", "", "", "Left stick press", "Right stick press", "", ""};
+    private static final String[] WHAT = {"Confirm in most games", "Back", "", "", "", "", "", "", "Left stick press", "Right stick press", "", "", "Motion shake"};
 
     private void renderButtons() {
         InputDevice d = shown();

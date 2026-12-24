@@ -34,7 +34,8 @@ static const int src_keys[NXIN_SRC_N] = {
     AK_BUTTON_START, AK_BUTTON_SELECT, AK_DPAD_UP, AK_DPAD_DOWN, AK_DPAD_LEFT, AK_DPAD_RIGHT, AK_BUTTON_C, AK_BUTTON_Z,
 };
 enum { SRC_L2 = 6, SRC_R2 = 7, SRC_UP = 12, SRC_DOWN = 13, SRC_LEFT = 14, SRC_RIGHT = 15 };
-const char *const nxin_switch_names[16] = {"A", "B", "X", "Y", "LS", "RS", "L", "R", "ZL", "ZR", "PLUS", "MINUS", "LEFT", "UP", "RIGHT", "DOWN"};
+const char *const nxin_switch_names[NXIN_SWITCH_N] = {"A", "B", "X", "Y", "LS", "RS", "L", "R", "ZL", "ZR", "PLUS", "MINUS", "LEFT", "UP", "RIGHT", "DOWN", "SHAKE"};
+static uint64_t switch_bit(int i) { return i < 0 ? 0 : i == 16 ? DM_BTN_SHAKE : 1ull << i; }
 int nxin_src_of_key(int k) { for (int i = 0; i < NXIN_SRC_N; i++) if (src_keys[i] == k) return i; return -1; }
 static int name_is(const char *a, size_t n, const char *b) { return strlen(b) == n && !strncmp(a, b, n); }
 int nxin_map_parse(nxin_map *m, const char *spec, char *bad, size_t nbad) {
@@ -50,9 +51,9 @@ int nxin_map_parse(nxin_map *m, const char *spec, char *bad, size_t nbad) {
         if (eq) {
             for (int i = 0; i < NXIN_SRC_N; i++) if (name_is(s, (size_t)(eq - s), nxin_src_names[i])) src = i;
             if (name_is(eq + 1, (size_t)(e - eq - 1), "NONE")) to = -1;
-            for (int i = 0; i < 16; i++) if (name_is(eq + 1, (size_t)(e - eq - 1), nxin_switch_names[i])) to = i;
+            for (int i = 0; i < NXIN_SWITCH_N; i++) if (name_is(eq + 1, (size_t)(e - eq - 1), nxin_switch_names[i])) to = i;
         }
-        if (src >= 0 && to >= -1) { m->to[src] = to < 0 ? 0 : 1ull << to; m->set |= 1u << src; took++; }
+        if (src >= 0 && to >= -1) { m->to[src] = switch_bit(to); m->set |= 1u << src; took++; }
         else if (bad && nbad && !*bad) { size_t n = (size_t)(e - s) < nbad - 1 ? (size_t)(e - s) : nbad - 1; memcpy(bad, s, n); bad[n] = 0; }
         s = e;
     }

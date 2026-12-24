@@ -116,6 +116,10 @@ public final class ControllerPageJvmTest {
         eq(x.groupName(2), "LB, RB, LT, RT", "Xbox's words");
         x.thor = true; eq(x.prompt(), "Press LB, the left shoulder button", "the Thor's names only on its own Nintendo layout"); x.thor = false;
         eq(x.map(true).startsWith("BUTTON_Y=Y,BUTTON_B=B,BUTTON_A=A,BUTTON_X=X"), true, "by label");
+        String shakeOwn = PadSetup.change("", "", "SHAKE", "BUTTON_C");
+        eq(shakeOwn, "BUTTON_C=SHAKE", "controller button mapped to SHAKE");
+        eq(PadSetup.sourceOf(PadSetup.effective("", shakeOwn), "SHAKE"), "BUTTON_C", "effective map finds SHAKE source");
+        eq(PadSetup.switchName("SHAKE"), "Shake", "SHAKE display name");
         System.out.println("ok");
     }
 }

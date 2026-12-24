@@ -684,6 +684,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** the IR camera (`irsensor`) answers every camera unconnected, and processors cannot run.
 - **Found on:** [Big Brain Academy: Brain vs. Brain](../../games/0100620012D6E000/README.md) (SDK 11.4.3, NintendoWare Bezel Engine).
 
+### Controller shake mapped to a gamepad button (Android)
+
+- **Symptom:** games that rely on controller shake (such as Super Mario Odyssey's homing cap throw and fast climbing) required shaking the whole handheld because `DM_PAD_MAP` and the Button mapping screens only offered the 16 standard Npad buttons.
+- **Cause:** `hle_hid.c` already drives side-to-side six-axis shake cycles while player 1's gamepad bitmask holds `DM_BTN_SHAKE` (`1ull << 63`), and `nxin_pad_out_sticks` preserves all 64 bits, but `nxin_switch_names` (`input_map.c`), `PadMap`, `PadSetup`, and `ControllersActivity` did not expose `SHAKE` as a target.
+- **Fix:** added `SHAKE` (`DM_BTN_SHAKE`) as target index 16 (`NXIN_SWITCH_N = 17`) in `engine/host/android/input_map.h` / `input_map.c`, `PadMap` (`SWITCH`, `EDIT_ORDER`, `SWITCH_NAMES`), `PadSetup` (`SWITCH_ROWS`, `switchName`), and `ControllersActivity` (`WHAT`), unassigned by default. Any gamepad button, trigger, or D-pad direction can now be bound to `SHAKE` globally, per game, or per controller. Checked by `PadMapJvmTest`, `ControllerPageJvmTest`, and `engine/host/tests/t_android_input.c`.
+- **Found on:** [Super Mario Odyssey](../../games/0100000000010000/README.md) (GitHub issue #3334); applies to every game.
+
 ## Software keyboard and applets
 
 ### System applets opened by `Show…` calls

@@ -30,6 +30,13 @@ public final class PadMapJvmTest {
         e.assign(PadMap.source("BUTTON_L2"), 8);   // and back: C gives it up, unlisted again
         check(e.target[PadMap.source("BUTTON_L2")] == 8 && !e.set[16] && !e.spec().contains("BUTTON_C"), "C unlisted: " + e.spec());
         check(e.pressedBy(0).equals("A") && e.pressedBy(9).equals("R2"), "pressedBy: " + e.pressedBy(0) + " " + e.pressedBy(9));
+        int shake = PadMap.switchButton("SHAKE");
+        check(shake == 16 && d.pressedBy(shake).equals("nothing"), "SHAKE is unassigned by default");
+        e.assign(PadMap.source("BUTTON_C"), shake);
+        check(e.target[PadMap.source("BUTTON_C")] == shake && e.pressedBy(shake).equals("C") && e.spec().contains("BUTTON_C=SHAKE"), "C mapped to SHAKE: " + e.spec());
+        check(PadMap.parse(e.spec(), 0).spec().equals(e.spec()), "SHAKE round trip");
+        e.assign(PadMap.source("BUTTON_Z"), shake);
+        check(e.target[PadMap.source("BUTTON_Z")] == shake && !e.set[PadMap.source("BUTTON_C")] && e.pressedBy(shake).equals("Z"), "Z takes SHAKE from C: " + e.spec());
 
         check(PadMap.summary("").equals("Default"), "summary default");
         check(PadMap.summary("BUTTON_A=A,BUTTON_B=B").equals("Custom (2 buttons moved)"), PadMap.summary("BUTTON_A=A,BUTTON_B=B"));

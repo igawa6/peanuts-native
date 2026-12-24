@@ -72,7 +72,7 @@ public final class PadSetup {
     // ---- The Buttons list: which button of the controller presses which Switch button ----
 
     /** The Switch buttons the list shows, in its order */
-    public static final String[] SWITCH_ROWS = {"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "LS", "RS", "PLUS", "MINUS"};
+    public static final String[] SWITCH_ROWS = {"A", "B", "X", "Y", "L", "R", "ZL", "ZR", "LS", "RS", "PLUS", "MINUS", "SHAKE"};
     /** The keys a map can name (input_map.h's sources), and what the host gives each without a map: by position (Android's bottom one is the Switch's B) */
     static final String[] SOURCES = {"BUTTON_A", "BUTTON_B", "BUTTON_X", "BUTTON_Y", "BUTTON_L1", "BUTTON_R1", "BUTTON_L2", "BUTTON_R2", "BUTTON_THUMBL", "BUTTON_THUMBR",
             "BUTTON_START", "BUTTON_SELECT", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "BUTTON_C", "BUTTON_Z"};
@@ -177,7 +177,7 @@ public final class PadSetup {
     }
 
     /** The Switch button's name as the list shows it */
-    public static String switchName(String sw) { return sw.equals("PLUS") ? "+" : sw.equals("MINUS") ? "−" : sw; }
+    public static String switchName(String sw) { return sw.equals("PLUS") ? "+" : sw.equals("MINUS") ? "−" : sw.equals("SHAKE") ? "Shake" : sw; }
 
     /** What a part of a controller is called on it, in its layout's letters (the Thor's own names on the Thor) */
     public static String partName(String part, int layout, String drawing) {

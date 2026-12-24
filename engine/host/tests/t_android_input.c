@@ -408,6 +408,15 @@ static void t_map(void) {
     nxin_map_parse(&m, "DPAD_LEFT=Y,BUTTON_R2=MINUS", bad, sizeof bad);
     nxin_pad q = {.map = &m}; nxin_pad_axis(&q, AA_HAT_X, -1); nxin_pad_axis(&q, AA_RTRIGGER, 1); nxin_pad_out(&q, 0.1f, &b, &lx, &ly, &rx, &ry);
     CHECK(b == (DM_BTN_Y | DM_BTN_MINUS) && !*bad, "the hat and the analog trigger by the map: %#llx", (unsigned long long)b);
+    nxin_map sm;
+    CHECK(nxin_map_parse(&sm, "BUTTON_C=SHAKE,BUTTON_R2=SHAKE", bad, sizeof bad) == 2 && !*bad, "SHAKE parsed");
+    nxin_pad sp = {.map = &sm};
+    CHECK(nxin_pad_key(&sp, AK_BUTTON_C, 1, 0) == 1 && sp.keys == DM_BTN_SHAKE, "BUTTON_C mapped to SHAKE");
+    nxin_pad_out(&sp, 0.1f, &b, &lx, &ly, &rx, &ry);
+    CHECK(b == DM_BTN_SHAKE, "nxin_pad_out carries DM_BTN_SHAKE");
+    nxin_pad_key(&sp, AK_BUTTON_C, 0, 0);
+    nxin_pad_axis(&sp, AA_RTRIGGER, 1); nxin_pad_out(&sp, 0.1f, &b, &lx, &ly, &rx, &ry);
+    CHECK(b == DM_BTN_SHAKE, "analog trigger mapped to SHAKE");
     CHECK(nxin_map_parse(&m, "", bad, sizeof bad) == 0 && m.set == 0 && nxin_map_parse(&m, NULL, NULL, 0) == 0, "empty");
     for (int i = 0; i < NXIN_SRC_N; i++) CHECK(nxin_src_of_key(src_keys[i]) == i, "source %s", nxin_src_names[i]);
     for (int i = 0; i < 16; i++) { char spec[32]; snprintf(spec, sizeof spec, "BUTTON_A=%s", nxin_switch_names[i]); nxin_map_parse(&m, spec, bad, sizeof bad); CHECK(m.to[0] == 1ull << i, "%s", spec); }
