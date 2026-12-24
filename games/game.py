@@ -257,8 +257,8 @@ def header(g):
         sys.exit(f"{g.id}: pso_gpu takes 1-4 whitespace-separated GPU architectures such as 'g18p applegpu_g19p' (each an optional applegpu_ prefix then an alphanumeric token; there is no none: omit the key for g18p with pso_mtl4 on, or no archive with pso_mtl4 off): {pg}")
     et = g.get('enc_thread', '')   # Metal encoding on its own thread on the Mac (nvn_rec.h rec_on): unset = the host's default (on, as on iOS for every game), off = on the submit thread; DM_NVN_ENC_THREAD overrides
     if et not in ('', 'on', 'off'): sys.exit(f'{g.id}: enc_thread must be on or off: {et}')
-    cp = g.get('core_preempt', 'off')   # same-core preemption approximation (hle_thread.c): on / off; PEANUTS: lock, one core's threads take turns (DM_CORE_PREEMPT=lock)
-    if cp not in ('on', 'off', 'lock'): sys.exit(f'{g.id}: core_preempt must be on, off or lock: {cp}')
+    cp = g.get('core_preempt', 'off')   # same-core preemption approximation (hle_thread.c): on / off; PEANUTS: lock, one core's threads take turns (DM_CORE_PREEMPT=lock) for the first 20 s; lock_run, for the whole run
+    if cp not in ('on', 'off', 'lock', 'lock_run'): sys.exit(f'{g.id}: core_preempt must be on, off, lock or lock_run: {cp}')
     aba = g.get('alloc_big_align', 'off')   # nn::mem::StandardAllocator::Allocate aligns blocks of 64 KB or more to 64 KB (hle_os.c; Vanillaware's memory pool storage): on / off
     if aba not in ('on', 'off'): sys.exit(f'{g.id}: alloc_big_align must be on or off: {aba}')
     for rc in g.values('romfs_check'):   # a RomFS file line that tells the version's own data from another version's (the Android launcher's RomfsCheck: Prepare and the card): <path> <line> <expected | main>
@@ -321,6 +321,8 @@ def header(g):
     if mfb not in ('on', 'off'): sys.exit(f"{g.id}: mem_fileback must be on or off: {mfb}")
     pgb = g.get('pool_giveback', 'sync')   # Android: where a finalized pool's placed memory is given back (vka_mem.c gpb_pool_del; DM_VK_GIVEBACK_ASYNC overrides): sync on the game's thread, async on a worker
     if pgb not in ('sync', 'async'): sys.exit(f"{g.id}: pool_giveback must be sync or async: {pgb}")
+    gmi = g.get('guest_min_images', '0')   # PEANUTS: Android guest Vulkan: the most a game is told as the surface's minimum image count (vka_guest.c; DM_VK_GUEST_MIN_IMAGES overrides); 0 = the host's 3
+    if not gmi.isdigit() or not 0 <= int(gmi) <= 8: sys.exit(f'{g.id}: guest_min_images must be 0 to 8: {gmi}')   # PEANUTS
     tbc = g.get('tbuf_copy', 'on')   # PEANUTS: Android: copy read-only texel buffers <= 1 MiB into scratch per submission (vka_draw.c tbuf_view; DM_VK_TBUF_COPY overrides): on / off
     if tbc not in ('on', 'off'): sys.exit(f'{g.id}: tbuf_copy must be on or off: {tbc}')   # PEANUTS
     vcr = g.get('vconv_range', '')   # vertex attributes converted on the CPU only over the vertices each draw reads (nvn_mtl.m vc_on): unset = the host's default (on), off = the whole bound range; DM_NVN_VCONV_RANGE overrides
@@ -521,7 +523,7 @@ def header(g):
          f'#define DM_GAME_STDALLOC_CAP {int(g.get("stdalloc_cap", "0"), 0):#x}ull',   # StandardAllocator's address space with virtual address memory (hle_svc.c); 0 = what the alias region has room for
          f'#define DM_GAME_DISPLAY_VERSIONS {vers}',
          f'#define DM_GAME_PRESENT_DISPLAY {int(pi == "display")}',
-         f'#define DM_GAME_CORE_PREEMPT {2 if cp == "lock" else int(cp == "on")}',   # PEANUTS: lock = DM_CORE_PREEMPT=lock (hle_thread.c)
+         f'#define DM_GAME_CORE_PREEMPT {3 if cp == "lock_run" else 2 if cp == "lock" else int(cp == "on")}',   # PEANUTS: lock = DM_CORE_PREEMPT=lock (hle_thread.c), lock_run the same for the whole run
          f'#define DM_GAME_ALLOC_BIG_ALIGN {int(aba == "on")}',
          f'#define DM_GAME_FPS_TARGET {int(ft)}',
          f'#define DM_GAME_FPS_HOLD {int(fh == "on")}',
@@ -554,6 +556,7 @@ def header(g):
          f'#define DM_GAME_SB_GW {int(sbg == "on")}',   # PEANUTS: sb_gw as written (the replay no longer reads it: vka_draw.c stage_writes)
          f'#define DM_GAME_MEM_FILEBACK {int(mfb == "on")}',
          f'#define DM_GAME_POOL_GIVEBACK_ASYNC {int(pgb == "async")}',
+         f'#define DM_GAME_GUEST_MIN_IMAGES {int(gmi)}',   # PEANUTS: guest_min_images (0 = the host's 3: vka_guest.c)
          f'#define DM_GAME_TBUF_COPY_OFF {int(tbc == "off")}',   # PEANUTS: tbuf_copy (0 = copy read-only texel buffers <= 1 MiB, as before; 1 = view in place where aligned)
          f'#define DM_GAME_ROMFS_SUBST {q(rsub)}',
          f'#define DM_GAME_WINDOW_FN {{{", ".join(wfn) or "{\"\", 0, 0, 0, 0}"}}}', f'#define DM_GAME_NWINDOW_FN {len(wfn)}',
