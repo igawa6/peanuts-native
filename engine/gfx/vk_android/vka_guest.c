@@ -408,6 +408,22 @@ static VkResult real_acquire(GSwap *s, uint64_t timeout, VkSemaphore sem, VkFenc
     return r;
 }
 static void wait_window(void) { struct timespec t = {0, 16000000}; nanosleep(&t, NULL); }
+// The game is stopping (input_android.c nxhost_request_exit, #3023): no window may come again (its task was removed from Recents), and a game that waits for one
+// never reads message 4 nor writes its save. From here on, while there is no window, an acquire gives the next image at once and a present drops its frame
+static _Atomic int exiting;
+#define NO_IMAGE UINT32_MAX   // real_of: the guest image was given without an Android image
+void vka_guest_exiting(void) { atomic_store(&exiting, 1); }
+// Signals (an acquire's) or takes back (a present's waits) semaphores with an empty submission; sem and f may be null
+static VkResult no_window_submit(VkQueue q, uint32_t nw, const VkSemaphore *waits, VkSemaphore sem, VkFence f) {
+    VkPipelineStageFlags stages[16]; if (nw > 16) nw = 16;
+    for (uint32_t k = 0; k < nw; k++) stages[k] = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = nw, .pWaitSemaphores = waits, .pWaitDstStageMask = stages,
+        .signalSemaphoreCount = sem ? 1 : 0, .pSignalSemaphores = &sem};
+    pthread_mutex_t *m = queue_lock(q); pthread_mutex_lock(m);
+    FP_IN; VkResult r = fpreal_vkQueueSubmit(q, 1, &si, f); FP_OUT;
+    pthread_mutex_unlock(m);
+    return r;
+}
 
 static VkResult guest_vkAcquireNextImageKHR(VkDevice d, VkSwapchainKHR h, uint64_t timeout, VkSemaphore sem, VkFence f, uint32_t *image) {
     pthread_mutex_lock(&present_mu); GSwap *s = swap_of(h); pthread_mutex_unlock(&present_mu);
@@ -430,6 +446,19 @@ static VkResult guest_vkAcquireNextImageKHR(VkDevice d, VkSwapchainKHR h, uint64
             return VK_SUCCESS;
         }
         if (r != VK_TIMEOUT && r != VK_NOT_READY) return r;
+        if (r == VK_NOT_READY && atomic_load(&exiting) && atomic_load(&nqueues)) {
+            pthread_mutex_lock(&present_mu);
+            uint32_t i = s->turn++ % s->n;
+            s->real_of[i] = NO_IMAGE;
+            if (s->busy[i]) { FP_IN; fpreal_vkWaitForFences(s->dev, 1, &s->done[i], VK_TRUE, UINT64_MAX); FP_OUT; }
+            VkQueue q = s->cq ? s->cq : queues[0].q;
+            pthread_mutex_unlock(&present_mu);
+            static int told; if (!told++) VLOG("guest vkAcquireNextImageKHR: no window while the game stops: it runs on without one");
+            wait_window();   // a frame's time: the game does not spin
+            r = no_window_submit(q, 0, NULL, sem, f);
+            if (r == VK_SUCCESS) *image = i;
+            return r;
+        }
         if (timeout != UINT64_MAX && now_ns() - start >= timeout) return VK_TIMEOUT;
         if (r == VK_NOT_READY) { if (!waiting++) VLOG("guest vkAcquireNextImageKHR: no window: waiting for one"); wait_window(); }
     }
@@ -532,7 +561,7 @@ static VkResult guest_vkQueuePresentKHR(VkQueue q, const VkPresentInfoKHR *info)
     VkResult r = VK_SUCCESS;
     // The guest's image i goes to the real image its acquire took. After a window change that real image is not acquired: the host takes one
     // itself (its own semaphore), waiting for a window as the acquire does
-    int same = s->real && s->epoch == s->surf->epoch && s->epoch == now_epoch();
+    int same = j != NO_IMAGE && s->real && s->epoch == s->surf->epoch && s->epoch == now_epoch();
     if (!same) {
         static int waits;
         for (;;) {
@@ -544,6 +573,7 @@ static VkResult guest_vkQueuePresentKHR(VkQueue q, const VkPresentInfoKHR *info)
             if (r == VK_SUCCESS) { own = sem; break; }
             if (r != VK_TIMEOUT && r != VK_NOT_READY) break;
             if (s != swap_of(info->pSwapchains[0])) { r = VK_ERROR_SURFACE_LOST_KHR; s = NULL; break; }   // destroyed meanwhile
+            if (r == VK_NOT_READY && atomic_load(&exiting)) { r = no_window_submit(q, info->waitSemaphoreCount, info->pWaitSemaphores, VK_NULL_HANDLE, VK_NULL_HANDLE); goto done; }   // dropped frame
             if (!waits++) VLOG("guest vkQueuePresentKHR: no window: waiting for one");
             pthread_mutex_unlock(&present_mu); wait_window(); pthread_mutex_lock(&present_mu);
         }

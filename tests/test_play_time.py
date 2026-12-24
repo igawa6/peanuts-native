@@ -119,8 +119,8 @@ class Hooks(unittest.TestCase):
             hook = f'dev.peanuts.launch.PlayTime.stopped({act});'
             self.assertIn(hook, src, name)
             at = src.index(hook)
-            self.assertNotIn('killProcess', src[at - 300:at], name)                            # not after its Stop's kill
-            self.assertIn('killProcess(android.os.Process.myPid())', src[at:at + 400], name)   # but right before it
+            self.assertNotRegex(src[at - 300:at], r'killProcess|ExitRequest\.', name)          # not after its Stop's kill
+            self.assertRegex(src[at:at + 500], r'ExitRequest\.then\([\s\S]*ExitRequest\.kill\(\)', name)   # but right before it, behind the exit request (#3023)
 
     def test_last_run_on_every_save(self):
         # a killed process (swiped away, force-stopped, a crash) runs no onDestroy: each 15 s save stamps the session so far
