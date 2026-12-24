@@ -42,6 +42,7 @@ public final class Native {
 
 RUNNER = r'''package dev.peanuts.app;
 
+import dev.peanuts.build.Compressed;
 import dev.peanuts.build.NspDirect;
 
 import java.io.File;
@@ -140,6 +141,18 @@ public final class NspDirectJvmTest {
         putLe64(out, 0x138, rootHfs.length);
         System.arraycopy(rootHfs, 0, out, rootOff, rootHfs.length);
         System.arraycopy(sec, 0, out, rootOff + rootHfs.length, sec.length);
+        return out;
+    }
+
+    /** file with the start of an .ncz appended: 0x4000 bytes, "NCZSECTN", its ranges, then a block table's or a zstd frame's first bytes */
+    private static byte[] withNczs(byte[] file, int entry, int table, int ranges, boolean blocks) {
+        byte[] out = java.util.Arrays.copyOf(file, file.length + 0x4000 + 16 + 0x40 * ranges + 24);
+        int at = file.length + 0x4000;
+        System.arraycopy("NCZSECTN".getBytes(StandardCharsets.US_ASCII), 0, out, at, 8);
+        putLe64(out, at + 8, ranges);
+        at += 16 + 0x40 * ranges;
+        if (blocks) System.arraycopy("NCZBLOCK".getBytes(StandardCharsets.US_ASCII), 0, out, at, 8);
+        else putLe32(out, at, 0xFD2FB528);
         return out;
     }
 
@@ -287,7 +300,7 @@ public final class NspDirectJvmTest {
             check(GameFilesBridge.romfsFile(direct, packDir, "UI/None/message.sarc", keysOk) == null, "GameFilesBridge: null for a file the direct game does not have");
             String big = "";
             try { GameFilesBridge.romfsFile(direct, packDir, "UI/Big/message.sarc", keysOk); } catch (IOException e) { big = e.getMessage(); }
-            check(big.contains("MB or more") && big.contains("Turn off Load NSP / XCI directly") && big.endsWith("then try again."), "GameFilesBridge refuses a file the read may have cut short, saying what to do");
+            check(big.contains("MB or more") && big.contains("Turn off Load NSP / XCI / NSZ / XCZ directly") && big.endsWith("then try again."), "GameFilesBridge refuses a file the read may have cut short, saying what to do");
             String bad = "";
             try { GameFilesBridge.romfsFile(direct, packDir, "UI/Bad/message.sarc", keysOk); } catch (IOException e) { bad = e.getMessage(); }
             check(bad.contains("does not decrypt"), "GameFilesBridge: a read that fails is an error, not a file the game lacks");
@@ -345,12 +358,32 @@ public final class NspDirectJvmTest {
         Files.write(plainXci.toPath(), makeXci("0123456789abcdef0123456789abcdef.nca"));
         Files.write(renamedXcz.toPath(), makeXci("0123456789abcdef0123456789abcdef.NCZ"));
         check(!NspDirect.hasNczEntry(plainPfs) && NspDirect.canDirect(List.of(plainPfs)), "plain PFS0 .nsp allowed");
+        // .ncz entries in blocks are read directly; a solid one, or one block and one solid, is not (engine/peanuts/import/nx_ncz.c)
+        File blockNsz = new File(root, "blocks.nsz"), solidNsz = new File(root, "solid.nsz"), blockXcz = new File(root, "blocks.xcz"), mixedNsz = new File(root, "mixed.nsz");
+        Files.write(blockNsz.toPath(), withNczs(makePfs0("0123456789abcdef0123456789abcdef.ncz", "abcd.cnmt.nca"), 0, 16, 3, true));
+        Files.write(solidNsz.toPath(), withNczs(makePfs0("0123456789abcdef0123456789abcdef.ncz", "abcd.cnmt.nca"), 0, 16, 3, false));
+        Files.write(blockXcz.toPath(), withNczs(makeXci("0123456789abcdef0123456789abcdef.ncz"), -1, 0, 1, true));
+        byte[] two = withNczs(makePfs0("0123456789abcdef0123456789abcdef.ncz", "1123456789abcdef0123456789abcdef.ncz"), 0, 16, 3, true);
+        int second = two.length;
+        two = withNczs(two, 1, 16, 3, false);
+        putLe64(two, 16 + 24, second - (16 + 2 * 24 + 2 * 37));
+        Files.write(mixedNsz.toPath(), two);
+        check(NspDirect.hasNczEntry(blockNsz) && NspDirect.canDirect(List.of(blockNsz)), "block NSZ allowed");
+        check(NspDirect.canDirect(Arrays.asList(plainPfs, blockNsz, blockXcz)), "NSP + block NSZ + block XCZ allowed");
+        check(NspDirect.hasNczEntry(solidNsz) && !NspDirect.canDirect(List.of(solidNsz)), "solid NSZ rejected for direct");
+        check(!NspDirect.canDirect(Arrays.asList(blockNsz, solidNsz)), "block base + solid update rejected for direct");
+        check(!NspDirect.canDirect(List.of(mixedNsz)), "one block and one solid .ncz in a file rejected for direct");
+        check(NspDirect.isCompressedError("a.nsz is a solid compressed dump (NSZ / XCZ: b.ncz is one zstd stream)"), "the native reader's solid error falls back");
         check(NspDirect.hasNczEntry(renamedNsz) && !NspDirect.canDirect(List.of(renamedNsz)), "renamed-NSZ .nsp rejected for direct");
         check(!NspDirect.canDirect(Arrays.asList(plainPfs, renamedNsz)), "plain base + renamed-NSZ .nsp update rejected for direct");
         check(!NspDirect.hasNczEntry(plainXci) && NspDirect.canDirect(List.of(plainXci)), "plain XCI allowed");
         check(NspDirect.hasNczEntry(renamedXcz) && !NspDirect.canDirect(List.of(renamedXcz)), "renamed-XCZ .xci rejected for direct");
         check(NspDirect.isCompressedError("foo.nsp is a compressed dump (NSZ / XCZ: it holds abc.ncz), import it to a .nup"), "isCompressedError matches");
         check(!NspDirect.isCompressedError("keys not loaded"), "isCompressedError false on unrelated error");
+        for (String bad : new String[] {"a.nsz: b.ncz: block 7 does not decompress (Data corruption detected): the file is damaged",
+                "a.nsz: the keys inside b.ncz do not match the ones from its ticket and your keys: the file is damaged, or was compressed from another dump",
+                "a.nsz: b.ncz uses large blocks, more than this importer reads (16 MiB): compress the game again with a smaller block size"})
+            check(!NspDirect.isCompressedError(bad) && Compressed.failure(bad, "Game", true) != null, "a bad block NCZ gets its own card, no .nup import: " + bad);
 
         // 7. NspDirect vs DumpLayout.Direct manifest parser parity (valid + malformed)
         checkParity(direct, "missing-update");

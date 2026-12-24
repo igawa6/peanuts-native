@@ -66,7 +66,8 @@ else()
   add_test(NAME lz4_test COMMAND lz4_test)
   add_executable(direct_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/direct_test.c ${NXIMPORT_SOURCES})
   target_include_directories(direct_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-  target_link_libraries(direct_test PRIVATE Threads::Threads ZLIB::ZLIB)
+  target_link_libraries(direct_test PRIVATE Threads::Threads ZLIB::ZLIB ${CMAKE_DL_LIBS})   # dl: the system's libzstd, as ncz_test
+  target_compile_definitions(direct_test PRIVATE NX_TEST_HOOKS)   # the block cache's size and counters
   target_compile_options(direct_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-misleading-indentation)
   if(WIN32)
     target_link_options(direct_test PRIVATE -static)

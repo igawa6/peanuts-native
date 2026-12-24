@@ -1,5 +1,6 @@
-// libnximport: NCZ, an NCA compressed with zstd, the content of an NSZ (a PFS0) or an XCZ (an XCI); nx_internal.h "NCZ". The importer only: the
-// run-time reader (engine/peanuts/peanuts_nsp.c) still refuses compressed dumps.
+// libnximport: NCZ, an NCA compressed with zstd, the content of an NSZ (a PFS0) or an XCZ (an XCI); nx_internal.h "NCZ". The importer reads both
+// kinds. A dump read where it is (nx_nca_open_direct: nx_direct.c, and engine/peanuts/peanuts_nsp.c in the game's process) takes an NCZ in blocks only, its
+// partly read blocks in one cache for the process. The host builds this file with NX_NCZ_RUNTIME, which leaves out the importer's unpacking and checking.
 // The layout, as nsz writes it (github.com/nicoboss/nsz, docs/formats.md and nsz/Decompressor.py; MIT), written here from that description:
 //   0x0000  the NCA's first 0x4000 bytes as they are (its header, encrypted)
 //   0x4000  "NCZSECTN", u64 count, then count entries of 0x40: u64 offset, u64 size (a range of the NCA), u64 crypto type, u64 0, the key (16), the
@@ -22,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -61,6 +63,7 @@ struct NxNcz {
     uint32_t bexp, nblk; uint64_t bsize; uint64_t *boff; uint32_t *bst;   // block: each block's offset (from the NCZ's start) and stored size
     int tmp; char tmp_path[1200];      // solid, once unpacked: the body in a temporary file (tmp_path: still to delete, where a file cannot go while open)
     uint64_t uid;                      // the block caches' key: a closed NCZ's blocks are never taken for another's
+    int shared;                        // nx_nca_open_direct: partial reads go through the process's block cache (bc), nothing is kept per thread
 };
 
 static uint64_t u64le(const uint8_t *p) { uint64_t v; memcpy(&v, p, 8); return v; }
@@ -80,6 +83,7 @@ static uint64_t blk_len(const NxNcz *z, uint32_t i) { return i + 1 < z->nblk ? z
 static int st_raw(NxStore *s, uint64_t off, void *buf, size_t len);
 static int st_plain(NxStore *s, const uint8_t key[16], const uint8_t tmpl[16], uint64_t off, void *buf, size_t len);
 static uint64_t st_unit_end(NxStore *s, uint64_t off);
+static void bc_forget(const NxNcz *z);
 
 #define ZFAIL(...) do { nx_err(__VA_ARGS__); goto fail; } while (0)
 
@@ -152,6 +156,7 @@ fail:
 
 void nx_ncz_close(NxNcz *z) {
     if (!z) return;
+    if (z->shared) bc_forget(z);
     if (z->tmp >= 0) close(z->tmp);
     if (z->tmp_path[0]) unlink(z->tmp_path);
     free(z->r); free(z->keys); free(z->aes); free(z->boff); free(z->bst); free(z);
@@ -221,15 +226,123 @@ static int blk_decode(const NxNcz *z, uint32_t i, uint8_t *dst, uint8_t **in, si
     return 0;
 }
 
+// ---- the blocks of the NCZs read where they are: one cache for the process, shared by every such NCZ and every thread (nx_nca_open_direct). A game reads a few
+// KiB here and there from many threads, and a block is 1 MiB by nsz's default: a block kept per thread would be decompressed again by every thread that comes
+// to it, and hold 2 MiB for each. A block is decompressed outside the lock, by one thread: another that wants it meanwhile waits for it. It is pinned while it
+// is copied from. The least recently used unpinned blocks go first; when none can go (more threads reading at once than blocks fit), a read uses a buffer of
+// its own. The decompressors' scratch (the stored bytes and a zstd context) is lent out and taken back, BC_IDLE kept at most.
+enum { BC_SLOTS = 256, BC_IDLE = 4 };
+typedef struct BcSlot { uint64_t uid; uint32_t blk; int state /* 0 free 1 being decompressed 2 held */, pins; uint8_t *buf; size_t size; uint64_t used; } BcSlot;
+typedef struct BcScr { uint8_t *in; size_t incap; ZSTD_DCtx *d; } BcScr;
+static struct { pthread_mutex_t mu; pthread_cond_t cv; BcSlot slot[BC_SLOTS]; size_t held; uint64_t clock; BcScr idle[BC_IDLE]; int nidle, open; } bc =
+    { .mu = PTHREAD_MUTEX_INITIALIZER, .cv = PTHREAD_COND_INITIALIZER };
+static size_t bc_budget = NX_NCZ_CACHE_BYTES;
+#ifdef NX_TEST_HOOKS
+static uint64_t bc_hits, bc_decodes;
+void nx_ncz_cache_budget(size_t bytes) { pthread_mutex_lock(&bc.mu); bc_budget = bytes; pthread_mutex_unlock(&bc.mu); }
+void nx_ncz_cache_stats(uint64_t *hits, uint64_t *decodes, uint64_t *held, uint64_t *blocks) {
+    uint64_t n = 0;
+    pthread_mutex_lock(&bc.mu);
+    for (int i = 0; i < BC_SLOTS; i++) n += bc.slot[i].state != 0;
+    if (hits) *hits = bc_hits;
+    if (decodes) *decodes = bc_decodes;
+    if (held) *held = bc.held;
+    if (blocks) *blocks = n;
+    pthread_mutex_unlock(&bc.mu);
+}
+#endif
+
+static void scr_free(BcScr *s) { free(s->in); if (s->d) ZSTD_freeDCtx(s->d); memset(s, 0, sizeof *s); }
+// block i decompressed into dst with a lent scratch
+static int bc_decode(const NxNcz *z, uint32_t i, uint8_t *dst) {
+    BcScr s = {0};
+    pthread_mutex_lock(&bc.mu);
+    if (bc.nidle) s = bc.idle[--bc.nidle];
+#ifdef NX_TEST_HOOKS
+    bc_decodes++;
+#endif
+    pthread_mutex_unlock(&bc.mu);
+    int rc = blk_decode(z, i, dst, &s.in, &s.incap, &s.d), e = errno;   // errno: a read into a page the host write-protected again (EFAULT) is told to the caller
+    pthread_mutex_lock(&bc.mu);
+    if (bc.nidle < BC_IDLE) { bc.idle[bc.nidle++] = s; memset(&s, 0, sizeof s); }
+    pthread_mutex_unlock(&bc.mu);
+    scr_free(&s); errno = e;
+    return rc;
+}
+static void bc_drop(BcSlot *x) { bc.held -= x->size; free(x->buf); memset(x, 0, sizeof *x); }   // with the lock held
+static BcSlot *bc_find(uint64_t uid, uint32_t i) {   // with the lock held
+    for (int k = 0; k < BC_SLOTS; k++) if (bc.slot[k].state && bc.slot[k].uid == uid && bc.slot[k].blk == i) return &bc.slot[k];
+    return NULL;
+}
+// a slot for size bytes, its buffer and its share of the budget taken; NULL when no block can go for it. With the lock held
+static BcSlot *bc_room(size_t size) {
+    uint8_t *buf = NULL;
+    for (;;) {
+        BcSlot *fr = NULL, *old = NULL;
+        for (int k = 0; k < BC_SLOTS; k++) {
+            BcSlot *x = &bc.slot[k];
+            if (!x->state) { if (!fr) fr = x; }
+            else if (x->state == 2 && !x->pins && (!old || x->used < old->used)) old = x;
+        }
+        if (fr && size <= bc_budget && bc.held <= bc_budget - size) {
+            if (!buf && !(buf = malloc(size))) return NULL;
+            fr->buf = buf; fr->size = size; bc.held += size; return fr;
+        }
+        if (!old || size > bc_budget) { free(buf); return NULL; }
+        if (!buf && old->size == size) { buf = old->buf; old->buf = NULL; }   // the buffer of a block of the same size is used again
+        bc_drop(old);
+    }
+}
+// bytes [in, in + k) of block i (bl bytes long)
+static int bc_read(const NxNcz *z, uint32_t i, uint64_t in, uint64_t bl, uint8_t *dst, size_t k) {
+    BcSlot *x; int rc = 0, whole = !in && k == bl;
+    pthread_mutex_lock(&bc.mu);
+    while ((x = bc_find(z->uid, i)) && x->state == 1) pthread_cond_wait(&bc.cv, &bc.mu);   // (one that failed is gone then: this thread tries it itself)
+    if (!x) {
+        if (whole || !(x = bc_room((size_t)bl))) {   // a whole block goes straight into the caller's buffer: it is not kept
+            pthread_mutex_unlock(&bc.mu);
+            if (whole) return bc_decode(z, i, dst);
+            uint8_t *own = malloc((size_t)bl);
+            if (!own) { nx_err("out of memory"); return -1; }
+            if (!(rc = bc_decode(z, i, own))) memcpy(dst, own + in, k);
+            free(own); return rc;
+        }
+        x->uid = z->uid; x->blk = i; x->state = 1; uint8_t *b = x->buf;
+        pthread_mutex_unlock(&bc.mu);
+        rc = bc_decode(z, i, b);
+        pthread_mutex_lock(&bc.mu);
+        if (rc) bc_drop(x); else x->state = 2;
+        pthread_cond_broadcast(&bc.cv);
+        if (rc) { pthread_mutex_unlock(&bc.mu); return -1; }
+    }
+#ifdef NX_TEST_HOOKS
+    else bc_hits++;
+#endif
+    x->pins++; x->used = ++bc.clock;
+    pthread_mutex_unlock(&bc.mu);
+    memcpy(dst, x->buf + in, k);
+    pthread_mutex_lock(&bc.mu); x->pins--; pthread_mutex_unlock(&bc.mu);
+    return 0;
+}
+// an NCZ closing (no thread reads it any more): its blocks go, and with the last one the idle scratch
+static void bc_forget(const NxNcz *z) {
+    pthread_mutex_lock(&bc.mu);
+    for (int k = 0; k < BC_SLOTS; k++) if (bc.slot[k].state && bc.slot[k].uid == z->uid) bc_drop(&bc.slot[k]);
+    if (!--bc.open) while (bc.nidle) scr_free(&bc.idle[--bc.nidle]);
+    pthread_mutex_unlock(&bc.mu);
+}
+
 // the body's bytes [p, p + len)
 static int body_read(NxNcz *z, uint64_t p, uint8_t *buf, size_t len) {
     if (z->tmp >= 0) return nx_pread_all(z->tmp, buf, len, p);   // solid, unpacked
     if (z->solid) { nx_err("%s: %s is read before it was unpacked", z->src, z->name); return -1; }
-    Tc *t = tc_get(); if (!t) return -1;
+    Tc *t = NULL;
+    if (!z->shared && !(t = tc_get())) return -1;
     while (len) {
         uint32_t i = (uint32_t)(p >> z->bexp); uint64_t in = p & (z->bsize - 1), bl = blk_len(z, i);
         size_t k = len; if (k > bl - in) k = (size_t)(bl - in);
-        if (!in && k == bl) { if (blk_decode(z, i, buf, &t->in, &t->incap, &t->d)) return -1; }   // a whole block: straight into the caller's buffer
+        if (z->shared) { if (bc_read(z, i, in, bl, buf, k)) return -1; }
+        else if (!in && k == bl) { if (blk_decode(z, i, buf, &t->in, &t->incap, &t->d)) return -1; }   // a whole block: straight into the caller's buffer
         else {
             if (t->uid != z->uid || t->blk != i) {
                 if (t->outcap < bl) { uint8_t *no = realloc(t->out, (size_t)bl); if (!no) { nx_err("out of memory"); return -1; } t->out = no; t->outcap = (size_t)bl; }
@@ -273,6 +386,38 @@ static uint64_t st_unit_end(NxStore *s, uint64_t off) {
     return e >= z->nca - NCZ_HEAD ? z->nca : NCZ_HEAD + e;
 }
 
+// ---------------------------------------------------------------- an NCA of a dump read where it is
+static void st_close(NxStore *s) { nx_ncz_close((NxNcz *)s); }
+static int is_ncz(const char *name) { size_t l = strlen(name); return l > 4 && !strcasecmp(name + l - 4, ".ncz"); }
+const NxEntry *nx_container_find_nca(const NxContainer *c, const char *id) {
+    char nm[48]; const NxEntry *e;
+    snprintf(nm, sizeof nm, "%s.nca", id); if ((e = nx_container_find(c, nm))) return e;
+    snprintf(nm, sizeof nm, "%s.ncz", id); return nx_container_find(c, nm);
+}
+int nx_nca_open_direct(NxNca *n, const NxContainer *c, const NxEntry *e) {
+    NxNcz *z;
+    if (!is_ncz(e->name)) return nx_nca_open(n, c, e);
+    if (nx_ncz_open(&z, c, e)) return -1;
+    if (z->solid) {
+        nx_err("%s is a solid compressed dump (NSZ / XCZ: %s is one zstd stream), which cannot be read where it is: import it to a .nup, or compress it again in blocks", z->src, z->name);
+        nx_ncz_close(z); return -1;
+    }
+    pthread_mutex_lock(&bc.mu); bc.open++; pthread_mutex_unlock(&bc.mu);
+    z->shared = 1;   // before the first read: a sparse section's table is read while the NCA opens
+    if (nx_nca_open_store(n, c, e, &z->st)) { nx_ncz_close(z); return -1; }
+    z->st.close = st_close;   // nx_nca_close closes it from here on
+    // as the importer asks (nximport.c job_nca): the keys inside are the ticket's or prod.keys' (a compressed dump opens only where its uncompressed one would),
+    // and the size is the NCA's own. Its bytes are not hashed whole, as an uncompressed dump's are not when it is read where it is
+    uint64_t hs = u64le(n->hdr + 0x208);
+    if (n->key_ok && !nx_ncz_keys(z, n->key_raw))
+        nx_err("%s: the keys inside %s do not match the ones from its ticket and your keys: the file is damaged, or was compressed from another dump", z->src, z->name);
+    else if (hs != n->size)
+        nx_err("%s: %s rebuilds to %llu bytes, its header says %llu: the file is damaged", z->src, z->name, (unsigned long long)n->size, (unsigned long long)hs);
+    else return 0;
+    nx_nca_close(n); return -1;
+}
+
+#ifndef NX_NCZ_RUNTIME
 // ---------------------------------------------------------------- unpacking (solid) and checking (block)
 static int stopped(void) { if (atomic_load(&nx_stop)) { nx_err("the import was stopped"); return 1; } return 0; }
 
@@ -483,3 +628,4 @@ int nx_ncz_prepare(NxNcz *z, const char *tmp_dir, uint8_t sha[32], void (*tick)(
     }
     return check_blocks(z, sha, tick, user);
 }
+#endif   // NX_NCZ_RUNTIME
