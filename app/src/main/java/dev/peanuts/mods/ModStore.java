@@ -52,6 +52,9 @@ public final class ModStore {
         public File exefsPatches() { return new File(dir, "exefs_patches"); }
         public File cheats() { return new File(dir, "cheats"); }
 
+        /** Pages in place of the game's own HTML pages, as Atmosphère's contents/&lt;title ID&gt;/manual_html */
+        public File manualHtml() { return new File(dir, "manual_html"); }
+        public boolean hasManualHtml() { return nonEmpty(manualHtml()); }
         public boolean hasRomfs() { return nonEmpty(romfs()); }
         public boolean hasCheats() { return nonEmpty(cheats()); }
         public boolean hasCode() { return KIND_CODE.equals(kind); }
@@ -150,7 +153,7 @@ public final class ModStore {
         boolean reader = false;
         for (Mod m : out) reader |= m.hasCode() || m.hasNros();
         for (Mod m : out) m.unread = addOnIndex(m.dir.getName(), titleId) > 0 && m.hasRomfs() && m.filesAddOn() == 0
-                || !reader && m.hasSdcard() && !m.hasRomfs() && !m.hasCheats() && m.addOns().isEmpty();
+                || !reader && m.hasSdcard() && !m.hasRomfs() && !m.hasManualHtml() && !m.hasCheats() && m.addOns().isEmpty();
         return out;
     }
 
@@ -336,6 +339,13 @@ public final class ModStore {
     public static List<File> enabledRomfsDirs(List<Mod> mods) {
         List<File> out = new ArrayList<>();
         for (Mod m : mods) if (m.enabled && m.hasRomfs() && m.filesAddOn() == 0) out.add(m.romfs());
+        return out;
+    }
+
+    /** The enabled mods' manual_html directories, in the same order */
+    public static List<File> enabledManualHtmlDirs(List<Mod> mods) {
+        List<File> out = new ArrayList<>();
+        for (Mod m : mods) if (m.enabled && m.hasManualHtml()) out.add(m.manualHtml());
         return out;
     }
 

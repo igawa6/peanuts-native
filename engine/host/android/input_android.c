@@ -414,6 +414,21 @@ int android_user_select(const char *const *names, const int *offered, int n, int
     return r;
 }
 
+// ---- Offline HTML page: the launcher's page (front_offline_page), the input held and the wait marked as for the user selector ----
+static nxhost_offline_page_fn _Atomic g_op_fn; static void *_Atomic g_op_ctx;
+void nxhost_offline_page_callback(nxhost_offline_page_fn fn, void *ctx) { atomic_store(&g_op_ctx, ctx); atomic_store(&g_op_fn, fn); }
+int android_offline_page(const char *page, int clear, char *url, int cap) {
+    nxhost_offline_page_fn fn = atomic_load(&g_op_fn);
+    if (!fn) return -2;
+    input_hold(1);
+    if (dm_thread_native_wait) dm_thread_native_wait(1);
+    int r = fn(atomic_load(&g_op_ctx), page, clear, url, cap);
+    if (dm_thread_native_wait) dm_thread_native_wait(0);
+    input_hold(0);
+    if (cap > 0) url[cap - 1] = 0;
+    return r;
+}
+
 // ---- Controller applet: the join screen (pad_join.h), drawn by the launcher (CtrlScreen.java), fed here by the pad keys (nxhost_input_key) and the screen's buttons ----
 static nxhost_ctrl_fn _Atomic g_ctrl_fn; static void *_Atomic g_ctrl_ctx;
 void nxhost_ctrl_callback(nxhost_ctrl_fn fn, void *ctx) {

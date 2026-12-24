@@ -13,6 +13,11 @@ blob region. A package is `base` (kind 0), `update` (1, one per version) or `add
 frame for the whole file, content size in the frame header). Equal files may share one extent. An update package holds a
 full RomFS (as `updates/<version>/romfs` does in a folder dump): no layering is needed.
 
+A package's root may hold a third folder, `manual_html`: the title's HTML document (the CNMT's HtmlDocument content), the pages `nn::web::ShowOfflineHtmlPage` shows, named and
+shaped as Atmosphère's `atmosphere/contents/<title ID>/manual_html`. `nximport` writes it when the dump has one; an update without a document of its own gets the base's. The format has
+no field for it: readers find it by its name in the root, and one that does not know it passes it over. The launcher reads it when a game with
+`DM_HTML_PAGES` on asks for a page (`HtmlDocument.java`), with the enabled mods' `manual_html` over it. A `.nup` made before this has none and plays as before; importing the game again adds it. An NSP or XCI played directly has none either.
+
 ## Naming a package: `<file>.nup:<selector>`
 
 Everywhere a path to a RomFS (or an ExeFS) is given, a `.nup` package is named as the file's path, a colon, and:

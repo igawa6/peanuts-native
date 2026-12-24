@@ -110,6 +110,9 @@ public final class ModRuntime {
     /** The enabled mods' romfs folders for a start of packDir, first wins: what a frame rate variant's own files are merged with (VariantMerge) */
     public static List<File> romfsDirs(File gameHome, String titleId, File packDir) { return ModStore.enabledRomfsDirs(forStart(gameHome, titleId, packDir)); }
 
+    /** The enabled mods' manual_html folders for a start of packDir, first wins: pages in place of the game's own HTML pages (dev.peanuts.app.HtmlDocument) */
+    public static List<File> manualHtmlDirs(File gameHome, String titleId, File packDir) { return ModStore.enabledManualHtmlDirs(forStart(gameHome, titleId, packDir)); }
+
     /** As above for a start of packDir (GameActivity.start's pack folder): see {@link #forStart} */
     public static String romfsOverlayEnv(Context c, File gameHome, String titleId, File sceneOverlayDirOrNull, File packDir) {
         List<File> dirs = ModStore.enabledRomfsDirs(forStart(gameHome, titleId, packDir));

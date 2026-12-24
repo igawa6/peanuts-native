@@ -31,7 +31,7 @@ import java.util.Map;
  * <li><b>Bare</b>: the staging root itself has {@code romfs/} and/or {@code exefs/} directly inside it (no wrapper folder at all).</li>
  * </ol>
  * A {@code cheats/} folder is carried over from whichever level the romfs/exefs pair was found at (the Atmosphère case also accepts
- * {@code atmosphere/contents/<TITLEID>/cheats/}). Nothing is recognized is an error naming what was looked for, not a silent empty mod.
+ * {@code atmosphere/contents/<TITLEID>/cheats/}), and so is a {@code manual_html/} folder, pages in place of the game's own HTML pages. Nothing is recognized is an error naming what was looked for, not a silent empty mod.
  */
 public final class ModImporter {
     private ModImporter() {}
@@ -79,13 +79,13 @@ public final class ModImporter {
         File dest = null;   // the mod's folder once it is being written: taken away again when the install does not end well
         try {
             Layout layout = detect(staging, titleId);
-            if (layout == null) return Result.fail("No romfs, exefs or cheats folder found. Point to the mod's own folder (with romfs/exefs inside), "
+            if (layout == null) return Result.fail("No romfs, exefs, manual_html or cheats folder found. Point to the mod's own folder (with romfs/exefs inside), "
                     + "an Atmosphère-layout folder (atmosphere/contents/<title ID>/...), a Ryujinx-layout folder with one mod (mods/contents/<title ID>/<mod>/...), or its zip.");
             if (layout.mismatchedTitleId != null) return Result.fail("This mod is for title ID " + layout.mismatchedTitleId + ", not this game ("
                     + titleId.toUpperCase(Locale.ROOT) + "). Not imported.");
             // A pick named after one of the game's add-ons (atmosphere/contents/<add-on ID>/ picked on its own) holds that add-on's files, which went over the
             // game's own RomFS instead (#2569)
-            int pickAddOn = layout.root == staging && layout.addOns.isEmpty() && layout.romfs.isDirectory()
+            int pickAddOn = layout.root == staging && layout.addOns.isEmpty() && layout.romfs != null && layout.romfs.isDirectory()
                     ? addOnIndex(displayName != null && !displayName.isBlank() ? displayName : staging.getName(), titleId) : 0;
             if (pickAddOn > 0) { layout.addOns.put(pickAddOn, layout.romfs); layout.romfs = null; }
             // Folders for the SD card alone are read only by a mod's code (Cobalt's mods for Fire Emblem Engage). Without a plugin of their own or such a mod for
@@ -135,6 +135,8 @@ public final class ModImporter {
                 PortInstall.installed(dest, titleId.toUpperCase(Locale.ROOT), port, layout.root, port.plan(ModPort.files(layout.root).keySet()), wrote);   // what a later version of the kit changes it with
             } else {
                 if (layout.romfs != null && layout.romfs.isDirectory()) copyTree(layout.romfs, new File(dest, "romfs"), progress);
+                File pages = layout.root == null ? null : new File(layout.root, "manual_html");
+                if (pages != null && hasFiles(pages)) copyTree(pages, new File(dest, "manual_html"), progress);
                 if (layout.exefs != null && layout.exefs.isDirectory() && hasFiles(layout.exefs)) { copyTree(layout.exefs, new File(dest, "exefs"), progress); anyCode = true; }
                 if (layout.exefsPatches != null && layout.exefsPatches.isDirectory() && hasIps(layout.exefsPatches)) {
                     copyTree(layout.exefsPatches, new File(dest, "exefs_patches"), progress); anyCode = true;
@@ -144,7 +146,7 @@ public final class ModImporter {
                 for (File sd : layout.sdcard) copyTree(sd, new File(new File(dest, "sdcard"), sd.getName()), progress);   // SD card files (ModStore.Mod.sdcard)
                 if (carried != null) PortInstall.carry(layout.root, dest);
             }
-            if (!new File(dest, "romfs").isDirectory() && !new File(dest, "exefs").isDirectory() && !new File(dest, "exefs_patches").isDirectory()
+            if (!new File(dest, "romfs").isDirectory() && !new File(dest, "manual_html").isDirectory() && !new File(dest, "exefs").isDirectory() && !new File(dest, "exefs_patches").isDirectory()
                     && !new File(dest, "cheats").isDirectory() && !new File(dest, "aoc").isDirectory() && !new File(dest, "sdcard").isDirectory()) {
                 deleteTree(dest);
                 return Result.fail("The mod's folders were all empty once copied; nothing was imported.");
@@ -308,7 +310,7 @@ public final class ModImporter {
         }
         // Bare: romfs/ and/or exefs/ directly at the staging root (or exefs_patches/ alone, as above)
         File romfs = new File(staging, "romfs"), exefs = new File(staging, "exefs"), cheats = new File(staging, "cheats");
-        if (romfs.isDirectory() || (exefs.isDirectory() && hasFiles(exefs)) || (cheats.isDirectory() && hasFiles(cheats)) || hasIps(new File(staging, "exefs_patches"))) {
+        if (romfs.isDirectory() || hasFiles(new File(staging, "manual_html")) || (exefs.isDirectory() && hasFiles(exefs)) || (cheats.isDirectory() && hasFiles(cheats)) || hasIps(new File(staging, "exefs_patches"))) {
             Layout l = new Layout();
             l.root = staging;
             l.romfs = romfs; l.exefs = exefs; l.cheats = cheats;
@@ -326,7 +328,7 @@ public final class ModImporter {
                 String n = k.getName();
                 if (n.equalsIgnoreCase("atmosphere") || n.startsWith(".") || n.equalsIgnoreCase("__MACOSX") || (addOnIndex(n, titleId) > 0 && new File(k, "romfs").isDirectory())) continue;
                 File r = new File(k, "romfs"), e = new File(k, "exefs"), ch = new File(k, "cheats");
-                if (r.isDirectory() || (e.isDirectory() && hasFiles(e)) || (ch.isDirectory() && hasFiles(ch)) || hasIps(new File(k, "exefs_patches"))) { candidate = k; nCandidates++; }
+                if (r.isDirectory() || hasFiles(new File(k, "manual_html")) || (e.isDirectory() && hasFiles(e)) || (ch.isDirectory() && hasFiles(ch)) || hasIps(new File(k, "exefs_patches"))) { candidate = k; nCandidates++; }
             }
             if (nCandidates == 1) {
                 l.root = candidate;
