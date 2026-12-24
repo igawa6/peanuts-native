@@ -6,11 +6,14 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
 import android.view.InputDevice;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * A gamepad's own motion sensors (a DualSense's gyroscope and accelerometer) as the player's six-axis sensor: InputDevice.getSensorManager() of the pad (Android 12+; the
@@ -28,6 +31,8 @@ final class PadMotion {
     static boolean halfTurn(int vendorId) { return vendorId == NINTENDO_VENDOR; }
     // PEANUTS end
     private final Map<Integer, Pad> pads = new HashMap<>();   // main thread only
+    private final Set<Integer> pending = new HashSet<>();   // pads whose sensors were not there yet (a sibling may appear later)
+    private boolean retryScheduled;
     private volatile HandlerThread thread;
     private volatile Handler handler;   // read by the sensor thread too
     private boolean on;
@@ -57,22 +62,88 @@ final class PadMotion {
         if (d == null) return;
         SensorManager sm = d.getSensorManager();
         Sensor acc = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), gyro = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+        InputDevice sensorDevice = d;
+        if (acc == null || gyro == null) {
+            // A mapping service (AYN Thor: com.odin.mapping) may replace the pad with a sensorless
+            // uinput copy: the real sensors live on a sibling InputDevice, "<name> Motion Sensors",
+            // whose UniqueId (the controller MAC) the pad's Touchpad device shares (issue #1516).
+            InputDevice sibling = findSensorSibling(d);
+            if (sibling != null) {
+                SensorManager ssm = sibling.getSensorManager();
+                Sensor sacc = ssm == null ? null : ssm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER), sgyro = ssm == null ? null : ssm.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+                List<Sensor> slist = ssm == null ? null : ssm.getSensorList(Sensor.TYPE_ALL);
+                Native.note("padmotion: sibling \"" + sibling.getName() + "\" (id " + sibling.getId() + ", vendor " + sibling.getVendorId() + "/"
+                        + sibling.getProductId() + "): sm=" + (ssm != null) + " acc=" + (sacc != null) + " gyro=" + (sgyro != null)
+                        + " sensors=" + (slist == null ? "null" : slist.size()));
+                if (sacc != null && sgyro != null) {
+                    Native.note("padmotion: " + d.getName() + " has no " + (gyro == null ? "gyroscope" : "accelerometer") + " on its own device, using sibling \"" + sibling.getName() + "\"");
+                    sensorDevice = sibling; sm = ssm; acc = sacc; gyro = sgyro;
+                }
+            } else {
+                Native.note("padmotion: " + d.getName() + ": no sensor sibling among " + InputDevice.getDeviceIds().length + " devices");
+            }
+        }
         if (acc == null || gyro == null) {
             List<Sensor> all = sm == null ? null : sm.getSensorList(Sensor.TYPE_ALL);
-            Native.note("padmotion: " + d.getName() + " has no " + (gyro == null ? "gyroscope" : "accelerometer") + " through Android (sensors: " + (all == null || all.isEmpty() ? "none" : all.size()) + ")");
-            pads.put(deviceId, null);   // asked once
+            Native.note("padmotion: " + d.getName() + " has no " + (gyro == null ? "gyroscope" : "accelerometer") + " through Android (sensors: " + (all == null || all.isEmpty() ? "none" : all.size()) + ") — retrying when a device appears");
+            pads.put(deviceId, null);   // asked once, until a sibling shows up (deviceAdded / retry timer)
+            pending.add(deviceId);
+            scheduleRetry();
             return;
         }
-        boolean turn = halfTurn(d.getVendorId());   // PEANUTS
+        boolean turn = halfTurn(sensorDevice.getVendorId());   // PEANUTS
         Pad p = new Pad(deviceId, d.getName(), sm, acc, gyro, turn);
+        pending.remove(deviceId);
         pads.put(deviceId, p);
         Native.note("padmotion: " + p.name + ": gyroscope " + gyro.getName() + ", accelerometer " + acc.getName()
                 + (turn ? "; Nintendo controller: X and Y turned half a turn about Z (hid-nintendo's frame)" : ""));   // PEANUTS
         if (on) register(p);
     }
 
+    /** Device whose SensorManager has both a gyroscope and an accelerometer, or null.
+     *  First pass: a "<name> Motion Sensors" device or a Sony (0x054c) pad; second pass: any
+     *  device. The mapping service's copies are sensorless, but the real pad and its
+     *  Motion Sensors device flicker in and out of the hub, so any hit counts. */
+    private InputDevice findSensorSibling(InputDevice pad) {
+        int[] ids = InputDevice.getDeviceIds();
+        for (int pass = 0; pass < 2; pass++) {
+            for (int id : ids) {
+                if (id == pad.getId()) continue;
+                InputDevice dev = InputDevice.getDevice(id);
+                if (dev == null) continue;
+                if (pass == 0 && !dev.getName().endsWith(" Motion Sensors") && dev.getVendorId() != 0x054c) continue;
+                SensorManager sm = dev.getSensorManager();
+                if (sm != null && sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
+                        && sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null) return dev;
+            }
+        }
+        return null;
+    }
+
+    /** A new InputDevice appeared: a sensor sibling may have shown up after attach gave up */
+    void deviceAdded(int id) {
+        retryPending();
+    }
+
+    private void scheduleRetry() {
+        if (retryScheduled || pending.isEmpty()) return;
+        retryScheduled = true;
+        new Handler(Looper.getMainLooper()).postDelayed(() -> { retryScheduled = false; retryPending(); }, 2000);
+    }
+
+    private void retryPending() {
+        if (pending.isEmpty()) return;
+        for (Integer pid : new HashSet<>(pending)) {
+            if (pads.get(pid) != null) { pending.remove(pid); continue; }
+            pads.remove(pid); pending.remove(pid);
+            attach(pid);
+        }
+        if (!pending.isEmpty()) scheduleRetry();
+    }
+
     /** A gamepad is gone (GameActivity.onInputDeviceRemoved) */
     void detach(int deviceId) {
+        pending.remove(deviceId);
         Pad p = pads.remove(deviceId);
         if (p != null) unregister(p);
     }
@@ -93,7 +164,7 @@ final class PadMotion {
 
     /** The screen goes */
     void release() {
-        pause(); pads.clear();
+        pause(); pads.clear(); pending.clear();
         if (thread != null) { thread.quitSafely(); thread = null; handler = null; }
     }
 
