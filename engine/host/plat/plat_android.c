@@ -448,7 +448,7 @@ int plat_fd_path(int fd, char *out, size_t n) {
 // No copy-on-write clone on ext4 / f2fs: a full copy of the tree, with the guest names (xattrs) and times. The target must not exist, as for clonefile
 static int copy_file(const char *from, const char *to, const struct stat *st, int times) {   // times (a delta commit's copy keeps none)
     int in = open(from, O_RDONLY | O_CLOEXEC); if (in < 0) return -1;
-    int out = open(to, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, st->st_mode & 07777); if (out < 0) { int e = errno; close(in); errno = e; return -1; }
+    int out = open(to, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, (st->st_mode & 07777) | 0600); if (out < 0) { int e = errno; close(in); errno = e; return -1; }
     uint8_t b[65536]; ssize_t k; int r = 0;
     while ((k = read(in, b, sizeof b)) != 0) {
         if (k < 0) { if (errno == EINTR) continue; r = -1; break; }
@@ -567,7 +567,7 @@ static int file_same(const char *x, const struct stat *sx, const char *y) {
         char lx[4096], ly[4096]; ssize_t k = readlink(x, lx, sizeof lx), l = readlink(y, ly, sizeof ly);
         return k >= 0 && k == l && !memcmp(lx, ly, (size_t)k);
     }
-    if (sx->st_size != sy.st_size || (sx->st_mode & 07777) != (sy.st_mode & 07777) || !xattrs_same(x, y)) return 0;
+    if (sx->st_size != sy.st_size || ((sx->st_mode | 0600) & 07777) != ((sy.st_mode | 0600) & 07777) || !xattrs_same(x, y)) return 0;
     return content_same(x, y);
 }
 static int copy_entry(const char *from, const struct stat *st, const char *to) {
@@ -704,7 +704,7 @@ static int update_tree(const char *from, const char *to) {
         snprintf(pf, sizeof pf, "%s/%s", from, e->d_name); snprintf(pt, sizeof pt, "%s/%s", to, e->d_name);
         if (lstat(pf, &sf)) { r = -1; break; }
         if (S_ISDIR(sf.st_mode)) r = lstat(pt, &st) ? plat_clone_tree(pf, pt) : (chmod(pt, sf.st_mode & 07777), update_tree(pf, pt));
-        else if (!file_same(pf, &sf, pt)) r = (unlink(pt) && errno != ENOENT) ? -1 : copy_entry(pf, &sf, pt);
+        else if (!file_same(pf, &sf, pt) || (!S_ISLNK(sf.st_mode) && access(pt, W_OK))) r = (unlink(pt) && errno != ENOENT) ? -1 : copy_entry(pf, &sf, pt);
     }
     int er = errno; closedir(d); errno = er; return r;
 }
