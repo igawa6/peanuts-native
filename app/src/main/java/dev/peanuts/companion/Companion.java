@@ -640,6 +640,38 @@ public final class Companion {
         return game == decidingGame && allowed && !stopped && !away && shown == null && !(screenUp && screenPage) && !Screens.onTv(game) && !hasSecondDisplay(game);
     }
 
+    /** The in-game menu's OLED protection (dev.peanuts.ingame.OledRows, on the Display tab), for the running game (PeanutsPrefs with its title ID): on or off,
+     *  Black after and Animation loops, each applied at once to the pages that show (CompanionPage.oledChanged). Offered while a companion shows on a screen
+     *  of its own (CompanionPage.oledHere), or the game's companion is to: a device with a second screen, Settings' second screen not off for the game, and
+     *  its companion installed. Not a live page alone: the menu could be built while none had started (the AYN Thor, 2026-12-16, the switch missing) */
+    public static boolean oledOffered(Activity game) {
+        if (CompanionPage.oledHere()) return true;
+        if (game == null || game != decidingGame) return false;
+        String id = titleId(game);
+        return hasSecondDisplay(game) && !CompanionSection.secondScreen(game, id).equals(CompanionSection.OFF) && companionInstalled(game, id);
+    }
+    public static boolean oled(android.content.Context c) { return PeanutsPrefs.companionOled(c, runningTitleId()); }
+    public static void oled(android.content.Context c, boolean on) {
+        String id = runningTitleId();
+        if (id == null) return;
+        PeanutsPrefs.companionOled(c, id, on);
+        CompanionPage.oledChanged(c);
+    }
+    public static int oledMinutes(android.content.Context c) { return PeanutsPrefs.companionOledMinutes(c, runningTitleId()); }
+    public static void oledMinutes(android.content.Context c, int minutes) {
+        String id = runningTitleId();
+        if (id == null) return;
+        PeanutsPrefs.companionOledMinutes(c, id, minutes);
+        CompanionPage.oledChanged(c);
+    }
+    public static int oledLoops(android.content.Context c) { return PeanutsPrefs.companionOledLoops(c, runningTitleId()); }
+    public static void oledLoops(android.content.Context c, int loops) {
+        String id = runningTitleId();
+        if (id == null) return;
+        PeanutsPrefs.companionOledLoops(c, id, loops);
+        CompanionPage.oledChanged(c);
+    }
+
     public static boolean inMenu(Activity game) {
         String id = titleId(game);
         return !hasSecondDisplay(game) && !CompanionSection.secondScreen(game, id).equals(CompanionSection.OFF) && companionInstalled(game, id);

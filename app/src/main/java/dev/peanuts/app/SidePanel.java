@@ -747,6 +747,7 @@ final class SidePanel extends FrameLayout {
 
         picture(k);
 
+        dev.peanuts.ingame.OledRows.rows(act, k);   // the companion's OLED protection, while it has a screen of its own
         k.section("Filter");
         int crt = CrtFilter.mode(act, g);
         k.open(ID_CRT, "crt", "Screen filter", "Makes the picture look like an old screen.", CrtFilter.label(crt), () -> {

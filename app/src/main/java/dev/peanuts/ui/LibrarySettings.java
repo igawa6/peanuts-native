@@ -157,6 +157,26 @@ public final class LibrarySettings {
                     .toggle(a, PeanutsPrefs.companionBrightness(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.companionBrightness(a, on); });
             bright.view.setOnClickListener(v -> bright.toggle.toggle());
             card.addView(bright.view);
+            // OLED protection: on by default on the AYN Thor, off elsewhere; on, a companion on a screen of its own goes black after a minute without a touch
+            // (dev.peanuts.companion.CompanionIdle). The in-game menu's Display tab keeps a game's own choice
+            PUi.Setting oled = new PUi.Setting(a, "", "OLED protection", null).value("The companion's screen goes black when it is not touched")
+                    .toggle(a, PeanutsPrefs.companionOled(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.companionOled(a, on); });
+            oled.view.setOnClickListener(v -> oled.toggle.toggle());
+            card.addView(oled.view);
+            // OLED protection's own choices (dev.peanuts.companion.CompanionIdle): the wait without a touch, and how many times its ring plays before its line comes back
+            numberRow(a, card, "Black after", dev.peanuts.companion.CompanionIdle.MINUTES, m -> dev.peanuts.companion.CompanionIdle.minutesLabel(m) + " without a touch",
+                    PeanutsPrefs.companionOledMinutes(a), m -> PeanutsPrefs.companionOledMinutes(a, m));
+            numberRow(a, card, "Animation loops", dev.peanuts.companion.CompanionIdle.LOOPS, n -> dev.peanuts.companion.CompanionIdle.loopsLabel(n) + ", then the text",
+                    PeanutsPrefs.companionOledLoops(a), n -> PeanutsPrefs.companionOledLoops(a, n));
+            // OLED protection's animation (dev.peanuts.companion.OledAnimation): the ring, or your own animated GIF or WebP, one for every game (OledAnimationUi)
+            PUi.Setting anim = new PUi.Setting(a, "", "Animation", null).chevron(a).value(OledAnimationUi.label(a));
+            anim.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> OledAnimationUi.choose(a, anim)));
+            card.addView(anim.view);
+            // A look at OLED protection's black screen now, with the choices above (OledPreview): what the companion shows after its wait
+            PUi.Setting preview = new PUi.Setting(a, "", "Preview OLED protection", null).value("The black screen now, as the companion shows it. Tap to close.")
+                    .chevron(a);
+            preview.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> OledPreview.show(a)));
+            card.addView(preview.view);
         }
         // Companion on a TV (#1087): while a game plays on this device, a connected TV or monitor shows its companion (dev.peanuts.companion.Companion.companionDisplay).
         // No emoji: its tile is Peanuts' "tv-companion" icon, "tv" while it is off (SettingsSections)
@@ -450,6 +470,7 @@ public final class LibrarySettings {
         if (GamePictures.result(a, request, result, data)) return true;   // Game options › Pictures: a game's cover or banner (88, 89)
         if (dev.peanuts.app.CheatsBridge.result(a, request, result, data)) return true;   // Game settings › Cheat files: a cheat file, a folder, an export (83 to 86)
         if (dev.peanuts.amiibo.AmiiboPage.result(a, request, result, data)) return true;   // the game page's amiibo Import (94, 95)
+        if (OledAnimationUi.result(a, request, result, data)) return true;   // Screens › Animation: OLED protection's own GIF or WebP (96)
         dev.peanuts.folders.FolderKind kind = dev.peanuts.folders.FolderKinds.ofRequest(request);   // a game, update and DLC, build, frontend pictures or Frontend folder (LibraryFolders)
         if (kind != null) {
             boolean none = result != Activity.RESULT_OK || data == null || data.getData() == null;
@@ -756,4 +777,19 @@ public final class LibrarySettings {
     }
 
     static void error(Activity a, String msg) { if (a.isFinishing() || a.isDestroyed()) return; Haptics.play(a.getWindow().getDecorView(), Haptics.Word.REJECT); new Sheet(a).setTitle("Library").setMessage(msg).setPositiveButton("OK", null).show(); }
+
+    /** A row that picks one of a few numbers in a sheet (Black after, Animation loops): the row shows the one set; picking one stores it, from the next game start */
+    private static void numberRow(Activity a, LinearLayout card, String title, int[] choices, java.util.function.IntFunction<String> label, int now,
+                                  java.util.function.IntConsumer store) {
+        String[] words = new String[choices.length];
+        int at = 0;
+        for (int i = 0; i < choices.length; i++) { words[i] = label.apply(choices[i]); if (choices[i] == now) at = i; }
+        int[] checked = {at};
+        PUi.Setting r = new PUi.Setting(a, "", title, null).chevron(a).value(words[at]);
+        r.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> new Sheet(a).setTitle(title)
+                .setSingleChoiceItems(words, checked[0], (d, w) -> { store.accept(choices[w]); checked[0] = w; r.value(words[w]); d.dismiss(); })
+                .setNegativeButton("Cancel", null)
+                .show()));
+        card.addView(r.view);
+    }
 }

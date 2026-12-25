@@ -223,6 +223,34 @@ While the stats page shows, the overlay over the game hides, since the same valu
 A four-finger tap on the game hides the companion or the app's page and leaves the second screen to Android, until the
 next four-finger tap shows it again. When nothing of the app's is there, the tap brings the game's page for this run.
 
+### Can the companion's screen go black while I am not using it?
+
+Yes, with Settings › Screens › **OLED protection** (on a device with a second screen: on by default on the AYN Thor, off
+on other devices). A companion's page can stay still for a long time while you play on the controller, which can mark an
+OLED panel. With the setting on, the companion's screen goes black after a minute without a touch on it, or the time
+you pick in **Black after** (1, 2, 5 or 10 minutes). Each touch on the companion starts the wait over.
+
+- The screen is pure black, so its pixels are off. "OLED protection. Tap to resume." fades in at the centre, stays
+  four seconds and fades out. Then a white ring spins three times in about five seconds, once or as many
+  times as **Animation loops** says (1, 2, 3 or 5), and the text comes back. This goes on until you tap.
+- In place of the ring you can play your own animated GIF or WebP: Settings › Screens › **Animation**, then
+  **Choose a file…** (up to 10 MB, one for every game). Peanuts keeps a copy, so you can move or delete the file
+  afterwards. A loop is one play of your file; a very short file plays a few times in a loop. Pick one on a black
+  background: Peanuts warns you when most of it is bright, because bright pixels stay lit. **Ring** goes back to the
+  white ring.
+- The first tap brings the companion back where it was. That tap presses nothing on the companion's page.
+- Only touches on the companion count. Playing on the controller does not keep it lit.
+
+To see it without waiting, tap Settings › Screens › **Preview OLED protection**: the black screen shows at once on the
+screen you are on, with your Animation loops and Animation. Tap to close it.
+
+It works where the companion has a screen of its own: the second screen, or the main screen with **Swap screens**. A
+companion opened over the game or beside it is not blacked out. These settings apply from the next game start.
+
+To change it for one game while you play, open the in-game menu's **Display** tab. When the game's companion has a
+screen of its own, **OLED protection** there has three choices for that game: **On**, **Black after** (1, 2, 5 or 10
+minutes) and **Animation loops** (1, 2, 3 or 5). They change at once, and that game keeps them at its next starts.
+
 ## When it does not work
 
 ### Why is the companion empty or waiting?
