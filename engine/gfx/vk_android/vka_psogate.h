@@ -5,7 +5,7 @@
 // whatever the phone's memory, and a frame's pipeline queued behind hundreds of prewarm keys (Ocarina of Time's Castle Town market: 431 pipelines queued, 280 draws a
 // frame skipped for minutes while 'vk-psoasync' and 'vk-prewarm' took turns). The gate instead:
 //  - admits as many compiles as the phone's memory allows (vkpg_slots): one always, more while MemAvailable and the memory maps' headroom have room for them, up to
-//    DM_VK_PSO_SLOTS (vkpg_cap_default: one on Turnip, where more lost the device)
+//    DM_VK_PSO_SLOTS (vkpg_cap_default: one on Turnip, where more lost the device, and PanVK, where limiting speculative compiles avoids piling driver work onto a small mobile GPU)
 //    (a compile takes the driver hundreds of MB, and Turnip's compiler thousands of maps: three long ones took 58,619 of 65,530);
 //  - serves the frame's compiles first: a speculative compile starts only while no frame compile waits (vkpg_may_enter);
 //  - lets a shader known to compile long (the .heavy list) run alone, as pw_heavy_hold did, without letting two of them pass at once.
@@ -44,10 +44,10 @@ static inline int vkpg_slots(uint64_t avail_mb, long maps, long maps_max, int ca
     return n < 1 ? 1 : n;
 }
 
-// DM_VK_PSO_SLOTS's default by driver (driverID): one on Turnip (VK_DRIVER_ID_MESA_TURNIP), as g_pw_one ran them before 2026-11-11. With the gate at 4 slots Mario Kart
+// DM_VK_PSO_SLOTS's default by driver (driverID): one on Turnip (VK_DRIVER_ID_MESA_TURNIP), as g_pw_one ran them before 2026-11-11, and one on PanVK (VK_DRIVER_ID_MESA_PANVK) to keep speculative shader compilation bounded on mobile GPUs. With the gate at 4 slots Mario Kart
 // World lost the device on Turnip V39 twice in two runs (frames 484 and 416, `submission N: -4`), and ran on with DM_VK_PSO_SLOTS=1; the cause is not known (open in
 // peanuts-docs/reference/rendering.md), so Turnip keeps one background compile at a time until it is
-static inline int vkpg_cap_default(int turnip) { return turnip ? 1 : VKPG_CAP; }
+static inline int vkpg_cap_default(int turnip_or_panvk) { return turnip_or_panvk ? 1 : VKPG_CAP; }
 
 // The asynchronous threads' queue (vka_pso.c as_main): which job a thread takes next. Turnip compiles a library part of most shaders in tens of milliseconds and of a
 // few in 1.6-3.8 s (Ocarina of Time's Castle Town market, cold: 58 of ~270 libraries took 120 of 125 s of library time, pixel shaders of 99-130 KB SPIR-V and vertex
