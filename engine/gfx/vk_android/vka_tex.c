@@ -213,8 +213,9 @@ void unref_locked(vka_img *im) {
     if (im->soft) { g_soft_n--; g_soft_bytes -= im->soft_saved; }
     vka_after(f, img_destroy, im);   // image retirement covers the recording submission (f above)
 }
+static int norm_target(int t) { return t == NVN_TEXTURE_TARGET_RECTANGLE ? NVN_TEXTURE_TARGET_2D : t; }
 static int same_shape(const vka_img *a, const tex_t *t, const vka_fmt *f, int learn) {   // learn = 0: a diagnostic's question (vka_cap_shared), nothing learned or logged
-    if (a->mem != t->mem || a->d.target != t->d.target || a->d.width != t->d.width || a->d.height != t->d.height || a->d.depth != t->d.depth || a->d.levels != t->d.levels || a->d.samples != t->d.samples) return 0;
+    if (a->mem != t->mem || norm_target(a->d.target) != norm_target(t->d.target) || a->d.width != t->d.width || a->d.height != t->d.height || a->d.depth != t->d.depth || a->d.levels != t->d.levels || a->d.samples != t->d.samples) return 0;
     if (a->f.vk == f->vk) return 1;
     if (!(a->f.kind <= 2 && f->kind <= 2 && a->f.bpb == f->bpb && !compressed(&a->f) && !compressed(f))) return 0;
     int lv = img_lists(a, f->vk), lw = img_lists(a, f->view);
@@ -1902,7 +1903,7 @@ static void img_dead_sweep_locked(uint64_t cur_frame) {
 static void img_written_core(vka_img *im, int color_level, int bc_mode, const bc_rect *rc, const char *file, int line) {   // bc_mode 0=full, 1=rect, 2=deferred
     if (!im) return;
     if (im->par) {
-        img_written_core(im->par, color_level >= 0 ? color_level + (int)im->lvk : -1, rc ? 0 : bc_mode, NULL, file, line);   // a level child's write syncs the parent whole (its rect's level is the parent's already)
+        img_written_core(im->par, color_level, rc ? 0 : bc_mode, NULL, file, line);   // a level child's write syncs the parent whole (color_level and rect's level are the parent's already)
         color_level = -1;   // the Vulkan subresource belongs to the parent
     }
     if (im->is_video) return;

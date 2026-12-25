@@ -293,9 +293,11 @@ def nvn2_stage(ctl, code):
 
 def shn_shaders(d, label):
     """Shin'en's SHN! resources: three {offset, stored length, length} triples at +4, +0x18 and +0x24 name metadata, relocations and GPU data, raw or LZ4 blocks when lengths differ.
-    SHDROUNC objects in the metadata (loose shaders and SCENOUNC models) have a variant count at +0xc and an absolute metadata offset at +0x30 to nine 0x50-byte stage records per
-    variant: {u64 GPU offset, u64 control offset}, then code/control lengths at +0x40. Relocations are for the game's CPU pointers; these offsets are read before relocation.
-    Verified against Fast Fusion's loose shaders, embedded scene programs and the control keys and GPU bytes captured at startup (see the game's note).
+    SHDROUNC objects (Switch 2 / NVN2, e.g. Fast Fusion) have a variant count at +0xc and an absolute metadata offset at +0x30 to nine 0x50-byte stage records per variant:
+    {u64 GPU offset, u64 control offset}, then code/control lengths at +0x40.
+    SHDR\x13\xa0\x33\x01 objects (Switch 1 / Maxwell, e.g. FAST RMX) have a stage count at +0xc8 and an absolute metadata offset at +0xe0 to that many 0x50-byte stage records:
+    {u64 GPU offset, u64 control offset}, stage index at +0x40, then code/control lengths at +0x44.
+    Relocations are for the game's CPU pointers; these offsets are read before relocation.
     Decode GPU data only after finding shader objects: texture resources use the same wrapper but their large pixel payloads hold no shaders."""
     import lz4.block
     span(d, 0, 0x44, f'{label} SHN! header')
@@ -312,7 +314,8 @@ def shn_shaders(d, label):
         return raw
     meta = block(4)
     objects = [m.start() for m in re.finditer(b'SHDROUNC', meta)]
-    if not objects: return []
+    shdr_objs = [m.start() for m in re.finditer(b'SHDR\x13\xa0\x33\x01', meta)]
+    if not objects and not shdr_objs: return []
     data, out = block(0x24), []
     for h in objects:
         count = field(meta, '<I', h + 0xc, f'{label} SHDROUNC header')[0]
@@ -331,6 +334,21 @@ def shn_shaders(d, label):
                 why = check(label, st, ctl, code) if st else 'unknown shader stage'
                 if why: red(f'{label} SHDROUNC variant {v} slot {slot}: {why}')
                 out.append((f'{label}#SHN@{h:#x}#var{v}', st, ctl, code))
+    for h in shdr_objs:
+        count = field(meta, '<I', h + 0xc8, f'{label} SHDR header')[0]
+        table = field(meta, '<Q', h + 0xe0, f'{label} SHDR header')[0]
+        span(meta, table, count * 0x50, f'{label} SHDR stage table')
+        for slot in range(count):
+            r = table + slot * 0x50
+            k, c = struct.unpack_from('<QQ', meta, r)
+            if not c: continue
+            nk, nc = struct.unpack_from('<II', meta, r + 0x44)
+            ctl = span(meta, c, nc, f'{label} SHDR control section')
+            code = span(data, k, nk, f'{label} SHDR code area')
+            st = sph_stage(code)
+            why = check(label, st, ctl, code) if st else 'unknown shader stage'
+            if why: red(f'{label} SHDR slot {slot}: {why}')
+            out.append((f'{label}#SHN@{h:#x}#var0', st, ctl, code))
     return out
 
 def bahs_shaders(d, label):

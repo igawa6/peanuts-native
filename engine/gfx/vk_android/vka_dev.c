@@ -361,6 +361,7 @@ static int init_once(void) {
          x_fbl ? "extensions without the features" : fbl_off ? "off (DM_VK_FB_LOOP=0 or DM_VK_NO_FB_LOOP=1)" : "not on this device");
     fp_wrap_compiles();
     vka_shader_addr64_hook(f2.features.shaderInt64);   // under the pool-reads hook (vka_shader.c csm_addr64)
+    vka_shader_rect_uv_hook();   // under the pool-reads hook (vka_shader.c csm_rect_uv)
     vka_shader_pfb_hook();   // (over the FPCR wrapper: the module it makes is the rewritten one)
     if (!vk.vkMapMemory2KHR) vk.vkMapMemory2KHR = (PFN_vkMapMemory2KHR)vk.vkGetDeviceProcAddr(V.dev, "vkMapMemory2");   // core in 1.4
     if (!vk.vkUnmapMemory2KHR) vk.vkUnmapMemory2KHR = (PFN_vkUnmapMemory2KHR)vk.vkGetDeviceProcAddr(V.dev, "vkUnmapMemory2");

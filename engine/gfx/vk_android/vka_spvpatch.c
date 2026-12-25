@@ -2599,3 +2599,286 @@ done:
     return o.w;   // NULL when the module declares no Int64
 }
 
+
+// ---------- NVN_TEXTURE_TARGET_RECTANGLE runtime UV normalization (vka_spv_rect_uv) ----------
+// NVN rectangle textures are sampled with unnormalized texel coordinates (0..W, 0..H), e.g. gl_FragCoord.xy in FAST RMX's
+// deferred lighting, asphalt, water and decal shaders. Vulkan 2D samplers expect normalized 0..1 coordinates, and
+// unnormalizedCoordinates=VK_TRUE forbids OpImageSampleImplicitLod. Instead, append 4 uint32_t words at byte offset 1920
+// inside support_buffer (well within VKA_SUPPORT_SIZE = 2048, past member 7 at offset 1376) carrying a 128-bit mask indexed
+// by (binding - support_binding). For each 2D sampled image load fed to OpImageSample{Implicit,Explicit}Lod, divide the
+// vec2 coordinate by float2(OpImageQuerySizeLod(img, 0)) only when that texture's bit is set.
+enum { RUV_CAP = 17, RUV_CAP_IMAGE_QUERY = 50, RUV_OP_BOOL = 20, RUV_OP_INT = 21, RUV_OP_FLOAT = 22, RUV_OP_VEC = 23,
+       RUV_OP_IMG = 25, RUV_OP_SAMP_IMG = 27, RUV_OP_STRUCT = 30, RUV_OP_PTR = 32, RUV_OP_CONST = 43, RUV_OP_FN = 54,
+       RUV_OP_VAR = 59, RUV_OP_LOAD = 61, RUV_OP_AC = 65, RUV_OP_DEC = 71, RUV_OP_MDEC = 72,
+       RUV_OP_SIMP = 87, RUV_OP_SEXP = 88, RUV_OP_IMG_EX = 100, RUV_OP_QSIZE = 103, RUV_OP_STOF = 111,
+       RUV_OP_FDIV = 136, RUV_OP_INE = 171, RUV_OP_BAND = 199, RUV_OP_PHI = 245, RUV_OP_SMERGE = 247,
+       RUV_OP_LABEL = 248, RUV_OP_BR = 249, RUV_OP_BRC = 250, RUV_SC_UNIF_CONST = 0, RUV_SC_UNIF = 2,
+       RUV_DEC_BIND = 33, RUV_DEC_SET = 34, RUV_DEC_OFF = 35, RUV_OFF_BASE = 1920 };
+static int ruv_is_type_or_const_or_var(uint32_t op) {
+    return (op >= 19 && op <= 53) || op == RUV_OP_VAR;
+}
+uint32_t *vka_spv_rect_uv(const uint32_t *w, size_t nw, size_t *out_nw, int *sites, char *err, size_t errn) {
+    if (out_nw) *out_nw = 0;
+    if (sites) *sites = 0;
+    if (err && errn) err[0] = 0;
+    if (nw < 5 || w[0] != 0x07230203) return NULL;
+    uint32_t bound = w[3];
+    if (bound < 4 || bound > (1u << 22)) return NULL;
+
+    uint32_t *dec_set = NULL, *dec_bind = NULL, *ptr_in = NULL, *ptr_sc = NULL;
+    uint32_t *st_nmem = NULL, *st_off5 = NULL, *st_off7 = NULL;
+    uint32_t *var_ty = NULL, *var_sc = NULL, *img_2d_st = NULL, *si_img = NULL;
+    uint32_t *rel_of_var = NULL, *img_of_var = NULL, *load_var = NULL;
+    uint32_t *end_of = NULL;
+    size_t *orig_phi_pos = NULL; size_t n_orig_phi = 0, cap_orig_phi = 0;
+    uint8_t used_rel[128] = {0};
+    vec_t o = {0};
+    uint32_t *ret = NULL;
+
+    if (!(dec_set = malloc(bound * 4)) || !(dec_bind = malloc(bound * 4)) ||
+        !(ptr_in = calloc(bound, 4)) || !(ptr_sc = calloc(bound, 4)) ||
+        !(st_nmem = calloc(bound, 4)) || !(st_off5 = malloc(bound * 4)) || !(st_off7 = malloc(bound * 4)) ||
+        !(var_ty = calloc(bound, 4)) || !(var_sc = calloc(bound, 4)) ||
+        !(img_2d_st = calloc(bound, 4)) || !(si_img = calloc(bound, 4)) ||
+        !(rel_of_var = calloc(bound, 4)) || !(img_of_var = calloc(bound, 4)) ||
+        !(load_var = calloc(bound, 4))) {
+        if (err && errn) snprintf(err, errn, "out of memory");
+        goto done;
+    }
+    memset(dec_set, 0xff, bound * 4);
+    memset(dec_bind, 0xff, bound * 4);
+    memset(st_off5, 0xff, bound * 4);
+    memset(st_off7, 0xff, bound * 4);
+
+    int has_cap_iq = 0;
+    uint32_t ty_bool = 0, ty_u32 = 0, ty_i32 = 0, ty_f32 = 0, ty_v2f = 0, ty_v2i = 0, ty_ptr_u_u32 = 0;
+    uint32_t c_i0 = 0, c_u0 = 0, c_mem[4] = {0}, c_bit[128] = {0};
+    size_t first_fn = nw, last_cap = 5, dec_end = nw;
+
+    // Pass 1a: capabilities, decorations, scalar types, struct layouts, vars
+    for (size_t i = 5; i < nw; ) {
+        const uint32_t *in = w + i; uint32_t len = in[0] >> 16, op = in[0] & 0xffff;
+        if (!len || i + len > nw) goto done;
+        if (op == RUV_OP_FN) { first_fn = i; break; }
+        if (dec_end == nw && ruv_is_type_or_const_or_var(op)) dec_end = i;
+        if (op == RUV_CAP && len == 2) { last_cap = i + len; if (in[1] == RUV_CAP_IMAGE_QUERY) has_cap_iq = 1; }
+        else if (op == RUV_OP_DEC && len >= 4 && in[1] < bound) {
+            if (in[2] == RUV_DEC_SET) dec_set[in[1]] = in[3];
+            else if (in[2] == RUV_DEC_BIND) dec_bind[in[1]] = in[3];
+        } else if (op == RUV_OP_MDEC && len >= 5 && in[1] < bound && in[3] == RUV_DEC_OFF) {
+            if (in[2] == 5) st_off5[in[1]] = in[4];
+            else if (in[2] == 7) st_off7[in[1]] = in[4];
+        } else if (op == RUV_OP_BOOL && len == 2) ty_bool = in[1];
+        else if (op == RUV_OP_INT && len == 4 && in[2] == 32) {
+            if (in[3] == 0) ty_u32 = in[1]; else if (in[3] == 1) ty_i32 = in[1];
+        } else if (op == RUV_OP_FLOAT && len == 3 && in[2] == 32) ty_f32 = in[1];
+        else if (op == RUV_OP_STRUCT && len >= 2 && in[1] < bound) st_nmem[in[1]] = len - 2;
+        else if (op == RUV_OP_PTR && len == 4 && in[1] < bound) { ptr_sc[in[1]] = in[2]; ptr_in[in[1]] = in[3]; }
+        else if (op == RUV_OP_VAR && len >= 4 && in[2] < bound) { var_ty[in[2]] = in[1]; var_sc[in[2]] = in[3]; }
+        i += len;
+    }
+    if (!ty_u32 || !ty_f32 || first_fn == nw || dec_end == nw) goto done;
+
+    // Pass 1b: vector types, constants, 2D float sampled image types
+    for (size_t i = 5; i < first_fn; ) {
+        const uint32_t *in = w + i; uint32_t len = in[0] >> 16, op = in[0] & 0xffff;
+        if (op == RUV_OP_VEC && len == 4 && in[3] == 2) {
+            if (in[2] == ty_f32) ty_v2f = in[1];
+            else if (ty_i32 && in[2] == ty_i32) ty_v2i = in[1];
+        } else if (op == RUV_OP_CONST && len == 4) {
+            if (ty_i32 && in[1] == ty_i32 && in[3] == 0) c_i0 = in[2];
+            else if (in[1] == ty_u32 && in[3] == 0) c_u0 = in[2];
+        } else if (op == RUV_OP_PTR && len == 4 && in[2] == RUV_SC_UNIF && in[3] == ty_u32) {
+            ty_ptr_u_u32 = in[1];
+        } else if (op == RUV_OP_IMG && len >= 8 && in[1] < bound &&
+                   in[2] == ty_f32 && in[3] == 1 /*2D*/ && in[4] == 0 /*not depth*/ &&
+                   in[5] == 0 /*not arrayed*/ && in[6] == 0 /*not MS*/ && in[7] == 1 /*sampled*/) {
+            img_2d_st[in[1]] = 1;
+        }
+        i += len;
+    }
+    if (!ty_v2f) goto done;
+    for (size_t i = 5; i < first_fn; ) {
+        const uint32_t *in = w + i; uint32_t len = in[0] >> 16, op = in[0] & 0xffff;
+        if (op == RUV_OP_SAMP_IMG && len == 3 && in[1] < bound && in[2] < bound && img_2d_st[in[2]])
+            si_img[in[1]] = in[2];
+        i += len;
+    }
+
+    // Locate support_buffer
+    uint32_t sup_var = 0, sup_st = 0, sup_base = 0;
+    for (uint32_t id = 1; id < bound; id++) {
+        if (var_sc[id] != RUV_SC_UNIF || dec_set[id] != 0 || dec_bind[id] == 0xffffffffu) continue;
+        uint32_t pt = var_ty[id];
+        if (!pt || pt >= bound || ptr_sc[pt] != RUV_SC_UNIF) continue;
+        uint32_t st = ptr_in[pt];
+        if (st && st < bound && st_nmem[st] == 8 && st_off5[st] == 192 && st_off7[st] == 1376) {
+            sup_var = id; sup_st = st; sup_base = dec_bind[id]; break;
+        }
+    }
+    if (!sup_var) goto done;
+
+    // Locate 2D sampled-image UniformConstant variables in [sup_base, sup_base + 128)
+    int n_vars = 0;
+    for (uint32_t id = 1; id < bound; id++) {
+        if (var_sc[id] != RUV_SC_UNIF_CONST || dec_set[id] != 0 || dec_bind[id] == 0xffffffffu) continue;
+        if (dec_bind[id] < sup_base || dec_bind[id] >= sup_base + 128) continue;
+        uint32_t pt = var_ty[id];
+        if (!pt || pt >= bound || ptr_sc[pt] != RUV_SC_UNIF_CONST) continue;
+        uint32_t it = ptr_in[pt];
+        if (it && it < bound && si_img[it]) {
+            rel_of_var[id] = (dec_bind[id] - sup_base) + 1;
+            img_of_var[id] = si_img[it];
+            n_vars++;
+        }
+    }
+    if (!n_vars) goto done;
+
+    // Pass 1c: check whether any OpImageSample{Implicit,Explicit}Lod hits them
+    int n_hits = 0;
+    for (size_t i = first_fn; i < nw; ) {
+        const uint32_t *in = w + i; uint32_t len = in[0] >> 16, op = in[0] & 0xffff;
+        if (!len || i + len > nw) goto done;
+        if (op == RUV_OP_LOAD && len >= 4 && in[2] < bound && in[3] < bound && rel_of_var[in[3]])
+            load_var[in[2]] = in[3];
+        else if ((op == RUV_OP_SIMP || op == RUV_OP_SEXP) && len >= 5 && in[3] < bound && load_var[in[3]]) {
+            uint32_t v = load_var[in[3]];
+            used_rel[rel_of_var[v] - 1] = 1;
+            n_hits++;
+        }
+        i += len;
+    }
+    if (!n_hits) goto done;
+
+    // Allocate fresh IDs for missing types, constants, and struct members
+    uint32_t nid = bound;
+    int emit_bool = 0, emit_i32 = 0, emit_v2i = 0, emit_ptr_u = 0, emit_ci0 = 0, emit_cu0 = 0;
+    if (!ty_bool) { ty_bool = nid++; emit_bool = 1; }
+    if (!ty_i32) { ty_i32 = nid++; emit_i32 = 1; }
+    if (!ty_v2i) { ty_v2i = nid++; emit_v2i = 1; }
+    if (!ty_ptr_u_u32) { ty_ptr_u_u32 = nid++; emit_ptr_u = 1; }
+    if (!c_i0) { c_i0 = nid++; emit_ci0 = 1; }
+    if (!c_u0) { c_u0 = nid++; emit_cu0 = 1; }
+    for (int k = 0; k < 4; k++) c_mem[k] = nid++;
+    for (int r = 0; r < 128; r++) if (used_rel[r]) c_bit[r] = nid++;
+
+    uint32_t new_bound_cap = bound + 16;
+    if (!(end_of = calloc(new_bound_cap, 4))) goto done;
+    for (uint32_t id = 0; id < bound; id++) end_of[id] = id;
+
+    // Pass 2: emit rewritten module
+    if (!put_n(&o, w, 5)) goto done;
+    for (size_t i = 5; i < nw; ) {
+        if (!has_cap_iq && i == last_cap) {
+            uint32_t cap[2] = {(2u << 16) | RUV_CAP, RUV_CAP_IMAGE_QUERY};
+            if (!put_n(&o, cap, 2)) goto done;
+            has_cap_iq = 1;
+        }
+        if (i == dec_end) {
+            for (int k = 0; k < 4; k++) {
+                uint32_t md[5] = {(5u << 16) | RUV_OP_MDEC, sup_st, (uint32_t)(8 + k), RUV_DEC_OFF, (uint32_t)(RUV_OFF_BASE + 4 * k)};
+                if (!put_n(&o, md, 5)) goto done;
+            }
+        }
+        if (i == first_fn) {
+            if (emit_bool) { uint32_t x[2] = {(2u << 16) | RUV_OP_BOOL, ty_bool}; if (!put_n(&o, x, 2)) goto done; }
+            if (emit_i32)  { uint32_t x[4] = {(4u << 16) | RUV_OP_INT, ty_i32, 32, 1}; if (!put_n(&o, x, 4)) goto done; }
+            if (emit_v2i)  { uint32_t x[4] = {(4u << 16) | RUV_OP_VEC, ty_v2i, ty_i32, 2}; if (!put_n(&o, x, 4)) goto done; }
+            if (emit_ptr_u){ uint32_t x[4] = {(4u << 16) | RUV_OP_PTR, ty_ptr_u_u32, RUV_SC_UNIF, ty_u32}; if (!put_n(&o, x, 4)) goto done; }
+            if (emit_ci0)  { uint32_t x[4] = {(4u << 16) | RUV_OP_CONST, ty_i32, c_i0, 0}; if (!put_n(&o, x, 4)) goto done; }
+            if (emit_cu0)  { uint32_t x[4] = {(4u << 16) | RUV_OP_CONST, ty_u32, c_u0, 0}; if (!put_n(&o, x, 4)) goto done; }
+            for (int k = 0; k < 4; k++) {
+                uint32_t x[4] = {(4u << 16) | RUV_OP_CONST, ty_i32, c_mem[k], (uint32_t)(8 + k)};
+                if (!put_n(&o, x, 4)) goto done;
+            }
+            for (int r = 0; r < 128; r++) if (used_rel[r]) {
+                uint32_t x[4] = {(4u << 16) | RUV_OP_CONST, ty_u32, c_bit[r], 1u << (r & 31)};
+                if (!put_n(&o, x, 4)) goto done;
+            }
+            break;
+        }
+        const uint32_t *in = w + i; uint32_t len = in[0] >> 16, op = in[0] & 0xffff;
+        if (op == RUV_OP_STRUCT && in[1] == sup_st) {
+            uint32_t hdr = ((len + 4) << 16) | RUV_OP_STRUCT;
+            if (!put(&o, hdr) || !put_n(&o, in + 1, len - 1)) goto done;
+            for (int k = 0; k < 4; k++) if (!put(&o, ty_u32)) goto done;
+        } else {
+            if (!put_n(&o, in, len)) goto done;
+        }
+        i += len;
+    }
+
+    // Function bodies
+    uint32_t orig_lbl = 0, cur_lbl = 0;
+    for (size_t i = first_fn; i < nw; ) {
+        const uint32_t *in = w + i; uint32_t len = in[0] >> 16, op = in[0] & 0xffff;
+        if (op == RUV_OP_LABEL && len == 2) {
+            orig_lbl = cur_lbl = in[1];
+            if (orig_lbl < bound) end_of[orig_lbl] = cur_lbl;
+            if (!put_n(&o, in, len)) goto done;
+        } else if (op == RUV_OP_PHI) {
+            if (n_orig_phi == cap_orig_phi) {
+                size_t nc = cap_orig_phi ? 2 * cap_orig_phi : 64;
+                size_t *p = realloc(orig_phi_pos, nc * sizeof *p);
+                if (!p) goto done;
+                orig_phi_pos = p; cap_orig_phi = nc;
+            }
+            orig_phi_pos[n_orig_phi++] = o.n;
+            if (!put_n(&o, in, len)) goto done;
+        } else if ((op == RUV_OP_SIMP || op == RUV_OP_SEXP) && len >= 5 && in[3] < bound && load_var[in[3]]) {
+            uint32_t v = load_var[in[3]];
+            uint32_t rel = rel_of_var[v] - 1;
+            uint32_t img_ty = img_of_var[v];
+            uint32_t si_id = in[3], coord_id = in[4];
+            uint32_t ptr_id = nid++, mask_id = nid++, and_id = nid++, cmp_id = nid++;
+            uint32_t then_lbl = nid++, merge_lbl = nid++;
+            uint32_t img_id = nid++, isz_id = nid++, fsz_id = nid++, div_id = nid++, uv2_id = nid++;
+            uint32_t ac[5] = {(5u << 16) | RUV_OP_AC, ty_ptr_u_u32, ptr_id, sup_var, c_mem[rel >> 5]};
+            uint32_t ld[4] = {(4u << 16) | RUV_OP_LOAD, ty_u32, mask_id, ptr_id};
+            uint32_t ba[5] = {(5u << 16) | RUV_OP_BAND, ty_u32, and_id, mask_id, c_bit[rel]};
+            uint32_t ne[5] = {(5u << 16) | RUV_OP_INE, ty_bool, cmp_id, and_id, c_u0};
+            uint32_t sm[3] = {(3u << 16) | RUV_OP_SMERGE, merge_lbl, 0};
+            uint32_t bc[4] = {(4u << 16) | RUV_OP_BRC, cmp_id, then_lbl, merge_lbl};
+            uint32_t lt[2] = {(2u << 16) | RUV_OP_LABEL, then_lbl};
+            uint32_t im[4] = {(4u << 16) | RUV_OP_IMG_EX, img_ty, img_id, si_id};
+            uint32_t qs[5] = {(5u << 16) | RUV_OP_QSIZE, ty_v2i, isz_id, img_id, c_i0};
+            uint32_t cf[4] = {(4u << 16) | RUV_OP_STOF, ty_v2f, fsz_id, isz_id};
+            uint32_t fd[5] = {(5u << 16) | RUV_OP_FDIV, ty_v2f, div_id, coord_id, fsz_id};
+            uint32_t br[2] = {(2u << 16) | RUV_OP_BR, merge_lbl};
+            uint32_t lm[2] = {(2u << 16) | RUV_OP_LABEL, merge_lbl};
+            uint32_t ph[7] = {(7u << 16) | RUV_OP_PHI, ty_v2f, uv2_id, coord_id, cur_lbl, div_id, then_lbl};
+            if (!put_n(&o, ac, 5) || !put_n(&o, ld, 4) || !put_n(&o, ba, 5) || !put_n(&o, ne, 5) ||
+                !put_n(&o, sm, 3) || !put_n(&o, bc, 4) || !put_n(&o, lt, 2) || !put_n(&o, im, 4) ||
+                !put_n(&o, qs, 5) || !put_n(&o, cf, 4) || !put_n(&o, fd, 5) || !put_n(&o, br, 2) ||
+                !put_n(&o, lm, 2) || !put_n(&o, ph, 7)) goto done;
+            if (!put_n(&o, in, 4) || !put(&o, uv2_id) || !put_n(&o, in + 5, len - 5)) goto done;
+            cur_lbl = merge_lbl;
+            if (orig_lbl < bound) end_of[orig_lbl] = cur_lbl;
+        } else {
+            if (!put_n(&o, in, len)) goto done;
+        }
+        i += len;
+    }
+
+    // Update pre-existing OpPhi predecessor labels to the final split block of each original block
+    for (size_t k = 0; k < n_orig_phi; k++) {
+        size_t pos = orig_phi_pos[k];
+        uint32_t len = o.w[pos] >> 16;
+        for (uint32_t p = 4; p < len; p += 2) {
+            uint32_t pred = o.w[pos + p];
+            if (pred < bound && end_of[pred] != pred) o.w[pos + p] = end_of[pred];
+        }
+    }
+    o.w[3] = nid;
+    if (out_nw) *out_nw = o.n;
+    if (sites) *sites = n_hits;
+    ret = o.w; o.w = NULL;
+
+done:
+    free(dec_set); free(dec_bind); free(ptr_in); free(ptr_sc);
+    free(st_nmem); free(st_off5); free(st_off7);
+    free(var_ty); free(var_sc); free(img_2d_st); free(si_img);
+    free(rel_of_var); free(img_of_var); free(load_var);
+    free(end_of); free(orig_phi_pos); free(o.w);
+    return ret;
+}
