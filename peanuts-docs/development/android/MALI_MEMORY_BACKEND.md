@@ -92,3 +92,19 @@ The target driver's missing BC texture-compression formats are a separate capabi
 ## Current conclusion
 
 The target device's failed placed-map and FD-alias probes explain why the current backend cannot expose ordinary game pools to the GPU. An offset-backed design is worth evaluating, but no safe implementation should be merged until the consumer audit and coherency contract are complete. No runtime capability has been bypassed in this branch.
+
+
+## Initial call-site audit (source reviewed on this branch)
+
+The first consumer pass confirms that these APIs are used by real replay paths, not only by the memory module:
+
+- `vka_draw.c`: GPU buffer reads/writes and virtual-pool resolution; CPU reads for uniform data; raw global-memory table construction; index buffers, indirect draw/dispatch arguments, and vertex rebinds. These include both whole-range lookups (`vka_gpu_addr`) and run-based lookups (`vka_gpu_addr_run`).
+- `vka_tex_sync.c`: linear texture upload/copy paths use whole-range `vka_addr` and row/run `vka_addr_run`. A backend cannot assume that all texture storage is copied through a generic descriptor path.
+- `vka_tex.c`: a texture may use pool-backed storage only when its memory requirements fit the guest pool range and `vka_addr` resolves it. This is a distinct storage path from ordinary optimal-tiled Vulkan images.
+- `vka_tbuf.c`: texel buffers and sampled-image buffer views resolve virtual-pool ranges through `vka_gpu_addr_run`.
+- `vka_shader.c`: shader/program data can be copied from guest addresses after checking `vka_addr`.
+- `vka_mem.c`: virtual-pool resolution walks sparse mappings to physical addresses, may place missing physical ranges, and may queue joins when a single GPU buffer range crosses segments. Pool BDA and the raw global-memory chunks are derived from segment device addresses.
+
+This pass also clarifies an important distinction: not every guest memory read is a GPU buffer binding. Some code reads guest bytes on the CPU, while other code binds a Vulkan buffer directly, and raw shader pointers use a shader-visible table of device-address deltas. Those cases need separate, explicit synchronization rules in an offset-backed implementation.
+
+The call-site pass is not yet exhaustive across every source file in the repository. In particular, the next pass must inspect the NVN pool/vpool lifetime hooks, texture dirty tracking and upload scheduling, write-log handling, and sparse buffer window binding before any production code change.
