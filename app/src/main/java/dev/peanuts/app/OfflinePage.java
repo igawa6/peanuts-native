@@ -11,6 +11,7 @@ import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -151,6 +152,16 @@ final class OfflinePage {
             if ("localhost".equalsIgnoreCase(host)) { finish(r, LAST_URL + q.getUrl()); return true; }
             if (END.equalsIgnoreCase(host)) { String how = q.getUrl().getPath(); finish(r, "/applet".equals(how) ? APPLET : BACK); return true; }
             return !HOST.equalsIgnoreCase(host);   // a link out of the document goes nowhere
+        }
+
+        /** The page's own process ended while it was up (a crash, or Android took its memory): without an answer Android ends the app with it, and the game */
+        @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            if (r.web == v) {
+                r.web = null; UI.post(v::destroy);   // nothing else may be asked of this WebView (close())
+                Native.note("[RED] offline page: its process " + (d.didCrash() ? "crashed" : "was ended by Android") + ": the game gets back");
+                finish(r, BACK);
+            }
+            return true;
         }
 
         @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest q) {   // not the UI thread

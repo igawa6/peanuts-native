@@ -75,6 +75,11 @@ class Page(unittest.TestCase):
         for page, at in (('<!DOCTYPE html>\n<meta>', 15), ('\u00ef\u00bb\u00bf<!DOCTYPE html>\n<meta>', 18), ('\r\n <!doctype html PUBLIC "x">\n', 29), ('<html><head>', 0), ('\u00ef\u00bb\u00bf<html>', 3)):
             with self.subTest(page[:12]): self.assertEqual(start.match(page).end(), at)
 
+    def test_the_game_outlives_the_pages_process(self):   # unanswered, Android ends the whole app when the WebView's own process dies
+        gone = re.search(r'public boolean onRenderProcessGone\(.*?\n        }\n', self.PAGE, re.S).group(0)
+        self.assertIn('finish(r, BACK)', gone); self.assertIn('return true;', gone)
+        self.assertLess(gone.index('r.web = null'), gone.index('finish('))   # close() must not touch a WebView whose process is gone
+
     def test_the_page_can_ask_nothing_outside_the_document(self):
         policy = re.search(r'POLICY = "([^"]*)"', self.PAGE).group(1).split()
         self.assertEqual(policy[:2], ['default-src', "'self'"])
