@@ -82,7 +82,8 @@ typedef struct {
     pthread_mutex_t pkm; pthread_cond_t pkc; pthread_t pk; int pk_go, pk_quit, pk_on; // nxnative 75c1a8cf (video decoder on its own thread); // the decoder's own thread: the SDK decodes on a codec thread, not on the caller's
     int job; const uint8_t *jp; int jn, jslot, jgot; int64_t jpts, jpts_out; int jflush;
     mavc *avc; int avc_drain; int64_t drain_pts; // H.264 (hle_movie_avc.c); avc_drain: the end-of-stream packet's output had a picture; the pictures still queued leave one per free slot, then an empty output with the
-                                                 // end-of-stream flag and the packet's time (drain_pts)
+                                                 // end-of-stream flag and the packet's time (drain_pts, md_eos_pts)
+    int64_t last_pts;                            // the time of the last picture handed out since the start, Flush or Stop (md_eos_pts)
     vpx_codec_ctx_t vpx; int vpx_on, red_dec, red_img;
     int cs709, csfull, cs_known, cs_said;        // the colour space (0 BT.601, 1 BT.709, 2 BT.2020) and range the stream declares (md_colorspace); cs_known 0: none read yet; cs_said: the key last logged
     uint8_t *bgra; size_t bgra_cap;              // native-texture mode: the picture with red and blue swapped, for a BGRA8 / BGRX8 client texture (md_out_tex)
@@ -502,6 +503,9 @@ static void md_job(mdec_t *d, int job) {
 // nxnative 75c1a8cf
 static void md_pump_ev(mdec_t *d, int ev) { if (MD_AUDIO(d)) md_event(d, ev); else md_defer_at(d, ev, now_ns()); }
 static void md_pump(mdec_t *d);
+// The time of the output that ends a video stream. A packet without a time of its own (0) after pictures that had one ends the stream at its last picture: a time that
+// fell back to 0 made The Outer Worlds' movie reader take 0 minus the last picture's time as the step to the next movie, whose pictures were then never due
+static int64_t md_eos_pts(const mdec_t *d, int64_t pts) { return !MD_AUDIO(d) && !pts && d->last_pts > 0 ? d->last_pts : pts; }
 static void *md_pump_thread(void *arg) {
     mdec_t *d = arg;
     pthread_setname_np(pthread_self(), "dm movie pump");   // Linux/Android take the thread as well
@@ -531,7 +535,8 @@ static void md_pump(mdec_t *d) {
             d->out[s].used = 1; pthread_mutex_unlock(&d->mu);
             d->jslot = s; d->jflush = 1; md_job(d, MDJ_TAKE); int got = d->jgot;
             dm_host_mutex_lock(&d->mu);
-            d->out[s].pic = got; d->out[s].pts = got ? d->jpts_out : d->drain_pts; d->out[s].flags = got ? 0 : 4; d->outq[d->noutq++] = s;
+            d->out[s].pic = got; d->out[s].pts = got ? d->jpts_out : md_eos_pts(d, d->drain_pts); d->out[s].flags = got ? 0 : 4; d->outq[d->noutq++] = s;
+            if (got) d->last_pts = d->jpts_out;
             if (!got) d->avc_drain = 0;
             pthread_mutex_unlock(&d->mu);
             md_pump_ev(d, 1); // nxnative 75c1a8cf (video decoder on its own thread)
@@ -549,7 +554,7 @@ static void md_pump(mdec_t *d) {
             d->out[s].used = 1; pthread_mutex_unlock(&d->mu);
             d->jslot = s; d->jflush = 0; md_job(d, MDJ_TAKE); int got = d->jgot;
             dm_host_mutex_lock(&d->mu);
-            if (got) { d->out[s].pic = 1; d->out[s].pts = d->jpts_out; d->out[s].flags = 0; d->outq[d->noutq++] = s; d->avc_ahead++; }
+            if (got) { d->out[s].pic = 1; d->out[s].pts = d->jpts_out; d->out[s].flags = 0; d->outq[d->noutq++] = s; d->avc_ahead++; d->last_pts = d->jpts_out; }
             else d->out[s].used = 0;
             pthread_mutex_unlock(&d->mu);
             if (got) { md_pump_ev(d, 1); continue; }
@@ -575,7 +580,8 @@ static void md_pump(mdec_t *d) {
         dm_host_mutex_lock(&d->mu);
         d->infree[d->ninfree++] = pk.in;
         int ready = got || eos;   // an end-of-stream packet without a picture still yields an output to carry the flag back
-        if (ready) { d->out[slot].pic = got; d->out[slot].pts = got && avc ? d->jpts_out : pk.pts; d->out[slot].flags = more ? pk.flags & ~4u : pk.flags; d->outq[d->noutq++] = slot; }
+        if (ready) { d->out[slot].pic = got; d->out[slot].pts = got && avc ? d->jpts_out : got ? pk.pts : md_eos_pts(d, pk.pts); d->out[slot].flags = more ? pk.flags & ~4u : pk.flags; d->outq[d->noutq++] = slot;
+            if (got) d->last_pts = d->out[slot].pts; }
         else d->out[slot].used = 0;
         if (more) { d->avc_drain = 1; d->drain_pts = pk.pts; }
         int ineos = d->in_eos;
@@ -722,7 +728,7 @@ static void md_reset(mdec_t *d, int close) {
     // control thread flushes to loop an activity preview, and sends them after the flush (SendInputBufferForDecode claims them back). Those are withheld for a while (h_movie_AcqIn)
     uint64_t now = now_ns();
     for (int i = 0; i < MD_NIN; i++) { d->infree[i] = i; d->instale[i] = d->inown[i] ? now : 0; d->inown[i] = 0; }
-    d->ninfree = MD_NIN; d->noutq = 0; d->npend = 0; d->avc_drain = 0; d->in_eos = 0; d->hold_n = 0; d->vb_prev = 0;
+    d->ninfree = MD_NIN; d->noutq = 0; d->npend = 0; d->avc_drain = 0; d->in_eos = 0; d->hold_n = 0; d->vb_prev = 0; d->last_pts = 0;
     // a flush keeps each slot's last picture: the same game reads an output it acquired before the flush right after it (a black frame in the loop otherwise)
     for (int i = 0; i < MD_NOUT; i++) { d->out[i].used = 0; d->out[i].cli = 0; d->out[i].rnd = 0; if (close) d->out[i].pic = 0; }
     pthread_mutex_unlock(&d->mu);

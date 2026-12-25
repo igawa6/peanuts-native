@@ -116,6 +116,14 @@ The SDK's movie library (`movie::Decoder`, `movie::Extractor`), which the host t
 - **Found on:** [AI: THE SOMNIUM FILES](../../games/010089B00D09C000/README.md) (Unity 2017.4: the 6 s Spike Chunsoft logo `StreamingAssets/Movie/al_titel_cl_sc_1k_30.mp4`, H.264 High, before the title).
 - **Note:** the audio decoder was never affected: AAC has no reorder queue.
 
+### An end-of-stream packet without a time ends the stream at its last picture
+
+- **Symptom:** a movie stays black, its first pictures decoded and never shown, until it is skipped; the movie before it had played to its end. A movie after a skipped one plays.
+- **Cause:** the player ends a stream with a packet of length 0 and time 0, and the host gave that time back with the end-of-stream output. The Outer Worlds' movie reader (`main+0x455ea70`) keeps the step between the last two video outputs in a global that outlives the movie, and adds it to the next movie's times: 0 minus the last picture's time (-64 s after a 64 s movie). The next movie's times are compared unsigned, so none of its pictures was ever due, and the player held all 16 outputs.
+- **Fix:** a video end-of-stream output whose packet has time 0 carries the last picture's time (`md_eos_pts` in `hle_movie.c`). A packet with a time of its own, a negative one, and audio streams keep theirs. What the SDK's decoder returns there was not measured.
+- **Found on:** The Outer Worlds (0100626011656000; Unreal 4, H.264, NV12).
+- **Check:** `t_movie_avc` (`drain`). On an AYN Thor (Turnip) every movie from the start of the game to the landing played with a picture, each after one that had run to its end.
+
 ### H.264 loops retain presentation order when timestamps restart
 
 - **Symptom:** a looping tutorial loses B-frame presentation order after the first loop, without a `Flush` or end-of-stream packet.
