@@ -257,6 +257,13 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Fix:** `shader_split.py` reads a file that starts like an `.hvp` by its entry table (`hvp_table`, `packer/hvp.py`; a file whose table does not fit goes on to the other readers). Each entry is decoded and checked: the LZO1X stream must end on its end marker, use all its bytes and decode to the stated size. A SERZ package's records are checked like any section (`zfx_shaders`), and vertex i and pixel i share the label `<package>#ZFX#var<i>`, which pairs them as `var_pairs` pairs any program's stages, and `shader_map.tsv`'s header names them `Blobfish ZFX`. A package with unequal vertex and pixel counts prints `[RED]` and gives no pairs. Every other entry is scanned as a loose file. `test_split_hvp.py` covers the LZO1X decoder, the entry table and its directories, the pairs and a file that only starts like an `.hvp`, on synthetic files.
 - **Found on:** Brotato (`01002EF01A316000`) 1.1.14.5a: `boot.hvp` (2 MB, 747 files) holds 96 `.zfx` packages, 12 of them for `nx`, with 24 shaders (8 vertex variants and 8 pixel variants in `custom_flash_shader_instancing.zfx`). `data.hvp` (382 MB, 9,978 files) holds none. Before the reader, 8 of the shaders the game drew with were missing and up to 20 % of the draws in a wave were skipped. With it, no draw is skipped. The game also combines shaders across packages (one vertex shader is shared by four of them), and every combination seen on the device is in the pairs.
 
+### Shaders in GO VACATION's headerless .DAT archives
+
+- **Symptom:** `[RED] vk: shader <key> (program stage N) is not in the shader library` for a handful of keys once play starts, with up to 12 % of draws skipped over 300 frames. The menus are fine. The game's `DISC.DAT` (3.6 GB) has no magic.
+- **Cause:** `DISC.DAT`, `SHD/SHD.DAT` and `RIZ/RIZ.DAT` hold files one after another, each stored as it is or as one zlib stream (`78 da`), with no table of contents in the file. The whole-file scan finds only the stored ones.
+- **Fix:** `packer/formats/ssr_gvdat.py` claims the three files by name, finds each zlib stream by its header, takes it only if zlib's own checksum holds, and scans what it decodes to. The stored files are scanned in place.
+- **Found on:** GO VACATION (`0100C1800A9B6000`) 1.0.0: 9,110 shaders before, 9,981 with it. All 19 keys a first session missed are among them, and a second session of about 13,000 frames skipped no draw.
+
 ### Read NVN records from Telltale Switch shader archives
 
 **Symptom and cause.** Both Minecraft Story Mode titles keep their shaders in TTARCH2 archives. The splitter could not extract their length-prefixed NVN payloads.
