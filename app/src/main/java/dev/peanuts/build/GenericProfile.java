@@ -27,7 +27,7 @@ public final class GenericProfile {
         return envLines(c, titleId, null);
     }
 
-    /** A modded pack can supply its own module list in profile.bin. Its pipeline seed still comes from the APK. */
+    /** A modded pack can supply its own module list in profile.bin. Its pipeline seed comes from the APK, or from the .pnk kit the pack was built with. */
     public static List<String> envLines(Context c, String titleId, File packDir) throws IOException {
         if (!BuildConfig.NX_GENERIC_HOST || titleId == null || titleId.isEmpty()) return Collections.emptyList();
         File dir = new File(c.getFilesDir(), "peanuts/profiles");
@@ -54,7 +54,11 @@ public final class GenericProfile {
         } else {
             profile = asset(c, new File(dir, titleId + ".profile.bin"), installed, true);
         }
-        File seed = kept ? Kits.kept(packDir, Kits.SEED) : kit != null ? kit[1] : asset(c, new File(dir, titleId + ".seed"), installed, false);
+        File seed = ofPnk(packDir, Kits.SEED);   // a build with a .pnk kit: the kit's kept seed (keepLists)
+        if (seed == null) {
+            boolean pnk = packDir != null && !"none".equals(PnkStore.builtWith(packDir));   // its kit has no seed: the APK's, not an older build kit's
+            seed = !pnk && kept ? Kits.kept(packDir, Kits.SEED) : !pnk && kit != null ? kit[1] : asset(c, new File(dir, titleId + ".seed"), installed, false);
+        }
         // The game's programs (vertex and pixel shader pairs): their shader parts are compiled before the game starts (vka_pso.c pp_prepare).
         File pairs = pairs(c, new File(dir, titleId + ".pairs"), installed, titleId, packDir);
         File programs = kept ? Kits.kept(packDir, Kits.PROGRAMS) : kit != null ? kit[2] : asset(c, new File(dir, titleId + ".programs"), installed, false);
@@ -175,16 +179,20 @@ public final class GenericProfile {
 
     /**
      * The lists a start prepares its shaders from (envLines), made from the tables a build with a .pnk kit placed, into the pack: an APK that downloads its
-     * kits has no tables of its own, and the kit's may be newer than the APK's. game: the folder with the placed tables, null when the build used no .pnk kit
+     * kits has no tables of its own, and the kit's may be newer than the APK's. The kit's placed seed, when it has one, is kept too. game: the folder with the
+     * placed tables, null when the build used no .pnk kit
      */
     public static void keepLists(File pack, File game) throws IOException {
         File d = new File(pack, Kits.PACK_KIT);
         if (game == null) {
             Files.deleteIfExists(new File(d, Kits.MANIFEST).toPath());   // (the pairs of a build with a release's own kit are written over: Kits.keep)
             if (!Kits.remote()) Files.deleteIfExists(new File(d, Kits.PAIRS).toPath());
+            if (!Kits.remote()) Files.deleteIfExists(new File(d, Kits.SEED).toPath());   // (a remote app's Kits.keep rewrites or deletes it)
             return;
         }
         Files.createDirectories(d.toPath());
+        File placed = new File(game, "vk_prewarm.bin");   // the .pnk kit's seeds/vk_prewarm.bin, placed by PnkStore.placeForPack
+        File seed = new File(d, Kits.SEED);
         InputStream[] t = new InputStream[ProfilePairs.TABLES.length];
         try {
             for (int i = 0; i < t.length; i++) { File f = new File(game, ProfilePairs.TABLES[i]); t[i] = f.isFile() ? new FileInputStream(f) : null; }
@@ -192,9 +200,11 @@ public final class GenericProfile {
         } finally { for (InputStream i : t) if (i != null) i.close(); }
         File m = new File(game, ProfileManifest.TABLE);
         try (InputStream in = m.isFile() ? new FileInputStream(m) : null) { Files.write(new File(d, Kits.MANIFEST).toPath(), ProfileManifest.of(in, null)); }
+        if (placed.isFile()) Files.copy(placed.toPath(), seed.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        else Files.deleteIfExists(seed.toPath());
     }
 
-    /** A list the pack keeps of the .pnk kit it was built with (keepLists), else null */
+    /** A file the pack keeps of the .pnk kit it was built with (keepLists), else null */
     private static File ofPnk(File packDir, String name) { return packDir == null || "none".equals(PnkStore.builtWith(packDir)) ? null : Kits.kept(packDir, name); }
 
     /**
