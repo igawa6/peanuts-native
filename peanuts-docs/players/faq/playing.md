@@ -74,6 +74,11 @@ progress is lost.
 
 The game menu's **Pause the game** pauses it the same way without leaving.
 
+### Can I put the device to sleep while a game runs?
+
+Yes. Press the power button: the game is suspended as when you leave it, and shows **Paused** when you wake the device. Save in the game
+first. The game stays in memory only, so its progress since the last save is lost if the battery runs out or Android closes the game.
+
 ### Can a game start without the log lines and notices?
 
 Yes, that is how a game starts by default: Settings › App › **Smooth Experience** is on. Three switches show under it, all on:
