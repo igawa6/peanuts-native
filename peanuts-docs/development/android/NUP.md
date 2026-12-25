@@ -45,8 +45,9 @@ inputs, that program's update is left out, with a line on the importer's standar
 before wherever program 0 is asked for (the library card, its icon and version, the pack). In the tree, `program/<n>/` is a
 folder beside `base/` and `update/`. A program's pack is made from the same `.nup`:
 `scripts/pack_android.py <game>.nup --program <n>` takes program n's newest package, writes it to `<program ID>-work/
-android-pack` (the application's save and add-ons: pack.tsv's `application` row) and names each program's RomFS
-(`romfs_program`). On the phone, `oe::ExecuteProgram(n)` starts the card's own game with program n's pack (`Edition.program`,
+android-pack` (the application's save and add-ons: pack.tsv's `application` row) and names every program's RomFS
+(`romfs_program`), because a program may mount another's by index: XCOM 2: War of the Chosen, program 2 of XCOM 2 Collection,
+plays program 1's sound and shared movies. On the phone, `oe::ExecuteProgram(n)` starts the card's own game with program n's pack (`Edition.program`,
 from the app's `packs/<program ID>` or beside the game) in a new process, and leaving program n (its `ExitProcess`) starts
 program 0 again. The phone's own Prepare builds them too (`PackService.nextProgram`, `Ondevice.programDue`): after the game's
 own job, or when the game's own pack already fits, each program the app has a profile for and that has no pack in `packs/`

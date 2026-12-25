@@ -119,6 +119,13 @@ def program_dir(dump, n):
     return max(found, key=lambda t: t[0]) if found else None
 
 
+def other_programs(dump, n):
+    """{program index: its RomFS} of the dump's programs above 0 other than n, each its newest package's (program_dir). A program may mount another's by index
+    (nn::fs::MountRom(name, index, …)): War of the Chosen, program 2 of XCOM 2 Collection, reads the sound and shared movies of program 1"""
+    dirs = {i: d[1] / 'romfs' for i in range(1, 16) if i != n and (d := program_dir(dump, i)) is not None}   # a program ID's index: 1 to 15 (NUP.md, Programs)
+    return {i: r for i, r in dirs.items() if r.is_dir()}
+
+
 def updates(dump):   # {version: its package} of updates/<version>/
     return {int(p.name): package_root(p) for p in (dump / 'updates').iterdir() if p.is_dir() and p.name.isdigit()} if (dump / 'updates').is_dir() else {}
 
