@@ -185,6 +185,10 @@ public class Check {
         List<String> kit = GenericProfile.envLines(c, "title", built.getParent().toFile());
         assert file(kit.get(0)).equals(built.resolve("profile.bin")) && kit.get(1).equals("DM_PROFILE_SEED=") && file(kit.get(2)).equals(built.resolve("pairs.bin"))
                 && kit.get(3).equals("DM_PROFILE_PROGRAMS=") : kit;
+        // an old-format build kit's kept seed still plays
+        Files.write(built.resolve("seed.bin"), new byte[]{44});
+        List<String> oldSeed = GenericProfile.envLines(c, "title", built.getParent().toFile());
+        assert file(oldSeed.get(1)).equals(built.resolve("seed.bin")) && Files.readAllBytes(file(oldSeed.get(1)))[0] == 44 : oldSeed;
         // a newer remote APK whose host reads another form of the profile: its own profile, the kept pairs, so the game starts without a download
         c.profile = later;
         c.pm.lastUpdateTime++;
@@ -215,7 +219,86 @@ public class Check {
         assert refused : "a game the APK lacks without its kit: the missing file, as before";
         c.profile = apkProfile;   // a game the APK has: its own files, as before, whatever kit is on the phone
         assert Arrays.equals(Files.readAllBytes(file(GenericProfile.envLines(c, "added").get(0))), apkProfile);
+
+        // a build with a .pnk kit keeps the kit's placed seed in <pack>/kit/seed.bin, and a start uses it before the APK's own seed
         BuildConfig.NX_KITS = "bundled";
+        c.profile = later;
+        c.seed = null;
+        c.pm.lastUpdateTime++;
+        Path pnk = Files.createDirectory(Path.of("pnk"));
+        Files.write(pnk.resolve("profile.bin"), later);
+        Files.write(pnk.resolve(dev.peanuts.build.PnkStore.BUILT_WITH), "kit\\t0100C9C00E25C000 1.0.0 0123456789abcdef\\n".getBytes());
+        Path placedSeed = Files.createDirectories(Path.of("pnk-repo/games/kitgame"));
+        Files.write(placedSeed.resolve("vk_prewarm.bin"), new byte[]{31, 32, 33});
+        GenericProfile.keepLists(pnk.toFile(), placedSeed.toFile());
+        assert Files.exists(pnk.resolve("kit/seed.bin")) && Arrays.equals(Files.readAllBytes(pnk.resolve("kit/seed.bin")), new byte[]{31, 32, 33}) : "keepLists keeps the placed .pnk seed";
+        List<String> pnkKit = GenericProfile.envLines(c, "kitgame", pnk.toFile());   // a game the APK has no seed for
+        assert file(pnkKit.get(1)).equals(pnk.resolve("kit/seed.bin")) && Arrays.equals(Files.readAllBytes(file(pnkKit.get(1))), new byte[]{31, 32, 33}) : pnkKit;
+        List<String> pnkApp = GenericProfile.envLines(c, "title", pnk.toFile());   // the APK's own game, built with the .pnk kit
+        assert file(pnkApp.get(1)).equals(pnk.resolve("kit/seed.bin")) : pnkApp;
+
+        // a .pnk kit without a seed changes no seed: the APK asset is still the fallback, and an older build's kept seed is dropped
+        Path pnkNone = Files.createDirectory(Path.of("pnk-none"));
+        Files.write(pnkNone.resolve("profile.bin"), later);
+        Files.write(pnkNone.resolve(dev.peanuts.build.PnkStore.BUILT_WITH), "kit\\t0100C9C00E25C000 1.0.0 0123456789abcdef\\n".getBytes());
+        Path placedNone = Files.createDirectories(Path.of("pnk-none-repo/games/title"));
+        GenericProfile.keepLists(pnkNone.toFile(), placedNone.toFile());
+        assert !Files.exists(pnkNone.resolve("kit/seed.bin")) : "a .pnk without a seed keeps no seed";
+        Files.createDirectories(pnkNone.resolve("kit"));
+        Files.write(pnkNone.resolve("kit/seed.bin"), new byte[]{34});   // left from a build with a seed
+        GenericProfile.keepLists(pnkNone.toFile(), placedNone.toFile());
+        assert !Files.exists(pnkNone.resolve("kit/seed.bin")) : "a rebuild with a .pnk without a seed drops the old kept seed";
+        c.seed = new byte[]{22};
+        c.pm.lastUpdateTime++;
+        List<String> noSeedEnv = GenericProfile.envLines(c, "title", pnkNone.toFile());
+        assert file(noSeedEnv.get(1)).equals(file(initial.get(1))) && Arrays.equals(Files.readAllBytes(file(noSeedEnv.get(1))), new byte[]{22}) : noSeedEnv;
+        c.seed = null;
+        assert GenericProfile.envLines(c, "kitgame", pnkNone.toFile()).get(1).equals("DM_PROFILE_SEED=") : "a kit-only game without a .pnk seed and no APK seed keeps an empty seed";
+
+        // a game built without a .pnk kit still takes the APK's seed, whatever its pack's kit folder holds
+        Path plain = Files.createDirectory(Path.of("plain"));
+        Files.write(plain.resolve("profile.bin"), later);
+        Files.createDirectories(plain.resolve("kit"));
+        Files.write(plain.resolve("kit/seed.bin"), new byte[]{35});
+        c.seed = new byte[]{23};
+        c.pm.lastUpdateTime++;
+        List<String> plainEnv = GenericProfile.envLines(c, "title", plain.toFile());
+        assert file(plainEnv.get(1)).equals(file(initial.get(1))) && Arrays.equals(Files.readAllBytes(file(plainEnv.get(1))), new byte[]{23}) : plainEnv;
+
+        // a remote app: a pack built with a .pnk kit takes the kit's seed, else the APK's; a pack built without one is as before
+        BuildConfig.NX_KITS = "remote";
+        c.profile = later;
+        c.seed = new byte[]{22};
+        c.pm.lastUpdateTime++;
+        Path remotePnk = Files.createDirectory(Path.of("remote-pnk"));
+        Files.write(remotePnk.resolve("profile.bin"), later);
+        Files.write(remotePnk.resolve(dev.peanuts.build.PnkStore.BUILT_WITH), "kit\\t0100C9C00E25C000 1.0.0 0123456789abcdef\\n".getBytes());
+        Path remoteKit = Files.createDirectories(remotePnk.resolve("kit"));
+        Files.write(remoteKit.resolve("profile.bin"), later);   // this app's form: the pack plays with its kept profile
+        Files.write(remoteKit.resolve("seed.bin"), new byte[]{44});   // an old-format build's kept seed
+        Path remoteSeedless = Files.createDirectories(Path.of("remote-pnk-repo/games/title"));
+        GenericProfile.keepLists(remotePnk.toFile(), remoteSeedless.toFile());
+        assert !Files.exists(remoteKit.resolve("seed.bin")) : "keepLists drops the old seed of a .pnk without a seed";
+        List<String> remoteNoSeed = GenericProfile.envLines(c, "title", remotePnk.toFile());
+        assert file(remoteNoSeed.get(1)).equals(file(initial.get(1))) && Arrays.equals(Files.readAllBytes(file(remoteNoSeed.get(1))), new byte[]{22})
+                : "a remote .pnk without a seed takes the APK's seed, not an older build kit's: " + remoteNoSeed;
+
+        // the same pack rebuilt with a .pnk that has a seed: the kit's placed seed wins over the old build kit's and the APK's
+        Files.write(remoteSeedless.resolve("vk_prewarm.bin"), new byte[]{31, 32, 33});
+        GenericProfile.keepLists(remotePnk.toFile(), remoteSeedless.toFile());
+        assert Files.exists(remoteKit.resolve("seed.bin")) && Arrays.equals(Files.readAllBytes(remoteKit.resolve("seed.bin")), new byte[]{31, 32, 33})
+                : "keepLists keeps the placed .pnk seed over the old build kit's";
+        List<String> remoteSeeded = GenericProfile.envLines(c, "title", remotePnk.toFile());
+        assert file(remoteSeeded.get(1)).equals(remoteKit.resolve("seed.bin")) && Arrays.equals(Files.readAllBytes(file(remoteSeeded.get(1))), new byte[]{31, 32, 33}) : remoteSeeded;
+
+        // a remote pack built without a .pnk kit (no pnk.tsv): an old-format build kit's kept seed still plays
+        Path remoteOld = Files.createDirectory(Path.of("remote-old"));
+        Path remoteOldKit = Files.createDirectories(remoteOld.resolve("kit"));
+        Files.write(remoteOldKit.resolve("profile.bin"), later);
+        Files.write(remoteOldKit.resolve("seed.bin"), new byte[]{44});
+        List<String> remoteOldEnv = GenericProfile.envLines(c, "title", remoteOld.toFile());
+        assert file(remoteOldEnv.get(1)).equals(remoteOldKit.resolve("seed.bin")) && Files.readAllBytes(file(remoteOldEnv.get(1)))[0] == 44 : remoteOldEnv;
+
         BuildConfig.NX_GENERIC_HOST = false;
         assert GenericProfile.envLines(c, "title", pack.toFile()).isEmpty();
     }
