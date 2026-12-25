@@ -36,6 +36,7 @@ def steps(S, data, stage):
         rec('loop_pool_search', S.loop_pool_search(m))
     rec('buffer_textures_split', S.buffer_textures_split(m))
     rec('nonuniform_arrays', S.nonuniform_arrays(m))
+    rec('ubo_const_lanes', S.ubo_const_lanes(m))
     rs = m.resources(); rec('resources', rs)
     for i, r in enumerate(sorted(rs, key=lambda e: e['binding'])): m.set_binding(r['id'], 1, 100 + i)
     rec('set_binding', None)
