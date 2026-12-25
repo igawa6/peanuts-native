@@ -265,6 +265,7 @@ static void dirty(int **list, int *n, int *cap, uint8_t **flag, int nslots, int 
     if (*n == *cap) { *cap = *cap ? *cap * 2 : 256; *list = realloc(*list, (size_t)*cap * sizeof **list); }
     (*list)[(*n)++] = id;
 }
+static _Atomic uint64_t g_regver;   // textures and samplers registered (vka_tex_bind_epoch)
 static void treg(int id, const tex_t *t, const view_t *v, int img) {
     if (id <= 0) return;
     pthread_mutex_lock(&g_tmu);
@@ -282,6 +283,7 @@ static void treg(int id, const tex_t *t, const view_t *v, int img) {
     dirty(&g_tdirty, &g_ntd, &g_tdcap, &g_tdflag, 1 << 20, id);
     if (!g_tver) g_tver = calloc(1 << 20, sizeof *g_tver);
     if (g_tver) atomic_fetch_add_explicit(&g_tver[id], 1, memory_order_release);
+    atomic_fetch_add_explicit(&g_regver, 1, memory_order_release);
     if (!g_tisbuf) g_tisbuf = calloc(1 << 20, 1);
     if (g_tisbuf) atomic_store_explicit(&g_tisbuf[id], t && (v && v->set_target ? v->target : t->d.target) == NVN_TEXTURE_TARGET_BUFFER, memory_order_release);
     pthread_mutex_unlock(&g_tmu);
@@ -306,7 +308,7 @@ void gpb_reg_samp(int id, const samp_par *p) {
     // DM_VK_SAMP_LOG=1 (diagnostic, live): every sampler registration (ID with its pool's base, NVN wrap modes, filters, lod range), to tell a slot the game registers again from one it never changes
     if (VKA_ENV("DM_VK_SAMP_LOG", 0)) VLOG("sampler registered: ID %d wrap %d,%d,%d filter min %d mag %d lod %g..%g aniso %g compare %d", id, p->ws, p->wt, p->wr, p->minf, p->magf, p->lod_min, p->lod_max, p->aniso, p->cmp_mode);
     if (!g_sver) g_sver = calloc(4096 * 8, sizeof *g_sver);
-    if (g_sver) atomic_fetch_add_explicit(&g_sver[id], 1, memory_order_release);
+    if (g_sver) { atomic_fetch_add_explicit(&g_sver[id], 1, memory_order_release); atomic_fetch_add_explicit(&g_regver, 1, memory_order_release); }
     pthread_mutex_unlock(&g_tmu);
 }
 void gpb_set_tex_pool_n(int n) { (void)n; }
@@ -356,8 +358,9 @@ static VkComponentSwizzle swz1(int n) { return n >= 0 && n <= 5 ? (VkComponentSw
 // levels below (nvn_mtl.m fb_prepare, "Mip-chain pass sampling the level it renders" in peanuts-docs/reference/rendering.md). DKB fills its environment cube's mip chain level by level,
 // each drawn from the one above through a view of the whole chain; sampling the attached level is a feedback loop Vulkan leaves undefined (on Adreno: NaN texels, which bloom
 // spread into white blotches and black speckles over the whole level)
+static uint64_t g_fb_gen;   // changes of the open pass's targets (vka_tex_bind_epoch)
 static vka_img *g_fb_im[9]; static uint32_t g_fb_lv[9]; static int g_nfb;
-void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n) { g_nfb = n > 9 ? 9 : n; for (int i = 0; i < g_nfb; i++) { g_fb_im[i] = ims[i]; g_fb_lv[i] = levels[i]; } }
+void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n) { g_fb_gen++; g_nfb = n > 9 ? 9 : n; for (int i = 0; i < g_nfb; i++) { g_fb_im[i] = ims[i]; g_fb_lv[i] = levels[i]; } }
 // a mip-chain pass whose sampler pins one level samples that level alone (nxnative's fb_pinned_level, nvn_mtl.m; "Upsample pass reading
 // the level above the one it renders" in peanuts-docs/reference/rendering.md). The cut above assumes the pass downsamples. An upsample pass renders level n and reads level n + 1,
 // chosen by its sampler's LOD clamp (n + 1..n + 1); in the view of the levels below n Vulkan clamps that read to level n - 1, a sharper level, and the chain adds it back up:
@@ -1392,6 +1395,20 @@ VkSampler vka_samp_id_rec(int id, VkFormat fmt) {
 // combined image+sampler descriptor memo for the recording thread (avoids separate buffer check, view lookup, frame/fence queries, and sampler lookup on cache hit)
 typedef struct { int tid, sid; uint8_t dim; uint32_t tver, sver, gen; vka_img *im; VkImageView v; VkSampler s; vksm_stamp stamp; } ismemo;
 static ismemo g_ism[4096];
+// A draw's textures looked up once: make_images (vka_draw.c) takes each from this memo, and the descriptors are written from that answer while this
+// number stands still: a texture or sampler registered (g_regver), an image made anew or let go (g_tgen, g_mapdel) and a change of the open pass's targets (in_fb) move it. Stamped with the frame and fence as vka_tex_img_samp_rec does
+uint64_t vka_tex_bind_epoch(void) { return (uint64_t)atomic_load_explicit(&g_tgen, memory_order_acquire) + atomic_load_explicit(&g_mapdel, memory_order_acquire) + atomic_load_explicit(&g_regver, memory_order_acquire) + g_fb_gen; }
+int vka_tex_img_samp_peek(int tid, int sid, uint8_t dim, uint64_t frame, uint64_t fence, VkImageView *out_v, VkSampler *out_s) {
+    if (tid <= 0 || tid >= (1 << 20) || sid < 0 || sid >= 4096 * 8 || !g_tver || !g_sver) return 0;
+    if (g_tisbuf && atomic_load_explicit(&g_tisbuf[tid], memory_order_acquire)) return 0;
+    ismemo *m = &g_ism[(((unsigned)tid * 131u) ^ ((unsigned)sid * 17u) ^ (unsigned)dim) & 4095];
+    if (m->tid != tid || m->sid != sid || m->dim != dim || m->gen != atomic_load_explicit(&g_tgen, memory_order_acquire) || m->tver != atomic_load_explicit(&g_tver[tid], memory_order_acquire)
+        || m->sver != (sid ? atomic_load_explicit(&g_sver[sid], memory_order_acquire) : 0) || !vksm_stamp_valid(g_tmap_gen, m->stamp) || in_fb(m->im)) return 0;
+    if (m->im->last_frame != frame) m->im->last_frame = frame;
+    if (m->im->last_fence != fence) m->im->last_fence = fence;
+    *out_v = m->v; *out_s = m->s;
+    return 1;
+}
 int vka_tex_img_samp_rec(int tid, int sid, VkCommandBuffer cb, uint8_t dim, uint64_t frame, uint64_t fence, VkImageView *out_v, VkSampler *out_s) {
     if (tid <= 0 || tid >= (1 << 20) || sid < 0 || sid >= 4096 * 8) return 0;   // 32,768 sampler IDs, every pool's span (bindless_init_once)
     if (g_tisbuf && atomic_load_explicit(&g_tisbuf[tid], memory_order_acquire)) return 0;
