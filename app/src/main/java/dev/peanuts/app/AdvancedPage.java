@@ -43,7 +43,8 @@ final class AdvancedPage {
                 : "For " + name + " only; these win over Settings > Advanced. Auto writes nothing. A change applies at the next start."), 6);
         if (titleId == null) {
             boolean[] povaOn = {"1".equals(AdvancedSettings.own(a, "DM_VK_PSO_SLOTS", null))};
-            TextView pova = pill(a, povaOn[0] ? "Pova 7 Mode · ON" : "Pova 7 Mode · OFF", v -> {
+            TextView pova = pill(a, povaOn[0] ? "Pova 7 Mode · ON" : "Pova 7 Mode · OFF", null);
+            pova.setOnClickListener(v -> {
                 povaOn[0] = !povaOn[0];
                 AdvancedSettings.set(a, "DM_VK_PSO_SLOTS", null, povaOn[0] ? "1" : null);
                 pova.setText(povaOn[0] ? "Pova 7 Mode · ON" : "Pova 7 Mode · OFF");
