@@ -33,10 +33,10 @@ static uint32_t original(void *self, char *name, const void *data, unsigned inde
     seen_index = index; seen_capacity = capacity;
     return status;
 }
+typedef struct { void *work; } fake_eng_t;   // the SDK's engine, as far as this test goes: the buffer it was initialized with, which Finalize leaves there
 static void *init_self, *init_buf; static unsigned init_size; static int inits;
-static void original_init(void *self, void *buf, unsigned size) { inits++; init_self = self; init_buf = buf; init_size = size; }
-static char engine_buffer[1];
-static void *original_work(void *self) { (void)self; return engine_buffer; }   // the engine's own answer: the buffer it was initialized with
+static void original_init(void *self, void *buf, unsigned size) { inits++; init_self = self; init_buf = buf; init_size = size; ((fake_eng_t *)self)->work = buf; }
+static void *original_work(void *self) { return ((fake_eng_t *)self)->work; }
 void *guest_sym(const char *name) {
     lookups++;
     if (!strcmp(name, "_ZN2nn6fontll18ScalableFontEngine10InitializeEPvj")) return (void *)original_init;
@@ -193,7 +193,7 @@ int main(void) {
     void *(*work)(void *) = forced(e, bytes / sizeof *e, "_ZN2nn6fontll18ScalableFontEngine22GetPointerToWorkBufferEv");
     CHECK(init && work, "font engine Initialize and GetPointerToWorkBuffer are forced registrations");
     if (init && work) {
-        static char small[50 * 1024], big[0x80000]; int small_engine, big_engine;
+        static char small[50 * 1024], big[0x80000]; fake_eng_t small_engine, big_engine;
         init(&small_engine, small, sizeof small);
         CHECK(inits == 1 && init_self == &small_engine && init_buf != small && init_size >= 0x80000, "a small work buffer is replaced by host memory");
         CHECK(dm_shared_font_contains((uintptr_t)init_buf, 0x80000), "shared font range: covers host font engine work buffer");
@@ -201,7 +201,45 @@ int main(void) {
         CHECK(work(&small_engine) == small, "the game gets its own small buffer back");
         init(&big_engine, big, sizeof big);
         CHECK(inits == 2 && init_buf == big && init_size == sizeof big, "a large enough work buffer is the game's");
-        CHECK(work(&big_engine) == engine_buffer, "an engine on the game's buffer answers as the SDK does");
+        CHECK(work(&big_engine) == big, "an engine on the game's buffer answers as the SDK does");
+        // Any number of engines at once (Kirby and the Forgotten Land uses more than 64): each on host memory of its own
+        enum { N = 200 }; static fake_eng_t eng[N]; static char game[N]; static void *host[N];
+        int replaced = 1, own = 1, answers = 1;
+        for (int i = 0; i < N; i++) { init(&eng[i], &game[i], sizeof small); host[i] = init_buf; replaced &= init_buf != &game[i] && init_size >= 0x80000; }
+        for (int i = 0; i < N; i++) { if (replaced) memset(host[i], i, 0x80000); answers &= work(&eng[i]) == &game[i]; }
+        for (int i = 0; i < N && replaced; i++) for (int j = 0; j < 0x80000; j += 4096) own &= ((uint8_t *)host[i])[j] == (uint8_t)i;
+        CHECK(replaced && own, "200 engines with a small work buffer: each gets host memory, and no two share any");
+        int inside = 1, past = 0, games = 0;
+        for (int i = 0; i < N; i++) { uintptr_t h = (uintptr_t)host[i]; inside &= dm_shared_font_contains(h, 0x80000) && dm_shared_font_contains(h + 0x7ffff, 1); past |= dm_shared_font_contains(h, 0x80001); games |= dm_shared_font_contains((uintptr_t)&game[i], 1); }
+        CHECK(inside && !past && !games, "shared font range: covers the host memory of all 200 engines, nothing past it and not the game's buffers");
+        CHECK(answers, "... and the game gets the buffer of each one back");
+        // Finalize (hle_fontll.c's take-over calls dm_fontll_finalized): the memory goes to the next engine; the game may ask for its buffer after it, also once the memory is another's
+        fake_eng_t a = {0}, b = {0}, c = {0}; char ga, gb, gc, gd;
+        dm_fontll_finalized(&eng[7]);
+        CHECK(work(&eng[7]) == &game[7], "a finalized engine still answers with the game's buffer");
+        CHECK(dm_shared_font_contains((uintptr_t)host[7], 0x80000), "shared font range: a finalized engine's memory, which is not freed");
+        init(&a, &ga, sizeof small);
+        CHECK(init_buf == host[7] && dm_shared_font_contains((uintptr_t)host[7], 0x80000), "the memory of a finalized engine goes to the next one");
+        CHECK(work(&eng[7]) == &game[7] && work(&a) == &ga, "... and both answer with their own buffer of the game's");
+        dm_fontll_finalized(&eng[7]); init(&b, &gb, sizeof small);
+        CHECK(init_buf != host[7] && work(&b) == &gb, "a second Finalize of it does not give away the memory of the engine that has it now");
+        init(&eng[7], &gc, sizeof small);
+        CHECK(init_buf != host[7] && init_buf != b.work && init_size >= 0x80000 && work(&eng[7]) == &gc, "initialized again, it gets other memory and answers with its new buffer");
+        // An address used again: the answer is about the engine that is there now
+        init(&small_engine, big, sizeof big);
+        CHECK(init_buf == big && work(&small_engine) == big, "an engine initialized again with a large enough buffer answers with that one");
+        void *was = a.work; init(&a, &gd, sizeof small);
+        CHECK(init_buf == was && work(&a) == &gd, "one initialized again with a small buffer keeps its memory");
+        dm_fontll_finalized(&eng[3]); eng[3].work = NULL;
+        CHECK(work(&eng[3]) == NULL, "an engine made at the address of a finalized one and not initialized yet answers as the SDK does");
+        // Engines that come and go, each at a new address: the memory small_engine and eng[3] had is enough for them
+        static fake_eng_t many[1000]; void *seen[2] = {NULL}; int more = 0;
+        for (int i = 0; i < 1000; i++) {
+            init(&many[i], &gc, sizeof small); dm_fontll_finalized(&many[i]);
+            if (init_buf != seen[0] && init_buf != seen[1]) { if (!seen[0]) seen[0] = init_buf; else if (!seen[1]) seen[1] = init_buf; else more++; }
+        }
+        CHECK(!more, "1000 engines one after another take no new memory");
+        init(&c, &gc, sizeof small); CHECK(init_buf != host[8] && work(&eng[8]) == &game[8], "an engine in use keeps its memory throughout");
     }
     printf("shared font: %d checks, %d failed\n", checks, fails);
     return fails != 0;
