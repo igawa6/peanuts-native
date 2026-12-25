@@ -60,8 +60,16 @@ static void memu_dispatch(const vka_dstate *d, int st, vka_shader *cs, const vka
     if (n < 0) { static _Atomic int k; if (atomic_fetch_add(&k, 1) < 8) VRED("%s shader through compute %016llx: %s; skipped", st == 6 ? "task" : "mesh", (unsigned long long)cs->key, why); return; }
     for (int i = 0; i < n; i++) if ((r[i].what == VKA_R_TEX || r[i].what == VKA_R_IMG) && r[i].tid && (vka_tex_id_pending_rec(r[i].tid, r[i].dim) || (r[i].what == VKA_R_IMG && vka_tex_id_storage_pending(r[i].tid))))
         vka_tex_id_view(r[i].tid, g_cb, r[i].dim, wbf_view_of_binding(r[i].what == VKA_R_IMG, r[i].flags, DMSH_VK_BF_RW), NULL);   // (images first used: made now, outside the pass)
+    if (vka_tex_alias_any_pending()) {
+        int ids[VKA_DESC_MAX + 512];
+        int nr = alias_read_ids(d, cs, st, r, n, pool, ids);
+        vka_tex_alias_reads(ids, nr, g_cb);
+    }
     g_w.n = 0;
-    if (!stage_writes(d, st, cs, r, n, pool, NULL)) return;
+    if (V.alias_sync) vka_tex_alias_bind(1);
+    int ok = stage_writes(d, st, cs, r, n, pool, NULL);
+    if (V.alias_sync) vka_tex_alias_bind(0);
+    if (!ok) return;
     memu_write(VKA_MEMU_ARENA_BINDING, MB.arena, 0, VK_WHOLE_SIZE);
     memu_write(VKA_MEMU_REC_BINDING, MB.rec.buf, MB.rec.off, (VkDeviceSize)MEMU_MAX * VKA_MEMU_REC_WORDS * 4);
     if (!sets_push(lay, VK_PIPELINE_BIND_POINT_COMPUTE, pool)) return;
@@ -69,6 +77,7 @@ static void memu_dispatch(const vka_dstate *d, int st, vka_shader *cs, const vka
     vk.vkCmdPushConstants(g_cb, lay->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, VKA_MEMU_PUSH_BYTES, pc);
     vk.vkCmdBindPipeline(g_cb, VK_PIPELINE_BIND_POINT_COMPUTE, p);
     vk.vkCmdDispatchIndirect(g_cb, MB.rec.buf, MB.rec.off + ((VkDeviceSize)idx * VKA_MEMU_REC_WORDS + argw) * 4);
+    if (V.alias_sync) vka_tex_alias_writes_commit();
 }
 // A helper pass over the batch's records (setup: one invocation each; distribution: one workgroup each)
 static void memu_helper(int dist) {

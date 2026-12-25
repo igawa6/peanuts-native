@@ -675,7 +675,7 @@ void write_tex(int id, VkCommandBuffer cb, VkWriteDescriptorSet *w, VkDescriptor
     }
     im_unhold_locked(im);
     // t_no_wr_stamp: the slot is written whenever it is made or dirtied again (redirty_ids after an eviction), not when a shader writes the image, so it counts no redraw
-    if (im && e->img) { pthread_mutex_unlock(&g_tmu); t_no_wr_stamp = 1; vka_img_written(im); t_no_wr_stamp = 0; pthread_mutex_lock(&g_tmu); }   // an image registration: shaders write it (vka_tex_id_view)
+    if (im && e->img) { pthread_mutex_unlock(&g_tmu); t_no_wr_stamp = 1; vka_img_note_clear_at(im, __FILE_NAME__, __LINE__); t_no_wr_stamp = 0; pthread_mutex_lock(&g_tmu); }   // an image registration: shaders write it (vka_tex_id_view)
     *ii = (VkDescriptorImageInfo){VK_NULL_HANDLE, view, VK_IMAGE_LAYOUT_GENERAL};
     *w = (VkWriteDescriptorSet){VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_set, .dstBinding = e->img ? 2 : 0, .dstArrayElement = (uint32_t)id, .descriptorCount = 1,
                                 .descriptorType = e->img ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, .pImageInfo = ii};
@@ -1050,6 +1050,7 @@ VkImageView vka_tex_alias_copy(int id, VkCommandBuffer cb, uint8_t dim, uint32_t
     pthread_mutex_unlock(&g_tmu);
     nvn_pool_use(1); vka_img *im = treg_dead(id, &e) ? NULL : vka_tex_get(&e.t, cb); nvn_pool_use(0);
     if (!im) return VK_NULL_HANDLE;
+    vka_tex_alias_read(im, cb);
     pthread_mutex_lock(&g_tmu);
     uint32_t l0 = 0, a0 = 0, na = 0; int vt = -1;
     if (!storage_subres(&e, im, dim, &l0, &a0, &na, &vt)) { pthread_mutex_unlock(&g_tmu); return VK_NULL_HANDLE; }
@@ -1173,6 +1174,7 @@ static VkImageView id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage,
     pthread_mutex_unlock(&g_tmu);
     nvn_pool_use(1); g_first_sampled = !storage; vka_img *im = treg_dead(id, &e) ? NULL : vka_tex_get(&e.t, cb); g_first_sampled = 0; nvn_pool_use(0);
     if (!im) return VK_NULL_HANDLE;
+    if (atomic_load_explicit(&im->alias_ok, memory_order_relaxed) && g_alias_binding && cb && cb == vka_rp_cb() && !vka_rp_is_open()) vka_tex_alias_read(im, cb);
     pthread_mutex_lock(&g_tmu); im->holds++; pthread_mutex_unlock(&g_tmu);
     int vt = dim_view_type(dim);
     if (vt < 0) { pthread_mutex_lock(&g_tmu); im_unhold_locked(im); pthread_mutex_unlock(&g_tmu); return VK_NULL_HANDLE; }
@@ -1197,7 +1199,7 @@ static VkImageView id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage,
     // Bound as a shader image the shader writes (the binding's DMSH_VK_BF_RW, or a host pass's output): the GPU writes it (gpu_owned), so
     // its storage is no longer its content. Without this a CPU write near a tracked image's pages re-uploaded stale storage over what a compute pass wrote (DKB's 1x1 R16F
     // texture, re-uploaded in the level). A shader image only read is not a write (vka_wbfollow.h wbf_view_writes: Mario Tennis Fever's glyph cache)
-    if (writes && !im->is_video) vka_img_written(im);
+    if (writes && !im->is_video) vka_img_note_clear_at(im, __FILE_NAME__, __LINE__);
     if (!storage && !(im->usage & VK_IMAGE_USAGE_SAMPLED_BIT)) { pthread_mutex_lock(&g_tmu); im_unhold_locked(im); pthread_mutex_unlock(&g_tmu); return VK_NULL_HANDLE; }
     if (imo) *imo = im;
     // Strict (unbound rather than the image's own format) for a class reinterpretation, and for a shader image in another format than the image's: the shader declares
@@ -1209,6 +1211,8 @@ static VkImageView id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage,
         if ((rv != VK_FORMAT_UNDEFINED || atomic_load_explicit(&g_rl_npend, memory_order_relaxed)) && relist_on()) { pthread_mutex_lock(&g_tmu); relist_step(im, cb, rv); pthread_mutex_unlock(&g_tmu); }
     }
     VkImageView vw = view_of(&e, im, vt, storage, ovr, strict, actual);
+    if (vw && writes && atomic_load_explicit(&im->alias_ok, memory_order_relaxed) && g_alias_binding && g_nalias_writes < (int)(sizeof g_alias_writes / sizeof g_alias_writes[0]))
+        g_alias_writes[g_nalias_writes++] = im;
     // The pool table's slot: the texture's own view ("What each slot of the pool tables holds"), written only when it changes
     VkImageView sv = VK_NULL_HANDLE; int bind_view = VKA_ENV("DM_VK_POOL_SLOT_BIND", 0) != 0;
     if (g_set && vw && !force && id > 0 && id < (int)(e0.img ? g_nimg_slots : g_ntex_slots)) sv = bind_view ? vw : treg_dead(id, &e0) ? VK_NULL_HANDLE : view_of(&e0, im, -1, 0, VK_FORMAT_UNDEFINED, 0, NULL);

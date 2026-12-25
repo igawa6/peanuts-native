@@ -320,6 +320,7 @@ void redo_forget_locked(vka_img *im) {   // (g_tmu held) im is about to be freed
 static void rw_fallback_whole_locked(vka_img *im);
 void gpb_tex_cpu_written(const tex_t *t) {
     pthread_mutex_lock(&g_tmu);
+    vka_alias_cpu_write_locked(t);
     smap_ent *e = map_get(t->serial);
     if (!e) { cpuw_take(t->serial, 1); tf_mark_mode0(t->serial); }
     else if (e->im) { tf_img_mode0(e->im); rw_fallback_whole_locked(e->im); }
@@ -404,6 +405,7 @@ out:
 // whose image is GPU content, or over whose storage a GPU-written image lies, is left as it is: the flush published CPU bytes beside it, not its content
 void gpb_tex_flushed(const tex_t *t) {
     pthread_mutex_lock(&g_tmu);
+    vka_alias_cpu_write_locked(t);
     smap_ent *e = map_get(t->serial); vka_img *im = e ? e->im : NULL, *top = im && im->par ? im->par : im;
     const char *why = NULL;
     if (top && top->gpu_owned) why = "its image is GPU content";
@@ -511,6 +513,7 @@ static void rw_note(int i) {   // copy i recorded
 void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src, size_t row, size_t img) {
     if (!t || !r || !src) return;
     pthread_mutex_lock(&g_tmu);
+    vka_alias_cpu_write_locked(t);
     smap_ent *e = map_get(t->serial);
     vka_img *im = e ? e->im : NULL;
     if (!im) {
@@ -756,6 +759,7 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // image retirement
                 uint32_t vs = 0; im->vep = ve;
                 if (dm_codec_is_video_mem(im->mem, im->L.size, &vs)) {
                     im->is_video = 1;
+                    if (im->alias_ok) vka_alias_forget_locked(im);
                     im->d.flags |= NVN_TEXTURE_FLAGS_LINEAR;
                     if (!im->d.stride) im->d.stride = vs;
                     im->track = 1;
@@ -941,13 +945,25 @@ void gpb_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
                  (uint64_t)r->xoffset / bw + ((uint64_t)r->width + bw - 1) / bw <= lp / bpb && (uint64_t)r->yoffset / bh + ((uint64_t)rh + bh - 1) / bh <= lr &&
                  (is3d ? (uint64_t)r->zoffset + nz <= lz : (uint64_t)layer0 + r->zoffset + nz <= t->L.layers);
     vka_img *im = inside && vka_ok() ? vka_tex_acquire(t->serial) : NULL;
-    int gpu = im && im->gpu_owned, done = 0; const char *how = "storage";
+    vka_img *asrc = NULL;
+    if (inside && !level && !layer0 && !r->zoffset && nz == 1 && V.alias_sync && vka_ok()) {
+        nvn_pool_use(1);
+        pthread_mutex_lock(&g_tmu);
+        asrc = im ? vka_alias_newer_locked(im) : vka_alias_first_src_locked(t);
+        if (asrc && asrc->alias_fence > vka_fence_queued()) asrc = NULL;
+        if (asrc) { asrc->refs++; asrc->holds++; }
+        pthread_mutex_unlock(&g_tmu);
+        nvn_pool_use(0);
+    }
+    // This command buffer is submitted independently of replay. Read the alias's bytes directly
+    // without advancing the destination's version ahead of replay commands already being recorded.
+    int gpu = asrc || (im && im->gpu_owned), done = 0; const char *how = "storage";
     // Vulkan's copy takes offsets on block corners and an extent of whole blocks or one reaching the level's edge, no larger than the level in texels; else the storage is read
     if (gpu && !(r->xoffset % bw) && !(r->yoffset % bh) && (!(r->width % bw) || (uint64_t)r->xoffset + r->width >= lw) && (!(rh % bh) || (uint64_t)r->yoffset + rh >= lh)) {
         NVNcopyRegion g = *r;
         if ((uint64_t)g.xoffset + g.width > lw) g.width = (int)(lw - (uint32_t)g.xoffset);
         g.height = (uint64_t)g.yoffset + rh > lh ? (int)(lh - (uint32_t)g.yoffset) : rh;
-        done = rt_gpu(im, level, layer0, &g, dst, row, img, wb, hb, nz);
+        done = rt_gpu(asrc ? asrc : im, level, layer0, &g, dst, row, img, wb, hb, nz);
     }
     if (gpu) how = done ? "image (GPU-written)" : "storage (the GPU-written image could not be copied back)";
     if (!done && inside && t->mem) {   // from guest storage
@@ -979,5 +995,6 @@ void gpb_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
         VLOG("%sReadTexels: texture serial %llu %ux%ux%u target %d format %#x flags %#x level %u layer %u, region %d,%d,%d %dx%dx%d: read from its %s%s", done ? "" : "[RED] ",
              (unsigned long long)t->serial, t->d.width, t->d.height, t->d.depth, t->d.target, t->d.format, t->d.flags, level, layer0, r->xoffset, r->yoffset, r->zoffset, r->width, r->height, r->depth,
              done ? how : "nothing readable", done ? "" : ": zeros");
+    if (asrc) vka_tex_drop(asrc);
     if (im) vka_tex_drop(im);
 }

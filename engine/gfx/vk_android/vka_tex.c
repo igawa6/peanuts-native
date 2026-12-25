@@ -80,7 +80,13 @@ vka_img **g_live; int g_nlive, g_livecap; uint64_t g_live_gen;   // g_live_gen: 
 #include "vka_livemap.h"
 static vkl_index g_lvx;   // (under g_tmu)
 static void live_add(vka_img *im) { if (vkl_add(&g_live, &g_nlive, &g_livecap, &g_lvx, im)) g_live_gen++; }   // caller holds g_tmu
-static void live_del(vka_img *im) { if (vkl_del(g_live, &g_nlive, &g_lvx, im)) g_live_gen++; }                // caller holds g_tmu; nothing when im is not live
+static void alias_join_locked(vka_img *im);
+static void live_del(vka_img *im) {   // caller holds g_tmu
+    if (vkl_del(g_live, &g_nlive, &g_lvx, im)) {
+        g_live_gen++;
+        if (im->alias_ok) vka_alias_forget_locked(im);
+    }
+}
 static vka_img *live_first(const uint8_t *mem, int *k) { return vkl_first(g_live, g_nlive, &g_lvx, mem, k); }   // the live images whose storage starts at mem: the first, then live_next
 static vka_img *live_next(const vka_img *im, const uint8_t *mem, int *k) { return vkl_next(g_live, g_nlive, &g_lvx, im, mem, k); }
 static vksm g_cpuw;   // (under g_tmu) serials the CPU wrote before their image existed (a set: vksm with no images)
@@ -181,6 +187,7 @@ void unref_locked(vka_img *im) {
     map_del_im(im);
     relist_forget_locked(im);   // (its pending remakes: vka_relist.h)
     uint64_t f = vto_retire_fence(im->last_fence, g_recorded_fence);   // cover recorded uses not represented by the image's last draw
+    f = vto_retire_fence(f, im->alias_retire);
     if (im->tf_in) { vka_gwr_drop(&g_tfgw, im); im->tf_in = 0; }   // (texture follow: no longer GPU content over its storage)
     if (im->par) {   // a level child: destroyed after its last use, then its reference on the parent let go (the parent's image outlives the child's views' use)
         vka_img *p = im->par;   // image retirement covers the recording submission
@@ -213,9 +220,19 @@ void unref_locked(vka_img *im) {
     if (im->soft) { g_soft_n--; g_soft_bytes -= im->soft_saved; }
     vka_after(f, img_destroy, im);   // image retirement covers the recording submission (f above)
 }
+static int alias_texture(const tex_t *t, const vka_fmt *f);
+static int alias_gpu_pool(const void *pool, uint64_t gen);
+uint64_t nvn_pool_live(const void *pool, unsigned *flags, int *sparse);
+// DM_VK_ALIAS_SYNC: a texture of another format over an image alias sync repairs gets an image of its own. Any other pair (a CPU-visible pool, mip levels, ...) is
+// shared through the image format list as with the switch off, since nothing would repair two separate images (caller holds g_tmu)
+static int alias_separate(const vka_img *a, const tex_t *t, const vka_fmt *f) {
+    return V.alias_sync && atomic_load_explicit(&a->alias_ok, memory_order_relaxed) && t->pool == a->pool && alias_texture(t, f) &&
+           alias_gpu_pool(t->pool, nvn_pool_live(t->pool, NULL, NULL));
+}
 static int same_shape(const vka_img *a, const tex_t *t, const vka_fmt *f, int learn) {   // learn = 0: a diagnostic's question (vka_cap_shared), nothing learned or logged
     if (a->mem != t->mem || a->d.target != t->d.target || a->d.width != t->d.width || a->d.height != t->d.height || a->d.depth != t->d.depth || a->d.levels != t->d.levels || a->d.samples != t->d.samples) return 0;
     if (a->f.vk == f->vk) return 1;
+    if (alias_separate(a, t, f)) return 0;   // separate storage formats, repaired by alias sync; explicit views still use the image format list
     if (!(a->f.kind <= 2 && f->kind <= 2 && a->f.bpb == f->bpb && !compressed(&a->f) && !compressed(f))) return 0;
     int lv = img_lists(a, f->vk), lw = img_lists(a, f->view);
     if (lv && lw) return 1;
@@ -862,6 +879,7 @@ int img_own(vka_img *im, VkCommandBuffer cb) {   // caller holds g_tmu; 1 = im h
     n->inited = 1;
     VkImage oi = im->img; vka_imem om = im->m; void *ov = im->views;
     im->img = n->img; im->m = n->m; im->views = NULL; im->usage = n->usage; im->bytes = n->bytes; im->fl = n->fl;
+    if (im->alias_ok) alias_join_locked(im);
     n->img = oi; n->m = om; n->views = ov; n->bytes = 0;
     if (im->holds) { n->zold = im->zold; im->zold = n; }   // (a holder may read im->img unlocked: the old image stays until it lets go, vka_tex_drop)
     else vka_after(vka_fence_last() + 1, img_destroy, n);   // (after the submission being recorded, which may hold commands that read it)
@@ -1094,6 +1112,282 @@ typedef struct { uint32_t lv, l0, nl, x, y, w, h; } bc_rect;
 typedef struct { vka_img *im; uint8_t full, nrect; bc_rect r[8]; } bc_ent;
 static bc_ent g_bc_sync[64];
 static _Atomic int g_nbc_sync;   // atomic: draws test it without g_tmu (vka_tex_bc_sync_any_pending)
+// Separate Vulkan images for two storage formats of one NVN texture allocation. Track whole-image versions only for
+// ordinary GPU-only 2D colour storage. A read repairs its own image; full overwrites just supersede the old version.
+static uint64_t g_alias_wseq;
+_Atomic int vka_alias_pending;
+static _Atomic uint64_t g_alias_epoch;   // new stale images invalidate negative binding checks
+static _Thread_local uint64_t g_alias_present_fence;   // keeps a first upload outside the game's submission alive
+enum { ALIAS_EXCLUDED_FLAGS = NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET |
+                              NVN_TEXTURE_FLAGS_SPARSE | NVN_TEXTURE_FLAGS_VIDEO_DECODE };
+
+static int alias_desc_match(const vka_img *a, const nvn_texdesc *d, const nvn_texlayout *l, const vka_fmt *f) {
+    return a->f.vk != f->vk && f->kind <= 2 && !compressed(f) && a->f.bpb == f->bpb &&
+           d->target == NVN_TEXTURE_TARGET_2D && a->d.width == d->width && a->d.height == d->height &&
+           a->d.depth == d->depth && a->d.levels == d->levels && a->d.samples == d->samples &&
+           !(d->flags & ALIAS_EXCLUDED_FLAGS) &&
+           a->d.pkg_block_h == d->pkg_block_h && a->L.size == l->size && a->L.layer_size == l->layer_size &&
+           a->L.bpb == l->bpb && a->L.tileH == l->tileH && a->L.tileD == l->tileD;
+}
+
+static int alias_usable(const vka_img *im) {
+    return im->alias_ok && im->live_ix && im->inited && !im->m.z && !im->m.fam && !im->is_video && !im->rsc;
+}
+
+// A virtual pool's pages under the image were mapped anew since its last tracked write: that content is no longer what the address holds
+static int alias_remapped(const vka_img *im) {
+    return im->vpool && nvn_sparse_gen() != im->alias_vgen && nvn_sparse_since(im->vpool, (uint64_t)(uintptr_t)im->mem, im->L.size, im->alias_vgen, UINT64_MAX);
+}
+static int alias_match_locked(const vka_img *a, const vka_img *b) {
+    return alias_usable(a) && alias_usable(b) && a->img != b->img && a->mem == b->mem && a->pool == b->pool && a->pgen == b->pgen &&
+           alias_desc_match(a, &b->d, &b->L, &b->f);
+}
+
+static void alias_stale_locked(vka_img *im, int stale) {
+    if (atomic_load_explicit(&im->alias_stale, memory_order_relaxed) == stale) return;
+    atomic_store_explicit(&im->alias_stale, stale, memory_order_relaxed);
+    atomic_fetch_add_explicit(&vka_alias_pending, stale ? 1 : -1, memory_order_relaxed);
+    if (stale) atomic_fetch_add_explicit(&g_alias_epoch, 1, memory_order_release);
+}
+
+vka_img *vka_alias_newer_locked(vka_img *im) {
+    if (!im->alias_linked || !alias_usable(im) || img_pool_dead(im)) return NULL;
+    vka_img *best = NULL;
+    int k;
+    for (vka_img *o = live_first(im->mem, &k); o; o = live_next(o, im->mem, &k))
+        if (o->wseq > im->wseq && (!best || o->wseq > best->wseq) &&
+            alias_match_locked(im, o) && !img_pool_dead(o)) best = o;
+    return best && !alias_remapped(best) && !dm_codec_is_video_mem(im->mem, im->L.size, NULL) ? best : NULL;
+}
+
+static void alias_join_locked(vka_img *im) {
+    if (!alias_usable(im) || img_pool_dead(im)) return;
+    int k;
+    for (vka_img *o = live_first(im->mem, &k); o; o = live_next(o, im->mem, &k)) {
+        if (!alias_match_locked(im, o) || img_pool_dead(o)) continue;
+        im->alias_linked = o->alias_linked = 1;
+        if (o->wseq > im->wseq) alias_stale_locked(im, 1);
+        if (im->wseq > o->wseq) alias_stale_locked(o, 1);
+    }
+}
+
+static int alias_gpu_pool(const void *pool, uint64_t gen) {
+    unsigned flags = 0;
+    return gen && nvn_pool_live(pool, &flags, NULL) == gen &&
+           (flags & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS);   // (a virtual pool too: alias_remapped)
+}
+
+static int alias_texture(const tex_t *t, const vka_fmt *f) {
+    return t->mem && t->L.size && t->d.target == NVN_TEXTURE_TARGET_2D &&
+           t->d.levels <= 1 && t->d.samples <= 1 && t->L.layers <= 1 &&
+           f->kind <= 2 && !compressed(f) && t->L.bpb == f->bpb &&
+           !(t->d.flags & ALIAS_EXCLUDED_FLAGS);
+}
+
+static void alias_created_locked(vka_img *im) {
+    if (!im->live_ix || !im->mem || !im->L.size || im->d.target != NVN_TEXTURE_TARGET_2D ||
+        im->f.kind > 2 || compressed(&im->f) || im->L.bpb != im->f.bpb ||
+        !(im->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || !(im->usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT) ||
+        im->base || im->par || im->nkids || im->rs || im->vbind || im->m.fam || im->is_video ||
+        im->levels != 1 || im->layers != 1 || im->samples != 1 || im->rsc ||
+        (im->d.flags & ALIAS_EXCLUDED_FLAGS) ||
+        !alias_gpu_pool(im->pool, im->pgen)) return;
+    atomic_store_explicit(&im->alias_ok, 1, memory_order_relaxed);
+    alias_join_locked(im);
+}
+
+void vka_alias_forget_locked(vka_img *im) {
+    atomic_store_explicit(&im->alias_ok, 0, memory_order_relaxed);
+    im->wseq = im->alias_fence = 0;
+    alias_stale_locked(im, 0);
+    if (!im->alias_linked) return;
+    im->alias_linked = 0;
+    int k;
+    for (vka_img *o = live_first(im->mem, &k); o; o = live_next(o, im->mem, &k)) {
+        if (o == im || !o->alias_linked) continue;
+        o->alias_linked = 0;
+        alias_stale_locked(o, 0);
+        alias_join_locked(o);
+    }
+}
+
+void vka_alias_cpu_write_locked(const tex_t *t) {
+    if (!t->mem || !V.alias_sync) return;
+    int k;
+    for (vka_img *o = live_first(t->mem, &k); o; o = live_next(o, t->mem, &k)) {
+        if (!o->alias_ok || o->pool != t->pool) continue;
+        o->wseq = o->alias_fence = 0;
+        alias_stale_locked(o, 0);
+    }
+}
+
+static void alias_written_locked(vka_img *im) {
+    if (!alias_usable(im) || img_pool_dead(im)) return;
+    im->wseq = ++g_alias_wseq;
+    im->alias_fence = g_recorded_fence;
+    if (im->vpool) im->alias_vgen = nvn_sparse_gen();
+    if (!im->alias_linked) return;
+    alias_stale_locked(im, 0);
+    int k;
+    for (vka_img *o = live_first(im->mem, &k); o; o = live_next(o, im->mem, &k))
+        if (alias_match_locked(im, o) && !img_pool_dead(o)) alias_stale_locked(o, 1);
+}
+
+void vka_tex_alias_written(vka_img *im) {
+    if (!im || !atomic_load_explicit(&im->alias_ok, memory_order_relaxed)) return;
+    pthread_mutex_lock(&g_tmu);
+    alias_written_locked(im);
+    pthread_mutex_unlock(&g_tmu);
+}
+
+static void alias_copy_locked(vka_img *im, vka_img *src, VkCommandBuffer cb, uint64_t retire) {
+    // Both images stay GENERAL, including their descriptor views. The first dependency also orders earlier
+    // readers of the destination before the transfer writes it.
+    vka_barrier(cb);
+    VkImageSubresourceLayers layer = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    VkImageCopy r = {layer, {0, 0, 0}, layer, {0, 0, 0}, {im->w, im->h, 1}};
+    vk.vkCmdCopyImage(cb, src->img, VK_IMAGE_LAYOUT_GENERAL, im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &r);
+    vka_barrier_stages(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+                       VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
+    src->last_frame = im->last_frame = vka_frame();
+    src->last_fence = vto_retire_fence(src->last_fence, retire);
+    im->last_fence = vto_retire_fence(im->last_fence, retire);
+}
+
+static void alias_copied_locked(vka_img *im, const vka_img *src, uint64_t fence) {
+    im->wseq = src->wseq;
+    im->alias_vgen = src->alias_vgen;
+    im->alias_fence = fence;
+    im->gpu_owned = 1;
+    tf_gpu_wrote_locked(im);
+    if (atomic_load_explicit(&vka_rb_track, memory_order_relaxed)) {
+        uint8_t color = vka_rb_color; vka_rb_color = 0;
+        rb_written_locked(im);
+        vka_rb_color = color;
+    }
+    alias_stale_locked(im, 0);
+}
+
+static int alias_read_locked(vka_img *im, VkCommandBuffer cb) {
+    if (!im || !atomic_load_explicit(&im->alias_stale, memory_order_relaxed)) return 0;
+    vka_img *src = vka_alias_newer_locked(im);
+    if (!src) { alias_stale_locked(im, 0); return 0; }
+    if (!cb || (cb == vka_rp_cb() && vka_rp_is_open())) return 1;
+    alias_copy_locked(im, src, cb, g_recorded_fence);
+    alias_copied_locked(im, src, g_recorded_fence);
+    return 1;
+}
+
+int vka_tex_alias_read(vka_img *im, VkCommandBuffer cb) {
+    if (!im || !atomic_load_explicit(&im->alias_stale, memory_order_relaxed)) return 0;
+    pthread_mutex_lock(&g_tmu);
+    int hit = alias_read_locked(im, cb);
+    pthread_mutex_unlock(&g_tmu);
+    return hit;
+}
+
+// A read can be the first reference to this format, including a present or ReadTexels.
+vka_img *vka_alias_first_src_locked(const tex_t *t) {
+    vka_fmt f;
+    if (!vka_fmt_of(t->d.format, &f) || !alias_texture(t, &f)) return NULL;
+    unsigned flags = 0;
+    uint64_t pgen = nvn_pool_live(t->pool, &flags, NULL);
+    if (!pgen || !(flags & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS)) return NULL;
+    vka_img *best = NULL;
+    int k;
+    for (vka_img *o = live_first(t->mem, &k); o; o = live_next(o, t->mem, &k))
+        if (o->wseq && (!best || o->wseq > best->wseq) && o->pool == t->pool && o->pgen == pgen &&
+            alias_usable(o) && alias_desc_match(o, &t->d, &t->L, &f) && !img_pool_dead(o)) best = o;
+    return best && !alias_remapped(best) && !dm_codec_is_video_mem(t->mem, t->L.size, NULL) ? best : NULL;
+}
+
+vka_img *vka_tex_alias_present(const tex_t *t) {
+    if (!V.alias_sync || !t->mem || !vka_ok() || vka_rp_cb()) return NULL;
+    vka_img *pin = NULL;
+    // Called on the recording thread between submissions, before publishing the present ticket.
+    // The upload batch is queued here so the separate present thread cannot reorder this write.
+    nvn_pool_use(1);
+    pthread_mutex_lock(&g_tmu);
+    smap_ent *e = map_get(t->serial);
+    vka_img *src = e ? (e->im ? vka_alias_newer_locked(e->im) : NULL) : vka_alias_first_src_locked(t);
+    int want = src && src->alias_fence <= vka_fence_queued();
+    pthread_mutex_unlock(&g_tmu);
+    VkCommandBuffer cb = want ? vka_up_begin() : VK_NULL_HANDLE;
+    if (cb) {
+        uint64_t retire = vka_fence_last() + 1;
+        g_alias_present_fence = retire;
+        vka_tex_get(t, cb);
+        g_alias_present_fence = 0;
+        cb = vka_up_cur(cb);
+        pthread_mutex_lock(&g_tmu);
+        e = map_get(t->serial);
+        vka_img *im = e ? e->im : NULL;
+        src = im && cb ? vka_alias_newer_locked(im) : NULL;
+        if (src && src->alias_fence > vka_fence_queued()) src = NULL;
+        // The next game signal follows this upload and so covers both images' lifetime.
+        if (src) {
+            retire = vka_fence_last() + 1;
+            src->alias_retire = im->alias_retire = retire;
+            alias_copy_locked(im, src, cb, retire);
+        }
+        vka_up_end();
+        VkResult result = vka_up_flush();
+        if (src && result == VK_SUCCESS) {
+            alias_copied_locked(im, src, vka_fence_queued());
+            im->refs++; im->holds++;
+            pin = im;
+        }
+        pthread_mutex_unlock(&g_tmu);
+    }
+    nvn_pool_use(0);
+    return pin;
+}
+
+int vka_tex_alias_reads(const int *ids, int n, VkCommandBuffer cb) {
+    if (!n || !vka_tex_alias_any_pending()) return 0;
+    typedef struct { uint64_t epoch; vksm_stamp stamp; uint32_t ver; int id; } alias_miss;
+    static _Thread_local alias_miss miss[4096];
+    uint64_t epoch = atomic_load_explicit(&g_alias_epoch, memory_order_acquire) +
+                     atomic_load_explicit(&g_tgen, memory_order_acquire);
+    int hit = 0, locked = 0;
+    for (int i = 0; i < n; i++) {
+        int id = ids[i];
+        if (id <= 0) continue;
+        alias_miss *m = &miss[(unsigned)id & 4095u];
+        // Use the same registration and serial-map versions as the binding memo.
+        int memo = id < TREG_GPU && g_tver;
+        uint32_t ver = memo ? atomic_load_explicit(&g_tver[id], memory_order_acquire) : 0;
+        if (memo && m->id == id && m->epoch == epoch && m->ver == ver && vksm_stamp_valid(g_tmap_gen, m->stamp)) continue;
+        if (!locked) { pthread_mutex_lock(&g_tmu); locked = 1; }
+        const treg_ent *t = treg_lookup(id);
+        smap_ent *e = t->t.serial ? map_get(t->t.serial) : NULL;
+        if (e && e->im && atomic_load_explicit(&e->im->alias_stale, memory_order_relaxed) && !treg_dead(id, t) &&
+            alias_read_locked(e->im, cb)) {
+            hit = 1;
+            if (!cb) break;
+        }
+        if (memo) *m = (alias_miss){epoch, vksm_stamp_of(g_tmap_gen, t->t.serial), ver, id};
+    }
+    if (locked) pthread_mutex_unlock(&g_tmu);
+    return hit;
+}
+
+// Descriptor lookup can run speculatively. Collect the actual writable views, and publish their writes
+// only after recording the draw or dispatch. The recording fence keeps their images alive meanwhile.
+vka_img *g_alias_writes[4096];   // only the recording thread collects writes
+_Thread_local int g_nalias_writes, g_alias_binding;
+void vka_tex_alias_bind(int begin) {
+    g_alias_binding = begin;
+    if (begin) g_nalias_writes = 0;
+}
+void vka_tex_alias_writes_commit(void) {
+    if (!g_nalias_writes) return;
+    pthread_mutex_lock(&g_tmu);
+    for (int i = 0; i < g_nalias_writes; i++) alias_written_locked(g_alias_writes[i]);
+    pthread_mutex_unlock(&g_tmu);
+    g_nalias_writes = 0;
+}
+
 static void bc_cancel_locked(vka_img *im) {   // caller holds g_tmu: the forced free in vka_tex_drop_pool drops the queue's reference
     for (int i = 0; i < g_nbc_sync; i++) if (g_bc_sync[i].im == im) g_bc_sync[i].im = NULL;
 }
@@ -1555,6 +1849,7 @@ vka_img *vka_tex_get_src(const tex_t *t, VkCommandBuffer cb) {   // vka_tex_get 
     int prev = g_first_copy_src; g_first_copy_src = 1;
     vka_img *im = vka_tex_get(t, cb);
     g_first_copy_src = prev;
+    vka_tex_alias_read(im, cb);
     return im;
 }
 // GL interop (nvn_texture.c, vka_gl.c). An NVN texture made from a GL texture has no storage: its image is the GL texture's AHardwareBuffer, imported (dedicated memory),
@@ -1610,6 +1905,7 @@ vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb) {
             uint32_t vs = 0; im->vep = vep;
             if (dm_codec_is_video_mem(im->mem, im->L.size, &vs)) {
                 im->is_video = 1;
+                if (im->alias_ok) vka_alias_forget_locked(im);
                 im->d.flags |= NVN_TEXTURE_FLAGS_LINEAR;
                 if (!im->d.stride) im->d.stride = vs ? vs : 7680;
                 im->track = 1;
@@ -1640,14 +1936,22 @@ vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb) {
         // draws it again, and a large depth buffer is not made twice), but not one whose content came from the storage: the new pool's storage is the new texture's content,
         // and its pages were never protected for that image, so its tracking would not see the CPU's writes there and it kept the old pool's texels (tiles of the scene
         // before; peanuts-docs/reference/nvn-objects.md "An image of a finalized pool taken over with its old content")
-        int lk; for (vka_img *o = t->mem ? live_first(t->mem, &lk) : NULL; o && !im; o = live_next(o, t->mem, &lk)) if (same_shape(o, t, &f, 1) && !(o->base && sparse_gpu(t, &f)) && (!img_pool_dead(o) || o->gpu_owned)) {
+        int lk; for (vka_img *o = t->mem ? live_first(t->mem, &lk) : NULL; o && !im; o = live_next(o, t->mem, &lk)) if (same_shape(o, t, &f, 1) && !(o->base && sparse_gpu(t, &f)) &&
+                (!o->alias_ok || (o->pool == t->pool && !img_pool_dead(o))) && (!img_pool_dead(o) || o->gpu_owned)) {
             im = o; if (im->linger) linger_take(im); else im->refs++;   // a lingering image's reference becomes this texture's (linger_keep)
             int revived = im->pdead;
             if (revived) {
                 im->pdead = 0; im->track = (im->mode == ST_TRACK);
                 im->serial = t->serial;
             }
-            if (t->pool && (im->pool != t->pool || revived)) { uint64_t fin = nvn_pool_fin(), g = nvn_pool_live(t->pool, NULL, NULL); if (g) { im->pool = t->pool; im->pfin = fin; im->pgen = g; } } }
+            if (t->pool && (im->pool != t->pool || revived)) {
+                uint64_t fin = nvn_pool_fin(), g = nvn_pool_live(t->pool, NULL, NULL);
+                if (g) {
+                    im->pool = t->pool; im->pfin = fin; im->pgen = g;
+                    if (V.alias_sync && !im->rsc) alias_created_locked(im);
+                }
+            }
+        }
         if (!im) im = level_child(t, &f);   // (a texture over mip levels of a live image: that image)
         if (im && !im->par) big_share(im, t);   // (another texture object of the same storage and shape: DM_VK_BIGIMG_MB diagnostic)
         uint32_t vmin = 0, base = sparse_sampled(t, &f) ? sparse_base(t->pool, t->mem, &t->d, &t->L, &vmin) : 0;
@@ -1676,12 +1980,16 @@ vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb) {
             tf_new = mode == ST_TRACK && g_tf_rule;   // (the rule alone tracks it: vka_tf_takes)
             soft = !base && soft_want(t, &f, mode);
             g_zwant = mode == ST_ZERO && !(t->d.flags & NVN_TEXTURE_FLAGS_IMAGE);   // (size: vkz_candidate)
+            // Allow either format to become a repair destination even if it is first used before its alias exists.
+            if (g_zwant && V.alias_sync && alias_texture(t, &f) && (pool_flags(t->pool) & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS))
+                g_zwant = 0;
             im = img_create_gl(t, &f);   // GL interop
             if (!im) im = img_create(t, &f, soft ? soft_levels(d_levels_of(t)) : base);
             g_zwant = 0;
             if (im && soft) soft_note(im, t);   // (a soft texture: from level 1, "Soft textures" above)
         }
         if (im && !im->inited) {
+            if (g_alias_present_fence) im->alias_retire = g_alias_present_fence;
             im->vmin = vmin;
             // when a new CPU-filled compressed texture is created over guest pool memory whose storage overlaps an older
             // CPU-filled compressed image not used this frame (e.g. a streaming texture pool reusing memory without nvnTextureFinalize, which is
@@ -1724,12 +2032,15 @@ vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb) {
             VkCommandBuffer ucb = !ds_here(im, cb) && cb && cb == vka_rp_cb() ? vka_up_begin() : VK_NULL_HANDLE;
             img_first_use(im, t, ucb ? ucb : cb, mode);
             if (ucb) { vka_up_point(vka_up_cur(ucb)); vka_up_end(); }   // (an upload of many pieces, upload_mt, checks the batch budget only here)
+            if (V.alias_sync) alias_created_locked(im);
             throttle = ucb != VK_NULL_HANDLE;
         }
         if (t_new) { atomic_fetch_add_explicit(&g_new_ns, now_ns() - t_new, memory_order_relaxed); atomic_fetch_add_explicit(&g_new_n, 1, memory_order_relaxed); }
     }
     if (im) { im->last_frame = vka_frame(); im->last_fence = vka_fence_last(); }
     map_put(t->serial, im);
+    if (im && atomic_load_explicit(&im->alias_stale, memory_order_relaxed))
+        atomic_fetch_add_explicit(&g_alias_epoch, 1, memory_order_release);
     pthread_mutex_unlock(&g_tmu);
     if (throttle) vka_up_throttle();
     return im;
@@ -1775,6 +2086,7 @@ void vka_tex_drop_pool(const void *pool) {
     uint64_t bytes_dropped = 0;
     for (int i = 0; i < g_nlive; ) {
         vka_img *im = g_live[i];
+        if (im->pool == pool && im->alias_ok) vka_alias_forget_locked(im);
         // + !im->holds: an image a holder has (the present's and frame generation's rings keep the last window textures for three presents; a texel read, a
         // capture) is not given up here. The count forced below freed it at its fence while the holder still had the pointer, and the holder's vka_tex_drop then
         // ran on freed memory (or on the image that had taken it: one reference too few there, a second img_destroy later): a game that makes its window textures
@@ -1899,10 +2211,10 @@ static void img_dead_sweep_locked(uint64_t cur_frame) {
              n2, b2 / 1048576.0, n1, b1 / 1048576.0, on ? ", evicted" : ", kept", g_nlive, after / 1048576.0, on);
 }
 
-static void img_written_core(vka_img *im, int color_level, int bc_mode, const bc_rect *rc, const char *file, int line) {   // bc_mode 0=full, 1=rect, 2=deferred
+static void img_written_core(vka_img *im, int color_level, int bc_mode, const bc_rect *rc, int alias_write, const char *file, int line) {   // bc_mode 0=full, 1=rect, 2=deferred
     if (!im) return;
     if (im->par) {
-        img_written_core(im->par, color_level >= 0 ? color_level + (int)im->lvk : -1, rc ? 0 : bc_mode, NULL, file, line);   // a level child's write syncs the parent whole (its rect's level is the parent's already)
+        img_written_core(im->par, color_level >= 0 ? color_level + (int)im->lvk : -1, rc ? 0 : bc_mode, NULL, 0, file, line);   // a level child's write syncs the parent whole (its rect's level is the parent's already)
         color_level = -1;   // the Vulkan subresource belongs to the parent
     }
     if (im->is_video) return;
@@ -1916,6 +2228,7 @@ static void img_written_core(vka_img *im, int color_level, int bc_mode, const bc
     im->gpu_owned = 1;
     if (!t_no_wr_stamp) vktl_gpu_wrote(&im->wr_last, &im->wr_run, vka_frame());   // drawn once or redrawn (vktl_gpu_redrawn, the pressure prune)
     tf_gpu_wrote_locked(im);   // (texture follow: the GPU-written ranges)
+    if (alias_write && atomic_load_explicit(&im->alias_ok, memory_order_relaxed)) alias_written_locked(im);
     im->last_fence = vka_fence_last();
     if (bc_mode == 0) bc_sync_queue_locked(im); // (PR #167)
     else if (bc_mode == 1) bc_sync_queue_rect_locked(im, rc);   // subregion BC alias sync
@@ -1931,12 +2244,13 @@ static void img_written_core(vka_img *im, int color_level, int bc_mode, const bc
     }
     pthread_mutex_unlock(&g_tmu);
 }
-void vka_img_written_at(vka_img *im, int color_level, const char *file, int line) { img_written_core(im, color_level, 0, NULL, file, line); }
+void vka_img_written_at(vka_img *im, int color_level, const char *file, int line) { img_written_core(im, color_level, 0, NULL, 1, file, line); }
+void vka_img_note_clear_at(vka_img *im, const char *file, int line) { img_written_core(im, -1, 0, NULL, 0, file, line); }
 void vka_img_written_rect_at(vka_img *im, int color_level, uint32_t lv, uint32_t l0, uint32_t nl, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const char *file, int line) {
     bc_rect rc = {lv, l0, nl, x, y, w, h};
-    img_written_core(im, color_level, 1, &rc, file, line);
+    img_written_core(im, color_level, 1, &rc, 1, file, line);
 }
-void vka_img_color_written_nobc_at(vka_img *im, int color_level, const char *file, int line) { img_written_core(im, color_level, 2, NULL, file, line); }
+void vka_img_color_written_nobc_at(vka_img *im, int color_level, const char *file, int line) { img_written_core(im, color_level, 2, NULL, 0, file, line); }
 
 // The format of the same texel size and channel layout in numeric class cls (0 float / unorm, 1 uint, 2 sint) for a view that reads a texture as another class, else UNDEFINED   // sampler chosen by the view format (vka_samp_id_rec is below, in place of vka_samp_id)
 VkFormat class_twin(VkFormat v, int cls) {

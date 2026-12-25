@@ -17,6 +17,7 @@ SOURCES = [ROOT / 'engine/gfx/nvn/nvn_tex.c', ROOT / 'engine/gfx/tex/nvn_deswizz
 
 PRELUDE = r'''
 #include <limits.h>
+#include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,16 +27,23 @@ PRELUDE = r'''
 
 #define VLOG(fmt, ...) ((void)sizeof(printf(fmt, __VA_ARGS__)))
 typedef struct { uint64_t serial; nvn_texdesc d; nvn_texlayout L; uint8_t *mem; void *pool; } tex_t;
-typedef struct { int gpu_owned; } vka_img;
+typedef struct { int gpu_owned, refs, holds; uint64_t alias_fence; } vka_img;
 static vka_img g_img; static int g_have_img, g_gpu_calls; static NVNcopyRegion g_gpu_r;
 static int vka_ok(void) { return 1; }
+// Another format's image over the same memory with a newer write (DM_VK_ALIAS_SYNC); off unless a case makes one
+static struct { int alias_sync; } V; static pthread_mutex_t g_tmu = PTHREAD_MUTEX_INITIALIZER;
+static vka_img g_alias, *g_gpu_im; static uint64_t g_queued;
+static void nvn_pool_use(int on) { (void)on; }
+static uint64_t vka_fence_queued(void) { return g_queued; }
+static vka_img *vka_alias_newer_locked(vka_img *im) { (void)im; return &g_alias; }
+static vka_img *vka_alias_first_src_locked(const tex_t *t) { (void)t; return &g_alias; }
 static vka_img *vka_tex_acquire(uint64_t serial) { (void)serial; return g_have_img ? &g_img : NULL; }
 static void vka_tex_drop(vka_img *im) { (void)im; }
 static int pool_sparse(void *pool) { (void)pool; return 0; }
 static void nvn_sparse_copy(void *pool, uint8_t *out, uint64_t a, uint64_t n) { (void)pool; (void)out; (void)a; (void)n; }
 static int rt_gpu(vka_img *im, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *dst, size_t row, size_t img, size_t wb, size_t hb, int nz) {
-    (void)im; (void)level; (void)layer0; (void)row; (void)img;
-    g_gpu_calls++; g_gpu_r = *r; memset(dst, 0x77, wb * hb * (size_t)nz); return 1;
+    (void)level; (void)layer0; (void)row; (void)img;
+    g_gpu_im = im; g_gpu_calls++; g_gpu_r = *r; memset(dst, 0x77, wb * hb * (size_t)nz); return 1;
 }
 '''
 
@@ -87,6 +95,16 @@ static void gpu(tex_t *t, NVNcopyRegion r, int x, int y, int w, int h) {
     free(dst);
 }
 
+// The newest write is another format's image: read from it once its write is submitted, else as without it
+static void alias(uint64_t fence, int have_img, int from_alias) {
+    tex_t *t = make(1, NVN_FORMAT_RGBA8, 0, 64, 64, 1, 0); NVNcopyRegion r = {3, 5, 0, 7, 1, 0};
+    uint8_t *dst = calloc(1, dst_size(t, r));
+    V.alias_sync = 1; g_queued = 5; g_alias.alias_fence = fence; g_have_img = have_img; g_img.gpu_owned = 0; g_gpu_calls = 0;
+    gpb_read_texels(t, 0, 0, &r, dst, g_row, g_pitch);
+    if (g_gpu_calls != from_alias || (from_alias && g_gpu_im != &g_alias)) { fprintf(stderr, "copies %d\n", g_gpu_calls); exit(5); }
+    free(dst);
+}
+
 int main(int argc, char **argv) {
     const char *c = argc > 1 ? argv[1] : "";
     if (!strcmp(c, "2d_x_past_width")) refused(make(1, NVN_FORMAT_RGBA8, 0, 64, 64, 1, 0), (NVNcopyRegion){60, 63, 0, 16, 1, 0}, 0);
@@ -103,6 +121,9 @@ int main(int argc, char **argv) {
     else if (!strcmp(c, "gpu_bc_edge_clamped")) gpu(make(1, NVN_FORMAT_RGBA_DXT1, 0, 6, 6, 1, 0), (NVNcopyRegion){4, 4, 0, 4, 4, 1}, 4, 4, 2, 2);
     else if (!strcmp(c, "gpu_bc_unaligned_offset")) gpu(make(1, NVN_FORMAT_RGBA_DXT1, 0, 64, 64, 1, 0), (NVNcopyRegion){2, 0, 0, 4, 4, 1}, 0, 0, 0, 0);
     else if (!strcmp(c, "gpu_bc_partial_extent")) gpu(make(1, NVN_FORMAT_RGBA_DXT1, 0, 64, 64, 1, 0), (NVNcopyRegion){0, 0, 0, 6, 4, 1}, 0, 0, 0, 0);
+    else if (!strcmp(c, "alias_newer")) alias(5, 1, 1);
+    else if (!strcmp(c, "alias_no_image")) alias(5, 0, 1);
+    else if (!strcmp(c, "alias_not_submitted")) alias(6, 1, 0);
     else { fprintf(stderr, "unknown case %s\n", c); return 1; }
     return 0;
 }
@@ -110,7 +131,8 @@ int main(int argc, char **argv) {
 
 CASES = ['2d_x_past_width', '3d_z_past_depth', 'array_layer_past_layers', 'bc_x_past_width', '2d_huge_negative_x',
          'linear_negative_x', 'gpu_x_past_width', 'whole_level', 'linear_row', 'bc_partial_block_edge', 'gpu_aligned',
-         'gpu_bc_edge_clamped', 'gpu_bc_unaligned_offset', 'gpu_bc_partial_extent']
+         'gpu_bc_edge_clamped', 'gpu_bc_unaligned_offset', 'gpu_bc_partial_extent', 'alias_newer', 'alias_no_image',
+         'alias_not_submitted']
 
 
 @unittest.skipUnless(shutil.which('cc'), 'needs a C compiler')
