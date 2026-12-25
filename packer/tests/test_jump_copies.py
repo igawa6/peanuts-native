@@ -209,7 +209,32 @@ class IndexCopiedBeforeCheck(unittest.TestCase):
                 self.assertIsNone(scope['check_before_copy'](ins, ins, ins[9], {'w18'}, 'x9'))
         self.assertIs(scope['check_before_copy'](ins := [p for i, w in enumerate(words) for p in md.disasm(struct.pack('<I', w), 4 * i)], ins, ins[9], {'w18'}, 'x9'), ins[5])
 
-    def test_source_and_index_must_remain_unchanged(self):
+    def test_store_between_check_and_its_branch(self):
+        # Brothers: A Tale of Two Sons main+0x50733c: cmp w3,#4; str w6,[x18]; b.hi. A store keeps the flags
+        table = 0x4140
+        words = [mov(18, 17, False)] + [NOP] * 4
+        at = len(words) * 4
+        words += [0x7100123f, 0xf9000246, bhi(at + 8, at + 32), ADRP(9, at + 12, table), ADDI(9, 9, table & 0xfff),
+                  0xb8b27932, ADDR(18, 18, 9), BR(18), RET]
+        for i in range(5): struct.pack_into('<i', IMG, table + 4 * i, at + 32 - table)
+        md = Cs(CS_ARCH_ARM64, CS_MODE_ARM); md.detail = True
+        ins = [p for i, w in enumerate(words) for p in md.disasm(struct.pack('<I', w), 4 * i)]
+        j = next(i for i, p in enumerate(ins) if p.mnemonic == 'br')
+        self.assertEqual(scope['jump_offsets'](ins, j, copy_first=True, far_base=True), [at + 32] * 5)
+        self.assertIsNotNone(scope['check_before_copy'](ins, ins, ins[10], {'w18'}, 'x9'))
+        # Only stores are read through, and at most four of them
+        for slot, word in ((6, NOP), (6, 0xaa1203e6), (6, 0x910043e6)):   # nothing; mov w6, w18; add x6, sp, #0x10
+            with self.subTest(slot=slot, word=hex(word)):
+                changed = list(words); changed[slot] = word
+                ins = [p for i, w in enumerate(changed) for p in md.disasm(struct.pack('<I', w), 4 * i)]
+                self.assertIsNone(scope['check_before_copy'](ins, ins, ins[10], {'w18'}, 'x9'))
+        five = [mov(18, 17, False)] + [NOP] * 4
+        five += [0x7100123f] + [0xf9000246] * 5 + [bhi(44, 68), ADRP(9, 48, table), ADDI(9, 9, table & 0xfff),
+                                                       0xb8b27932, ADDR(18, 18, 9), BR(18), RET]
+        for i in range(5): struct.pack_into('<i', IMG, table + 4 * i, 68 - table)
+        ins = [p for i, w in enumerate(five) for p in md.disasm(struct.pack('<I', w), 4 * i)]
+        self.assertIsNone(scope['check_before_copy'](ins, ins, ins[14], {'w18'}, 'x9'))
+
         for reg in (17, 18):
             with self.subTest(reg=reg):
                 self.assertIsNone(self.run_site([NOP] * 65 + [mov(reg, 0, False)])[0])
