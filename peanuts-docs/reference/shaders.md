@@ -2372,6 +2372,17 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Found on:** [Xenoblade Chronicles 2](../../games/0100E95004038000/README.md) (12,028/12,028 built in 26.9 s, 0 discarded), [Xenoblade Chronicles: Definitive Edition](../../games/0100FF500E34A000/README.md) (10,681/10,681 in 29.7 s, 0 discarded), and [Xenoblade Chronicles 3](../../games/010074F013262000/README.md) (17,648/17,648 in 154.3 s, 0 discarded) on AYN Thor and Odin 2 (Turnip 27.0.0-R2).
 - **Check:** `python engine/peanuts/profile/gen_runtime_profile.py check-all` and `c-regions --check` (the field, its define and the dumps generated from `SCALAR`/`LAYOUT`). A profile without the row keeps the old guess (`near = 0`), so a `depth_mode gl` game needs the row stated.
 
+### Saber Swarm SDC shader caches
+
+- **Symptom:** shader splitting misses NVN shaders packed in Saber Swarm caches.
+- **Cause:** the files index compressed blocks and shader records. Scanning for shader magic in the compressed data misses the records.
+- **Fix:** detect the index and zlib streams from the bytes, bound each record by its index, and read the NVN control and code spans. Probe loose files and nested archive members.
+  SnowRunner's prebuild files (`common_nx64_*.sdc`) are the same indexed layout. Its compiled cache (`shadercachenx.sdc`) has no index: u32 20230112,
+  u32 stream length, u32 inflated length, then one zlib stream whose records lie between metadata, each behind a u32 of its own length. `ssr_sdc.py`
+  decodes each layout on its own and checks every record with one NVN record check (`sdc_record`); a recognized record that does not check skips its cache.
+- **Found on:** World War Z (`010099F013898000`); SnowRunner 1.0.38 (`0100FBD013AB6000`, v2228224): 4,957 shaders from `paks/shader.pak`, 2,048
+  records from 9 prebuild files and 2,930 from the compiled cache, the same keys as the shader table that booted it on a Retroid Pocket 6.
+
 ### Scrambled ZIP shader archive (Data/Shaders/Shader.dat)
 
 <!-- an entry of this fork. -->
@@ -2406,3 +2417,10 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Fix:** at a sticky restart after a native crash `PackService` reads the abort message from the crash's tombstone (`BuildWatch.abortMessage`, field 14 of `tombstone.proto`), lowers the workers when it says out of memory or no memory, and writes the message into the step log. `ended with exit code -9` is a kill (`ID_KILLED`), and a step that fails as `ID_MEMORY` or `ID_KILLED` raises the level before Retry. The level halves the workers at most three times (`BuildMemory.plan`, never under one), and a step Android ends more than `MAX_STARTS` times still fails, so another native crash still stops the build.
 - **Check:** `python3 -m unittest packer/tests/test_android_exitnotice.py packer/tests/test_android_preparetext.py tests/test_build_queue.py` (with a JDK).
 - **Found on:** Batman: Arkham Asylum (`0100E870163CA000`, GitHub issues #2563 and #2600), Retroid Pocket 6 with 12 GB and 8 GB.
+
+### Stored ZIP shader members with trailing alignment padding
+
+- **Symptom:** a stored ZIP member fails to open during shader splitting because the member's sizes differ.
+- **Cause:** the stored extent includes alignment bytes beyond the declared size. A size mismatch can also signal a Viper LZ4 member.
+- **Fix:** accept the declared-size prefix when its CRC matches the directory entry. Otherwise pass the stored bytes to the Viper decoder.
+- **Found on:** World War Z (`010099F013898000`).
