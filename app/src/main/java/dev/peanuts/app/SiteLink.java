@@ -39,7 +39,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /**
- * The peanuts-native.dev device link (BuildConfig.NX_SITE_LINK, off by default): one link a Peanuts user on this phone, one site account may link many.
+ * The peanuts-native.dev device link (BuildConfig.NX_SITE_LINK, on in a release only): one link a Peanuts user on this phone, one site account may link many.
  * Link asks the site for a code, makes an EC P-256 key in the Android Keystore (TEE) whose attestation carries the site's nonce, sends that certificate chain
  * once, shows the code to approve at peanuts-native.dev/link, and polls for the token. The token lives in an AES-GCM record (files/site/&lt;uid&gt;.acct,
  * under a Keystore key; left out of backups by data_extraction_rules.xml); the signing key never leaves the Keystore. Every call with the token is signed
@@ -54,7 +54,7 @@ final class SiteLink {
     private static final String DIR = "site", RECORDS_KEY = "peanuts_site_records", PREFS = "peanuts_site";
     private static final Handler UI = new Handler(Looper.getMainLooper());
 
-    /** The build has the site link (-PnxSiteLink=true) */
+    /** The build has the site link: a release, or -PnxSiteLink=true */
     static boolean on() { return BuildConfig.NX_SITE_LINK; }
 
     static boolean user(String uid) { return uid != null && uid.matches("[0-9a-f]{32}"); }

@@ -60,6 +60,16 @@ Share log sends the newest log, and the next start of the game writes a new one.
 
 When a game has a game log and a build log, Share log asks which: **Newest game run** or **Newest build**, each with when it happened and how it ended, for example "Stopped today at 14:32 after 18 min". For a problem while playing, pick **Newest game run**.
 
+### Send a report to peanuts-native.dev
+
+The app can send a report with its log to [peanuts-native.dev](https://peanuts-native.dev) by itself, from the official release:
+
+1. Settings › App › Account › **peanuts-native.dev** links the app once: sign in on the site and approve the code the app shows.
+2. Settings › Help › **Send log** opens a report with the newest log. The Peanuts tab of the Quick menu, the "Game stopped" notice and a failed build's notification open one too.
+3. Say how the game runs. **What is sent** lists everything before it goes. Without a connection the report waits and is sent later.
+
+**My reports**, in Account, shows the replies. **Unlink** ends the link. Nothing is sent unless you send a report.
+
 ### Where the logs are
 
 The app keeps its logs in its own folder on the device's storage, `Android/data/dev.nxnative.android.peanuts/files/logs/`. Share log is the easy way to get them.
