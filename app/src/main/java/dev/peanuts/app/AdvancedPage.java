@@ -41,6 +41,21 @@ final class AdvancedPage {
         content.addView(Ui.header(a, Ui.back(a, v -> back.run()), "Advanced", name, reset));
         Ui.add(content, Ui.small(a, titleId == null ? "Every switch starts at Auto: nothing is written and the app decides. A change applies at the next start; a line in env.txt or Extra environment wins."
                 : "For " + name + " only; these win over Settings > Advanced. Auto writes nothing. A change applies at the next start."), 6);
+        if (titleId == null) {
+            boolean povaOn = "1".equals(AdvancedSettings.own(a, "DM_VK_PSO_SLOTS", null));
+            TextView pova = pill(a, povaOn ? "Pova 7 Mode · ON" : "Pova 7 Mode · OFF", v -> {
+                boolean enable = !"1".equals(AdvancedSettings.own(a, "DM_VK_PSO_SLOTS", null));
+                AdvancedSettings.set(a, "DM_VK_PSO_SLOTS", null, enable ? "1" : null);
+                android.widget.Toast.makeText(a, enable
+                        ? "Pova 7 Mode applied: background shader builds one at a time."
+                        : "Pova 7 Mode off: pipeline builds return to Auto.", android.widget.Toast.LENGTH_SHORT).show();
+                build(a, content, titleId, name, back);
+            });
+            LinearLayout.LayoutParams pp = Ui.wrap();
+            pp.topMargin = Ui.dp(a, 2);
+            Ui.add(content, pova, 6);
+            Ui.add(content, Ui.small(a, "Limits background Vulkan pipeline compilation to one job to reduce competing work on Mali. Shader warming may take longer; applies live at the next refresh."), 4);
+        }
         EditText q = new EditText(a);
         q.setHint("Search a name, a symptom or DM_...");
         q.setTextSize(15);
