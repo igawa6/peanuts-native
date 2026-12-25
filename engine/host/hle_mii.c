@@ -1,17 +1,19 @@
 // Mii service layer (nn::mii::Database, the Mii editor applet). On hardware Database talks to the mii:u service (an IDatabaseService the SDK keeps at Database +0) and AppendMii /
-// ShowMiiEdit start the MiiEdit library applet; the host has neither. It answers as a console with no Mii of its own: the six default Miis, an empty database, and the editor cancelled.
+// ShowMiiEdit start the MiiEdit library applet; the host has neither. It answers as a console with no Mii of its own: the six default Miis and a database of the player's own Miis
+// plus the ones AppendMii adds, a default Mii named "Player" appended with its index; ShowMiiEdit succeeds without changing the database.
 // Mario Kart 8 Deluxe (SDK 4.4.0) initializes a Database at boot (mii:e and mii:u were the first services it opened itself) and builds 12 random Miis for its title screen's demo race; their
 // heads are drawn by the SDK's Mii rendering code linked into main, from the MiiModel system data (the host's stand-in below, mounted by hle_fs.c MountSystemData).
 // The CharInfo the host builds (0x58 bytes) is the system's default Mii as the mii service's StoreData::BuildDefault makes it: the 3DS-era default parameters, with the colours converted to
-// the Switch's common colour indices (hair 1, eyes 8, mouth 19, glasses 8), a create ID of UUID version 4 (fixed for each default Mii, fresh for a random one) and the nickname "no name";
+// the Switch's common colour indices (hair 1, eyes 8, mouth 19, glasses 8), a create ID of UUID version 4 (fixed for each default Mii, fresh for a random one) and the nickname "no name"
+// (an appended Mii is named "Player" and its create ID is derived from its slot, so the same database state gives the same Mii);
 // every field is within CharInfoRaw::Verify's ranges (SDK 4.4.0 sdk+0x1b68c8), so CharInfoAccessor::IsValid accepts it.
 #include "hle.h"
+#include <stdatomic.h>
 #include <sys/stat.h>
 
 uint64_t dm_entropy64(void);
 
 #define MII_RES_NOT_FOUND 0x87Eu        // nn::mii module 126, description 4
-#define MII_RES_CANCELED 0xE7Eu         // description 7: the player closed the applet (the SDK's ShowMiiEdit treats it as success)
 #define MII_RES_TEST_MODE 0x1987Eu      // description 204: importing a database needs the system's test mode
 
 typedef struct __attribute__((packed)) {
@@ -82,18 +84,17 @@ static void mii_default(mii_charinfo *c, int gender, int index) {
 }
 
 // The object keeps its service pointer at +0, which the constructor zeroes and the destructor releases through its vtable when set; the host never sets it
-HLE_FORCE_BIG("_ZN2nn3mii8Database10InitializeEv", "mii:u service; the host's database: the six default Miis, none of the console's own", Result, h_mii_Init, void *self) {   // big stack (LOG, fopen)
-    (void)self; LOG("mii: Database::Initialize (the six default Miis, none of the console's own)"); return RES_OK;
+HLE_FORCE_BIG("_ZN2nn3mii8Database10InitializeEv", "mii:u service; the six default Miis and the player's own Miis", Result, h_mii_Init, void *self) {   // big stack (LOG, fopen)
+    (void)self; LOG("mii: Database::Initialize (the six default Miis and the player's own Miis)"); return RES_OK;
 }
 HLE_FORCE("_ZN2nn3mii8Database8FinalizeEv", "mii:u service; nothing to release", void, h_mii_Fin, void *self) { (void)self; }
 HLE_FORCE("_ZNK2nn3mii8Database11IsAvailableEv", "mii:u service; always available", int, h_mii_Avail, const void *self) { (void)self; return 1; }
-HLE_FORCE("_ZN2nn3mii8Database9IsUpdatedEi", "mii:u service; the empty database never changes", int, h_mii_Updated, void *self, int src) { (void)self; (void)src; return 0; }
-HLE_FORCE("_ZNK2nn3mii8Database14IsFullDatabaseEv", "mii:u service; empty, so not full", int, h_mii_Full, const void *self) { (void)self; return 0; }
+HLE_FORCE("_ZN2nn3mii8Database9IsUpdatedEi", "mii:u service; no background update to the database", int, h_mii_Updated, void *self, int src) { (void)self; (void)src; return 0; }
 // the player's own Miis, made in the Android app's Settings › Miis (dev.peanuts.mii.MiiStore) and handed over as DM_MII_DB=<file>: "PNMII1\0\0", a u32
 // count, then that many 0x58-byte CharInfo records. They are the console's database (source 1): Database::Get lists them before the six default Miis, GetIndex and
 // UpdateLatest find them by create ID. A record that fails the ranges CharInfoRaw::Verify checks is skipped (a game's CharInfoAccessor::IsValid would refuse it)
 enum { MII_DB_MAX = 100 };
-static mii_charinfo g_mii_db[MII_DB_MAX]; static int g_mii_db_n;   // 0 until mii_db_load publishes it
+static mii_charinfo g_mii_db[MII_DB_MAX]; static _Atomic int g_mii_db_n;   // 0 until mii_db_load publishes it
 static int mii_ok(const mii_charinfo *c) {
     static const struct { uint8_t off, max; } r[] = {
         {38, 3}, {39, 11}, {40, 1}, {41, 127}, {42, 127}, {43, 1}, {44, 3}, {45, 11}, {46, 9}, {47, 11}, {48, 11}, {49, 131}, {50, 99}, {51, 1},
@@ -109,8 +110,8 @@ static int mii_ok(const mii_charinfo *c) {
 static pthread_once_t g_mii_once = PTHREAD_ONCE_INIT;
 static void mii_db_load(void) {
     int n_ok = 0;
-    const char *path = getenv("DM_MII_DB"); if (!path || !*path) { g_mii_db_n = 0; return; }
-    FILE *f = fopen(path, "rb"); if (!f) { if (errno != ENOENT) LOG("[RED] mii: cannot open DM_MII_DB %s: %s", path, strerror(errno)); g_mii_db_n = 0; return; }   // no file yet: no Miis of the player's
+    const char *path = getenv("DM_MII_DB"); if (!path || !*path) { atomic_store(&g_mii_db_n, 0); return; }
+    FILE *f = fopen(path, "rb"); if (!f) { if (errno != ENOENT) LOG("[RED] mii: cannot open DM_MII_DB %s: %s", path, strerror(errno)); atomic_store(&g_mii_db_n, 0); return; }   // no file yet: no Miis of the player's
     uint8_t h[12]; uint32_t n = 0;
     if (fread(h, 1, 12, f) == 12 && !memcmp(h, "PNMII1\0\0", 8)) {
         memcpy(&n, h + 8, 4);
@@ -121,15 +122,16 @@ static void mii_db_load(void) {
     } else LOG("[RED] mii: DM_MII_DB %s is not a Mii file", path);
     fclose(f);
     LOG("mii: %d of the player's own Miis (DM_MII_DB)", n_ok);
-    g_mii_db_n = n_ok;   // published last
+    atomic_store(&g_mii_db_n, n_ok);   // published last
 }
-static int mii_db(void) { pthread_once(&g_mii_once, mii_db_load); return g_mii_db_n; }
+static int mii_db(void) { pthread_once(&g_mii_once, mii_db_load); return atomic_load(&g_mii_db_n); }
 static int mii_db_find(const void *info) {
     for (int i = 0; info && i < mii_db(); i++) if (!memcmp(g_mii_db[i].create_id, info, 16)) return i;
     return -1;
 }
+HLE_FORCE_BIG("_ZNK2nn3mii8Database14IsFullDatabaseEv", "mii:u service; full at 100 Miis", int, h_mii_Full, const void *self) { (void)self; return mii_db() >= MII_DB_MAX; }   // big stack (LOG, fopen)
 
-// Source flags: 1 the console's database (empty here), 2 the six default Miis every console has. Mario Kart 8 Deluxe asks for the defaults with room for 6 and never reads the count
+// Source flags: 1 the console's database (the player's own Miis and the ones AppendMii adds), 2 the six default Miis every console has. Mario Kart 8 Deluxe asks for the defaults with room for 6 and never reads the count
 // (main+0x81e954): its boot-time list of Mii icons (main+0x419dc8) builds a head for each of the six, and zeroed entries failed the model's CharInfo check
 enum { MII_SRC_DATABASE = 1, MII_SRC_DEFAULT = 2, MII_DEFAULTS = 6 };
 static int mii_get(void *buf, int n, int src, size_t stride) {
@@ -170,7 +172,8 @@ HLE_FORCE("_ZN2nn3mii8Database11BuildRandomEPNS0_8CharInfoERKNS0_10RandomDescE",
 HLE_FORCE("_ZNK2nn3mii8Database12BuildDefaultEPNS0_8CharInfoEi", "mii:u service; default Mii <index>", Result, h_mii_Default, const void *self, mii_charinfo *out, int index) {
     (void)self; mii_default(out, index >= 3, index < 0 || index >= MII_DEFAULTS ? 0 : index); return RES_OK;
 }
-HLE_FORCE("_ZN2nn3mii8Database6FormatEv", "mii:u service; the database is already empty", Result, h_mii_Format, void *self) { (void)self; return RES_OK; }
+// Format is a test-mode call on the console: the host leaves the database as it is (the player's own Miis and the ones AppendMii adds)
+HLE_FORCE("_ZN2nn3mii8Database6FormatEv", "mii:u service; Format is not supported: the database is left as it is", Result, h_mii_Format, void *self) { (void)self; return RES_OK; }
 HLE_FORCE_BIG("_ZN2nn3mii8Database6ImportEPKvm", "mii:u service; importing needs the system's test mode", Result, h_mii_Import, void *self, const void *p, size_t n) {   // big stack (LOG, fopen)
     (void)self; (void)p; LOG("[RED] mii: Database::Import of %zu bytes refused (the host has no test mode)", n); return MII_RES_TEST_MODE;
 }
@@ -232,6 +235,29 @@ int dm_mii_standin(const char *dir) {   // written once per process (the query a
     return ok;
 }
 
-// The Mii editor (MiiEdit library applet): the player closed it without adding a Mii
-HLE_FORCE_BIG("_ZN2nn3mii9AppendMiiEPi", "MiiEdit applet; cancelled", Result, h_mii_Append, int *index) { DM_APPLET("Mii editor"); (void)index; LOG("mii: AppendMii (the host has no Mii editor: cancelled)"); return MII_RES_CANCELED; }   // big stack (DM_APPLET logs; a game thread's small stack overflowed in AppendMii)
+static pthread_mutex_t g_mii_append_mu = PTHREAD_MUTEX_INITIALIZER;
+// AppendMii's Mii: a deterministic default Mii named "Player" for database slot `slot` (same state and slot give the same Mii; no entropy)
+static void mii_appended(mii_charinfo *c, int slot) {
+    mii_default(c, 0, MII_DEFAULTS + slot);
+    memset(c->nickname, 0, sizeof c->nickname);
+    static const char name[] = "Player";
+    for (size_t i = 0; i < sizeof name - 1; i++) c->nickname[i] = (uint16_t)name[i];
+}
+// The Mii editor (MiiEdit library applet): AppendMii appends a default Mii and returns its database index (ShowMiiEdit succeeds without changing the database)
+HLE_FORCE_BIG("_ZN2nn3mii9AppendMiiEPi", "MiiEdit applet; appends a default Mii (the host has no Mii editor)", Result, h_mii_Append, int *index) {   // big stack (DM_APPLET logs; a game thread's small stack overflowed in AppendMii)
+    DM_APPLET("Mii editor");
+    pthread_mutex_lock(&g_mii_append_mu);
+    int n = mii_db();
+    if (n >= MII_DB_MAX) {
+        pthread_mutex_unlock(&g_mii_append_mu);
+        LOG("[RED] mii: AppendMii (the Mii database holds the maximum of %d Miis)", MII_DB_MAX);
+        return RES_FAIL;
+    }
+    mii_appended(&g_mii_db[n], n);
+    atomic_store(&g_mii_db_n, n + 1);
+    pthread_mutex_unlock(&g_mii_append_mu);
+    if (index) *index = n;
+    LOG("mii: AppendMii (the host has no Mii editor: a default Mii was returned)");
+    return RES_OK;
+}
 HLE_FORCE_BIG("_ZN2nn3mii11ShowMiiEditEv", "MiiEdit applet; closed at once", Result, h_mii_Edit, void) { DM_APPLET("Mii editor"); LOG("mii: ShowMiiEdit (the host has no Mii editor)"); return RES_OK; }   // big stack (DM_APPLET logs; a game thread's small stack overflowed in AppendMii)
