@@ -1415,10 +1415,24 @@ static void placed_line(uint64_t tot) {
     VLOG("%.2f GiB of memory pools is placed Vulkan memory (%d pools whole, %d by parts; %d pools, %.2f GiB not placed: no GPU address taken in them yet)", tot / 1073741824.0, n - nl, np, nl, lb / 1073741824.0);
 }
 static void maps_start(void);
+// a pool the part minimum makes one placed by parts is placed whole when the phone has the room (vka_place.h vka_place_whole_by_mem): DM_VK_PLACE_WHOLE_PCT (read
+// once; 25 by default, 0 = by parts as before) percent of what MemAvailable holds past the texture cache's reserve, read when the pool is made. A DM_VK_PLACE_PART_MB
+// that is set decides alone
+static int whole_by_mem(const void *mem, uint64_t size) {
+    static int pct = -1, fixed = -1;
+    if (pct < 0) { char e[32]; fixed = vka_env_str("DM_VK_PLACE_PART_MB", e, sizeof e) && e[0]; int64_t v = VKA_ENV("DM_VK_PLACE_WHOLE_PCT", 25); pct = v < 0 ? 0 : v > 100 ? 100 : (int)v; }
+    if (fixed || !pct || (V.max_alloc && size > V.max_alloc)) return 0;   // (larger than one allocation: placed whole it would be pieces, and a range across two is never joined)
+    uint64_t av = 0, res = 0; int pr = 0; vka_tex_join_mem(&av, &res, &pr);
+    int w = vka_place_whole_by_mem(size, av, res, pr, (unsigned)pct);
+    static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8)
+        VLOG("memory pool %p+%#llx (%llu MiB, past the part minimum): placed %s: %llu MiB available, the texture cache's reserve %llu MiB%s (DM_VK_PLACE_WHOLE_PCT=%d)", mem, (unsigned long long)size,
+             (unsigned long long)(size >> 20), w ? "whole, the phone has the room" : "by parts", (unsigned long long)(av >> 20), (unsigned long long)(res >> 20), pr ? ", memory under pressure" : "", pct);
+    return w;
+}
 void gpb_pool_add(const void *mem, uint64_t size) {
     vka_init(); swap_hooks(); maps_start();
     int placed = 0, lazy = 0, part = 0; uint64_t t0 = mono_ns(); seglist l = {0};
-    if (can_place(size)) { lazy = 1; part = vkp_by_parts(size, part_min(), part_gran()); }
+    if (can_place(size)) { lazy = 1; part = vkp_by_parts(size, part_min(), part_gran()) && !whole_by_mem(mem, size); }   // whole_by_mem
     else placed = vka_addr((uintptr_t)mem, size, NULL, NULL, NULL);   // the selftest's mapped allocation
     pthread_mutex_lock(&g_pmu);
     if (g_npool == g_poolcap) {
@@ -1480,7 +1494,7 @@ static void parts_mark(pool_ent *p, uintptr_t lo, uintptr_t hi) {   // caller ho
 // 0 = no joins). Only segments the pool alone holds are joined (a segment shared with another pool keeps its own memory). Pools placed whole after parts are not
 // joined either (a whole-pool ask: every range across the parts' ends; their bytes would be the whole pool twice)
 enum { NJOIN = 32 };
-static struct { uint64_t id; uintptr_t a, e; const char *why; } g_join[NJOIN];   // the asks across parts, by pool (under g_pmu)
+static struct { uint64_t id; uintptr_t a, e; const char *why; uintptr_t xa, xe; } g_join[NJOIN];   // the asks across parts, by pool (under g_pmu)   // [xa, xe): the ask with what was placed ahead of its run (join_ahead_place), [a, e) when none
 static int g_njoin; static _Atomic int g_join_n;   // (g_join_n: the count, read without the lock by vka_mem_join_due)
 // The cap is measured (vka_place.h vkp_join_cap_auto): half of what MemAvailable holds past the texture cache's reserve when the join is decided, 256 to 2048 MiB, and
 // 256 MiB while memory is under pressure as the texture cache reads it (vka_tex.c vka_tex_join_mem), read again at most every 500 ms (joins are rare).
@@ -1521,14 +1535,27 @@ static uint64_t join_cap_m(join_mem_t *m) {
     return j.cap;
 }
 static uint64_t join_cap(void) { return join_cap_m(NULL); }
+// joining ahead (vka_place.h vka_place_join_ahead): how much is placed and joined ahead of a run of at least VKP_JOIN_AHEAD_MIN_MB, in percent of the run
+// (DM_VK_JOIN_AHEAD_PCT, read once; 50 by default, 0 = off, at most 400)
+static unsigned join_ahead_pct(void) {
+    static int v = -1;
+    if (v < 0) { int64_t e = VKA_ENV("DM_VK_JOIN_AHEAD_PCT", 50); v = e < 0 ? 0 : e > 400 ? 400 : (int)e; if (v != 50) VLOG("DM_VK_JOIN_AHEAD_PCT=%d: joins of parts take %d%% of the run ahead of it%s", v, v, v ? "" : " (off)"); }
+    return (unsigned)v;
+}
 static const char *join_cap_why(const join_mem_t *m) {
     return !join_measured() ? "more than DM_VK_PLACE_JOIN_MB" : m->pressed ? "more than 256 MiB while memory is under pressure (DM_VK_PLACE_JOIN_MB)"
          : "more than half the memory available past the texture cache's reserve (DM_VK_PLACE_JOIN_MB)";
 }
-static int join_queue(uint64_t id, uintptr_t a, uintptr_t e, const char *why) {   // caller holds g_pmu; 0 = not queued
-    for (int j = 0; j < g_njoin; j++) if (g_join[j].id == id && g_join[j].a == a && g_join[j].e == e) return 1;   // (queued already)
+static int join_queue_x(uint64_t id, uintptr_t a, uintptr_t e, uintptr_t xa, uintptr_t xe, const char *why);   // with the range placed ahead
+static int join_queue(uint64_t id, uintptr_t a, uintptr_t e, const char *why) { return join_queue_x(id, a, e, a, e, why); }
+static int join_queue_x(uint64_t id, uintptr_t a, uintptr_t e, uintptr_t xa, uintptr_t xe, const char *why) {   // caller holds g_pmu; 0 = not queued
+    for (int j = 0; j < g_njoin; j++) if (g_join[j].id == id && g_join[j].a == a && g_join[j].e == e) {   // (queued already)
+        if (xa < g_join[j].xa) g_join[j].xa = xa;
+        if (xe > g_join[j].xe) g_join[j].xe = xe;
+        return 1;
+    }
     if (!join_cap() || g_njoin == NJOIN) return 0;
-    g_join[g_njoin++] = (typeof(g_join[0])){id, a, e, why}; atomic_store(&g_join_n, g_njoin);
+    g_join[g_njoin++] = (typeof(g_join[0])){id, a, e, why, xa, xe}; atomic_store(&g_join_n, g_njoin);
     return 1;
 }
 // targeted cross-pool segment joins for virtual-pool buffers spanning contiguous physical pools (with gen-keyed refusal cache)
@@ -1592,6 +1619,29 @@ static void join_placed(const pool_ent *p, uintptr_t a, uintptr_t e, const char 
 // joins for textures, each join longer than the last (17 to 84 ms of a frame), until one more was past DM_VK_PLACE_JOIN_MB and refused ([RED] … which are not joined).
 // A command that names an address in the range still asks with join (gpb_pool_need), and joins its own range then
 static void pool_need(const void *addr, uint64_t len, const char *why, int join);
+// joining ahead (vka_place.h vka_place_join_ahead). An ask [sa, se) of pool *pe lies across its parts and will be joined: when the run of segments it lies in is
+// large, the granules ahead of the run are placed too (here, on the asking thread, as any part: a give-back over them is waited for with g_pl dropped, as cover does
+// everywhere, which the replay thread's join must not do), and the join is queued over the run with them ([*xa, *xe)), so a stream of buffers across the run's growing
+// end does not copy the whole run again for every granule: NieR:Automata's 1.3 GiB pool joined 304, 320, 336 and 352 MiB runs while an area streamed in, and its frames
+// hitched 349 to 1366 ms. Only a run of placed parts this pool alone holds (no exported alias, no part shared with another pool). vka_mem_join_due joins the run with
+// what is ahead when it can, else the ask's own run as before. Caller holds g_pl; *mine, *lg, *tot as place_pool's; returns 1 when [*alo, *ahi) is placed
+static int join_ahead_place(const pool_ent *pe, uintptr_t sa, uintptr_t se, seglist *l, int *lg, uint64_t *tot, uint64_t *mine, uintptr_t *xa, uintptr_t *xe, uintptr_t *alo, uintptr_t *ahi) {
+    int k0, k1; unsigned pct = join_ahead_pct();
+    if (!pct || !pe->part || vkp_join(g_sg, sizeof *g_sg, g_nsg, sa, se, &k0, &k1) < 2) return 0;
+    for (int k = k0; k <= k1; k++) if (g_sg[k].fd_alias || g_sg[k].refs != 1 || !sl_has(l, g_sg[k].lo)) return 0;
+    uint64_t cap = join_cap(), acap = V.max_alloc && V.max_alloc < cap ? V.max_alloc : cap, lo, hi;
+    uintptr_t jlo = g_sg[k0].lo, jhi = g_sg[k1].hi;
+    if (!vka_place_join_ahead(pe->mem, pe->size, jlo, jhi, g_sg[k1].hi - g_sg[k1].lo <= g_sg[k0].hi - g_sg[k0].lo, part_gran(), acap, (uint64_t)VKP_JOIN_AHEAD_MIN_MB << 20, pct, &lo, &hi)) return 0;
+    uint64_t m = 0, t0 = mono_ns(); int lg2 = 0;
+    int ok = place_pool(lo, hi - lo, l, &lg2, tot, &m);
+    *mine += m; *lg |= lg2;
+    if (ok) { *alo = lo; *ahi = hi; *xa = lo < sa ? lo : sa; *xe = hi > se ? hi : se; }
+    static _Atomic int n; if (atomic_fetch_add(&n, 1) < 16)
+        VLOG("memory pool %#lx+%#llx (placed by parts): a run of %llu MiB to join; %#lx+%#lx ahead of it placed too (%.0f MiB new, %.1f ms%s), to join with it (DM_VK_JOIN_AHEAD_PCT=%u)",
+             (unsigned long)pe->mem, (unsigned long long)pe->size, (unsigned long long)((jhi - jlo) >> 20), (unsigned long)lo, (unsigned long)(hi - lo), m / 1048576.0, (mono_ns() - t0) / 1e6,
+             ok ? "" : "; not all placed: the run is joined alone", pct);
+    return ok;
+}
 void gpb_pool_need(const void *addr, uint64_t len, const char *why) { pool_need(addr, len, why, 1); }
 void gpb_pool_place(const void *addr, uint64_t len, const char *why) { pool_need(addr, len, why, 0); }
 static void pool_need(const void *addr, uint64_t len, const char *why, int join) {
@@ -1624,8 +1674,10 @@ static void pool_need(const void *addr, uint64_t len, const char *why, int join)
         uintptr_t sa = a > pe.mem ? a : pe.mem, se = e < pe.mem + pe.size ? e : pe.mem + pe.size;   // the ask in the pool
         pthread_mutex_lock(&g_pl);
         int placed = place_pool(plo, phi - plo, &l, &lg, &tot, &mine);
-        vkpg_ask(&g_pg, why, mine);   // (g_pl held)
         if (placed && !whole && join) span = !vka_addr(sa, se - sa, NULL, NULL, NULL);   // join (no ask to join, nothing to report)
+        uintptr_t xa = sa, xe = se, alo = 0, ahi = 0; int aplaced = 0;   // joining ahead
+        if (span) aplaced = join_ahead_place(&pe, sa, se, &l, &lg, &tot, &mine, &xa, &xe, &alo, &ahi);
+        vkpg_ask(&g_pg, why, mine);   // (g_pl held; with what was placed ahead)
         pthread_mutex_unlock(&g_pl);
         pthread_mutex_lock(&g_pmu);   // (gpb_pool_del waits while the pool is being placed: it is still in the table)
         uint32_t nparts = 0, nspan = 0;
@@ -1635,9 +1687,10 @@ static void pool_need(const void *addr, uint64_t len, const char *why, int join)
             else {   // a part, or a whole placement of a pool placed by parts that failed: it stays not wholly placed, what was placed counted
                 uint64_t m = mine < pe.size - p->pbytes ? mine : pe.size - p->pbytes; p->pbytes += m; g_lazy_bytes -= m; p->lazy = 1;
                 if (placed && !whole) parts_mark(p, plo, phi);
+                if (aplaced) parts_mark(p, alo, ahi);   // joining ahead
             }
             if (mine) p->nparts++;
-            if (span) { p->nspan++; joinq = join_queue(pe.id, sa, se, why); }
+            if (span) { p->nspan++; joinq = join_queue_x(pe.id, sa, se, xa, xe, why); }   // join_queue_x (joining ahead)
             nparts = p->nparts; nspan = span ? p->nspan : 0;
             break;
         }
@@ -1935,21 +1988,30 @@ void vka_mem_join_due(void) {
         join_mem_t jm; uint64_t cap = join_cap_m(&jm);   // read once: the decision and the [RED] reason below are the same reading
         pthread_mutex_lock(&g_pl);
         _Static_assert(sizeof(uintptr_t) == 8 && offsetof(seg_t, lo) == 0 && offsetof(seg_t, hi) == 8, "vkp_join reads a segment's bounds as two uint64_t");
-        c = vkp_join(g_sg, sizeof *g_sg, g_nsg, q.a, q.e, &k0, &k1);
-        if (c > 1) {
-            jlo = g_sg[k0].lo; jhi = g_sg[k1].hi;
-            int nalias = 0; for (int k = k0; k <= k1; k++) { nalias += g_sg[k].fd_alias; if (g_sg[k].refs != 1 || !sl_has(&l, g_sg[k].lo)) shared = 1; }
-            alias = nalias && nalias != c;   // (placed and exported-alias parts mixed: not joined)
-            int fits = jhi - jlo <= cap && (!V.max_alloc || jhi - jlo <= V.max_alloc);
-            if (fits && join_measured() && jhi - jlo > ((uint64_t)VKP_JOIN_MIN_MB << 20)) {   // a join the old fixed 256 MiB refused ([RED] … which are not joined)
-                static _Atomic int nbig; if (atomic_fetch_add(&nbig, 1) < 8) VLOG("memory pool %#lx+%#llx: a join of %llu MiB, past the old 256 MiB cap, taken: %llu MiB available, the texture cache's reserve %llu MiB",
-                                                                                  (unsigned long)pe.mem, (unsigned long long)pe.size, (unsigned long long)((jhi - jlo) >> 20),
-                                                                                  (unsigned long long)(jm.avail >> 20), (unsigned long long)(jm.reserve >> 20)); }
-            // A part shared with another pool is joined as the contiguous joins do (join with no list: every pool that references the parts takes the new segment),
-            // since the range is one the GPU is given now. These were left to the contiguous joins at each submission's start, which ran whatever the memory-map count
-            // and are now kept for map pressure (DM_VK_COALESCE_PCT): without this, Kirby and the Forgotten Land's textures in a shader-code pool that lie across a
-            // part shared with another pool were skipped (missing textures, `which are not joined (a part is shared with another pool)`, 2026-11-13)
-            if (!alias && fits) { seglist *lp = shared ? NULL : &l; done = nalias ? join_alias(k0, k1, lp) : join(k0, k1, lp); across = done && shared; }
+        for (int pass = 0, xrun = 0; pass < 2; pass++, xrun = 0) {   // a join with what was placed ahead that failed (no allocation for it): the ask's own run once more
+            shared = 0; alias = 0;
+            c = vkp_join(g_sg, sizeof *g_sg, g_nsg, q.a, q.e, &k0, &k1);
+            if (!pass && (q.xa != q.a || q.xe != q.e)) {   // joining ahead: the run with what was placed ahead of it, when that is one this pool alone holds and under the cap; else the ask's own run
+                int x0, x1, xc = vkp_join(g_sg, sizeof *g_sg, g_nsg, q.xa, q.xe, &x0, &x1), ok = xc > 1 && g_sg[x1].hi - g_sg[x0].lo <= cap && (!V.max_alloc || g_sg[x1].hi - g_sg[x0].lo <= V.max_alloc);
+                for (int k = x0; ok && k <= x1; k++) if (g_sg[k].fd_alias || g_sg[k].refs != 1 || !sl_has(&l, g_sg[k].lo)) ok = 0;
+                if (ok) { k0 = x0; k1 = x1; c = xc; xrun = 1; }
+            }
+            if (c > 1) {
+                jlo = g_sg[k0].lo; jhi = g_sg[k1].hi;
+                int nalias = 0; for (int k = k0; k <= k1; k++) { nalias += g_sg[k].fd_alias; if (g_sg[k].refs != 1 || !sl_has(&l, g_sg[k].lo)) shared = 1; }
+                alias = nalias && nalias != c;   // (placed and exported-alias parts mixed: not joined)
+                int fits = jhi - jlo <= cap && (!V.max_alloc || jhi - jlo <= V.max_alloc);
+                if (fits && join_measured() && jhi - jlo > ((uint64_t)VKP_JOIN_MIN_MB << 20)) {   // a join the old fixed 256 MiB refused ([RED] … which are not joined)
+                    static _Atomic int nbig; if (atomic_fetch_add(&nbig, 1) < 8) VLOG("memory pool %#lx+%#llx: a join of %llu MiB, past the old 256 MiB cap, taken: %llu MiB available, the texture cache's reserve %llu MiB",
+                                                                                      (unsigned long)pe.mem, (unsigned long long)pe.size, (unsigned long long)((jhi - jlo) >> 20),
+                                                                                      (unsigned long long)(jm.avail >> 20), (unsigned long long)(jm.reserve >> 20)); }
+                // A part shared with another pool is joined as the contiguous joins do (join with no list: every pool that references the parts takes the new segment),
+                // since the range is one the GPU is given now. These were left to the contiguous joins at each submission's start, which ran whatever the memory-map count
+                // and are now kept for map pressure (DM_VK_COALESCE_PCT): without this, Kirby and the Forgotten Land's textures in a shader-code pool that lie across a
+                // part shared with another pool were skipped (missing textures, `which are not joined (a part is shared with another pool)`, 2026-11-13)
+                if (!alias && fits) { seglist *lp = shared ? NULL : &l; done = nalias ? join_alias(k0, k1, lp) : join(k0, k1, lp); across = done && shared; }
+            }
+            if (done || !xrun) break;
         }
         pthread_mutex_unlock(&g_pl);
         pthread_mutex_lock(&g_pmu);
