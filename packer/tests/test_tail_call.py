@@ -295,6 +295,27 @@ class TailCall(unittest.TestCase):
         # The ldp load belongs to the framed rule's proof, not to the terminal one, which proves no frame
         self.assertFalse(self.check([0xa9400412, 0xd61f0240], 1))
 
+    def test_dispatch_block_padded_with_traps_is_terminal(self):
+        # Moving Out 2 main+0xd29e68, an interface dispatch: the block ends br x18; udf #0 and x18 comes from an ldp
+        dispatch = [0xf9400012,  # 0x00: ldr x18, [x0]
+                    0x8b121231,  # 0x04: add x17, x17, x18, lsl #4
+                    0xa953c632,  # 0x08: ldp x18, x17, [x17, #0x138]
+                    0xd61f0240,  # 0x0c: br x18
+                    0]           # 0x10: udf #0
+        ins = decode(dispatch)
+        self.assertTrue(scope['tail_call_at_end'](ins, 3))
+        self.assertTrue(self.check(dispatch, 3))
+        self.assertFalse(scope['tail_call_at_end'](decode(dispatch[:4]), 3))   # an ldp needs the traps after it to be read this way
+        # The traps are what a dispatch block carries: any real instruction after the br is code, not padding
+        for word in (0x94000400, 0xd65f03c0, 0xd503201f, 0xaa0003e0, 0xd61f0100):
+            with self.subTest(word=hex(word)):
+                self.assertFalse(self.check(dispatch[:-1] + [word], 3))
+        # The last write of x18 has to be the load: a move over it is no load, and the rule says so
+        written = dispatch.copy(); written[2] = 0xaa0003f2   # mov x18, x0
+        self.assertFalse(scope['tail_call_at_end'](decode(written), 3))
+        # Two traps are still padding, and a ldr keeps reading without them
+        self.assertTrue(scope['tail_call_at_end'](decode(dispatch + [0]), 3))
+
 
 if __name__ == '__main__':
     unittest.main()
