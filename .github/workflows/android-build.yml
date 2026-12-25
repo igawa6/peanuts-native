@@ -2,7 +2,7 @@ name: Build Peanuts Native APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "pova7-mali-optimization" ]
   workflow_dispatch:
 
 permissions:
@@ -97,6 +97,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload APK ke GitHub Releases
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
