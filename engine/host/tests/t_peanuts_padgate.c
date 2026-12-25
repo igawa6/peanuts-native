@@ -13,7 +13,7 @@ static void gate(int slot, uint64_t *buttons, int32_t axes[4]) {
     axes[0] = axes[1] = axes[2] = axes[3] = 0;
 }
 
-extern int front_calls;   // t_peanuts_hid_stubs.c: the front end's join screen, counting its openings
+extern int front_calls, front_joined;   // t_peanuts_hid_stubs.c: the front end's join screen, counting its openings, and how many join it
 int main(void) {
     g_mode = 1; h_hid_SetStyles(7); ids((uint32_t[]){0}, 1); dm_pad_players(1);
     dm_input_set(0, 0, 0, 0, 0); dm_pad_set(0, 0, 0, 0, 0); buttons_of(0, STYLE_FULLKEY);
@@ -64,6 +64,11 @@ int main(void) {
       CHECK(ctrl_support(info, (const int8_t *)arg) == RES_OK && front_calls == 3, "6 s after a mode change: the join screen");
       g_mode = 0; dm_hid_opmode_changed(); arg[0] = 2; arg[1] = 2; arg[5] = 0;
       CHECK(ctrl_support(info, (const int8_t *)arg) == RES_OK && front_calls == 4, "two players wanted and one connected: the join screen, mode change or not");
+      // the join screen's answer decides player 1's npad in handheld mode: two players on No1, as on a console; one, Handheld again
+      front_joined = 2; info[0] = info[1] = -1;
+      CHECK(ctrl_support(info, (const int8_t *)arg) == RES_OK && front_calls == 5 && info[0] == 2 && info[1] == NPAD_NO1 && dm_player_npad(0) == NPAD_NO1, "handheld, two joined: player 1 on No1, selected");
+      front_joined = 1; arg[0] = 1;
+      CHECK(ctrl_support(info, (const int8_t *)arg) == RES_OK && front_calls == 6 && info[0] == 1 && info[1] == NPAD_HANDHELD && dm_player_npad(0) == NPAD_HANDHELD, "handheld, one joined: player 1 on Handheld again");
       g_mode = 1; dm_hid_opmode_changed(); dm_pad_players(1); }
 
     // the six-axis history: each entry is the sample that was current at its time, not the newest one. Samples 10 ms apart, turning at 1, 2, 3, 4 rad/s about x
