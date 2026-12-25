@@ -3,6 +3,37 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "vka_bind.h"
+
+// half-open ranges, including ranges near the end of the address space.
+static inline int vka_tf_overlap(uint64_t a, uint64_t n, uint64_t b, uint64_t m) {
+    return n && m && (a <= b ? b - a < n : a - b < m);
+}
+
+// Before the descriptor walk, only accept bindings whose guest span is known from the slots.
+// Textures (including the pool), images, pointers in uniforms and raw global addresses need staging.
+// Storage descriptors may reach the end of the placed run; the device limit bounds that run.
+static inline int vka_tf_source(const dmsh_vk_bind *b, const vka_bstate *state, uint64_t align,
+                                uint64_t sb_limit, int unbounded, vka_range *src) {
+    *src = (vka_range){0};
+    if (b->set == DMSH_VK_SET_POOL || (b->flags & VKA_BF_TABPOOL)) return 0;
+    switch (b->kind) {
+    case DMSH_VK_KIND_C1: case DMSH_VK_KIND_DRVCB: case DMSH_VK_KIND_SUPPORT: return 1;
+    case DMSH_VK_KIND_CBUF: case DMSH_VK_KIND_SBUF: break;
+    default: return 0;
+    }
+    if ((b->flags & DMSH_VK_BF_NOSLOT) || b->reg < 0 || b->reg >= 16) return 1;
+    if (b->kind == DMSH_VK_KIND_CBUF) {
+        *src = state->ubo[0][b->reg];
+        if (!src->size) src->size = 65536;   // ubo_desc, before the device limit
+    } else {
+        *src = state->ssbo[0][b->reg];
+        uint64_t pad = align ? src->addr & (align - 1) : 0;   // vka_walk rounds the base down
+        src->addr -= pad;
+        src->size = unbounded || !src->size ? sb_limit : src->size + pad;
+    }
+    return 1;
+}
 
 // What a vertex shader's control section says it captures (packer/dmsh_build.py tf_layout reads the same bytes for the Metal library): for each of the four
 // feedback buffers its bytes per vertex and the outputs written there one after the other, each `comp` float components (from x on) of the generic output at Location `loc`
@@ -23,6 +54,7 @@ uint32_t *vka_spv_xfb(const uint32_t *w, size_t nw, const vka_tf_layout *L, uint
 vka_shader *vka_tf_capture(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d, const p_draw *dw, const p_draw_idx *di);
 void vka_tf_begin(VkCommandBuffer cb);   // inside the pass, the capture pipeline bound
 void vka_tf_end(VkCommandBuffer cb);     // after the draw call
+int vka_tf_take_direct_writes(void);
 void vka_tf_flush(VkCommandBuffer cb);   // vka_rp_end, outside the pass: what the pass's draws captured is copied into the game's buffers
 void vka_tf_state(const p_tf_state *s, VkCommandBuffer cb);   // vka_exec.c at OP_TF_STATE (the replayed one, not a look-ahead)
 void vka_tf_prep(uint64_t key, uint32_t **w, size_t *nb);     // vka_shader.c prep_words: a capture variant's words made to capture
