@@ -110,3 +110,42 @@ The repository's current `.github/workflows/android-build.yml` push trigger list
 
 No runtime code change is justified yet. The existing sparse-image fallback is already capability-checked, while sparse virtual-pool translation and unsupported texture-format handling have distinct correctness requirements. The next useful change should be driven by a concrete Pova 7 readiness report plus a reproducible game log identifying the first unsupported format or sparse path. Avoid adding a speculative texture transcoder or globally disabling sparse residency before that evidence exists.
 
+## Device-log findings: TECNO Pova 7 / DreadOut 2
+
+Source: user-provided Android log `010032B01C6F2000-20261226-014834.log`, build `peanuts-native-0.2.3`, runtime commit `60b62eacff3e`, game DreadOut 2 update 0.7. These are observations from this title/session, not a general benchmark for all Switch games.
+
+### Driver and capability facts
+
+- Runtime selected the custom `PanVK_faux123_universal_v2.0.0` driver (Mesa 26.3.0-devel, driver ID 20). The log explicitly warns that PanVK is not a conformant Vulkan implementation and is for testing. Do not treat this as the phone's stock Mali driver or as a validated production configuration.
+- Device reports Mali-G615 MC2 and Vulkan 1.4.363.
+- Guest placed-memory test passed: `guest placed memory: passed guest-buffer map/remap`. Device summary says `placed maps yes (range no, alignment 4096)`. This validates the ordinary placed map/remap probe, but range-based placed mapping is unavailable. It is not evidence that every guest memory workload is correct or optimal.
+- Sparse binding, sparse residency buffers, 2D/3D sparse images and aliased sparse residency all report unavailable; sparse binding on queue family 0 is no. Standard 2D block shape is yes, but that alone does not enable sparse residency.
+- Timeline signaling probe passed. Buffer device address, update-after-bind and display timing are reported available.
+- ADPF graphics-pipeline session exists, but auto CPU/GPU controls and power-efficiency features report unavailable. GPU clock is not directly readable in this log.
+
+### Observed performance and changing workload
+
+- At frame 900: 60.4 game FPS / 60.4 presented; rolling 300-frame frame-time p50 16.64 ms, p95 20.55 ms, max 28.86 ms; GPU p50 11.69 ms and p95 13.65 ms. 148/300 frame intervals exceeded 16.7 ms, while the on-screen counter reported 300 frames and zero dropped.
+- At frame 1200: frame-time p50 16.64 ms, p95 20.16 ms, max 29.70 ms; GPU p50 11.51 ms, p95 13.33 ms, max 15.32 ms. On-screen counter reported 296 frames and 2 dropped in that window.
+- At frame 1500: 5.2 FPS / 5.2 presented; rolling frame-time p50 145.56 ms, p95 235.20 ms, max 1496.85 ms; GPU p50 138.11 ms and p95 204.15 ms, max 357.69 ms. This interval is GPU-bound in the recorded sample, not explained by guest pool placement (the cited frame windows report little or no placement work).
+- Individual long frames later in the session include GPU times above 200 ms and hundreds of hybrid-pipeline draws. This suggests a major change in rendering workload/scene complexity or effects. The log alone does not identify the exact game feature or prove a driver defect.
+- Pipeline creation is also a separate first-use stutter source: at frame 900, 14 graphics + 4 compute pipelines had been created; by frame 1500 the shader-parts report lists 131 newly encountered programs and background compilation activity. The pipeline cache was written at session end. A warm-cache repeat is needed to separate compilation stutter from sustained GPU load.
+
+### Memory observations
+
+- The log reports about 428 MiB combined placed pools, images and scratch in an early snapshot, and later 0.51 GiB of placed guest pools. This confirms that placed memory is being used.
+- File-backed pool statistics report zero failures in the shown snapshot. The pool-placement timings in the later steady windows are near zero; therefore there is no evidence here that the placed-memory backend is the cause of the severe late-session GPU slowdown.
+- Sparse tile blocks remain 0 MiB, consistent with sparse residency being unavailable. Do not try to force sparse features on this driver.
+- The log shows 1080x2460 swapchain and 120.57 Hz display refresh, but panel pacing is measured around 60.18 Hz. Game target is 60 FPS. Upscaler is SGSR1 by default; frame generation is off.
+
+### Next tuning and test order
+
+1. Keep placed memory enabled; do not replace the backend based on this log. Range placement is unavailable, so preserve the existing alignment/capability guards.
+2. Keep sparse paths capability-gated and use dense fallback. No sparse optimization should be enabled for this device/driver combination.
+3. Do not add a blanket BC-to-RGBA transcoder or alter texture formats from this log alone. Capture the readiness format table and actual unsupported-format messages if texture support is suspected.
+4. Repeat the same gameplay segment once with a warmed pipeline cache and once with the default cache. Compare frame-time and GPU p50/p95 around the heavy scene.
+5. Test a lower internal render resolution/upscaler setting as a diagnostic. If GPU p50/p95 falls materially while CPU/replay timings remain similar, that supports a fill-rate/shader workload bottleneck. This is a test, not a guaranteed permanent setting.
+6. Capture a short log around the first transition to the 5 FPS region, including the game scene/action and longframe lines. Compare GPU time, draw count, hybrid-pipeline draw count, render-target dimensions/formats, and shader/pipeline misses.
+
+No runtime code change or performance gain is claimed from this log alone. The current priority is a reproducible GPU-bound scene test, not memory-backend replacement.
+
