@@ -237,7 +237,7 @@ final class Prepare {
                 // the new kit, and the step keeps what did not change (rewrite_reuse, shader_reuse); a kit that changes neither is only kept with the pack
                 String fix = Kits.fix(c, id, packDir);
                 boolean kitFix = Kits.asks(fix), kitCode = Kits.FIX_BUILD.equals(fix) || Kits.FIX_CODE.equals(fix), kitShaders = Kits.FIX_BUILD.equals(fix) || Kits.FIX_SHADERS.equals(fix);
-                boolean code = blocking != null || noOrig(packDir) || Boolean.FALSE.equals(Upstream.packCode(c, pack, dumpR)) || kitCode || !GenericProfile.fresh(c, id, packDir), sh = shaders != null || stale || needsShaderRepair(packDir, id) || kitShaders;
+                boolean code = blocking != null || noOrig(packDir) || Boolean.FALSE.equals(Upstream.packCode(c, pack, dumpR)) || kitCode || !GenericProfile.fresh(c, id, packDir), sh = shaders != null || stale || needsShaderRepair(packDir, id, pack, dumpR) || kitShaders;
                 job = Upstream.jobAdopt(r, packDir, code, sh);
                 if (program > 0) Upstream.jobProgram(job, program);
                 Upstream.jobSave(job);
@@ -447,7 +447,7 @@ final class Prepare {
     private boolean current(File packDir, File dump, String id) throws IOException {
         try {
             Object pack = Upstream.packRead(packDir);
-            return pack != null && Upstream.packBlocking(c, pack, dump) == null && !Boolean.FALSE.equals(Upstream.packCode(c, pack, dump)) && Upstream.packShaders(packDir, id) == null && !needsShaderRepair(packDir, id)
+            return pack != null && Upstream.packBlocking(c, pack, dump) == null && !Boolean.FALSE.equals(Upstream.packCode(c, pack, dump)) && Upstream.packShaders(packDir, id) == null && !needsShaderRepair(packDir, id, pack, dump)
                     && !Kits.asks(Kits.fix(c, id, packDir))   // a newer build kit that changes a step: not current
                     && GenericProfile.fresh(c, id, packDir);   // nor one whose own profile is another app version's: the pack step makes it new
         } catch (ReflectiveOperationException | RuntimeException e) { return true; }   // cannot judge: as before
@@ -471,21 +471,32 @@ final class Prepare {
         }
     }
 
+    /** Pack.aocLinks takes direct add-ons from the current manifest, which may list new ones since the pack was built. */
+    private static Set<Integer> shaderAddons(Object pack, File dump) {
+        try {
+            Set<Integer> indices = new HashSet<>();
+            for (Object index : ((Map<?, ?>) Upstream.get(pack, "aoc")).keySet()) indices.add((Integer) index);
+            if (NspDirect.isDirect(dump)) indices.addAll(NspDirect.read(dump).aoc.keySet());
+            return indices;
+        } catch (IOException | ReflectiveOperationException | RuntimeException e) {
+            return null;   // unknown add-ons: require all their shaders
+        }
+    }
+
     /** A valid version header alone accepted old packs whose decoder silently omitted a whole shader group (issue #78). */
-    private boolean needsShaderRepair(File pack, String titleId) throws IOException {
+    private boolean needsShaderRepair(File pack, String titleId, Object parsed, File dump) throws IOException {
         if (PackNote.without(pack) != null) return false;   // the player's explicit choice to build without add-on content
         File library = new File(pack, "shaders/v-" + dev.peanuts.app.BuildConfig.NX_DMSH_VK_CHAIN + "/dmsh_vk.lib");
         if (!library.isFile()) return false;   // the normal version check already rebuilds it
         try {
-            Object p = Upstream.packRead(pack);
-            @SuppressWarnings("unchecked") java.util.List<String> builds = (java.util.List<String>) Upstream.get(p, "builds");
+            @SuppressWarnings("unchecked") java.util.List<String> builds = (java.util.List<String>) Upstream.get(parsed, "builds");
             if (!RuntimeShaderMap.matchesBuild(Kits.tables(c, titleId), titleId, builds)) return false;
         } catch (IOException e) {   // no tables to compare with: a check that cannot be made never stops a build
             log("prepare: the shaders of " + titleId + " were not compared with its kit (" + e.getMessage() + ")");
             return false;
         } catch (ReflectiveOperationException | RuntimeException e) { return false; }   // cannot establish that this map describes the pack
         int missing;
-        try { missing = RuntimeShaderMap.missingStatic(Kits.tables(c, titleId), titleId, library); }
+        try { missing = RuntimeShaderMap.missingStatic(Kits.tables(c, titleId), titleId, library, shaderAddons(parsed, dump)); }
         catch (IOException e) {   // a library that cannot be read, is another game's or has a cut entry table is what this repair is for: its shaders are made again
             log("prepare: the shader library of " + titleId + " cannot be checked (" + e.getMessage() + "): rebuilding shaders");
             return true;

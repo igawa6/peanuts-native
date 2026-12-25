@@ -165,14 +165,19 @@ public final class RuntimeShaderMap {
         return checked;
     }
 
+    static int missingStatic(InputStream tools, String titleId, File library) throws IOException {
+        return missingStatic(tools, titleId, library, null);
+    }
+
     /**
      * Required file-based shaders: optional keys and deliberately selected libraries are not incomplete packs. Nor are the rows a map that is the union of
      * several versions (game.tsv shader_versions) tags with a version other than its package build's: the caller checked the pack is of that build
      * (matchesBuild), and the packer leaves those rows out for it (ShaderLibs.otherVersionKeys, pack_android.py may_lack). Counted, they asked for a build
-     * after every build: 1,185 for Breath of the Wild 1.9.0, 451 for DRAGON BALL: Sparking! ZERO 2.0.76 (#658, #1819)
+     * after every build: 1,185 for Breath of the Wild 1.9.0, 451 for DRAGON BALL: Sparking! ZERO 2.0.76 (#658, #1819).
+     * Only an add-on absent from the pack may lack its own rows. A null set means its add-ons are unknown, so every row still counts.
      */
-    static int missingStatic(InputStream tools, String titleId, File library) throws IOException {
-        Set<Long> keys = new HashSet<>(), optional = new HashSet<>();
+    static int missingStatic(InputStream tools, String titleId, File library, Set<Integer> addons) throws IOException {
+        Set<Long> keys = new HashSet<>(), optional = new HashSet<>(), absentAddons = new HashSet<>();
         java.util.List<String[]> tagged = new java.util.ArrayList<>();   // {key, source} of the rows whose source may name a version
         java.util.List<String> versions = new java.util.ArrayList<>();
         String root = "games/" + titleId + "/";
@@ -201,7 +206,10 @@ public final class RuntimeShaderMap {
                     String[] cols = line.split("\t");
                     try {
                         if (map && cols.length >= 5 && cols[0].endsWith(".bin") && !cols[4].startsWith("/glslc_capture/")) {
-                            keys.add(Long.parseUnsignedLong(cols[3], 16));
+                            long key = Long.parseUnsignedLong(cols[3], 16);
+                            int index = dev.peanuts.app.ShaderLibs.addonIndex(cols[4]);
+                            if (index != 0 && addons != null && !addons.contains(index)) absentAddons.add(key);
+                            else keys.add(key);   // a base or installed row still requires this key even if another row names an absent add-on
                             if (cols[4].startsWith("/v") || cols[4].contains("@v")) tagged.add(new String[] {cols[3], cols[4]});
                         }
                         else if (opt) optional.add(Long.parseUnsignedLong(cols[0], 16));
@@ -210,6 +218,8 @@ public final class RuntimeShaderMap {
             }
         }
         if (!found) return 0;   // a generated profile may live only with its pack: no shipped map to compare
+        // A secondary program may need an add-on at boot. Only a listed primary build can omit an absent add-on's shaders.
+        if (!titleId.endsWith("00") || pkg == null || !versions.contains(pkg)) keys.addAll(absentAddons);
         keys.removeAll(optional);
         if (pkg != null && versions.contains(pkg))
             for (String v : versions) if (!v.equals(pkg)) for (String[] t : tagged) if (taggedWith(t[1], v)) keys.remove(Long.parseUnsignedLong(t[0], 16));

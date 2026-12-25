@@ -7,10 +7,10 @@ shows. It never refuses a change.
 
   vk_impact.py <base>..<head> --game <dump folder or .nup> [--game ...] --work <dir> [--every N] [-J N] [--publish]
 
-Each revision is taken from git (git archive of what its shaders step runs: scripts, packer, games, engine/gfx/nvn, engine/peanuts, third_party/ryujinx) into <work>/trees/<sha12>, and builds each game as
+Each revision is taken from git (git archive of what its shaders step runs: scripts, packer, games, kits/tables, engine/gfx/nvn, engine/peanuts, third_party/ryujinx) into <work>/trees/<sha12>, and builds each game as
 its scripts/pack_android.py does: the split, then vk_android_build.py through vk_android_win.py with the phone's settings, the profile's selected set when
-it has one. Both revisions build into <work>/games/<title ID>/, where the split's package and the build's results are shared while the tools that make them
-are the same: a revision that changes no chain file reuses every result. Game files and what is made from them stay in <work>: keep it outside the repository.
+it has one. Both revisions build into <work>/games/<title ID>/, sharing the split's package when the tools, profile tables, game version and installed add-ons
+are the same. Game files and what is made from them stay in <work>: keep it outside the repository.
   --every N    every Nth shader of the game's set and the pixel shaders paired with them: a sample, faster; the counts are the sample's
   --publish    after a full build, games/<title ID>/vk_delta.tsv of this checkout from <head>'s library (vk_android_build.py --publish-delta, which wants
                <head>'s tools to be this checkout's), with a from row for the merge base's: the run that counts the changes writes the manifest too
@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parents[1]
 # what can change a game's library: the translator and the chain's tools (DMSH_CHAIN, DMSH_VK_CHAIN),
 # the ABI headers, and the split that makes its package. It holds every file pr_ready.py's chain guardrail counts (test_vk_impact checks it)
 CHAIN = re.compile(r'^(packer/(dmsh_|vk_android_|shader_split)|engine/gfx/nvn/dmsh_|third_party/ryujinx/|packer/(romfs|nup)\.py$)')
-TREE_PARTS = ('scripts', 'packer', 'games', 'engine/gfx/nvn', 'engine/peanuts', 'third_party/ryujinx')
+TREE_PARTS = ('scripts', 'packer', 'games', 'kits/tables', 'engine/gfx/nvn', 'engine/peanuts', 'third_party/ryujinx')
 REPORT_HEAD = '# vk_impact.py: the Android shader library entries of the games built here, merge base against head (counts only)'
 
 
@@ -49,18 +49,20 @@ def report_path(work, mb, head):
 def tree(work, sha):
     """<work>/trees/<sha12>: the revision's files its shaders step runs, from git"""
     d = Path(work) / 'trees' / sha[:12]
-    if not (d / '.complete').is_file():
-        p = subprocess.Popen(['git', 'archive', '--format=tar', sha, *TREE_PARTS], cwd=REPO, stdout=subprocess.PIPE)
+    # Older revisions keep the maps in games/. A cached archive from before the move can lack the manifests tables.get reads.
+    parts = git('ls-tree', '-d', '--name-only', sha, *TREE_PARTS, cwd=REPO).splitlines()
+    if not (d / '.complete').is_file() or any(not (d / part).is_dir() for part in parts):
+        p = subprocess.Popen(['git', 'archive', '--format=tar', sha, *parts], cwd=REPO, stdout=subprocess.PIPE)
         with tarfile.open(fileobj=p.stdout, mode='r|') as t: t.extractall(d, filter='data')
         if p.wait(): raise RuntimeError(f'git archive {sha}: exit code {p.returncode}')
         (d / '.complete').write_text(sha + '\n')
     return d
 
 
-def package_key(sha, gid):
-    """What makes a game's shader package (shader_split.py and what it imports, game.py, and the profile, whose map decides which files the split reads):
-    revisions with the same share it"""
-    return hashlib.sha256(git('rev-parse', f'{sha}:packer', f'{sha}:games/game.py', f'{sha}:games/{gid}').encode()).hexdigest()[:12]
+def package_key(sha, gid, version, dlc):
+    """The split depends on the profile's map and the installed files. Adding DLC can supply previously omitted shaders."""
+    inputs = git('ls-tree', sha, 'packer', 'games/game.py', f'games/{gid}', f'kits/tables/{gid}.tsv', cwd=REPO)
+    return hashlib.sha256((inputs + json.dumps([version, sorted(dlc)])).encode()).hexdigest()[:12]
 
 
 def in_tree(t, game_path, gwork, key, every, jobs, tag):
@@ -78,7 +80,7 @@ def in_tree(t, game_path, gwork, key, every, jobs, tag):
     aoc = pa.indexed_aoc(dlc, app if isinstance(app, int) else int(app, 16)) if hasattr(pa, 'indexed_aoc') else list(dlc.values())
     if not pkg.is_dir(): pa.split_shaders(a, g, pack_dump.version_dir(Path(game_path), vers, ver), pkg, (romfs, exe), aoc)
     keys = pa.selected_keys(g.dir)
-    absent = pa.absent_optional(g, pkg, ver)
+    absent = pa.absent_optional(g, pkg, ver, aoc) if hasattr(pa, 'absent_addon_keys') else pa.absent_optional(g, pkg, ver)
     if every > 1:   # a sample of the set the phone builds, without the keys this dump lacks
         with open(g.table('shader_map.tsv'), encoding='utf-8') as f:
             every_key = {c[3] for c in (l.rstrip('\n').split('\t', 4) for l in f if l.strip() and not l.startswith(('#', 'package\t'))) if len(c) > 3}
@@ -202,7 +204,7 @@ def main(argv):
         if tables.get(t, urls=[str(REPO)]): return 1
     rows, versions = {}, ['', '']
     for gp in a.game:
-        app = pack_dump.scan(Path(gp))[0]
+        app, vers, dlc = pack_dump.scan(Path(gp))
         gid = app if isinstance(app, str) else f'{app:016X}'
         gwork = work / 'games' / gid
         gwork.mkdir(parents=True, exist_ok=True)
@@ -210,7 +212,8 @@ def main(argv):
         for i, sha in enumerate((mb, h)):
             tag = f'{sha[:12]}-{a.every}'
             print(f'vk_impact: {gid} at {sha[:12]}', flush=True)
-            r = subprocess.run([sys.executable, __file__, '--in-tree', str(trees[sha]), gp, str(gwork), package_key(sha, gid), str(a.every), str(a.J), tag])
+            key = package_key(sha, gid, max(vers, default=0), dlc)
+            r = subprocess.run([sys.executable, __file__, '--in-tree', str(trees[sha]), gp, str(gwork), key, str(a.every), str(a.J), tag])
             if r.returncode: return r.returncode
             info.append(json.loads((gwork / f'{tag}.json').read_text()))
             versions[i] = info[-1]['version']

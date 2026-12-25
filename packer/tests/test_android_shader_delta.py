@@ -573,6 +573,61 @@ class Launcher(unittest.TestCase):
             self.assertEqual(self.java('same', want, have), 'false')
             self.assertEqual(self.java('same', have, want), 'false')
 
+    def test_android_library_as_desktop_shader_cache(self):
+        root = self.tmp / 'mobile_cache'; root.mkdir()
+        d = root / '0100F00DF00D0000'; d.mkdir()
+        (d / 'game.tsv').write_text('shader_versions\tv0\n')
+        base = 'shaders.bin\t0\tpixel\taa\t/base\n'
+        addon = 'shaders.bin\t1\tpixel\tbb\t/aoc/1/effect\n'
+        (d / 'shader_map.tsv').write_text(base + addon)
+        split = root / 'split'; (split / 'pkg').mkdir(parents=True)
+        have = split / 'shader_map.tsv'; have.write_text(base)
+        (split / 'pkg/addons.txt').write_text('2 10 2\n')
+        lib = root / 'library'; lib.mkdir()
+        marker = lib / '_absent.tsv'
+        self.java('versions', d, have, 0, lib)
+        self.assertEqual(marker.read_bytes(), b'# addons\t2\t10\nbb\n')
+        self.assertFalse((lib / '_absent.tmp').exists())
+        # A second build of the full installation must remove the older partial marker.
+        (split / 'pkg/addons.txt').write_text('3 1 2 10\n')
+        have.write_text(base + addon)
+        self.java('versions', d, have, 0, lib)
+        self.assertFalse(marker.exists())
+
+    def test_absent_addon_shaders(self):
+        d = self.tmp / '0100F00DF00D0000'; d.mkdir()
+        (d / 'game.tsv').write_text('shader_versions\tv0\n')
+        split = self.tmp / 'addon_split'; (split / 'pkg').mkdir(parents=True)
+        inventory = split / 'pkg/addons.txt'
+        have = split / 'shader_map.tsv'
+        def rows(*paths):
+            return ''.join(f'ps_a.bin\t{i}\tpixel\t{k}\t{p}\n' for i, (k, p) in enumerate(paths))
+        base, one, ten = ('aa', '/base'), ('bb', '/aoc/1/effect'), ('cc', '/aoc/10/effect')
+        profile = d / 'shader_map.tsv'
+        profile.write_text(rows(base, one, ten))
+        have.write_text(rows(base, ten))
+        def absent(version=0): return self.java('versions', d, have, version).split(' | ')[0]
+        self.assertEqual(absent(), 'none', 'old split with unknown add-ons')
+        for bad in ('', '1', '2 10', '2 10 10', '1 0', '1 01', '1 2001', '1 x', '0\n1'):
+            inventory.write_text(bad)
+            self.assertEqual(absent(), 'none', bad)
+        inventory.write_text('1 10\n')
+        self.assertEqual(absent(), 'bb')
+        self.assertEqual(absent(1), 'none', 'version not in the profile')
+        have.write_text(rows(base))
+        self.assertEqual(absent(), 'none', 'installed add-on lost a shader')
+        inventory.write_text('0\n')
+        self.assertEqual(absent(), 'bb,cc')
+        have.write_text(rows(one))
+        self.assertEqual(absent(), 'none', 'missing base shader')
+        self.assertEqual(self.java('missing', profile, have, 0), 'aa=/base', 'diagnose the missing base file alone')
+        have.write_text(rows(base, ('dd', '/new')))
+        self.assertEqual(absent(), 'none', 'an unexpected shader still fails comparison')
+        have.write_text(rows(base))
+        profile.write_text(rows(base, one, ('bb', '/shared')))
+        self.assertEqual(absent(), 'none', 'a base source also requires the same key')
+        self.assertEqual(self.java('missing', profile, have, 0), 'bb=/shared')
+
     def test_absent_optional(self):
         """A split that lacks only keys of the profile's shader_optional.tsv is the profile's (PackService splitMatchesProfile), and the shaders step leaves those out;
         a missing key that is not optional, a key the profile lacks, or no shader_optional.tsv is not"""

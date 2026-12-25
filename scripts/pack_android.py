@@ -558,11 +558,41 @@ def may_lack(g, ver=None, other=None):
     return optional_keys(g) | (other_version_keys(g, ver) if other is None else other)
 
 
-def absent_optional(g, pkg, ver=None):   # ver, the dump's version (may_lack)
-    """The keys a split's <package>/_absent.tsv lists (split_shaders), when every one is in the profile's shader_optional.tsv; else (none, or a list naming other keys) empty"""
+def absent_addon_keys(g, ver, aoc, missing):
+    """Only missing keys sourced from uninstalled add-ons. The split prefers a base source for a shared key.
+    A secondary program may need its add-on to start. Unknown versions and unknown add-on lists stay strict."""
+    if not missing or aoc is None or ver is None or not g.id.endswith('00') or f'v{ver}' not in shader_versions(g): return set()
+    installed = {i for i, _ in aoc}
+    absent, required = set(), set()
+    with open(game.table_path(g.dir, 'shader_map.tsv'), encoding='utf-8') as f:
+        for line in f:
+            c = line.rstrip('\n').split('\t', 5)
+            if len(c) < 5 or not c[0].endswith('.bin') or c[3] not in missing: continue
+            m = re.match(r'/aoc/([1-9][0-9]{0,3})/.', c[4])
+            if m and int(m[1]) <= 2000 and int(m[1]) not in installed: absent.add(c[3])
+            else: required.add(c[3])
+    return absent - required
+
+
+def addon_line(aoc):
+    # The map records only one source of a shader shared by two add-ons. A new index can
+    # supply one of the omitted keys even if its recorded index is still absent.
+    return '# addons' + ''.join(f'\t{i}' for i in sorted(i for i, _ in aoc))
+
+
+def absent_optional(g, pkg, ver=None, aoc=None):
+    """Recheck the split's omitted keys against the current version and add-ons, including on cache hits."""
     f = pkg / '_absent.tsv'
-    keys = {l for l in f.read_text().splitlines() if l} if f.is_file() else set()
-    return keys if keys and keys <= may_lack(g, ver) else set()   # may_lack (was optional_keys): also the shaders only another listed version has
+    lines = f.read_text().splitlines() if f.is_file() else []
+    recorded = bool(lines and lines[0].startswith('# addons'))
+    if recorded:
+        if aoc is None or lines[0] != addon_line(aoc): return set()
+        lines = lines[1:]
+    keys = {l for l in lines if l}
+    if not keys: return set()
+    hard = keys - may_lack(g, ver)
+    if hard and not recorded: return set()   # older packages did not establish which add-ons were scanned
+    return keys if hard <= absent_addon_keys(g, ver, aoc, hard) else set()
 
 
 # code mods (DESIGN-MODS.md "ExeFS binary patch (IPS/IPS32)"/"Code injection"), the modded variant build dev.peanuts.build.ModdedBuild
@@ -1118,12 +1148,13 @@ def selected_keys(profile_dir):
 
 
 # the check of a split whose Oodle streams the ooz worker decoded (DM_OODLE_OOZ, third_party/ooz/README.md)
-def ooz_split_checked(ooz, g, tmp, ver=None):
+def ooz_split_checked(ooz, g, tmp, ver=None, aoc=None):
     """An Oodle stream carries no checksum, and the ooz decoder is not the game's own: a shader's key (the hash of its bytes, shader_split.py skey) is the only
-    check there is. So the split in <tmp> counts only when its keys are exactly the profile's, but for the keys shader_optional.tsv gives to another build; one
-    key missing or one key more stops the pack, and nothing of that split is used. (vk_android_build.py then hashes every record against its key again.)"""
+    check there is. The split must have exactly the profile's keys, except for keys of other builds or absent add-ons. One missing required key or one
+    extra key stops the pack. (vk_android_build.py then hashes every record against its key again.)"""
     want, have = map_keys(game.table_path(g.dir, 'shader_map.tsv')), map_keys(tmp / 'shader_map.tsv')
-    lost, more = sorted((want - have) - may_lack(g, ver)), sorted(have - want)   # load the optional-key tables once per split
+    hard = (want - have) - may_lack(g, ver)
+    lost, more = sorted(hard - absent_addon_keys(g, ver, aoc, hard)), sorted(have - want)
     if lost or more:
         eg = lambda ks: f' (e.g. {", ".join(ks[:3])})' if ks else ''
         raise Error(f'the shaders decoded with the ooz Oodle decoder ({ooz}, DM_OODLE_OOZ) are not the profile\'s: {len(lost)} of the {len(want)} keys in its shader_map.tsv '
@@ -1131,7 +1162,7 @@ def ooz_split_checked(ooz, g, tmp, ver=None):
                     f'decoded a stream wrongly; its output is not used. Build this game with Build in the Peanuts app on the device, which decodes with the game\'s own '
                     f'code (the split is in {tmp})')
     print(f'shaders: decoded with the ooz worker ({ooz}); checked: the split has all {len(want & have):,} of the profile\'s shader keys'
-          + (f' it can have ({len(want - have)} belong to another build)' if want - have else '') + ' and no other', flush=True)
+          + (f' required by this installation ({len(want - have)} omitted)' if want - have else '') + ' and no other', flush=True)
 
 
 # what a split that lacks shaders of the profile's map says. The map's rows name the file each shader comes from; shaders whose files the game
@@ -1213,8 +1244,8 @@ def indexed_aoc(dlc, app):
 def split_shaders(a, g, vdir, pkg, parts=None, aoc=(), nros=None):   # parts: the version's (romfs, exefs) when they are not vdir's own (pack_dump.version_part); aoc: add-ons to split too, (index, RomFS root) pairs (indexed_aoc); nros: collected_nros
     """The Switch shader package from the dump, as the phone's split step makes it (the version's romfs and main, app PackService "split"): shader_split.py into
     <pkg> (written beside it, then renamed, so a stopped split leaves no half package). Its tables go beside the package. The library is the profile's (its shader_map.tsv
-    decides what is built, and vk_android_build.py finds each of its shaders in the package by key), so the split must hold every shader of the profile's map: one that
-    lacks any (a dump of another version, or incomplete) stops here"""
+    decides what is built, and vk_android_build.py finds each of its shaders in the package by key). The split must hold every required shader of this version
+    and its installed add-ons."""
     rd, ed = parts or (vdir / 'romfs', vdir / 'exefs')
     py = shader_python(a.shader_python, split=True)
     tmp = pkg.with_name(pkg.name + '.tmp'); shutil.rmtree(tmp, ignore_errors=True); tmp.mkdir(parents=True)
@@ -1233,25 +1264,29 @@ def split_shaders(a, g, vdir, pkg, parts=None, aoc=(), nros=None):   # parts: th
     if r.returncode: raise Error(f'shader_split.py exit code {r.returncode}')
     if not map_keys(tmp / 'shader_map.tsv') and not no_nvn_shaders(g): raise Error(empty_split(g, rd, tmp))   # no shader read is a failure, not an empty library
     ver = getattr(a, 'pack_ver', None)   # the dump's version (main), for the shaders only another listed version has (may_lack)
-    if ooz: ooz_split_checked(ooz, g, tmp, ver)   # the ooz decoder's output is taken only when the split's keys are the profile's
-    want: set[str] = set(); have: set[str] = set()   # no profile table means no absent keys.
+    if ooz: ooz_split_checked(ooz, g, tmp, ver, aoc)   # the ooz decoder's output is taken only when the split's keys are the profile's
+    want: set[str] = set(); have: set[str] = set(); addons: set[str] = set()   # no profile table means no absent keys.
     if game.table_path(g.dir, 'shader_map.tsv').is_file():
         want, have = map_keys(game.table_path(g.dir, 'shader_map.tsv')), map_keys(tmp / 'shader_map.tsv')
-        missing = sorted(want - have)
+        missing = want - have
         other = other_version_keys(g, ver)   # read the profile's version table once, even when thousands of keys differ
-        if hard := sorted(set(missing) - may_lack(g, ver, other)):   # keys from other listed versions may be absent
+        required = missing - may_lack(g, ver, other)
+        addons = absent_addon_keys(g, ver, aoc, required)
+        if hard := sorted(required - addons):
             raise Error(lacking_shaders(g, rd, hard, len(want), getattr(a, 'dlc_count', None), tmp, shader_versions(g) != [f'v{ver}']))   # names DLC that was not imported as a possible reason, only for tables of this one version
+        if addons: print(f'shaders: {len(addons):,} of {len(want):,} shaders belong to add-ons not installed', flush=True)
         # the one plain line for a dump of one of the versions the tables are the union of (the phone's: PackService.splitMatchesProfile)
         if theirs := set(missing) & other:   # reuse the same version table
             print(f'shaders: {len(theirs):,} of {len(want):,} shaders in this app\'s table belong to other versions of the game ({", ".join(other_versions(g, ver))}): not needed for v{ver}', flush=True)
         for f in ('shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv'):
             if game.table_path(g.dir, f).is_file() and table_lines(game.table_path(g.dir, f)) != table_lines(tmp / f):   # the comment lines name the game and the split's wording at the time
                 print(f'shaders: the dump\'s {f} differs from the profile\'s ({len(have - want)} shaders more); the library is the profile\'s, its shaders found in the package by key')
-    shutil.rmtree(pkg, ignore_errors=True); (tmp / 'pkg').rename(pkg)
-    absent = sorted(want - have) if game.table_path(g.dir, 'shader_map.tsv').is_file() else []   # the keys only another registered build has (shader_optional.tsv): listed for a library build to leave out
+    absent = sorted(want - have)
     if absent:
-        (pkg / '_absent.tsv').write_text(''.join(k + '\n' for k in absent))
-        print(f'shaders: {len(absent)} of the profile\'s {len(want)} shaders are not in this dump (they belong to another registered build of the game, shader_optional.tsv): listed in {pkg.name}/_absent.tsv')
+        header = addon_line(aoc) + '\n' if addons else ''
+        write_lf(tmp / 'pkg' / '_absent.tsv', header + ''.join(k + '\n' for k in absent))
+        print(f'shaders: {len(absent)} of the profile\'s {len(want)} shaders are not in this dump: listed in {pkg.name}/_absent.tsv')
+    shutil.rmtree(pkg, ignore_errors=True); (tmp / 'pkg').rename(pkg)
     for f in list(tmp.iterdir()):
         if f.exists() or f.is_symlink(): f.replace(pkg.with_name(f.name))   # macOS on an exFAT/FAT drive moves a file's AppleDouble ._<name> with it, so the listing's ._ entry is gone by its turn
     tmp.rmdir()
@@ -1273,12 +1308,21 @@ def pack_shaders(a, g, work, out, vdir, parts=None, aoc=()):
     dst = out / 'shaders' / name
     stage('checking the saved shaders')  # build text in the player's words (0.1.8)
     pkg = (a.shader_pkg or work / 'android-shaders' / 'pkg').resolve()
+    ver = getattr(a, 'pack_ver', None)
+    # The profile inputs stay the same when the player adds DLC. A cached split or library made
+    # without its shaders is no longer enough, even when the other half of the cache is gone.
+    def stale(folder):
+        return (folder / '_absent.tsv').is_file() and not absent_optional(g, folder, ver, aoc)
+    resplit = stale(pkg)
+    if resplit and a.shader_pkg:
+        raise Error(f'{pkg} lacks shaders required by this version and its add-ons. Run the split again or omit --shader-pkg')
     current = library_current(lib, g)
+    if current and (resplit or stale(lib)): current = False
     if current and not package_current(lib, pkg):   # the profile's inputs are the same, the package is not (#670)
         print(f'shaders: {lib} was built from another shader package than {pkg}: building it again', flush=True); current = False
     if not current:
         if a.in_process: raise Error(f'no current shader library {lib}: --in-process does not build one yet (vk_android_build.py starts the translator and spirv-val as programs); --no-shaders packs without')
-        if not pkg.is_dir(): split_shaders(a, g, vdir, pkg, parts, aoc, collected_nros(work))   # also into a --shader-pkg folder that is not there yet
+        if resplit or not pkg.is_dir(): split_shaders(a, g, vdir, pkg, parts, aoc, collected_nros(work))
         py = shader_python(a.shader_python)
         print(f'shaders: building the Vulkan library {lib} from {pkg} with {py} (J={a.J}; about 10 minutes on DKB)', flush=True)
         swork = shader_work(a, work); swork.mkdir(parents=True, exist_ok=True)   # beside a --shader-cache folder (shader_work)
@@ -1289,7 +1333,12 @@ def pack_shaders(a, g, work, out, vdir, parts=None, aoc=()):
         if keys is not None:
             if not keys: raise Error('the profile\'s shader_seen.tsv names none of the shaders of its shader_map.tsv')   # no substitutions.
             print(f'shaders: the profile selects {len(keys):,} shaders (shader_seen.tsv) and the pixel shaders paired with them, as the phone builds', flush=True)
-        absent = absent_optional(g, pkg, getattr(a, 'pack_ver', None))
+        absent = absent_optional(g, pkg, ver, aoc)
+        # Until the new library is complete, an empty list makes an interrupted build stale.
+        omissions = lib / '_absent.tsv'
+        if absent or omissions.is_file():
+            lib.mkdir(parents=True, exist_ok=True)
+            write_lf(omissions, '')
         # pass the validated keys to each child, so pair expansion cannot restore them.
         with tempfile.TemporaryDirectory(prefix='selection-', dir=swork) as selection_dir:
             env.pop('DMSH_VK_ABSENT_FILE', None)
@@ -1307,8 +1356,18 @@ def pack_shaders(a, g, work, out, vdir, parts=None, aoc=()):
         if r.returncode: raise Error(f'vk_android_build.py exit code {r.returncode} (a package that lacks the profile\'s shaders stops it: delete {pkg} and the split runs again)')
         if not library_current(lib, g): raise Error(f'vk_android_build.py finished but {lib} is not a full library of {g.id} with the current inputs')
         if pkg.is_dir(): write_lf(package_stamp(lib), package_digest(pkg) + '\n')   # the package it was built from (#670)
+        if absent:
+            pending = omissions.with_suffix('.tmp')
+            shutil.copyfile(pkg / '_absent.tsv', pending)
+            pending.replace(omissions)
+        else: omissions.unlink(missing_ok=True)
     else: print(f'shaders: {lib} is current (game {g.id}, inputs {dmsh_chain.inputs(g)})')
     dst.mkdir(parents=True, exist_ok=True)
+    # A player may use this pack's shaders directory as --shader-cache after installing DLC.
+    if dst.resolve() != lib:
+        omitted = dst / '_absent.tsv'
+        if (lib / '_absent.tsv').is_file(): shutil.copyfile(lib / '_absent.tsv', omitted)
+        else: omitted.unlink(missing_ok=True)
     if not (lib / dmsh_chain.STAMP).is_file():   # a library copied without its stamp: written from its header (library_current took it from there)
         st = lib_stamp(lib); dmsh_chain.write_stamp(str(lib), st['game'], st['inputs'])
         if WINDOWS: write_lf(lib / dmsh_chain.STAMP, (lib / dmsh_chain.STAMP).read_text(encoding='utf-8'))   # written in text mode: CR LF there

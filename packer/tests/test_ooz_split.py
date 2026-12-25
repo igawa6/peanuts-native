@@ -210,7 +210,7 @@ class Fallback(Env):
         """The PC builder: no game decoder to fall back to; pack_android.py ooz_split_checked refuses tables that are not the profile's"""
         calls, saved = self.run_main(['ooz'], decoder=False, differs=lambda out: 'differs')
         self.assertEqual(len(calls), 1); self.assertEqual(saved, ['ooz'])
-        self.assertIn('ooz_split_checked(ooz, g, tmp, ver)', (REPO / 'scripts/pack_android.py').read_text(encoding='utf-8'))
+        self.assertIn('ooz_split_checked(ooz, g, tmp, ver, aoc)', (REPO / 'scripts/pack_android.py').read_text(encoding='utf-8'))
 
 
 class Phone(unittest.TestCase):

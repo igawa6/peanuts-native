@@ -32,7 +32,7 @@ import java.util.TreeSet;
  * </ul>
  * No Android classes: the JVM test (app/src/jvmtest ShaderLibsJvmTest, packer/tests/test_android_shader_delta.py) runs it on the Mac.
  */
-final class ShaderLibs {
+public final class ShaderLibs {
     private ShaderLibs() {}
 
     static final int MAGIC = 0x4B56534D;   // dmsh_abi_vk.h DMSH_VK_LIB_MAGIC, DMSH_VK_LIB_VERSION
@@ -327,9 +327,11 @@ final class ShaderLibs {
     /** The keys of a shader_map.tsv (column 4 of its package rows, as pack_android.py map_keys reads them) */
     static Set<String> mapKeys(File map) throws IOException {
         Set<String> keys = new HashSet<>();
-        for (String l : Files.readAllLines(map.toPath(), StandardCharsets.UTF_8)) {
-            String[] c = l.split("\t", 6);
-            if (c.length > 4 && c[0].endsWith(".bin")) keys.add(c[3]);
+        try (BufferedReader reader = Files.newBufferedReader(map.toPath(), StandardCharsets.UTF_8)) {
+            for (String l; (l = reader.readLine()) != null; ) {
+                String[] c = l.split("\t", 6);
+                if (c.length > 4 && c[0].endsWith(".bin")) keys.add(c[3]);
+            }
         }
         return keys;
     }
@@ -339,7 +341,10 @@ final class ShaderLibs {
      * (a registered build of the game without a few of its shaders: Mario Kart World's 1.8.0 as an update, peanuts-docs/reference/packing.md "A game with several registered
      * builds"); null when the split has a key the profile's map does not, lacks one that is not optional, or lacks none. The shaders step then builds the map's other keys.
      */
-    static List<String> absentOptional(File profile, File splitMap) throws IOException { return absentOptional(profile, splitMap, -1); }   // the form without a version
+    static List<String> absentOptional(File profile, File splitMap) throws IOException {
+        Omissions result = new Omissions();
+        return absentOptional(profile, splitMap, -1, result) ? result.keys : null;
+    }
 
     // a profile whose shader tables are the union of several versions of the game (game.tsv shader_versions), prepared from a dump of one of them.
     // shader_split.py prefixes the source of a shader that first appears in a later version with that version (/v1507328/Common/..., main@v1507328; the first
@@ -392,18 +397,88 @@ final class ShaderLibs {
     }
 
 
-    /** version, the dump's (-1: not given): the keys only another listed version has (otherVersionKeys) may be lacking too, with or without the file */
-    static List<String> absentOptional(File profile, File splitMap, long version) throws IOException {
-        File opt = new File(profile, OPTIONAL);
-        Set<String> optional = otherVersionKeys(profile, version);   // (was: no shader_optional.tsv, nothing optional)
-        if (!opt.isFile() && optional.isEmpty()) return null;   // && optional.isEmpty()
-        Set<String> want = mapKeys(new File(profile, "shader_map.tsv")), have = mapKeys(splitMap);
-        if (!want.containsAll(have)) return null;
-        if (opt.isFile())   // the file is no longer the only source
-        for (String l : Files.readAllLines(opt.toPath(), StandardCharsets.UTF_8)) if (!l.isEmpty() && !l.startsWith("#")) optional.add(l.split("\t", 2)[0]);
-        TreeSet<String> absent = new TreeSet<>(want);
-        absent.removeAll(have);
-        return !absent.isEmpty() && optional.containsAll(absent) ? new ArrayList<>(absent) : null;
+    /** The decimal add-on index in a split source (/aoc/&lt;index&gt;/&lt;file&gt;), or zero for any other source. */
+    public static int addonIndex(String source) {
+        if (!source.startsWith("/aoc/")) return 0;
+        int end = source.indexOf('/', 5);
+        if (end < 6 || end > 9 || end + 1 == source.length() || source.charAt(5) == '0') return 0;
+        int index = 0;
+        for (int i = 5; i < end; i++) {
+            char c = source.charAt(i);
+            if (c < '0' || c > '9') return 0;
+            index = 10 * index + (c - '0');
+        }
+        return index <= 2000 ? index : 0;   // pack_dump.scan
+    }
+
+    /** Read the indices shader_split scanned, including add-ons with no shaders. No evidence means no exemption. */
+    private static Set<Integer> splitAddons(File profile, File splitMap, long version) throws IOException {
+        if (!profile.getName().endsWith("00") || !shaderVersions(profile).contains("v" + version)) return null;
+        File file = new File(splitMap.getParentFile(), "pkg/addons.txt");
+        if (!file.isFile()) return null;
+        List<String> lines = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
+        if (lines.size() != 1) return null;
+        String[] fields = lines.get(0).split(" ", -1);
+        if (!fields[0].equals(String.valueOf(fields.length - 1))) return null;
+        Set<Integer> indices = new HashSet<>();
+        for (int i = 1; i < fields.length; i++) {
+            if (!fields[i].matches("[1-9][0-9]{0,3}")) return null;
+            int index = Integer.parseInt(fields[i]);
+            if (index > 2000 || !indices.add(index)) return null;
+        }
+        return indices;
+    }
+
+    private static boolean absentAddon(Set<Integer> installed, String source) {
+        int index = addonIndex(source);
+        return index > 0 && installed != null && !installed.contains(index);
+    }
+
+    /** The shader step's exclusions. A library copied to the PC as --shader-cache must carry the same evidence as a PC build
+     * (pack_android.py absent_optional). Boot captures and ordinary version exclusions do not depend on the add-on list. */
+    static final class Omissions {
+        final List<String> keys = new ArrayList<>();
+        private Set<Integer> addons;
+
+        void writeAddonMarker(File libraryDir) throws IOException {
+            File marker = new File(libraryDir, "_absent.tsv");
+            if (addons == null) {
+                Files.deleteIfExists(marker.toPath());
+                return;
+            }
+            StringBuilder header = new StringBuilder("# addons");
+            for (int index : new TreeSet<>(addons)) header.append('\t').append(index);
+            File tmp = new File(libraryDir, "_absent.tmp");
+            try (java.io.BufferedWriter out = Files.newBufferedWriter(tmp.toPath(), StandardCharsets.UTF_8)) {
+                out.write(header.toString()); out.newLine();
+                for (String key : keys) { out.write(key); out.newLine(); }
+            }
+            Files.move(tmp.toPath(), marker.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    /** Require every base and installed add-on row, even when another source shares its key.
+     * The split can find a shader in a different add-on. Only a key missing from the split needs an exemption. */
+    static boolean absentOptional(File profile, File splitMap, long version, Omissions result) throws IOException {
+        Set<String> optional = mayLack(profile, version);
+        Set<Integer> installed = splitAddons(profile, splitMap, version);
+        if (optional.isEmpty() && installed == null) return false;
+        Set<String> have = mapKeys(splitMap), want = new HashSet<>();
+        TreeSet<String> absent = new TreeSet<>();
+        try (BufferedReader reader = Files.newBufferedReader(new File(profile, "shader_map.tsv").toPath(), StandardCharsets.UTF_8)) {
+            for (String line; (line = reader.readLine()) != null; ) {
+                String[] c = line.split("\t", 6);
+                if (c.length <= 4 || !c[0].endsWith(".bin")) continue;
+                want.add(c[3]);
+                if (have.contains(c[3])) continue;
+                if (!optional.contains(c[3]) && !absentAddon(installed, c[4])) return false;
+                absent.add(c[3]);
+            }
+        }
+        if (absent.isEmpty() || !want.containsAll(have)) return false;
+        result.keys.addAll(absent);
+        if (!optional.containsAll(absent)) result.addons = installed;
+        return true;
     }
 
     // the three rules of scripts/pack_android.py that the phone's Prepare keeps too (PackService): may_lack, lacking_shaders' one case that names
@@ -447,15 +522,19 @@ final class ShaderLibs {
      * ("/Course/Gu_Cloud/course.ptcl" of "/Course/Gu_Cloud/course.ptcl#BNSH@0xab000#var0"; a file inside a container keeps the container's path before its own),
      * "" for a source that is no RomFS path (main, a run-time save)
      */
-    static java.util.SortedMap<String, String> missingSources(File profileMap, File splitMap) throws IOException {
+    static java.util.SortedMap<String, String> missingSources(File profileMap, File splitMap, long version) throws IOException {
+        Set<Integer> installed = splitAddons(profileMap.getParentFile(), splitMap, version);
         Set<String> have = mapKeys(splitMap);
         java.util.SortedMap<String, String> out = new java.util.TreeMap<>();
-        for (String l : Files.readAllLines(profileMap.toPath(), StandardCharsets.UTF_8)) {
-            String[] c = l.split("\t", 6);
-            if (c.length <= 4 || !c[0].endsWith(".bin") || have.contains(c[3]) || out.containsKey(c[3])) continue;
-            int h = c[4].indexOf('#');
-            String src = h < 0 ? c[4] : c[4].substring(0, h);
-            out.put(c[3], src.startsWith("/") ? src : "");
+        try (BufferedReader reader = Files.newBufferedReader(profileMap.toPath(), StandardCharsets.UTF_8)) {
+            for (String l; (l = reader.readLine()) != null; ) {
+                String[] c = l.split("\t", 6);
+                if (c.length <= 4 || !c[0].endsWith(".bin") || have.contains(c[3]) || out.containsKey(c[3])) continue;
+                if (absentAddon(installed, c[4])) continue;
+                int h = c[4].indexOf('#');
+                String src = h < 0 ? c[4] : c[4].substring(0, h);
+                out.put(c[3], src.startsWith("/") ? src : "");
+            }
         }
         return out;
     }

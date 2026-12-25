@@ -101,18 +101,19 @@ class SplitAbsent(unittest.TestCase):
         self.assertIn('lack 1 of the 3', str(e.exception))
 
     # tables that are the union of two versions (game.tsv shader_versions), a dump of one of them (may_lack)
-    def union(self, versions='v100 v200'):
+    def union(self, versions='v100 v200', addons=False):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         prof = root / 'profile'; prof.mkdir()
         srcs = {'k1': '/Common/a.ptcl#BNSH@0x1', 'k2': 'main#BNSH@0x2', 'k3': '/v200/Common/a.ptcl#BNSH@0x3', 'k4': 'main@v200#BNSH@0x4'}
+        if addons: srcs.update(k3='/aoc/1/data/a.vbf', k4='/aoc/10/data/b.vbf')
         row = lambda k: f'cs_x.bin\t0\tcompute\t{k}\t{srcs[k]}\n'
         (prof / 'shader_map.tsv').write_text('# map\npackage\tindex\tstage\tdm_ctl_sha16\tsource\n' + ''.join(row(k) for k in srcs))
         g = Profile('main', {}); g.dir = prof; g.id = '0000000000000000'; g.words = lambda key: versions.split() if key == 'shader_versions' else ['main']
-        def split(dump_keys, ver):
+        def split(dump_keys, ver, installed=()):
             def fake_run(cmd, env=None):
                 Path(cmd[4]).mkdir(parents=True)
                 Path(cmd[5]).write_text('# map\npackage\tindex\tstage\tdm_ctl_sha16\tsource\n' + ''.join(row(k) for k in dump_keys))
-                for f in cmd[6:]: Path(f).write_text('')
+                for f in cmd[6:9]: Path(f).write_text('')
                 return type('R', (), {'returncode': 0})()
             args = type('A', (), {'shader_python': None, 'pack_ver': ver, 'dlc_count': 0})()
             pkg = root / f'pkg{len(list(root.iterdir()))}'
@@ -122,10 +123,67 @@ class SplitAbsent(unittest.TestCase):
             import contextlib, io
             said = io.StringIO()
             try:
-                with contextlib.redirect_stdout(said): pa.split_shaders(args, g, root / 'v', pkg, (root / 'romfs', root / 'exefs'))
+                aoc = [(n, root / f'addon{n}') for n in installed]
+                with contextlib.redirect_stdout(said): pa.split_shaders(args, g, root / 'v', pkg, (root / 'romfs', root / 'exefs'), aoc)
             finally: pa.subprocess.run, pa.shader_python, pa.child_env = old
             return pkg, said.getvalue()
         return g, split
+
+    def test_only_uninstalled_addons_can_be_absent(self):
+        g, split = self.union('v0', addons=True)
+        pkg, _ = split(['k1', 'k2', 'k4'], 0, [10])
+        self.assertEqual(pa.absent_optional(g, pkg, 0, [(10, 'ten')]), {'k3'})
+        # A new add-on can contain a copy of a key whose only recorded source is another add-on.
+        for aoc in (None, [(1, 'one')], [(10, 'ten'), (2, 'new')]):
+            self.assertFalse(pa.absent_optional(g, pkg, 0, aoc))
+        (pkg / '_absent.tsv').write_text('k3\n')
+        self.assertFalse(pa.absent_optional(g, pkg, 0, []), 'no record of the add-ons scanned')
+        with self.assertRaisesRegex(pa.Error, 'lack 1 of the 4'): split(['k1', 'k2'], 0, [1])
+        with self.assertRaisesRegex(pa.Error, 'lack 1 of the 4'): split(['k1'], 0)
+        with self.assertRaises(pa.Error): split(['k1', 'k2'], 100)
+        g.id = '0100000000000001'
+        with self.assertRaises(pa.Error): split(['k1', 'k2'], 0)
+
+    def test_shared_and_malformed_sources_are_required(self):
+        g, _ = self.union('v0', addons=True)
+        path = g.dir / 'shader_map.tsv'
+        original = path.read_text()
+        for src in ('/base', '/aoc/10/x', '/aoc/01/x', '/aoc/2001/x', '/aoc/1/', '/aoc/+1/x', '/v0/aoc/1/x'):
+            path.write_text(original + f'cs_x.bin\t0\tcompute\tk3\t{src}\n')
+            self.assertFalse(pa.absent_addon_keys(g, 0, [(10, 'ten')], {'k3'}), src)
+
+    def test_ooz_still_requires_installed_keys_and_refuses_extras(self):
+        import contextlib, io
+        g, split = self.union('v0', addons=True)
+        pkg, _ = split(['k1', 'k2'], 0)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            pa.ooz_split_checked('worker', g, pkg.parent, 0, [])
+        self.assertIn('required by this installation (2 omitted)', out.getvalue())
+        with self.assertRaises(pa.Error): pa.ooz_split_checked('worker', g, pkg.parent, 0, [(1, 'one')])
+        with (pkg.parent / 'shader_map.tsv').open('a') as out: out.write('cs_x.bin\t3\tcompute\textra\t/base\n')
+        with self.assertRaises(pa.Error): pa.ooz_split_checked('worker', g, pkg.parent, 0, [])
+
+    def test_ffx_base_does_not_pull_x2_pixel_shaders_back_in(self):
+        import dmsh_build, vk_android_delta
+        tid = '0100BC300CB48000'
+        tables.need(tid)
+        g = pa.game.load(tid)
+        keys = pa.map_keys(g.table('shader_map.tsv'))
+        absent = pa.absent_addon_keys(g, 0, [], keys)
+        self.assertEqual((len(keys), len(absent)), (5752, 3229))
+        self.assertEqual(pa.absent_addon_keys(g, 0, [(2, 'movies')], keys), absent)
+        self.assertFalse(pa.absent_addon_keys(g, 0, [(1, 'x2')], keys))
+        pairs = {}
+        for line in g.table('shader_pairs.tsv').read_text().splitlines():
+            if line and not line.startswith('#'):
+                vs, ps = line.split()
+                pairs.setdefault(vs, set()).add(ps)
+        vertices = {vs for vs in pairs.keys() - absent if pairs[vs] & absent}
+        self.assertEqual(len(vertices), 493)
+        def select(want): return set(vk_android_delta.package_keys(want, dict.fromkeys(keys), pairs, absent, dmsh_build.build_keys))
+        self.assertEqual(select(set()), keys - absent)
+        self.assertLessEqual(vertices, select(vertices))
+        self.assertFalse(select(vertices) & absent)
 
     def test_a_dump_of_one_listed_version_builds(self):
         g, split = self.union()

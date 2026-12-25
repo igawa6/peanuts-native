@@ -46,9 +46,10 @@ class Wiring(unittest.TestCase):
         m = src[src.index('private String splitMatchesProfile'):src.index('static List<String> splitSkipped')]
         self.assertLess(m.index('Lack lack = lack(j, have);'), m.index('Outputs.delete(split);'), 'the split\'s map is read before it is deleted')
         self.assertIn('if (ShaderLibs.addonCase(lack.missing, lack.absent, lack.addons, lack.versions, j.version())) {', m, 'every missing shader from a file the dump does not have, no add-on content, tables of exactly this version: one possible reason is DLC that was not imported')
-        self.assertLess(m.index('ShaderLibs.absentOptional(want.getParentFile(), have, j.version()) != null) return null;'), m.index('Lack lack = lack(j, have);'),
+        self.assertLess(m.index('ShaderLibs.absentOptional(want.getParentFile(), have, j.version(), result)'), m.index('Lack lack = lack(j, have);'),
                         'the shaders of other listed versions are no failure, and are checked before any message')
-        self.assertIn('ShaderLibs.absentOptional(new File(PackNative.repo(), "games/" + j.titleId()), new File(split, "shader_map.tsv"), j.version())', src,
+        self.assertIn('result.keys.addAll(omitted);', m)
+        self.assertIn('selected.removeAll(new java.util.HashSet<>(absent));', src,
                       'the shaders step leaves them out by its key list, with DMSH_VK_REQUIRE_ALL=1: no Try anyway')
         self.assertLess(m.index('PrepareText.shadersDifferUnread('), m.index('PrepareText.addonNotImported('))
         self.assertLess(m.index('PrepareText.addonNotImported('), m.index('PrepareText.shadersDiffer(j.name(), ver, lack.missing'))
@@ -121,7 +122,7 @@ class Wiring(unittest.TestCase):
     def test_try_anyway_relaxes_only_named_checks(self):
         src = (ONDEVICE / 'PackService.java').read_text(encoding='utf-8')
         self.assertIn('DumpCheck.check(j.dump(), false, j.tryAnyway())', src)
-        self.assertIn('j.tryAnyway() ? null : splitMatchesProfile(j, split)', src)
+        self.assertIn('j.tryAnyway() ? null : splitMatchesProfile(j, split, omissions)', src)
         self.assertIn('PackEngine.setenv("DMSH_VK_REQUIRE_ALL", j.tryAnyway() ? "0" : "1")', src)
 
 
