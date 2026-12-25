@@ -43,6 +43,12 @@ class Wiring(unittest.TestCase):
         self.assertIn('if (!SiteLink.on()) return;', read(APP / 'SiteUpload.java'))
         self.assertIn('if (SiteLink.on()) {', read(APP / 'MainActivity.java'))
 
+    def test_account_is_in_help(self):
+        s = read(REPO / 'app/src/main/java/dev/peanuts/ui/SettingsSections.java')
+        self.assertIn('new Group("Account", r("peanuts-native.dev", "user")', s[s.index('new Section("help"'):s.index('new Section("developer"')])
+        for f in ('SiteLink', 'SiteUpload', 'SiteReports'):
+            self.assertNotIn('App, Account', read(APP / f'{f}.java'), 'the notices name the place')
+
     def test_pure(self):
         for s in SRC[:2]:
             src = read(s)

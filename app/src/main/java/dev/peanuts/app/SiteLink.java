@@ -139,7 +139,7 @@ final class SiteLink {
             return false;   // not known: the link stays for the next look
         }
         forget(c, uid);
-        SiteUpload.tell(c, "Link again to send reports", "This phone lost the key of its peanuts-native.dev link. Link again in Settings, App, Account.");
+        SiteUpload.tell(c, "Link again to send reports", "This phone lost the key of its peanuts-native.dev link. Link again in Settings, Help, Account.");
         return false;
     }
 
@@ -232,7 +232,7 @@ final class SiteLink {
         catch (Exception e) { Log.w(TAG, "cannot remove a site key: " + e.getClass().getSimpleName()); }
     }
 
-    // ---- Settings › App › Account ----
+    // ---- Settings › Help › Account ----
 
     /** The row's value line for the user */
     static String rowText(Context c, String uid) {
