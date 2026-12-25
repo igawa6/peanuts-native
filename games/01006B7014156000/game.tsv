@@ -1,0 +1,48 @@
+# Provisional game profile for FINAL FANTASY II (Pixel Remaster): FINAL FANTASY (Pixel Remaster)'s profile (01000EA014150000) with this game's
+# identity, build row, RomFS marker and shader tables (shader_split.py on the player's v196608 update). Not run on a device (README.md).
+# 01006B7014156000, SDK 14.3.0 (NCA headers and module strings), Unity 2020.3.37f1 (main), the same engine build as FF I:
+# subsdk0, sdk and rtld are byte for byte FF I's, and the NPDM is FF I's but for the program ID and the ACID signature.
+# PEANUTS: new profile, provisional (see README.md)
+# PEANUTS: made on the v196608 update (display 1.2.0, its control data). The update is a patch: a build needs the base game and the update together.
+
+# ---- Identity ----
+title_id	01006B7014156000
+program_id	01006B7014156000
+
+# ---- App ----
+name	FINAL FANTASY II (Pixel Remaster)
+ipa	FinalFantasyIIPixelRemaster.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+# the module build IDs of the v196608 update's ExeFS (NSO headers); the base dump (v0, display 1.0.0) has another main and no row
+build	v196608	1.2.0	main=c3e3f12d5c46367da151be3710fe2b84	subsdk0=c781dd63daf0ddcdb9975da50a198f93	sdk=2aef2cffb104ee7c9e212fd2f4c731e9
+package	v196608
+shader_versions	v196608
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+# a file only this game ships (in its base and its update; in none of the FF I-V dumps checked)
+romfs_marker	Data/StreamingAssets/aa/Switch/ff2_bgm_13_assets_all.bundle
+zip_store	.bundle:.dat:.png:.ress
+
+# ---- Memory ----
+# FF I's keys: FF I needed the larger alias and stack regions after allocator and stack-region crashes (its README.md, Memory). This game has the
+# same engine build, the same NPDM and a main within 6% of FF I's size, so they are the best start; each stays a guess until a device run measures it.
+# mem_reserve = 0x10000000 + mem_alias + mem_stack + 0x8000000.
+# guess: FF I's value (01000EA014150000/README.md, Memory), not measured on this game
+mem_reserve	0x440000000
+# guess: FF I's value (01000EA014150000/README.md, Memory), not measured on this game
+mem_alias	0x400000000
+# guess: FF I's value (01000EA014150000/README.md, Memory), not measured on this game
+mem_stack	0x28000000
+# guess: FF I's value (01000EA014150000/README.md, Memory), not measured on this game
+app_pool	0xCD500000
+# this game's NPDM declares 16 MB of system resource
+sys_resource	0x1000000
+
+# ---- Shader split ----
+# shader_note before shader_groups, as the split read them: both rows are shader inputs (dmsh_chain.py), and shader_map.tsv's header names the note
+shader_note	Local v1.2.0 Unity NVN shader manifest for Final Fantasy II
+shader_groups	/Data/=data
