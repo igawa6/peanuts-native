@@ -893,7 +893,7 @@ static int rt_gpu(vka_img *im, unsigned level, unsigned layer0, const NVNcopyReg
             }
             // a scaled image (vka_resscale.inc: one level, one layer) is read through a 1x scratch image: the region blitted to the texture's size, then
             // copied as before. Its size, scale and handle are read under vka_rs_mu, which a change of scale on the recording thread only tries to take
-            int rs_lock = vka_rs_on(); VkImage rsrc = VK_NULL_HANDLE;
+            int rs_lock = 1; VkImage rsrc = VK_NULL_HANDLE;   // always: a live resolution-scale change can swap the image
             if (rs_lock) pthread_mutex_lock(&vka_rs_mu);
             if (im->rsc) {
                 int32_t sx = r->xoffset, sy = r->yoffset, sw = r->width, sh = r->height > 0 ? r->height : 1, rw = sw, rh = sh;

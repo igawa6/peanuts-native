@@ -1068,6 +1068,7 @@ int vka_shader_fout_retyped(vka_shader *s, uint32_t umask, uint32_t smask) {
 // (it reads render_scale[1 + i]: vka_draw.c rs_fetch_fix brings its 2D textures to one scale), and the counts of the `res scale:` statistics line. A shader that
 // fetches or sizes an image by pixel through no helper at all (texture arrays, pool reads, other shapes) reads a scaled image at the wrong texels: the first 16 are named
 static void rs_scan(vka_shader *s, const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m) {
+    s->rs_scanned = 1;
     size_t nb = 0; char err[96]; uint32_t *w = vka_shlib_spirv(L, m, &nb, err, sizeof err);
     if (!w) return;
     uint32_t bind = UINT32_MAX;
@@ -1083,6 +1084,13 @@ static void rs_scan(vka_shader *s, const vka_shlib *L, const dmsh_vk_entry *e, c
 }
 
 static _Atomic uint64_t g_idecl;   // the shaders that declare an image's format (vka_shader_make's log at 1, 2, 4, 8, ...; ctl stats: vka_shader_imgdecl_count)
+// A shader made while the scale was off was not scanned; scan it once on its first use after the scale is turned on live.
+void vka_shader_rs_ensure(vka_shader *s) {
+    if (!s || s->rs_scanned || !vka_rs_on() || !s->lib || !s->e || !s->mods[DMSH_VK_MOD_BASE]) return;
+    const dmsh_vk_module *m = vka_shlib_module(s->lib, s->e, DMSH_VK_MOD_BASE);
+    if (m) rs_scan(s, s->lib, s->e, m);
+}
+
 unsigned vka_shader_imgdecl_count(void) { return (unsigned)atomic_load(&g_idecl); }   // the exact total, for the ctl stats line (vka_ctl.c)
 vka_shader *vka_shader_make(const vka_shlib *L, uint64_t key) {
     pthread_mutex_lock(&g_mu);

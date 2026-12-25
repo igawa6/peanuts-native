@@ -400,10 +400,10 @@ typedef struct vka_img {
 // The image family and texel buffer switches (DM_VK_IMG_FAMILY, DM_VK_TBUF_STATIC) leave these as they were: the sizes and the offset below are
 // the ones before them on 64-bit Android (arm64-v8a). A change of either struct for another reason updates the numbers (848 with wr_last, wr_run and the re-upload fields)
 _Static_assert(sizeof(void *) != 8 || (sizeof(vka_imem) == 40 && sizeof(vka_img) == 848 && __builtin_offsetof(vka_img, gl_ahb) == 268), "vka_imem / vka_img layout");
-// resolution scale (DM_RES_SCALE, restart only): vka_resscale.h the arithmetic, vka_resscale.inc (in vka_tex.c) the images and what the rest is for
+// resolution scale (DM_RES_SCALE, live): vka_resscale.h the arithmetic, vka_resscale.inc (in vka_tex.c) the images and what the rest is for
 #include "vka_resscale.h"
 #include "vka_imgdecl.h"   // the formats its shader images declare (vka_shader.c, vka_draw.c)
-extern uint32_t vka_rs_q;   // the factor in quarters (VKRS_ONE = 1x: off), set once by vka_rs_init before anything is replayed
+extern _Atomic uint32_t vka_rs_q;   // the factor in quarters (VKRS_ONE = 1x: off), changed by vka_rs_init or at a frame boundary (vka_rs_apply)
 static inline int vka_rs_on(void) { return vka_rs_q != VKRS_ONE; }
 // Why a scaled image went back to 1x (counted; the first 16 of each logged)
 enum { RS_WHY_PASS_MIX, RS_WHY_B2T, RS_WHY_T2B, RS_WHY_STORAGE, RS_WHY_COPY_KIND, RS_WHY_RESOLVE, RS_WHY_FETCH_MIX, RS_WHY_STANDIN, RS_WHY_UPLOAD, RS_WHY_N };
@@ -421,6 +421,7 @@ extern vka_rs_stat vka_rs_st;
 extern _Atomic uint32_t vka_rs_sh[3];   // shaders made while the scale is on: all, with the fetch helper, with a pixel fetch or size query and no helper (vka_shader.c)
 extern pthread_mutex_t vka_rs_mu;       // a holder outside the recording thread reads a held image's size, scale and handle under it; a change of scale only tries it
 void vka_rs_init(void);
+void vka_rs_apply(VkCommandBuffer cb, uint64_t frame);   // vka_exec.c: apply a live request at the next frame boundary
 int vka_tex_rs_can(vka_img *im);                                  // im could be scaled now
 int vka_tex_rs_up(vka_img *im, VkCommandBuffer cb);               // 1 = scaled (now or already), 0 = not and not later, -1 = not this time; no render pass open in cb
 int vka_tex_rs_down(vka_img *im, VkCommandBuffer cb, int why);    // 1 = at 1x (now or already), 0 = it could not be made 1x now; no render pass open in cb
@@ -607,6 +608,7 @@ typedef struct vka_shader {
     vkid_tab idecl;                     // its set 0 shader images that declare a format (vka_imgdecl.h): viewed in that format (vka_draw.c)
     uint8_t idecl_views;                // its idecl formats are also the views of those images (DM_VK_IMG_DECL); without, idecl only tells img_retype what each access is
     uint8_t rs_fetch;                   // it reads the support buffer's render_scale[1 + i] (a fetch by pixel or a size query of a 2D texture: vka_resscale.h vkrs_spv_scan), read only while DM_RES_SCALE is on
+    uint8_t rs_scanned;                 // rs_scan has run (made now, or lazily when the scale is first turned on live)
 } vka_shader;
 // An instanced variant's key (vka_draw.c's instanced runs): its base shader's key XOR this. It is no key of the shader library, and the variant depends on the uniform
 // binding it was made for, which a pipeline key does not record: the prewarm list records the base key and the binding instead (pwrec.inst)
@@ -624,6 +626,7 @@ void vka_tex_bindless_ready(void);   // (vka_tex_desc.c) before a pipeline layou
 size_t vka_shader_drop_modules(void);   // (vka_shader.c) the end of the preparing step
 void vka_prog_put(uint64_t serial, const vka_progsh *ps);   // a program made by the host itself (the selftest), by serial
 vka_shader *vka_shader_make(const vka_shlib *L, uint64_t key);
+void vka_shader_rs_ensure(vka_shader *s);   // scan the shader for render_scale use once, if the scale was turned on after it was made
 const char *vka_shader_lib_path(void);   // the library file loaded ("" before or without one): this version's, or an older one of the same ABI or of a compatible older one (vka_abi_compat.h)
 uint64_t vka_shader_lib_id(void);        // the library played, as a hash of its header (loaded first if needed); 0 = none (the pipeline cache file's stamp, vka_pso.c)
 #include "vka_pckeep.h"

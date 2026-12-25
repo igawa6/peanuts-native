@@ -13,13 +13,13 @@ final class ResScale {
 
     static final String KEY = "res_scale";   // int: the factor in quarters (2 = 0.5x … 8 = 2x); absent: the default (the game's own key: Prefs.gameKey)
     static final int ONE = 4;
-    private static final int[] QUARTERS = {2, 3, 4, 5, 6, 8};
+    static final int[] QUARTERS = {2, 3, 4, 5, 6, 8};
     private static final String[] NAMES = {"0.5x", "0.75x", "1x (the game's own)", "1.25x", "1.5x", "2x"};
-    private static final String[] SHORT = {"0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x"};
+    static final String[] SHORT = {"0.5x", "0.75x", "1x", "1.25x", "1.5x", "2x"};
     private static final String[] VALUE = {"0.5", "0.75", "1", "1.25", "1.5", "2"};   // DM_RES_SCALE's values
-    static final String NOTE = "The size the game's picture is drawn at. Above 1x is sharper and heavier, below 1x is lighter. From the next start.";
+    static final String NOTE = "The size the game's picture is drawn at. Above 1x is sharper and heavier, below 1x is lighter. Changes now.";
 
-    private static int index(int quarters) {
+    static int index(int quarters) {
         for (int i = 0; i < QUARTERS.length; i++) if (QUARTERS[i] == quarters) return i;
         return 2;   // anything else stored: 1x
     }
@@ -40,6 +40,19 @@ final class ResScale {
     static void set(Context c, String id, Integer quarters) {
         if (quarters == null) Prefs.of(c).edit().remove(Prefs.gameKey(KEY, id)).commit();
         else Prefs.of(c).edit().putInt(Prefs.gameKey(KEY, id), quarters).commit();
+    }
+
+    /** The factor the running game currently uses: the host's live request/current value, else the stored one */
+    static int liveQuarters(Context c, String id) {
+        int q = Native.resScaleGet();
+        for (int x : QUARTERS) if (x == q) return q;
+        return quarters(c, id);
+    }
+
+    /** In-game panel: store the choice and ask the running host to change the factor now */
+    static void liveSet(Context c, String id, int quarters) {
+        set(c, id, quarters);
+        Native.resScaleSet(quarters);
     }
 
     /** The host's line: none at 1x */

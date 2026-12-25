@@ -64,7 +64,7 @@ final class SidePanel extends FrameLayout {
 
     // The ids of the rows a rebuild gives the focus back to (restyle)
     private static final int ID_SIZE = 5000, ID_TEXT = 5001, ID_LAYOUT = 5002, ID_RATE = 5010, ID_OWN = 5011, ID_CONSOLE = 5012, ID_RES = 5013, ID_RES_PRESET = 5014, ID_UP = 5015, ID_SHARP = 5016,
-            ID_DRS = 5017, ID_FG = 5018, ID_FG_TARGET = 5019, ID_OVERLAY = 5020, ID_LINES = 5021, ID_LOOK = 5022, ID_FIT = 5023, ID_PICTURE = 5024, ID_PLACE = 5025, ID_CRT = 5026,
+            ID_DRS = 5017, ID_FG = 5018, ID_FG_TARGET = 5019, ID_OVERLAY = 5020, ID_LINES = 5021, ID_LOOK = 5022, ID_FIT = 5023, ID_PICTURE = 5024, ID_PLACE = 5025, ID_CRT = 5026, ID_RES_SCALE = 5027,
             ID_MAP = 5030, ID_ONE = 5031, ID_TOUCH = 5032, ID_OPT_GROUP = 6000 /* 16 at most */, ID_OPT = 6300 /* the restart options by place (6300-6399) */;
 
     SidePanel(Activity a, Rows rows) {
@@ -537,7 +537,8 @@ final class SidePanel extends FrameLayout {
         boolean console = ScreenMode.fixed(g) == null, res = p != null && p.hasResolution();
         boolean simple = Prefs.simpleRes(act, g);   // a game with Resolution presets, tester rows off: no Upscaler or Dynamic resolution here (Settings › Help › Tester settings)
         boolean up = !simple && (Prefs.dlssGame(g) || GameUpscaler.shown(act, g)), drs = Prefs.drsGame(g) && !simple;
-        if (!console && !res && !up && !drs) return;
+        boolean rs = true;   // Resolution scale is a host setting for every game and changes live in the in-game panel
+        if (!console && !res && !up && !drs && !rs) return;
         k.section("Picture quality");
         // Console mode (Docked / Handheld) while the game runs, for a game whose Resolution does not set the mode (ScreenMode): the host changes the
         // operation mode and posts the console's change notifications, as when a Switch is taken out of its dock (Native.graphicsModeSet with the scale following the
@@ -554,6 +555,11 @@ final class SidePanel extends FrameLayout {
             for (int i = 0; i < n; i++) names[i] = Prefs.DRS_NAMES[n - 1 - i];
             k.notches(ID_DRS, "dynamic", "Dynamic resolution", "How small the game may draw for a moment when a scene gets heavy.", names, n - 1 - Prefs.drs(act, g),
                     i -> i == n - 1 ? "Off" : "Down to " + names[i], i -> { int v = n - 1 - i; Prefs.drs(act, g, v); Native.drsSet(Prefs.DRS[v][0], Prefs.DRS[v][1]); });
+        }
+        if (rs) {   // the host's render-target multiplier, live at each step (ResScale, vka_resscale.inc)
+            int q = ResScale.liveQuarters(act, g);
+            k.notches(ID_RES_SCALE, "resolution", "Resolution scale", "The size the game's picture is drawn at. Changes now.", ResScale.SHORT, ResScale.index(q),
+                    i -> ResScale.SHORT[i], i -> ResScale.liveSet(act, g, ResScale.QUARTERS[i]));
         }
     }
 
