@@ -120,9 +120,20 @@ HLE_FORCE_BIG("_ZN2nn7account16ShowUserSelectorEPNS0_3UidERKNS0_21UserSelectionS
     LOG("account: user selector: %s (%d of %d offered)", g_users[pick].name, nof, g_nusers);
     *out = g_users[pick].uid; return RES_OK;
 }
-// Take the users the system opened on the application's behalf (Mario 1.2.1 asks this first and falls back to TryOpenPreselectedUser on 0; the game only reads the count, not the return value):
-// the host has no such users and returns 0, so the game opens the preselected user itself, as in v0
-HLE_FORCE("_ZN2nn7account12PopOpenUsersEPiPNS0_10UserHandleEi", "users opened by the system: none (the game falls back to the preselected user)", void, h_acc_PopOpen, int *n, UserHandle *out, int max) { (void)out; (void)max; *n = 0; }
+// Take the users that were opened before this program started. From HOME there are none (Mario 1.2.1 asks this first and falls back to TryOpenPreselectedUser on 0; it only reads the
+// count, not the return value). Program N (1-15) of a multi-program application starts from another program's oe::ExecuteProgram, which hands its open users over (PushOpenUsers); here
+// its card starts it without that program, so it gets the preselected user, as the launcher would have handed over. XCOM 2 Collection: War of the Chosen (program 2) takes 0 users for a start
+// without the launcher and then never mounts XCOM 2's RomFS, which holds its sound. The program ID as for ExitProcess (hle_svc.c); taken once, as a pop
+static int started_by_program(void) {
+    const char *e = getenv("DM_PROGRAM_ID"); uint64_t pid = e ? strtoull(e, NULL, 16) : DM_GAME_PROGRAM_ID;
+    return (pid & 0xF) && !(pid & 0xFF0);
+}
+static _Atomic int g_popped;
+HLE_FORCE("_ZN2nn7account12PopOpenUsersEPiPNS0_10UserHandleEi", "users opened before the start: the preselected user in program N > 0 of an application, else none (the game falls back to the preselected user)", void, h_acc_PopOpen, int *n, UserHandle *out, int max) {
+    *n = 0;
+    if (!out || max < 1 || !started_by_program() || g_popped++) return;
+    users(); out[0] = (UserHandle){{g_users[g_def].uid.v[0], g_users[g_def].uid.v[1], HANDLE_MAGIC}}; *n = 1;
+}
 // Hand the open users to the next program of a multi-program application (Octopath Traveler 0 imports it with oe::ExecuteProgram): the host runs one program, so there is nothing to hand over
 HLE_FORCE("_ZN2nn7account13PushOpenUsersEv", "hand the open users to the next program: the host runs only this one", void, h_acc_PushOpen, void) {}
 HLE_FORCE("_ZN2nn7account22TryOpenPreselectedUserEPNS0_10UserHandleE", "user preselected at launch: DM_USER (returns bool)", unsigned, h_acc_TryOpenPre, UserHandle *h) {

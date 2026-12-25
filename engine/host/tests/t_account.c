@@ -31,6 +31,16 @@ int main(void) {
         assert(out.v[0] == 0 && out.v[1] == 0);
     }
 
+    // Users handed over at the start: none in program 0 of an application (a start from HOME), the preselected user once in program 1-15 (another program started it)
+    UserHandle open[8]; int cnt = 9;
+    setenv("DM_PROGRAM_ID", "0100d0b00fb74000", 1); h_acc_PopOpen(&cnt, open, 8); assert(cnt == 0);
+    setenv("DM_PROGRAM_ID", "0100d0b00fb74010", 1); cnt = 9; h_acc_PopOpen(&cnt, open, 8); assert(cnt == 0);
+    setenv("DM_PROGRAM_ID", "0100d0b00fb74002", 1); cnt = 9; h_acc_PopOpen(&cnt, open, 0); assert(cnt == 0);   // no room: nothing is taken
+    h_acc_PopOpen(&cnt, open, 8); assert(cnt == 1);
+    assert(h_acc_GetUserId(&out, &open[0]) == RES_OK && !memcmp(&out, &k_uid, sizeof out));
+    h_acc_PopOpen(&cnt, open, 8); assert(cnt == 0);
+    unsetenv("DM_PROGRAM_ID");
+
     // Profile pictures: no DM_USER_IMAGES, so the one user (k_uid) has none and gets the default picture
     unsetenv("DM_USER_IMAGES");
     static uint8_t img[USER_IMAGE_MAX]; uint64_t n = 0;

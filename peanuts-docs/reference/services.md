@@ -958,6 +958,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [Super Mario 3D World + Bowser's Fury](../../games/010028600EBDA000/README.md) (SDK 10, `ListAllUsers`); [Octopath Traveler 0](../../games/01005270232F2000/README.md) (`PushOpenUsers`); [DRAGON QUEST XI S](../../games/01006C300E9F0000/README.md) (the friends calls); [DRAGON QUEST VII Reimagined](../../games/0100A9D01C446000/README.md) (the Nintendo Account request); [Pokémon Sword](../../games/0100ABF008968000/README.md) (SDK 7, `pdm`); [The Great Ace Attorney Chronicles](../../games/010036E00FB20000/README.md) (SDK 10.4.1: the friend requests); [Big Brain Academy: Brain vs. Brain](../../games/0100620012D6E000/README.md) (SDK 11.4.3: `LoadCachedNintendoAccountInfo`).
 - **Note:** [Super Mario Odyssey](../../games/0100000000010000/README.md)'s `account::OpenPreselectedUser` and `account::GetLastOpenedUser` are in [SDK calls that open a system service through sm](#sdk-calls-that-open-a-system-service-through-sm); SDK 6's `OpenPreselectedUser` in [SDK 6's `account::OpenPreselectedUser` returns a Result](#sdk-6s-accountopenpreselecteduser-returns-a-result); SDK 4's `GetBlockedUserList` without a `Uid` in [SDK 4's `friends::GetBlockedUserList` without a `Uid`](#sdk-4s-friendsgetblockeduserlist-without-a-uid); the save thumbnail calls in [Directory, file data cache and save-thumbnail calls](#directory-file-data-cache-and-save-thumbnail-calls).
 
+### `account::PopOpenUsers` in a program another program starts
+
+- **Symptom:** a later program of a multi-program application (program ID ending in 1 to F) is silent and its shared files are missing when its own card starts it. `audren: renderer 0 rendered` counts no block that is not silent, and the log has no `fs mount` of another program's RomFS although the pack has its `romfs_program` row.
+- **Cause:** on the console the application's launcher starts that program with `oe::ExecuteProgram` after `account::PushOpenUsers`, and the program takes the open users with `PopOpenUsers`. The host answered 0 users in every program. War of the Chosen (program 2) reads that as a start without the launcher and skips `fs::MountRom("shared", 1)`, XCOM 2's RomFS, which holds its sound, start-up movies and shared movies. Its first mission then waits on a black screen for a voice line until a button is pressed.
+- **Fix:** `PopOpenUsers` (`hle_account.c`) gives the preselected user once in programs 1 to 15, by the program ID as `ExitProcess` reads it, and 0 users in program 0, as before.
+- **Found on:** XCOM 2: War of the Chosen (`0100D0B00FB74002`, SDK 9.3.1).
+
 <!-- nxnative 84e63860 -->
 ### `account::GetUserId` copies the Uid of any handle
 
