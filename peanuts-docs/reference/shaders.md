@@ -4,6 +4,15 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 
 ## Containers by engine
 
+### Ubisoft Scimitar `.forge` archives
+
+- **Symptom:** the shader map has only the shaders in `main` (Assassin's Creed II: 160) and the game draws black: its shaders are in `.forge` archives, which no reader read.
+- **Cause:** Scimitar keeps shaders inside `.forge` entries. Versions 25 and 31 compress control section / code area pairs in Oodle blocks (magic `33 AA FB 57 99 FA 04 10`; Mermaid or Leviathan); version 27 keeps whole BNSH shader archives in LZO1X blocks (block versions 1 and 2).
+- **Fix:** `forge.py` reads the chained index tables and blocks for versions 25, 27 and 31: version 27 has the table offset at `+0x24`, 20-byte index rows `{i64 offset, u32 id, u32 flags, u32 full entry size}` and 0xc0-byte name records, and its block type 0 is LZO1X (decoded through `liblzo2` when present, else `hvp.lzo1x`). `ssr_forge.py`, a reader of `shader_readers.py` (`ORDER`), splits the archives into jobs of about equal stored size (`jobs`, called from `scan_jobs`) and decodes them (`shaders`): for versions 25 and 31 each control section is followed by its code area; for version 27, entries whose decoded blob contains a BNSH archive are scanned by `shader_split.scan_blob`. The shader map's kind line names it "Scimitar forge" (its `KIND`). `ssr_scimitar_main.py`, a reader of `main` (`MAIN` in `shader_readers.py`), reads the Scimitar records in `main` (0x34-byte header, 0x30 on Revelations) at unaligned offsets. Check: `packer/tests/test_forge.py`.
+- **Each record is one stage:** the forge and `main` labels (`#SCIMITAR:` in `ssr_forge.py`, `#SCIMITAR@` in `ssr_scimitar_main.py`) are in their readers' `SINGLE_STAGE`, so `separable_pairs` pairs each vertex shader with the pixel cover, as for GLSLC outputs.
+- **Streams the ooz worker cannot decode:** five entries in three of Assassin's Creed II's archives hold Oodle streams with 33 or more entropy arrays; `Kraken_DecodeMultiArray` keeps them in 32-entry tables (issue #2013). The split passes them over; they hold no NVN shader.
+- **Found on:** Assassin's Creed: The Ezio Collection (`0100670014482000`, v31; Brotherhood and Revelations v25); Assassin's Creed IV: Black Flag (`010044700DEB0000`) and Rogue (`010044700DEB0001`) in *The Rebel Collection* (v27, LZO1X blocks of whole BNSH files: 147,601 and 114,881 shaders).
+
 ### Level-5 VFS3 shader objects
 
 <!-- the Level-5 VFS3 reader, GitHub PR #230 -->
