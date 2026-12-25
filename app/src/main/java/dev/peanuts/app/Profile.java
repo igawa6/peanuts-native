@@ -46,6 +46,7 @@ public final class Profile {
     int fpsLimitMin = 20;   // checked lower bound for timing correction plans
     int fpsLimitMax = 60;   // launcher-only opt-in to higher caps; does not change the runtime profile ABI
     int fpsTarget;   // game.tsv fps_target (build.gradle fpsTargetOf), 0 without one: the host's default target, which a game without a frame limit starts at until the player picks a cap (Prefs.fpsCap)
+    boolean gpuWaitSpin;   // game.tsv gpu_wait_spin 1: the launcher passes DM_VK_GPU_SPIN=1 (vka_dev.c: the short GPU waits are watched before a thread sleeps)
     boolean thermalCap;   // game.tsv thermal_cap 1: the launcher passes DM_THERMAL_CAP=1 (rates above 30 hold 30 while the phone is hot; nvn_present.c thermal_capped)
     private String threadTuning = "";   // semicolon-separated model and main Build ID pairs from android_thread_tuning.
     String ueMalloc = "";   // game.tsv ue_malloc rows (build.gradle ueMallocOf), passed as DM_UE_MALLOC: Unreal's allocator at fixed addresses of a main build (engine/host/ue_malloc_row.h)
@@ -564,6 +565,7 @@ public final class Profile {
             p.fpsLocks = c.length > 54 ? c[54] : "";   // fps_lock
             p.drsFloors = c.length > 55 ? c[55] : "";   // drs_floor
             p.onlinePlay = c.length > 56 ? c[56] : "";   // online_play (Nextendo)
+            p.gpuWaitSpin = c.length > 57 && c[57].equals("1");   // gpu_wait_spin
             out.add(p);
         }
         return Collections.unmodifiableList(out);
