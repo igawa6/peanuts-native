@@ -268,6 +268,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Check:** `packer/tests/test_android_saves.py` `test_case_folding_volume_copies_only_changes` (unchanged files keep their inodes on a simulated folding volume) and `test_name_differing_only_in_case_gets_a_full_copy` (the case-only rename keeps the file); each fails on the code before.
 - **Found on:** [The Legend of Zelda: Tears of the Kingdom](../../games/0100F2C0115B6000/README.md) 1.4.3 on a Retroid Pocket 6 (QCS8550, Android 13), its save in a picked folder on shared storage: 25.5 s per photo before, 1.1 to 1.4 s per commit after.
 
+### A save file the app cannot write is made writable at mount
+
+- **Symptom:** (Android) a game aborts at its first save write after a load that worked: `fs open …/<id>.work/<file> failed errno=13`, then the SDK abort (Mario Golf: Super Rush, after Back to Main Menu; the guest sees `RES_FAIL` 0x2A2).
+- **Cause:** the save's files were not writable by the app (copied in with adb as `shell`, mode 0644, group `ext_data_rw` read only; or mode 0444). `plat_update_tree` kept an existing `.work` file whose type, size, mode, xattrs and bytes matched, without asking whether the app could write it, and `copy_file` gave a new work copy the source's mode bits as they were.
+- **Fix:** `copy_file` adds the owner's read and write bits (`| 0600`), `file_same` ignores those two bits when comparing modes, and `update_tree` recreates a non-symlink `.work` file that `access(W_OK)` refuses. A writable, unchanged file is not copied.
+- **Check:** `packer/tests/test_android_saves.py` `HostDelta` `test_mount_clone_makes_a_read_only_work_file_writable` and `test_mount_update_replaces_a_work_file_the_app_cannot_write` (both fail on the code before; they skip as root), and `test_a_read_only_save_file_is_not_copied_again_at_mount_or_commit` (fails without the `file_same` normalization, keeping the committed `0444` file's mode across a mount and commit).
+- **Found on:** Mario Golf: Super Rush on the test app.
+
 ### Save data size queries
 
 - **Symptom:** SIGSEGV at address 0 in `nn::fs::GetSaveDataSizeMax`, about 13 minutes into a new game.

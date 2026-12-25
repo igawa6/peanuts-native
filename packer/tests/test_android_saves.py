@@ -327,6 +327,7 @@ int main(int argc, char **argv) {
         int r = plat_rename_swap(neu, argv[3]); if (!r) swap_rm_tree(neu); return r == -2 ? 2 : r ? 1 : 0;
     }
     if (argc == 3 && !strcmp(argv[1], "recover")) { plat_swap_recover(argv[2]); return 0; }
+    if (argc == 4 && !strcmp(argv[1], "clone")) return plat_clone_tree(argv[2], argv[3]) ? 1 : 0;
     if (argc == 4 && !strcmp(argv[1], "update")) return plat_update_tree(argv[2], argv[3]) ? 1 : 0;
     return 3;
 }
@@ -379,6 +380,11 @@ class HostDelta(unittest.TestCase):
 
     def run_delta(self, *a):
         return subprocess.run([str(self.d / 'delta'), *map(str, a)], capture_output=True, text=True)
+
+    def assert_work_copy_opens_for_write(self, p, data):
+        try: fd = os.open(str(p), os.O_RDWR)
+        except OSError as e: self.fail(f'the work copy does not open O_RDWR: {e}')
+        with os.fdopen(fd, 'rb') as f: self.assertEqual(f.read(), data, 'the work copy keeps the saved bytes')
 
     def test_directory_error_does_not_finish_commit(self):
         fault = """
@@ -469,6 +475,42 @@ static int fault_lstat(const char *p, struct stat *st) {
         setx(s / 'sub', 'foo')
         r = self.run_delta('update', s, w); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(getx(w / 'sub'), 'foo')
+
+    def test_mount_clone_makes_a_read_only_work_file_writable(self):
+        """A committed save file with mode 0444 (an imported or read-only save) gets a work copy the app can open O_RDWR: copy_file adds 0600"""
+        s, _ = self.save_and_work()
+        w = Path(str(s) + '.work'); shutil.rmtree(w)
+        (s / 'slot0.bin').chmod(0o444)
+        if os.access(s / 'slot0.bin', os.W_OK): self.skipTest('root: chmod 0444 does not stop access(W_OK)')
+        r = self.run_delta('clone', s, w); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((s / 'slot0.bin').stat().st_mode & 0o777, 0o444, 'the committed copy keeps its mode')
+        self.assert_work_copy_opens_for_write(w / 'slot0.bin', b'old')
+        self.assert_work_copy_opens_for_write(w / 'sub/x.bin', b'x')
+
+    def test_mount_update_replaces_a_work_file_the_app_cannot_write(self):
+        """A .work file the app cannot write (a save copied in as another user, or read-only) is recreated writable at mount; a writable unchanged file stays"""
+        s, w = self.save_and_work()
+        (s / 'slot0.bin').chmod(0o444); (w / 'slot0.bin').chmod(0o444)
+        if os.access(w / 'slot0.bin', os.W_OK): self.skipTest('root: chmod 0444 does not stop access(W_OK)')
+        os.utime(w / 'sub/x.bin', (1e9, 1e9))   # a copy would have the time of the copy
+        r = self.run_delta('update', s, w); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((s / 'slot0.bin').stat().st_mode & 0o777, 0o444, 'the committed copy keeps its mode')
+        self.assert_work_copy_opens_for_write(w / 'slot0.bin', b'old')
+        self.assertEqual((w / 'sub/x.bin').stat().st_mtime, 1e9, 'an unchanged writable file is not copied again')
+
+    def test_a_read_only_save_file_is_not_copied_again_at_mount_or_commit(self):
+        """The work copy of a 0444 file is 0644: the mount's update and the next commit still see it as the saved file, and leave it"""
+        s, _ = self.save_and_work()
+        w = Path(str(s) + '.work'); shutil.rmtree(w)
+        (s / 'slot0.bin').chmod(0o444)
+        if os.access(s / 'slot0.bin', os.W_OK): self.skipTest('root: chmod 0444 does not stop access(W_OK)')
+        r = self.run_delta('clone', s, w); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        os.utime(w / 'slot0.bin', (1e9, 1e9))   # a copy would have the time of the copy
+        r = self.run_delta('update', s, w); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((w / 'slot0.bin').stat().st_mtime, 1e9, 'the mount copied an unchanged file again')
+        r = self.run_delta('commit', w, s); self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((s / 'slot0.bin').stat().st_mode & 0o777, 0o444, 'a commit with no change leaves the saved file as it was')
+
     def test_commit_with_changed_unchanged_deleted_and_new_files(self):
         import os
         s, w = self.save_and_work()
