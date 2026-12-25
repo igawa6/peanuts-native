@@ -1118,7 +1118,7 @@ $(B)/t_peanuts_syncstress_old: t_peanuts_syncstress.c ../hle_thread.c ../dm.h $(
 	$(CLANG) -O1 -g -Wall -Wno-format -Wno-unused-function -Wno-unused-variable $(PN_ASIF) -DDM_TEST_THREAD_ENTER -DDM_TEST_CV_OLD_ORDER -I.. $(GINC) -o $@ t_peanuts_syncstress.c -lpthread -lm
 # t_peanuts_fontll: hle_fontll.c's font engines used by one thread at a time, as a Horizon core keeps them, with real threads and a fake engine: the race straight into
 # the engine first (the check that the test sees it), then the take-overs (no call beside another, a higher-priority thread's sequences on its own font, who waits for
-# whom by core and priority, a native wait and an exit giving the engine back, Finalize freeing its slot)
+# whom by core and priority, a native wait and an exit giving the engine back, Finalize freeing its record, 200 engines at once, a thread waiting for a Finalize)
 .PHONY: peanuts-fontll
 peanuts-fontll: $(B)/t_peanuts_fontll
 	$(B)/t_peanuts_fontll

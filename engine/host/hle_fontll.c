@@ -19,10 +19,17 @@
 #include <pthread.h>
 #include <time.h>
 
-#define FONT_ENG_SLOTS 64
-typedef struct { void *self; uint64_t owner; int inside, waiters; } font_eng_t;   // owner: a guest thread's ID (dm_thread_id_self), a host thread's FONT_HOST_ID; 0 = free
-static font_eng_t font_eng[FONT_ENG_SLOTS];
-static int font_eng_n;
+// An engine's record, one for each engine in use however many a game makes (Kirby and the Forgotten Land uses more than 64). It is found by the engine's address
+//   (font_eng, a hash with chains) and is on font_owned while it has an owner, so neither a call nor a blocking SVC looks at the other engines' records. A call holds its
+//   record over the SDK's code and a waiter over an unlock: a record never moves and is never freed, it goes to font_free for the next engine a game makes
+typedef struct font_eng {
+    void *self; uint64_t owner;   // owner: a guest thread's ID (dm_thread_id_self), a host thread's FONT_HOST_ID; 0 = free
+    int inside, waiters, gone;    // gone: finalized, and not initialized or given a font since
+    struct font_eng *next, *onext, **oprev;   // next: in font_eng's chain or on font_free; onext, oprev: on font_owned
+} font_eng_t;
+#define FONT_ENG_BITS 8
+static font_eng_t *font_eng[1 << FONT_ENG_BITS], *font_free, *font_owned;   // font_eng_mu
+static font_eng_t **font_chain(void *self) { return &font_eng[(uint64_t)(uintptr_t)self * 0x9E3779B97F4A7C15ull >> (64 - FONT_ENG_BITS)]; }
 static pthread_mutex_t font_eng_mu = PTHREAD_MUTEX_INITIALIZER;   // lock order: an HLE call's own mutex, then font_eng_mu, then hle_thread.c's G
 static pthread_cond_t font_eng_cv;     // made in font_attach: on Android for CLOCK_MONOTONIC, as hle_thread.c's waits (Android's wall clock is set while a game runs)
 #define FONT_CLOCK CLOCK_MONOTONIC
@@ -33,14 +40,22 @@ static __thread int font_eng_waiting;    // this thread enters its wait in font_
 // A wait looks again this often: an owner can stop being runnable without passing an SVC or a native wait (a pause by the game, host GPU work)
 #define FONT_RECHECK_NS 1000000
 
+// Holding font_eng_mu: e is who's now (0 = free)
+static void font_own(font_eng_t *e, uint64_t who) {
+    if (!e->owner && who) {
+        if ((e->onext = font_owned)) font_owned->oprev = &e->onext;
+        font_owned = e; e->oprev = &font_owned;
+    } else if (e->owner && !who) { if ((*e->oprev = e->onext)) e->onext->oprev = e->oprev; }
+    e->owner = who;
+}
 // Holding font_eng_mu: the engines me owns and is not inside go back
 static void font_release_locked(uint64_t me) {
     int still = 0, woke = 0;
-    for (int i = 0; i < font_eng_n; i++) {
-        font_eng_t *e = &font_eng[i];
-        if (!e->self || e->owner != me) continue;
+    for (font_eng_t *e = font_owned, *n; e; e = n) {
+        n = e->onext;
+        if (e->owner != me) continue;
         if (e->inside) { still = 1; continue; }   // an engine call that itself makes an SVC (an allocator's mutex) keeps its engine
-        e->owner = 0; woke |= e->waiters;
+        font_own(e, 0); woke |= e->waiters;
     }
     dm_core_excl_held = still;
     if (woke) pthread_cond_broadcast(&font_eng_cv);
@@ -52,22 +67,26 @@ static void font_release_self(void) {
     if (!me) { dm_core_excl_held = 0; return; }
     pthread_mutex_lock(&font_eng_mu); font_release_locked(me); pthread_mutex_unlock(&font_eng_mu);
 }
-static font_eng_t *font_slot(void *self) {   // holding font_eng_mu; NULL when the table is full
-    font_eng_t *free_slot = NULL;
-    for (int i = 0; i < font_eng_n; i++) {
-        if (font_eng[i].self == self) return &font_eng[i];
-        if (!font_eng[i].self && !free_slot) free_slot = &font_eng[i];
-    }
-    if (!free_slot && font_eng_n < FONT_ENG_SLOTS) free_slot = &font_eng[font_eng_n++];
-    if (free_slot) *free_slot = (font_eng_t){.self = self};
-    return free_slot;
+static font_eng_t *font_record(void *self) {   // holding font_eng_mu; NULL when there is no memory for a new one
+    font_eng_t **chain = font_chain(self), *e = *chain;
+    while (e && e->self != self) e = e->next;
+    if (e) return e;
+    if ((e = font_free)) font_free = e->next;
+    else if (!(e = malloc(sizeof *e))) return NULL;
+    *e = (font_eng_t){.self = self, .next = *chain};
+    return *chain = e;
+}
+static void font_drop(font_eng_t *e) {   // holding font_eng_mu, nobody inside or waiting
+    font_eng_t **p = font_chain(e->self); while (*p != e) p = &(*p)->next;
+    *p = e->next; font_own(e, 0);
+    e->next = font_free; font_free = e;
 }
 static font_eng_t *font_enter(void *self, const char *what) {
     uint64_t me = FONT_HOST_ID(dm_thread_id_self());
     pthread_mutex_lock(&font_eng_mu);
-    font_eng_t *e = font_slot(self);
+    font_eng_t *e = font_record(self);
     if (!e) {
-        static int said; if (!said++) LOG("[RED] more than %d font engines: engine %p is used without the exclusion of a core (hle_fontll.c)", FONT_ENG_SLOTS, self);
+        static int said; if (!said++) LOG("[RED] no memory for a font engine's record: engine %p is used without the exclusion of a core (hle_fontll.c)", self);
         pthread_mutex_unlock(&font_eng_mu); return NULL;
     }
     while (e->owner && e->owner != me) {
@@ -96,7 +115,7 @@ static font_eng_t *font_enter(void *self, const char *what) {
         pthread_mutex_unlock(&font_eng_mu); dm_thread_native_wait(0); pthread_mutex_lock(&font_eng_mu);
         e->waiters--;
     }
-    e->owner = me; e->inside++;
+    font_own(e, me); e->inside++;
     if (!(me >> 63)) dm_core_excl_held = 1;
     pthread_mutex_unlock(&font_eng_mu);
     return e;
@@ -104,15 +123,20 @@ static font_eng_t *font_enter(void *self, const char *what) {
 static void font_leave(font_eng_t *e, int finalized) {
     if (!e) return;
     pthread_mutex_lock(&font_eng_mu);
+    if (finalized) e->gone = 1;
     if (!--e->inside) {
         if (e->waiters) pthread_cond_broadcast(&font_eng_cv);
-        else if (finalized) e->self = NULL, e->owner = 0;   // Finalize: the slot is free for another engine (an engine made again at the same address takes it anew)
+        else if (e->gone) font_drop(e);   // finalized, and the last thread that had come for it is through: an engine made again at the same address takes a record anew
     }
     pthread_mutex_unlock(&font_eng_mu);
 }
 // hle_sdk16.c's take-overs of Initialize and LoadFont come here too, and hle_thread.c gives a blocking thread's engines back
 static void *font_enter_load(void *self, const char *what) { return font_enter(self, what); }
-static void font_leave_load(void *e) { font_leave(e, 0); }
+static void font_leave_load(void *p) {
+    font_eng_t *e = p;
+    pthread_mutex_lock(&font_eng_mu); e->gone = 0; pthread_mutex_unlock(&font_eng_mu);   // Initialize waited here for another thread's Finalize: an engine in use again
+    font_leave(e, 0);
+}
 __attribute__((constructor)) static void font_attach(void) {
     pthread_condattr_t a; pthread_condattr_init(&a);
     pthread_condattr_setclock(&a, FONT_CLOCK);
@@ -138,6 +162,7 @@ static font_fn_t font_orig(font_fn_t *cache, const char *mangled) {
         static font_fn_t orig; font_fn_t f = font_orig(&orig, mangled); \
         font_eng_t *e = font_enter(self, &#cname[9]);   /* the member's name, past "h_fontll_" */ \
         uint64_t r = f(self, a1, a2, a3, a4, a5, a6, a7); \
+        if (fin && dm_fontll_finalized) dm_fontll_finalized(self);   /* before another thread can come in and initialize it again */ \
         font_leave(e, fin); \
         return r; \
     }
