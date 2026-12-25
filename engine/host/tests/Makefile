@@ -592,6 +592,10 @@ run: $(B)/t_android_texfollow
 # The memory maps budget: the dirty tracker's block size by share of vm.max_map_count, compaction's picks, the lines of /proc/self/maps (vka_mapbudget.h; vka_mem.c maps_tick)
 $(B)/t_android_mapbudget: t_android_mapbudget.c $(VKA)/vka_mapbudget.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_mapbudget.c
+# The replay's own copies of SET_RT's render targets: copies that outlive the game's reuse of its command memory, one copy per object, a full table (vka_rtown.h; vka_exec.c rt_own)
+$(B)/t_android_rtown: t_android_rtown.c $(VKA)/vka_rtown.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_rtown.c
+run: $(B)/t_android_rtown
 # the preparing step guard (vka_psoguard.h)
 # The preparing step's guard: programs a killed run ended in are left out, the MemAvailable floor (vka_psoguard.h; vka_pso.c pp_prepare)
 $(B)/t_android_psoguard: t_android_psoguard.c $(VKA)/vka_psoguard.h | $(B)
