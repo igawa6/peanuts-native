@@ -1692,7 +1692,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         ui.postDelayed(padPlayers, 1000);
         java.util.List<PadOrder.Pad> now = new java.util.ArrayList<>();
         for (int id : inputManager.getInputDeviceIds()) { InputDevice d = InputDevice.getDevice(id); if (gamepadLike(d)) now.add(pad(d)); }
-        order.start(now);   // best first: an external controller is player 1 before a phone's own gamepad-like device (PadOrder)
+        order.start(now);   // the device chosen as Player 1 gets its player now, the others at their first press; on a screen opened again, those the host still has keep theirs (PadOrder)
         usbPads = new UsbPad(this, ui, new UsbPad.Host() {   // after the order: a USB controller connected now joins as one plugged in during the game
             @Override public void connected(PadOrder.Pad p) { if (order != null) order.connected(p); }
             @Override public void key(KeyEvent e) { if (dev.peanuts.ingame.Pop.showing()) dev.peanuts.ingame.Pop.feed(e); else dispatchKeyEvent(e); }
