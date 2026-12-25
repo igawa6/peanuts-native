@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'scripts'))
@@ -81,6 +82,26 @@ class ImpactLines(unittest.TestCase):
 
     def impact(self, *extra):
         return self.pr_ready('--impact', *extra)
+
+    def test_split_follows_the_table_manifest_and_the_installed_addons(self):
+        with mock.patch.object(vk_impact, 'REPO', self.repo), tempfile.TemporaryDirectory() as work:
+            base = self.git('rev-parse', 'HEAD')
+            self.assertTrue((vk_impact.tree(work, base) / 'games' / G / 'game.tsv').is_file())
+            manifest = f'kits/tables/{G}.tsv'
+            self.write(manifest, 'map 1\n')
+            self.commit('table manifest')
+            head = self.git('rev-parse', 'HEAD')
+            tree = vk_impact.tree(work, head)
+            self.assertEqual((tree / manifest).read_text(), 'map 1\n')
+            shutil.rmtree(tree / 'kits')  # a cached archive without the manifests
+            self.assertTrue((vk_impact.tree(work, head) / manifest).is_file())
+            key = vk_impact.package_key(head, G, 0, [1, 2])
+            self.assertEqual(key, vk_impact.package_key(head, G, 0, [2, 1]))
+            self.assertNotEqual(key, vk_impact.package_key(head, G, 0, [2]))
+            self.assertNotEqual(key, vk_impact.package_key(head, G, 1, [1, 2]))
+            self.write(manifest, 'map 2\n')
+            self.commit('changed map')
+            self.assertNotEqual(key, vk_impact.package_key('HEAD', G, 0, [1, 2]))
 
     def measured(self, work):
         """a report of two games in <work> for base..HEAD, as vk_impact.py writes it"""
