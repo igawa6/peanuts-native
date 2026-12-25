@@ -1967,12 +1967,24 @@ static int mdi_rest(uint32_t op, const void *a, uint32_t size) {   // (a multi-d
     if (op == OP_DRAW_IDX) { if (size - 8 < sizeof(p_draw_idx)) return 0; const p_draw_idx *d = a; return d->mdi_cnt && d->mdi_i > 0 && vka_mdi_gpu(1, d->prim, d->mdi_n, d->mdi_stride); }
     return 0;
 }
+// The commands a pass of transform feedback captures stays open across (vka_tf_batch.h): the next capture's own, state, and the way through the lists. State is what
+// vka_state_op takes; a command it does not know ends the pass below, as any pass
+static int tf_batch_keeps(int op, int capturing) {
+    switch (op) {
+    case OP_DRAW: return capturing;
+    case OP_DRAW_IDX: case OP_DRAW_TEX: case OP_DISPATCH: case OP_DLSS: case OP_CLEAR_COLOR: case OP_CLEAR_DS: case OP_CLEAR_TEX: case OP_CLEAR_BUF: case OP_COPY_B2B: case OP_COPY_B2T:
+    case OP_COPY_T2B: case OP_COPY_T2T: case OP_UPDATE_UB: case OP_BARRIER: case OP_SIGNAL_EVENT: case OP_WAIT_EVENT: case OP_WAIT_SYNC: case OP_FENCE_SYNC: case OP_REPORT_COUNTER:
+    case OP_RESET_COUNTER: case OP_RENDER_COND: return 0;
+    default: return 1;
+    }
+}
 static int exec(const uint8_t *p, int depth) {   // 1: parked at a wait (g_pk holds where it goes on)
     for (;;) {
         op_hdr h; memcpy(&h, p, sizeof h);
         const void *a = p + 8;
         if ((h.op == OP_DRAW || h.op == OP_DRAW_IDX) && h.size >= 8 && mdi_rest(h.op, a, h.size)) { p += h.size; continue; }
         if (g_memu_cover && !memu_allowed(h.op) && !(h.op == OP_BARRIER && memu_cross())) g_memu_cover = 0;   // (mesh draws through compute: the look-ahead stopped here)
+        if (vka_tf_batch && !tf_batch_keeps(h.op, S.d.tf_on && S.d.rast_discard)) { vka_tf_batch_ended(h.op); vka_rp_end(); }   // (DM_VK_TF_BATCH)
         int bar_kept = 0;   // a game barrier taken inside the open pass (vka_rp_game_barrier): no pass end, no full barrier
         if (S.rcg.on && S.rcg.sub != g_n_sub && (h.op == OP_UPDATE_UB || h.op == OP_COPY_B2B || h.op == OP_CLEAR_BUF || h.op == OP_COPY_T2B || h.op == OP_TF_STATE)) rcg_settle();   // DM_VK_RC_GPU: the predicate reads memory before the block's own writes
         switch (h.op) {   // GPU work other than a dispatch: after the barrier the dispatches before it left pending (vka_draw.c "Dispatch order"), and before a part ends at a draw
