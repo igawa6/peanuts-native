@@ -17,7 +17,6 @@ uint64_t g_t0_ns;   // process start time from host main.c (used by nvn_present.
 _Atomic uint64_t dm_present_ns;   // when the last present was made (hle_thread.c, DM_HITCH_DUMP); unit test stub
 #include "../tex/nvn_deswizzle.h"
 #include <time.h>
-void *front_metal_layer(void) { return NULL; }   // no window in unit tests: present only counts
 module_t *module_of(const void *p) { (void)p; return NULL; }   // no guest modules in unit tests
 module_t *g_mod; int g_nmod;                            // host symbols that crash.c depends on
 void svc_thread_dump(void) {}
@@ -182,6 +181,24 @@ int main(void) {
     P(nvnMemoryPoolBuilderSetStorage)(&pb, poolmem, sizeof poolmem); P(nvnMemoryPoolBuilderSetFlags)(&pb, 0x24);
     EXPECT("MemoryPoolInitialize succeeds", 1, P(nvnMemoryPoolInitialize)(&pool, &pb));
     EXPECT("pool GPU address = storage address", (long long)(uintptr_t)poolmem, P(nvnMemoryPoolGetBufferAddress)(&pool));
+
+    // A texture ID can stay registered across a pool's Finalize and Initialize (#750).
+    {
+        pool_t storage = {.mem = poolmem, .size = 8192};
+        tex_t t = {.pool = &storage, .off = 4096, .mem = poolmem + 4096, .L.size = 4096};
+        nvn_pool_note(&storage);
+        uint64_t gen = nvn_pool_live(&storage, NULL, NULL);
+        pl_del(&storage);
+        EXPECT("finalized pool has no storage", 0, nvn_pool_registration_live(&t, gen));
+        nvn_pool_note(&storage);
+        EXPECT("recreated pool covers the last texture byte", 1, nvn_pool_registration_live(&t, gen));
+        storage.size--;
+        EXPECT("shorter pool cuts off the texture", 0, nvn_pool_registration_live(&t, gen));
+        storage.size = 8192;
+        storage.mem += 4096;
+        EXPECT("same address at a different offset", 0, nvn_pool_registration_live(&t, gen));
+        pl_del(&storage);
+    }
 
     // Engines may retarget a ring buffer with raw stores instead of SetStorage.
     // These SDK offsets come from the guest writes reported in issue #723;

@@ -1,5 +1,6 @@
 // NVN commands and state objects: what a command buffer records, in the payload format of nvn_obj.h, for the replay at submit
 #include "nvn_internal.h"
+#include "nvn_vprange.h"   // the viewport range of SetViewports and SetViewportSwizzles
 // ZCull data: the host does no ZCull, so there is nothing to save / restore
 NVN(nvnCommandBufferRestoreZCullData, void, NVNcommandBuffer *c, NVNbufferAddress a, size_t n) { (void)c; (void)a; (void)n; }
 NVN(nvnCommandBufferSaveZCullData, void, NVNcommandBuffer *c, NVNbufferAddress a, size_t n) { (void)c; (void)a; (void)n; }
@@ -118,7 +119,7 @@ NVN(nvnCommandBufferClearDepthStencil, void, NVNcommandBuffer *c, float depth, u
     p_clear_ds *r = REC(c, OP_CLEAR_DS, p_clear_ds); *r = (p_clear_ds){depth, (int)B(dmask), stencil, smask};
 }
 NVN(nvnCommandBufferSetViewports, void, NVNcommandBuffer *c, int first, int n, const float *v) {
-    if (n < 0 || first + n > 16) { LOG("[RED] SetViewports first=%d n=%d", first, n); return; }
+    if (!nvn_vp_range_ok(first, n)) { LOG("[RED] SetViewports first=%d n=%d", first, n); return; }
     p_viewports *r = REC(c, OP_VIEWPORTS, p_viewports); r->first = first; r->n = n;
     for (int i = 0; i < n; i++) memcpy(r->v[i], v + 4 * i, 16);
 }
@@ -126,11 +127,27 @@ NVN(nvnCommandBufferSetScissor, void, NVNcommandBuffer *c, int x, int y, int w, 
     *REC(c, OP_SCISSOR, p_scissor) = (p_scissor){x, y, w, h}; }
 NVN(nvnCommandBufferSetDepthRange, void, NVNcommandBuffer *c, float n, float f) {
     *REC(c, OP_DEPTH_RANGE, p_depth_range) = (p_depth_range){n, f}; }
-// The record binds its own copy of the program and its keys (nvn_progsnap.h): the game may finalize the program and reuse its memory before the replay reads the record
+// The record binds a copy of the program and its keys (nvn_progsnap.h): the game may finalize the program and reuse its memory before the replay reads the record.
+// The copy is the host's, one per program serial (ps_bind), and the record is 16 bytes: a copy inside the record took the game's command memory, and DRAGON QUEST XI S's
+// pipeline command buffer, a fixed block whose memory callback asserts, ran out ("PSO CommandMemory OOM Event")
+static pthread_mutex_t g_ps_mu = PTHREAD_MUTEX_INITIALIZER; static plat_ptrmap_t *g_ps; static prog_snap_chunk *g_ps_chunks; static unsigned g_ps_n;
+static const prog_t *ps_bind(const prog_t *g) {
+    if (!g || g->magic != PROG_MAGIC) return g;
+    uint8_t key[6][8]; uint8_t ok = pk_copy(g, key); const uint8_t (*kp)[8] = ok ? (const uint8_t (*)[8])key : NULL;
+    pthread_mutex_lock(&g_ps_mu);
+    if (!g_ps) g_ps = plat_ptrmap_create();
+    prog_snap_t *s = (prog_snap_t *)plat_ptrmap_get(g_ps, nvn_pk_id(g->serial)); unsigned n = 0;
+    if (!s || !nvn_prog_snap_same(s, g, kp, ok)) {
+        if ((s = nvn_prog_snap_new(&g_ps_chunks))) { nvn_prog_snap(s, g, kp, ok); plat_ptrmap_set(g_ps, nvn_pk_id(g->serial), s); n = ++g_ps_n; }
+    }
+    pthread_mutex_unlock(&g_ps_mu);
+    if (n && (n & (n - 1)) == 0 && n >= 4096) LOG("[nvn] program copies for BindProgram records: %u so far (%.1f MiB)", n, n * sizeof(prog_snap_t) / 1048576.0);
+    return s ? &s->p : g;
+}
 NVN(nvnCommandBufferBindProgram, void, NVNcommandBuffer *c, const NVNprogram *p, int stages) {
-    p_bind_program *r = (p_bind_program *)rec(c, OP_BIND_PROGRAM, SNAP_OFF(p_bind_program) + sizeof(prog_snap_t));
-    const prog_t *g = (const prog_t *)p; uint8_t key[6][8]; uint8_t ok = g && g->magic == PROG_MAGIC ? pk_copy(g, key) : 0;
-    r->prog = nvn_prog_snap((prog_snap_t *)((uint8_t *)r + SNAP_OFF(p_bind_program)), g, ok ? (const uint8_t (*)[8])key : NULL, ok); r->stages = stages;
+    p_bind_program *r = REC(c, OP_BIND_PROGRAM, p_bind_program);
+    const prog_t *g = (const prog_t *)p;
+    r->prog = ps_bind(g); r->stages = stages;
     if (g && r->prog == g) { static int red;
         if (red++ < 4) LOG("[RED] BindProgram of an object that is no initialized program (magic %08x): recorded as is; the replay skips its draws while it is not one", g->magic); }
 }
@@ -242,7 +259,7 @@ static uint64_t copy_span(const NVNcommandBuffer *c, const NVNtexture *t, const 
     return img * (nz - 1) + row * (rows - 1) + wb;
 }
 
-// LEGO CITY UNDERCOVER moves texture storage with GPU buffer copies, so a buffer -> texture copy is mirrored into the texture's storage on the GPU (vka_tex.c
+// LEGO CITY UNDERCOVER moves texture storage with GPU buffer copies, so a buffer -> texture copy is mirrored into the texture's storage on the GPU (vka_tex_sync.c
 // vka_tex_b2t_mirror, DM_VK_B2T_MIRROR). A lazily placed pool (vka_mem.c) places only what a command names, and the copy names its source buffer alone: the destination's storage is asked for
 // here, in one piece (gpb_pool_need joins parts), so the replay finds it placed. Only for what the mirror takes (block-linear, 2D-like, CPU-accessible pool)
 static void b2t_need(const tex_t *o) {
@@ -251,7 +268,7 @@ static void b2t_need(const tex_t *o) {
     if (!on || !o || !o->mem || !o->pool || !o->L.size || o->d.samples > 1 || (o->pool->flags & (NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS | NVN_MEMORY_POOL_FLAGS_VIRTUAL))
         || (o->d.flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET | NVN_TEXTURE_FLAGS_SPARSE | NVN_TEXTURE_FLAGS_COMPRESSIBLE | NVN_TEXTURE_FLAGS_IMAGE))
         || (o->d.target != NVN_TEXTURE_TARGET_2D && o->d.target != NVN_TEXTURE_TARGET_2D_ARRAY && o->d.target != NVN_TEXTURE_TARGET_CUBEMAP && o->d.target != NVN_TEXTURE_TARGET_CUBEMAP_ARRAY)) return;
-    gpb_pool_need(o->mem, o->L.size, "the storage of a buffer -> texture copy's destination");
+    gpb_pool_need(o->mem, o->L.size, nvn_fmt_why(o->d.format, "the storage of a buffer -> texture copy's destination", "the storage of a buffer -> texture copy's destination, block-compressed"));
 }
 NVN(nvnCommandBufferCopyBufferToTexture, void, NVNcommandBuffer *c, NVNbufferAddress src, const NVNtexture *t, const NVNtextureView *v,
     const NVNcopyRegion *r, int flags) {
@@ -614,7 +631,7 @@ NVN(nvnCommandBufferSetDepthClamp, void, NVNcommandBuffer *c, uint32_t en) { REC
 // Absolum (FNA3D's NVN driver) keeps the lower-left window origin and sets viewport 0's swizzle every frame (NEGATIVE_Y: clip y negated, how a GL-heritage renderer flips its picture).
 // Ignored, its whole picture came out upside down. The replay applies it to the viewport (draw in nvn_mtl.m)
 NVN(nvnCommandBufferSetViewportSwizzles, void, NVNcommandBuffer *c, int first, int n, const NVNviewportSwizzle *s) {
-    if (n < 0 || first < 0 || first + n > 16) { LOG("[RED] SetViewportSwizzles first=%d n=%d", first, n); return; }
+    if (!nvn_vp_range_ok(first, n)) { LOG("[RED] SetViewportSwizzles first=%d n=%d", first, n); return; }
     p_vp_swizzle *r = REC(c, OP_VP_SWIZZLE, p_vp_swizzle); r->first = first; r->n = n;
     for (int i = 0; i < n; i++) for (int k = 0; k < 4; k++) r->sw[i][k] = (uint8_t)((s[4 * i + k] ^ 2 * k) & 7);
 }

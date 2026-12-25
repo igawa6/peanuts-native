@@ -50,9 +50,9 @@ SCALAR = {
     'AVC_LOW_LATENCY': ('avc_low_latency', 'int'),   # movie_avc_android.c (game.tsv avc_low_latency)
     'MOVIE_NV12_COLORSPACE': ('movie_nv12_colorspace', 'int'),   # hle_movie.c (game.tsv movie_nv12_colorspace)
     'SB_GW': ('sb_gw', 'int'),   # vka_draw.c stage_writes (game.tsv sb_gw)
-    'IMAGE_RAW32': ('image_raw32', 'int'),   # vka_tex.c id_view (game.tsv image_raw32)
+    'IMAGE_RAW32': ('image_raw32', 'int'),   # vka_tex_desc.c id_view (game.tsv image_raw32)
     'TBUF_COPY_OFF': ('tbuf_copy_off', 'int'),   # vka_draw.c tbuf_view (game.tsv tbuf_copy)
-    'SPARSE_PLAIN_ALL': ('sparse_plain_all', 'int'),   # vka_tex.c storage_mode / vka_tex_mirror_mip (game.tsv sparse_plain_all)
+    'SPARSE_PLAIN_ALL': ('sparse_plain_all', 'int'),   # vka_tex.c storage_mode / vka_tex_sync.c vka_tex_mirror_mip (game.tsv sparse_plain_all)
     'BASELINE': ('baseline', 'int'),   # vka_ctl.c gate_default (game.tsv baseline, the default-gate epoch the game was checked at)
     'ADDRESS_SPACE': ('address_space', 'int'),   # hle_svc.c mem_init_once, guest_layout.h (game.tsv address_space, the NPDM's address space type)
     'IKB_APPEAR_DELAY': ('ikb_appear_delay', 'int'),   # hle_swkbd.c h_ikb_Appear (game.tsv ikb_appear_delay)
@@ -61,13 +61,16 @@ SCALAR = {
     'DEPTH_MODE': ('depth_mode', 'int'),   # vka_pso.c pcl_open (game.tsv depth_mode: 0 not set, 1 gl, 2 zero)
     'MEM_FILEBACK': ('mem_fileback', 'int'),   # vka_mem.c fb_kinds (game.tsv mem_fileback)
     'POOL_GIVEBACK_ASYNC': ('pool_giveback_async', 'int'),   # vka_mem.c giveback_async (game.tsv pool_giveback)
+    'NCENTROID_INPUT': ('ncentroid_input', 'int'),   # vka_shader.c centroid_input (game.tsv centroid_input: two words a row)
+    'ND16_PASS_END': ('nd16_pass_end', 'int'),   # vka_draw.c d16_pass_end (game.tsv d16_pass_end)
 }
 # PRESENCE: macros header() emits only when the game.tsv key is set (optional; absent means "the host decides some other way", e.g. by SDK version).
 PRESENCE = {}   # none today: the NVN API version (once device_api) follows the game's SDK for every game (nvn_device.c nvn_api)
-# ARRAY: macros used upstream only as a `static const T x[] = DM_GAME_FOO;` initializer - the eight sites game_profile_generic.h leaves undefined
+# ARRAY: macros used upstream only as a `static const T x[] = DM_GAME_FOO;` initializer - the ten sites game_profile_generic.h leaves undefined
 # on purpose (see its header comment). Each needs its own literal parser (the C-literal shapes are fixed by game.py, checked against game.py's own
 # tests by check-all below) and a fixed-capacity encoder matching profile_rt.h.
-ARRAY_NAMES = {'MODULES', 'DISPLAY_VERSIONS', 'WINDOW_FN', 'SUBGROUP_ONE_LANE', 'MESH_VEGETATION_CUT', 'MESH_PREPASS_CUT', 'FPS_STEPS', 'DRS_CTL'}
+ARRAY_NAMES = {'MODULES', 'DISPLAY_VERSIONS', 'WINDOW_FN', 'SUBGROUP_ONE_LANE', 'MESH_VEGETATION_CUT', 'MESH_PREPASS_CUT', 'FPS_STEPS', 'DRS_CTL',
+               'CENTROID_INPUT', 'D16_PASS_END'}
 
 KNOWN = set(SCALAR) | set(PRESENCE) | ARRAY_NAMES
 FIELD_MACRO = {f: m for m, (f, _) in SCALAR.items()}   # struct field -> macro name
@@ -105,6 +108,8 @@ LAYOUT = [
     ('depth_mode', 'u32'),
     ('mem_fileback', 'u32'),
     ('pool_giveback_async', 'u32'),
+    ('ncentroid_input', 'u32'), ('centroid_input', 'u64[16]'),
+    ('nd16_pass_end', 'u32'), ('d16_pass_end', 'u64[8]'),
 ]
 
 
@@ -390,12 +395,19 @@ def build_profile_bytes(g, modules_override=None):
     zdrs = row_drs_ctl('', 0, 0, 0, 0)
     b, a = pack_rows([row_drs_ctl(*r) for r in drs], CAPS['drs_ctl'], zdrs); p.sub(b, a)
 
-    # Every simple scalar key appended to LAYOUT after drs_ctl: packed from the tables (macro found through SCALAR, width through LAYOUT), so a new key
-    # needs no edit here. Its order in the profile.bin is its order in LAYOUT.
+    # Every simple scalar key and u64 key list appended to LAYOUT after drs_ctl: packed from the tables (macro found through SCALAR or ARRAY_NAMES, width
+    # through LAYOUT), so a new key needs no edit here. Its order in the profile.bin is its order in LAYOUT.
     for field, typ in LAYOUT[[n for n, _ in LAYOUT].index('drs_ctl') + 1:]:
         macro = FIELD_MACRO.get(field)
         problem = appended_field_problem(field, typ)
         if problem: sys.exit(f'gen_runtime_profile.py: {problem}')
+        if m := re.fullmatch(r'u64\[(\d+)\]', typ):   # a list, its count in the n<field> key before it
+            words = parse_flat_u64(val(field.upper()), as_int(val('N' + field.upper())))
+            if len(words) > int(m[1]): sys.exit(f'gen_runtime_profile.py: {g.id}: {field} has {len(words)} words, past its capacity {m[1]}')
+            rows = Packer()
+            for i in range(int(m[1])): rows.u64(words[i] if i < len(words) else 0)
+            b, a = rows.finish(); p.sub(b, a)
+            continue
         (p.u32 if typ == 'u32' else p.u64)(as_int(val(macro)))
 
     out, _ = p.finish()
@@ -415,9 +427,9 @@ FIELD_NOTES = {
     'avc_low_latency': 'game.tsv avc_low_latency (movie_avc_android.c)',
     'movie_nv12_colorspace': 'game.tsv movie_nv12_colorspace (hle_movie.c)',
     'sb_gw': 'game.tsv sb_gw on (vka_draw.c stage_writes)',
-    'image_raw32': 'profile image_raw32 (vka_tex.c id_view)',
+    'image_raw32': 'profile image_raw32 (vka_tex_desc.c id_view)',
     'tbuf_copy_off': 'game.tsv tbuf_copy off (vka_draw.c tbuf_view)',
-    'sparse_plain_all': "profile sparse_plain_all: 0 not set (the replay's default, on), 1 on, 2 off (vka_sparse_plain.h; vka_tex.c storage_mode / vka_tex_mirror_mip)",
+    'sparse_plain_all': "profile sparse_plain_all: 0 not set (the replay's default, on), 1 on, 2 off (vka_sparse_plain.h; vka_tex.c storage_mode / vka_tex_sync.c vka_tex_mirror_mip)",
     'baseline': 'game.tsv baseline (vka_ctl.c gate_default: below a default gate\'s epoch the game keeps its old default)',
     'gpu_ts_segment': "game.tsv gpu_timestamps: 0 not set (the host's default, segment), 1 segment, 2 submission (engine/gfx/nvn/nvn_gpu_ts.h)",
     'address_space': "game.tsv address_space, the NPDM's address space type: 39 = the Switch's 64 GB alias region (hle_svc.c mem_init_once, guest_layout.h)",
@@ -427,6 +439,10 @@ FIELD_NOTES = {
     'depth_mode': 'game.tsv depth_mode: 0 not set, 1 gl (near = -w), 2 zero (near = 0) (vka_pso.c pcl_open, the first launch\'s shader parts)',
     'mem_fileback': 'game.tsv mem_fileback on (vka_mem.c fb_kinds)',
     'pool_giveback_async': 'game.tsv pool_giveback async (vka_mem.c giveback_async)',
+    'ncentroid_input': 'game.tsv centroid_input rows times two: the words of centroid_input (vka_shader.c vka_shader_centroid_loc)',
+    'nd16_pass_end': 'game.tsv d16_pass_end rows (vka_draw.c d16_pass_end)',
+    'centroid_input': 'game.tsv centroid_input: pixel shader key, input location, two words a row (vka_shader.c centroid_input)',
+    'd16_pass_end': 'game.tsv d16_pass_end: pixel shader keys (vka_draw.c d16_pass_end)',
 }
 # Scalar macros whose call sites want an int (the field itself keeps its LAYOUT width): the #define casts, and the dump files print it as %d.
 INT_CAST = {'MOVIE_NV12_COLORSPACE', 'IKB_APPEAR_DELAY', 'DEPTH_MODE'}
@@ -513,8 +529,12 @@ FIXED_FIELDS = 57   # LAYOUT's fields up to and including drs_ctl
 def appended_field_problem(field, typ):
     """Why a field appended after drs_ctl cannot be packed by the loop in build_profile_bytes, or None"""
     macro = FIELD_MACRO.get(field)
+    if re.fullmatch(r'u64\[\d+\]', typ):
+        if field.upper() not in ARRAY_NAMES or FIELD_MACRO.get('n' + field) != 'N' + field.upper():
+            return f'LAYOUT field {field} is {typ}: a list appended after drs_ctl needs an ARRAY_NAMES row and the SCALAR count N{field.upper()}'
+        return None
     if macro is None: return f'LAYOUT field {field} has no SCALAR row (add one: macro -> (field, kind))'
-    if typ not in ('u32', 'u64'): return f'LAYOUT field {field} is {typ}: a key appended after drs_ctl is a number (u32 or u64); a string or array needs its own encoder'
+    if typ not in ('u32', 'u64'): return f'LAYOUT field {field} is {typ}: a key appended after drs_ctl is a number (u32 or u64), or a list of u64; a string needs its own encoder'
     return None
 
 

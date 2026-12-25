@@ -98,9 +98,9 @@ typedef struct {
     uint32_t avc_low_latency;   // game.tsv avc_low_latency (movie_avc_android.c)
     uint32_t movie_nv12_colorspace;   // game.tsv movie_nv12_colorspace (hle_movie.c)
     uint32_t sb_gw;   // game.tsv sb_gw on (vka_draw.c stage_writes)
-    uint32_t image_raw32;   // profile image_raw32 (vka_tex.c id_view)
+    uint32_t image_raw32;   // profile image_raw32 (vka_tex_desc.c id_view)
     uint32_t tbuf_copy_off;   // game.tsv tbuf_copy off (vka_draw.c tbuf_view)
-    uint32_t sparse_plain_all;   // profile sparse_plain_all: 0 not set (the replay's default, on), 1 on, 2 off (vka_sparse_plain.h; vka_tex.c storage_mode / vka_tex_mirror_mip)
+    uint32_t sparse_plain_all;   // profile sparse_plain_all: 0 not set (the replay's default, on), 1 on, 2 off (vka_sparse_plain.h; vka_tex.c storage_mode / vka_tex_sync.c vka_tex_mirror_mip)
     uint32_t baseline;   // game.tsv baseline (vka_ctl.c gate_default: below a default gate's epoch the game keeps its old default)
     uint32_t address_space;   // game.tsv address_space, the NPDM's address space type: 39 = the Switch's 64 GB alias region (hle_svc.c mem_init_once, guest_layout.h)
     uint32_t ikb_appear_delay;   // game.tsv ikb_appear_delay (hle_swkbd.c h_ikb_Appear)
@@ -109,6 +109,10 @@ typedef struct {
     uint32_t depth_mode;   // game.tsv depth_mode: 0 not set, 1 gl (near = -w), 2 zero (near = 0) (vka_pso.c pcl_open, the first launch's shader parts)
     uint32_t mem_fileback;   // game.tsv mem_fileback on (vka_mem.c fb_kinds)
     uint32_t pool_giveback_async;   // game.tsv pool_giveback async (vka_mem.c giveback_async)
+    uint32_t ncentroid_input;   // game.tsv centroid_input rows times two: the words of centroid_input (vka_shader.c vka_shader_centroid_loc)
+    uint64_t centroid_input[16];   // game.tsv centroid_input: pixel shader key, input location, two words a row (vka_shader.c centroid_input)
+    uint32_t nd16_pass_end;   // game.tsv d16_pass_end rows (vka_draw.c d16_pass_end)
+    uint64_t d16_pass_end[8];   // game.tsv d16_pass_end: pixel shader keys (vka_draw.c d16_pass_end)
 // END GENERATED: struct-fields
 } dm_game_profile_t;
 

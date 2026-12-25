@@ -39,9 +39,9 @@ public final class ShaderCapture {
 
     public static void environment(Activity a, List<String> env) {
         if (!active(a)) return;
-        // A preparation boot gets no player's save, companion or sound, and no scripted input but the profile's own capture_keys.
+        // A preparation boot gets no player's save (nor a shared one, which it would push back over the player's), companion or sound, and no scripted input but the profile's own capture_keys.
         // use the host's single default account; a multi-user selector would wait for input during Build.
-        env.removeIf(s -> s.startsWith("DM_KEYS=") || s.startsWith("DM_SAVE=") || s.startsWith("DM_GLSLC_CAPTURE=")
+        env.removeIf(s -> s.startsWith("DM_KEYS=") || s.startsWith("DM_SAVE=") || s.startsWith("DM_SAVE_SYNC=") || s.startsWith("DM_GLSLC_CAPTURE=")
                 || s.startsWith("DM_AUDIO=") || s.startsWith("PN_COMPANION=")
                 || s.startsWith("DM_USERS=") || s.startsWith("DM_USER="));
         env.add("DM_SAVE=" + a.getIntent().getStringExtra(SAVE));
@@ -85,6 +85,17 @@ public final class ShaderCapture {
         try { Files.write(error(new File(a.getIntent().getStringExtra(DIR))).toPath(), why.getBytes(StandardCharsets.UTF_8)); }
         catch (IOException e) { android.util.Log.w("peanuts.build", "capture error: " + e); }
     }
+
+    private static final String NOT_READY = "This phone is not ready for the game, so its graphics setup cannot finish. ";
+
+    /** {@link #failure}'s reason on a phone that fails the readiness check, in a player's words: missing "Missing: a, b", otherDriver whether the app has other
+     *  GPU drivers for this GPU; line, the check's line for the log */
+    public static String notReady(String missing, boolean otherDriver, String line) {
+        return NOT_READY + missing + "." + (otherDriver ? " Another GPU driver may have it: pick one in Settings › GPU driver, then tap Retry." : "") + "\n" + line;
+    }
+
+    /** What the build says for the reason the game's side wrote: the card shows the first line, Details the rest */
+    static String failed(String why) { return why.startsWith(NOT_READY) ? why : "Finishing graphics setup stopped. " + Prepare.RETRY_SHARE + "\n" + why; }
 
     static File error(File dir) { return new File(dir, "capture-error.txt"); }
 }

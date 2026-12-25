@@ -32,7 +32,8 @@ public final class Rail {
     private final FrameLayout box;     // the rail: the moving block under the items
     private final View block;
     private final TextView title;
-    private final LinearLayout head;
+    private final LinearLayout head, foot;
+    private View hints;            // the foot's buttons, while a controller drives the menu
     private final View content;   // the tab's rows beside the rail (the panel's scroll)
     private View action;   // the shown tab's own action at the right of the header (the Cheats tab's All off)
     private final List<View> items = new ArrayList<>();
@@ -45,12 +46,15 @@ public final class Rail {
     private IntConsumer show;
     private boolean placed;
 
-    /** Takes the panel's sheet (upstream: the tab bar over the rows) apart and puts it together as rail | (header over rows). back: the header's button */
-    public Rail(Context c, LinearLayout sheet, LinearLayout tabs, View rows, Runnable back) { this(c, sheet, tabs, rows, back, null); }
+    private final java.util.function.BooleanSupplier touch;   // whether a finger drives the menu (SidePanel.isInTouchMode)
 
-    /** The same with the bottom screen's Game first on the rail (game: its rows), null for the top screen's quick menu */
-    public Rail(Context c, LinearLayout sheet, LinearLayout tabs, View rows, Runnable back, GameRows game) {
+    /**
+     * Takes the panel's sheet (upstream: the tab bar over the rows) apart and puts it together as rail | (header over rows). back: the header's button. game: the one
+     * menu's Game, first on the rail (its rows), null for the top screen's quick menu
+     */
+    public Rail(Context c, LinearLayout sheet, LinearLayout tabs, View rows, Runnable back, java.util.function.BooleanSupplier touch, GameRows game) {
         live.add(this);
+        this.touch = touch;
         this.c = c;
         this.tabs = tabs;
         this.content = rows;
@@ -136,9 +140,7 @@ public final class Rail {
         col.addView(rows, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         if (game != null) {
             gameRows = new ScrollView(c);
-            gameRows.setVerticalScrollBarEnabled(false);
-            gameRows.setVerticalFadingEdgeEnabled(true);   // a row cut by the screen's edge or by Stop below fades out instead of ending in a hard line
-            gameRows.setFadingEdgeLength(Look.dp(c, 28));
+            Look.soft(gameRows);   // also a row cut by Stop below
             gameRows.setPadding(Look.dp(c, 10), Look.dp(c, 16), Look.dp(c, 10), 0);   // no bottom padding: the fade lies on the edge where the rows are cut
             gameRows.setClipToPadding(false);
             gameRows.addView(game);
@@ -148,7 +150,17 @@ public final class Rail {
             gameFoot.setVisibility(View.GONE);
             col.addView(gameFoot, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         } else { gameRows = null; gameFoot = null; }
+        // The foot: the controller's buttons (dev.peanuts.ingame.Pop.hints), shown only while a controller drives the menu
+        foot = new LinearLayout(c);
+        foot.setOrientation(LinearLayout.HORIZONTAL);
+        foot.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        foot.setBackgroundColor(FOOT);
+        foot.setPadding(Look.dp(c, 16), Look.dp(c, 8), Look.dp(c, 14), Look.dp(c, 8));
+        foot.setVisibility(View.GONE);
+        col.addView(foot, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         sheet.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+
+        Look.touchListener(sheet, on -> buttons());
 
         // Up and down on the rail switch the tab; left from the rows comes back to the selected tab only (the others take no focus then)
         Look.focusListener(sheet, (old, now) -> {
@@ -160,6 +172,31 @@ public final class Rail {
             } else if (now != null && inside(now, sheet)) focusable(false);
         });
     }
+
+    private static final int FOOT = 0xFF1A1B1E;
+
+    /** The foot's line is disabled for now so the menu keeps the full height for its rows */
+    public void help(String line) {}
+
+    /** The foot's buttons show only while a controller drives the menu, never under a finger or without a controller */
+    public void buttons() {
+        boolean pad = Pop.padAttached();
+        boolean used = pad && !touch.getAsBoolean();
+        if (used) {
+            if (hints == null) {
+                LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                foot.addView(hints = Pop.hints(c), l);
+            }
+            hints.setVisibility(View.VISIBLE);
+            foot.setVisibility(View.VISIBLE);
+        } else {
+            if (hints != null) { foot.removeView(hints); hints = null; }
+            foot.setVisibility(View.GONE);
+        }
+    }
+
+    /** The menu opens: the buttons are read again (another controller, another mapping) */
+    public void opened() { if (hints != null) { foot.removeView(hints); hints = null; } buttons(); }
 
     /** The first row in sight beside the rail (Game's on Game): where Right from the rail goes */
     public View firstRow() { return onGame && gameRows != null ? firstGameRow() : firstIn(content); }
@@ -269,6 +306,7 @@ public final class Rail {
             ((ViewGroup) ((ViewGroup) content).getChildAt(0)).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         gameRows.setVisibility(View.VISIBLE);
         gameFoot.setVisibility(View.VISIBLE);
+        buttons();
         gameRows.scrollTo(0, 0);
         head.setVisibility(View.GONE);   // Game's own header (the cover, the name) is the top, as in the game menu: its first row goes back to the game
         title.setText("Game");
@@ -284,6 +322,7 @@ public final class Rail {
         onGame = false;
         gameRows.setVisibility(View.GONE);
         gameFoot.setVisibility(View.GONE);
+        buttons();
         head.setVisibility(View.VISIBLE);
         if (content instanceof ViewGroup && ((ViewGroup) content).getChildCount() > 0)
             ((ViewGroup) ((ViewGroup) content).getChildAt(0)).setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);

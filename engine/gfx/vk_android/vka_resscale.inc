@@ -8,7 +8,7 @@
 // render_scale[1 + i] scales the integer coordinates of a fetch from a plain 2D texture and unscales its size query), which the replay only had filled with 1.0.
 //
 // Which images: only one the GPU fills (content ST_ZERO, never uploaded from the storage), a plain 2D texture with one level, one layer and one sample, of a colour   // #734
-// format the device can blit (float, normalized or integer: an integer one is blitted nearest, #703) or a depth format, with none of the linear, image (shader storage), sparse or video flags, and not a power-of-two
+// format the device can blit (float, normalized or integer: an integer one is blitted nearest, #703) or a depth format, not a GL texture's image (GL draws its memory), with none of the linear, image (shader storage), sparse or video flags, and not a power-of-two
 // square (shadow maps, cube faces, bakes: scaling those costs memory for nothing on screen; DM_RES_SCALE_POT=1 takes them too). It is scaled at its first use as a
 // render target (or as the other side of a copy with a scaled image), never when it is made: a texture that is only ever sampled or uploaded stays as it is.
 //
@@ -63,6 +63,7 @@ static int rs_can_locked(vka_img *im) {
     static int pot = -1; if (pot < 0) { const char *e = getenv("DM_RES_SCALE_POT"); pot = e && atoi(e) != 0; }
     uint32_t lim = V.props.limits.maxImageDimension2D;
     if (im->mode != ST_ZERO || im->from_mem || im->track || im->vtrack || im->wt || im->is_video || im->rs || im->vpool || im->soft || im->base) no = 1;   // not GPU content alone
+    else if (im->gl_ahb) no = 1;   // a GL texture's image (img_create_gl): its memory is GL's AHardwareBuffer, which GL keeps drawing into; a scaled image made again by img_create would hold one copy of it and never see GL's later frames (NARUTO X BORUTO's menus and text gone at any scale but 1x, #1596 #3364)
     else if (d->target != NVN_TEXTURE_TARGET_2D || im->layers != 1 || im->levels != 1 || im->samples != 1 || im->depth != 1 || compressed(&im->f)) no = 1;   // #734
     else if (d->flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET | NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_SPARSE | NVN_TEXTURE_FLAGS_VIDEO_DECODE)) no = 1;
     else if (!pot && d->width == d->height && !(d->width & (d->width - 1))) no = 1;                      // a power-of-two square
@@ -85,7 +86,7 @@ static void rs_event(const vka_img *im, int up, int why, uint32_t ow, uint32_t o
 // The image made again at the other scale (up: scaled; else 1x, why = RS_WHY_*), its content kept, swapped in place. self: the holds the caller itself has on im
 // (id_view's). Caller holds g_tmu; no render pass may be open in cb. 1 = done (or it is at that scale already), 0 = not, and not later either (up: it cannot be
 // scaled; down: no image could be made), -1 = not this time (a holder is reading it)
-static int rs_set_locked(vka_img *im, VkCommandBuffer cb, int up, int why, int self) {
+int rs_set_locked(vka_img *im, VkCommandBuffer cb, int up, int why, int self) {
     if (!!im->rsc == !!up) return 1;
     if (!cb) return 0;
     if (up && !rs_can_locked(im)) return 0;
@@ -177,7 +178,7 @@ void vka_rs_stats(char *b, size_t n, double frames) {
 }
 // A 1x scratch image for a texel read of a scaled image (rt_gpu): transfer use only, kept and grown; under g_rtmu, whose holder waits for its copy before returning
 static struct { VkImage img; VkDeviceMemory dm; VkFormat f; uint32_t w, h; } g_rs_rt;
-static VkImage rs_rt_scratch(VkFormat f, uint32_t w, uint32_t h) {
+VkImage rs_rt_scratch(VkFormat f, uint32_t w, uint32_t h) {
     if (g_rs_rt.img && g_rs_rt.f == f && g_rs_rt.w >= w && g_rs_rt.h >= h) return g_rs_rt.img;
     if (g_rs_rt.img) { vk.vkDestroyImage(V.dev, g_rs_rt.img, NULL); vk.vkFreeMemory(V.dev, g_rs_rt.dm, NULL); g_rs_rt.img = VK_NULL_HANDLE; g_rs_rt.dm = VK_NULL_HANDLE; }
     VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = f, .extent = {w, h, 1}, .mipLevels = 1, .arrayLayers = 1,

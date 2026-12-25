@@ -403,6 +403,14 @@ static int storage_of(const uint32_t *w, size_t n, uint32_t var) {
     for (size_t i = 5; i < n && (w[i] >> 16); i += w[i] >> 16) if ((w[i] & 0xffff) == 59 && w[i + 2] == var) return (int)w[i + 3];
     return -1;
 }
+// Malformed modules (a tampered library, a kit's module, DM_VK_SHLIB_MODS or DM_VK_SPV_OVERRIDE) are refused, never read past or looped on. The copies are malloc'd at
+// their exact size, so a read past one is a heap overflow under ASan: the word after the first OpLabel, and a copy of w with k words inserted there
+static size_t first_body(const uint32_t *w, size_t n) { for (size_t i = 5; i < n; i += w[i] >> 16) if ((w[i] & 0xffff) == 248) return i + 2; return 0; }
+static uint32_t *insert_body(const uint32_t *w, size_t n, const uint32_t *ins, size_t k) {
+    size_t at = first_body(w, n); uint32_t *o = malloc((n + k) * 4);
+    memcpy(o, w, at * 4); memcpy(o + at, ins, k * 4); memcpy(o + at + k, w + at, (n - at) * 4);
+    return o;
+}
 int main(void) {
     int val = have_val();
     size_t n = sizeof SPV_TRI_VERT / 4, on = 0; char err[200] = "";
@@ -606,6 +614,13 @@ int main(void) {
         free(g);
         g = vka_spv_gs_link(SPV_PASS_GEOM, gn, SPV_TRI_VERT, vn, SPV_FILL_COMP, sizeof SPV_FILL_COMP / 4, &cp, &nl, &on, err, sizeof err);   // a next stage with no inputs
         CHECK(!g && !err[0], "nothing to add: no module, no error (%s)", err);
+        size_t at = first_body(SPV_PASS_GEOM, gn);
+        for (int bad = 0; bad < 2; bad++) {   // the first body instruction 0 words long (the copy loop never moved on), then 16384 (the copy read past the module)
+            uint32_t *m = malloc(gn * 4); memcpy(m, SPV_PASS_GEOM, gn * 4); m[at] = (m[at] & 0xffff) | (bad ? 0x4000u << 16 : 0);
+            g = vka_spv_gs_link(m, gn, SPV_TRI_VERT, vn, SPV_TRI_FRAG, fn, &cp, &nl, &on, err, sizeof err);
+            CHECK(!g && err[0], "gs link: a body instruction of %u words taken (%s)", m[at] >> 16, err);
+            free(g); free(m);
+        }
     }
     const char *dir = getenv("DM_VK_SPV_DIR");
     if (dir) {
@@ -762,6 +777,15 @@ int main(void) {
         r = vka_spv_input_remap(SPV_REMAP_FRAG, rn, map, &ron, &mv, &cs, err, sizeof err);
         CHECK(!r && err[0], "two inputs at one location refused");
         free(r);
+        {   // an access chain into the constant input whose result id is past the bound (it was marked in a table of `bound` entries)
+            uint32_t pt = 0; for (size_t i = 5; i < rn; i += SPV_REMAP_FRAG[i] >> 16) if ((SPV_REMAP_FRAG[i] & 0xffff) == 59 && SPV_REMAP_FRAG[i + 2] == v_fade) pt = SPV_REMAP_FRAG[i + 1];
+            const uint32_t ch[5] = {5u << 16 | 65, pt, 0x100000, v_fade, pt};
+            uint32_t *m = insert_body(SPV_REMAP_FRAG, rn, ch, 5);
+            map = (~0ull & ~(0xfull << 20) & ~(0xfull << 24)) | 7ull << 20 | 8ull << 24;
+            r = vka_spv_input_remap(m, rn + 5, map, &ron, &mv, &cs, err, sizeof err);
+            CHECK(pt && !r && err[0], "input remap: a chain result past the bound taken (%s)", err);
+            free(r); free(m);
+        }
         // DM_VK_REMAP_SPV=<pixel module>:<map in hex>: that module rewritten and validated (the profile's mesh_prepass_cut maps on a game's prepass pixel shaders)
         const char *rs = getenv("DM_VK_REMAP_SPV");
         if (rs) {
@@ -980,6 +1004,59 @@ int main(void) {
             CHECK(caps == 2, "GroupNonUniform caps kept when SubgroupId present (%d)", caps);
             if (val) CHECK(validate(s1, sn, "subgroup single keep"), "kept CS module valid");
             free(s1);
+        }
+        // A pixel shader whose OpCompositeExtract index (2) equals its SubgroupLocalInvocationId variable's id (%2), assembled with spirv-as --preserve-numeric-ids:
+        // the literal is no use of the variable, so the variable, its decorations and the GroupNonUniform capabilities all go (#3122). The same shader copying the
+        // built-in to a Function variable (OpCopyMemory) keeps the variable, and with it the capabilities its BuiltIn decoration needs
+        static const uint32_t FS_SG_LITERAL[115] = {
+            0x07230203, 0x00010300, 0x00070000, 0x00000019, 0x00000000, 0x00020011, 0x00000001, 0x00020011, 0x0000003d, 0x00020011, 0x00000041, 0x0003000e,
+            0x00000000, 0x00000001, 0x0008000f, 0x00000004, 0x00000001, 0x6e69616d, 0x00000000, 0x00000002, 0x00000003, 0x00000004, 0x00030010, 0x00000001,
+            0x00000007, 0x00040047, 0x00000002, 0x0000000b, 0x00000029, 0x00030047, 0x00000002, 0x0000000e, 0x00040047, 0x00000003, 0x0000001e, 0x00000000,
+            0x00040047, 0x00000004, 0x0000001e, 0x00000000, 0x00020013, 0x0000000a, 0x00030021, 0x0000000b, 0x0000000a, 0x00030016, 0x0000000c, 0x00000020,
+            0x00040017, 0x0000000d, 0x0000000c, 0x00000004, 0x00040015, 0x0000000e, 0x00000020, 0x00000000, 0x00040020, 0x0000000f, 0x00000001, 0x0000000e,
+            0x00040020, 0x00000010, 0x00000001, 0x0000000d, 0x00040020, 0x00000011, 0x00000003, 0x0000000c, 0x0004002b, 0x0000000e, 0x00000012, 0x00000003,
+            0x0004003b, 0x0000000f, 0x00000002, 0x00000001, 0x0004003b, 0x00000010, 0x00000003, 0x00000001, 0x0004003b, 0x00000011, 0x00000004, 0x00000003,
+            0x00050036, 0x0000000a, 0x00000001, 0x00000000, 0x0000000b, 0x000200f8, 0x00000014, 0x0004003d, 0x0000000e, 0x00000015, 0x00000002, 0x0004003d,
+            0x0000000d, 0x00000016, 0x00000003, 0x00050051, 0x0000000c, 0x00000017, 0x00000016, 0x00000002, 0x00060159, 0x0000000c, 0x00000018, 0x00000012,
+            0x00000017, 0x00000015, 0x0003003e, 0x00000004, 0x00000018, 0x000100fd, 0x00010038
+        };
+        static const uint32_t FS_SG_COPY[126] = {
+            0x07230203, 0x00010300, 0x00070000, 0x0000001a, 0x00000000, 0x00020011, 0x00000001, 0x00020011, 0x0000003d, 0x00020011, 0x00000041, 0x0003000e,
+            0x00000000, 0x00000001, 0x0008000f, 0x00000004, 0x00000001, 0x6e69616d, 0x00000000, 0x00000002, 0x00000003, 0x00000004, 0x00030010, 0x00000001,
+            0x00000007, 0x00040047, 0x00000002, 0x0000000b, 0x00000029, 0x00030047, 0x00000002, 0x0000000e, 0x00040047, 0x00000003, 0x0000001e, 0x00000000,
+            0x00040047, 0x00000004, 0x0000001e, 0x00000000, 0x00020013, 0x0000000a, 0x00030021, 0x0000000b, 0x0000000a, 0x00030016, 0x0000000c, 0x00000020,
+            0x00040017, 0x0000000d, 0x0000000c, 0x00000004, 0x00040015, 0x0000000e, 0x00000020, 0x00000000, 0x00040020, 0x0000000f, 0x00000001, 0x0000000e,
+            0x00040020, 0x00000010, 0x00000001, 0x0000000d, 0x00040020, 0x00000011, 0x00000003, 0x0000000c, 0x0004002b, 0x0000000e, 0x00000012, 0x00000003,
+            0x00040020, 0x00000013, 0x00000007, 0x0000000e, 0x0004003b, 0x0000000f, 0x00000002, 0x00000001, 0x0004003b, 0x00000010, 0x00000003, 0x00000001,
+            0x0004003b, 0x00000011, 0x00000004, 0x00000003, 0x00050036, 0x0000000a, 0x00000001, 0x00000000, 0x0000000b, 0x000200f8, 0x00000014, 0x0004003b,
+            0x00000013, 0x00000019, 0x00000007, 0x0003003f, 0x00000019, 0x00000002, 0x0004003d, 0x0000000e, 0x00000015, 0x00000002, 0x0004003d, 0x0000000d,
+            0x00000016, 0x00000003, 0x00050051, 0x0000000c, 0x00000017, 0x00000016, 0x00000001, 0x00060159, 0x0000000c, 0x00000018, 0x00000012, 0x00000017,
+            0x00000015, 0x0003003e, 0x00000004, 0x00000018, 0x000100fd, 0x00010038
+        };
+        for (int t = 0; t < 2; t++) {
+            const uint32_t *in = t ? FS_SG_COPY : FS_SG_LITERAL; size_t in_n = t ? sizeof FS_SG_COPY / 4 : sizeof FS_SG_LITERAL / 4;
+            chg = 0; sn = 0; serr[0] = 0;
+            uint32_t *s2 = vka_spv_subgroup_single(in, in_n, &sn, &chg, serr, sizeof serr);
+            CHECK(s2 && chg, "subgroup single rewrites %s (%s)", t ? "the copying FS" : "the FS with a literal 2", serr);
+            if (!s2) continue;
+            int caps = 0, vars = 0, decs = 0;
+            for (size_t i = 5; i < sn && (s2[i] >> 16); i += s2[i] >> 16) {
+                uint32_t op = s2[i] & 0xffff;
+                if (op == 17 && s2[i + 1] >= 61 && s2[i + 1] <= 68) caps++;
+                if (op == 59 && s2[i + 2] == 2) vars++;
+                if (op == 71 && s2[i + 1] == 2) decs++;
+            }
+            if (!t) CHECK(caps == 0 && vars == 0 && decs == 0, "a literal equal to the built-in's id keeps nothing: caps %d, variable %d, decorations %d", caps, vars, decs);
+            else CHECK(caps == 2 && vars == 1 && decs == 2, "a copied built-in keeps its variable, decorations and caps: caps %d, variable %d, decorations %d", caps, vars, decs);
+            if (val) CHECK(validate(s2, sn, t ? "subgroup single copy" : "subgroup single literal"), "%s module valid", t ? "copying FS" : "literal FS");
+            free(s2);
+        }
+        {   // an access chain into the SubgroupEqMask variable (%3, index %15 = 0) whose result id is past the bound
+            const uint32_t ch[5] = {5u << 16 | 65, 18, 0x100000, 3, 15};
+            uint32_t *m = insert_body(GS_SG_STRIP, sizeof GS_SG_STRIP / 4, ch, 5); serr[0] = 0;
+            uint32_t *s2 = vka_spv_subgroup_single(m, sizeof GS_SG_STRIP / 4 + 5, &sn, &chg, serr, sizeof serr);
+            CHECK(!s2 && serr[0], "subgroup single: a chain result past the bound taken (%s)", serr);
+            free(s2); free(m);
         }
         uint32_t copied = 0, nulled = 0; size_t ln = 0; char lerr[256] = "";
         uint32_t *lg = vka_spv_gs_link(GS_REUSE_IN, sizeof GS_REUSE_IN / 4, VS_LOC0, sizeof VS_LOC0 / 4, FS_LOC0, sizeof FS_LOC0 / 4, &copied, &nulled, &ln, lerr, sizeof lerr);

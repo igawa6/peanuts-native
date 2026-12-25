@@ -1,4 +1,4 @@
-// SPIR-V rewrites the replay makes at pipeline time (plain C, no Vulkan: unit-tested on the Mac by engine/host/tests/t_android_spvpatch.c).
+// SPIR-V rewrites the replay makes at pipeline time (plain C, no Vulkan: unit-tested on the PC by engine/host/tests/t_android_spvpatch.c).
 //
 // vka_spv_vin_retype: vertex inputs fed integer formats. The translator declares every vertex input a vec4 of floats (the library's vin_types say float for all of
 // Donkey Kong Bananza's 65,846 inputs) and a shader that uses one as integer bits bit-casts it. On Maxwell an attribute of an integer format (UINT8 … SINT32) puts the
@@ -6,7 +6,6 @@
 // input only a float, normalized or scaled format, and a USCALED stand-in hands the shader the bits of 5.0 instead of 5. So for a pipeline whose integer attributes feed float
 // inputs, the vertex module is rewritten: those inputs become uvec4 / ivec4 (Input variables of the integer vector type), and each load of one, or of a component through an
 // access chain, is followed by an OpBitcast back to the float type the body expects. The bits are then Maxwell's, and the attribute keeps its own integer format.
-// nvn_mtl.m reaches the same bits by converting such attributes on the CPU into float32 bits (vconv_int); the Apple chain's dmsh_vin is the reverse case (integer inputs fed float formats).
 // bit 16 + n of either mask (VKA_VIN_CVT) converts location n's loads to float (OpConvertUToF / OpConvertSToF) instead of bit-casting them: an integer read as float
 // (NVN *_UI2F / *_I2F) fetched through its integer format where the driver's USCALED / SSCALED vertex formats are not used (vka_draw.c vin_format, DM_VK_VIN_SCALED_CVT).
 #include "vka_spvpatch.h"
@@ -205,11 +204,11 @@ int vka_spv_subgroup_rows(const uint32_t *w, size_t nw) {
 uint32_t *vka_spv_subgroup_single(const uint32_t *w, size_t nw, size_t *out_nw, int *changed, char *err, size_t errn) {
 #define FAIL(...) do { snprintf(err, errn, __VA_ARGS__); goto fail; } while (0)
     enum { CapOp = 17, CapGroupNonUniform = 61, CapGroupNonUniformQuad = 68, SGSubgroupMaxSize = 37, SGSubgroupId = 40 };
-    uint8_t *bi = NULL, *bi_keep = NULL, *chain = NULL; int32_t *cval = NULL; vec_t o = {0}; *changed = 0;   // bi_keep
+    uint8_t *bi = NULL, *bi_keep = NULL, *chain = NULL; int32_t *cval = NULL; uint32_t *pos = NULL; vec_t o = {0}; *changed = 0;   // bi_keep, pos
     if (nw < 5 || w[0] != 0x07230203) { snprintf(err, errn, "not SPIR-V"); return NULL; }
     uint32_t bound = w[3], nb = bound;
-    bi = calloc(bound, 1); bi_keep = calloc(bound, 1); chain = calloc(bound, 1); cval = malloc((size_t)bound * 4);   // bi_keep
-    if (!bi || !bi_keep || !chain || !cval) FAIL("out of memory");
+    bi = calloc(bound, 1); bi_keep = calloc(bound, 1); chain = calloc(bound, 1); cval = malloc((size_t)bound * 4); pos = malloc(65536 * 4);   // bi_keep, pos
+    if (!bi || !bi_keep || !chain || !cval || !pos) FAIL("out of memory");
     for (uint32_t i = 0; i < bound; i++) cval[i] = -1;
     uint32_t t_u32 = 0, t_v4u = 0, t_bool = 0; size_t first_fn = nw; int any = 0, keep_sg = 0;   // keep_sg
     for (size_t i = 5; i < nw;) {
@@ -229,14 +228,18 @@ uint32_t *vka_spv_subgroup_single(const uint32_t *w, size_t nw, size_t *out_nw, 
         else if (op >= OpGNUElect && op <= OpGNUShuffleDown) any = 1;
 
         else if ((op >= 340 && op <= 344) || (op >= 349 && op <= 366)) keep_sg = 1;
+        // A built-in another instruction names stays. Only the id operands count (vka_spv_ids, by the grammar): an index, an extended instruction's number or a
+        // switch literal that equals the variable's id is no use of it, and keeping the variable for one left its BuiltIn decoration without the capability it needs
         if (i >= first_fn && op != OpLoad && op != OpAccessChain && op != OpInBoundsAccessChain) {
-            for (uint32_t k = 1; k < len; k++) if (w[i + k] < bound && bi[w[i + k]]) bi_keep[w[i + k]] = 1;
+            size_t np, res, rt; vka_spv_ids(w + i, len, pos, &np, &res, &rt);
+            for (size_t k = 0; k < np; k++) if (w[i + pos[k]] < bound && bi[w[i + pos[k]]]) bi_keep[w[i + pos[k]]] = 1;
         }
 
         i += len;
     }
     for (uint32_t i = 0; i < bound && !any; i++) any = bi[i] != 0;
-    if (!any) { free(bi); free(bi_keep); free(chain); free(cval); return NULL; }   // nothing to do //
+    for (uint32_t i = 0; i < bound && !keep_sg; i++) keep_sg = bi_keep[i];   // a built-in that stays keeps the capabilities its decoration needs
+    if (!any) { free(bi); free(bi_keep); free(chain); free(cval); free(pos); return NULL; }   // nothing to do //
     if (!t_u32) FAIL("no 32-bit unsigned type");
     uint32_t mk_v4 = t_v4u ? 0 : nb++, mk_bool = t_bool ? 0 : nb++; if (!t_v4u) t_v4u = mk_v4; if (!t_bool) t_bool = mk_bool;
     uint32_t c0 = nb++, c1 = nb++, cv0 = nb++, cv1 = nb++, ctrue = nb++;   // uint 0, uint 1, uvec4(0), uvec4(1, 0, 0, 0), true
@@ -269,6 +272,7 @@ uint32_t *vka_spv_subgroup_single(const uint32_t *w, size_t nw, size_t *out_nw, 
         if (i >= first_fn) {
             if ((op == OpAccessChain || op == OpInBoundsAccessChain) && len >= 4 && w[i + 3] < bound && bi[w[i + 3]]) {   // a component of a mask
                 if (len != 5 || w[i + 4] >= bound || cval[w[i + 4]] < 0) FAIL("an access chain into a subgroup mask with a non-constant index");
+                if (w[i + 2] >= bound) FAIL("an access chain's result %u past the bound", w[i + 2]);
                 int k = bi[w[i + 3]] & 3; chain[w[i + 2]] = (uint8_t)(k == 2 && cval[w[i + 4]] == 0 ? 2 : 1);   // bit 0 only for eq / le / ge
                 i += len; continue;   // dropped: its loads become constants
             }
@@ -300,10 +304,10 @@ uint32_t *vka_spv_subgroup_single(const uint32_t *w, size_t nw, size_t *out_nw, 
         i += len;
     }
     o.w[3] = nb;
-    free(bi); free(bi_keep); free(chain); free(cval);
+    free(bi); free(bi_keep); free(chain); free(cval); free(pos);
     *out_nw = o.n; return o.w;
 fail:
-    free(bi); free(bi_keep); free(chain); free(cval); free(o.w);
+    free(bi); free(bi_keep); free(chain); free(cval); free(pos); free(o.w);
     return NULL;
 #undef FAIL
 }
@@ -1075,10 +1079,11 @@ static int smod_open(spvmod_t *m, const uint32_t *w, size_t n) {
     if (n < 5 || w[0] != 0x07230203) return 0;
     m->bound = w[3];
     if (!(m->op = calloc(m->bound, 4)) || !(m->a1 = calloc(m->bound, 4)) || !(m->a2 = calloc(m->bound, 4)) || !(m->a3 = calloc(m->bound, 4))) return 0;
-    for (size_t i = 5; i < n;) {
+    for (size_t i = 5, body = 0; i < n;) {
         uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
         if (!len || i + len > n) return 0;
-        if (op == OpFunction) break;
+        if (op == OpFunction) body = 1;   // the function bodies: only their lengths are checked, for the callers that walk them (gs_link, gs_fill)
+        if (body) { i += len; continue; }
         // a type: its operands after the result; a variable or constant: its type, then the operands after the result (storage class; value)
         uint32_t r = 0, a[3] = {0};
         if (op == OpTypeFloat || op == OpTypeInt || op == OpTypeVector || op == OpTypePointer || op == OpTypeArrayL || op == OpTypeStruct) {
@@ -1419,7 +1424,7 @@ out:
 // lightmaps that way, from a handle in a material record in a storage buffer. The host cannot see those IDs (no draw binds them), so it could only make an image for every
 // registered texture (DM_VK_EAGER_TEX=1: Ocarina of Time's 6,000 images, issue #97) or for none (the lightmaps read 0: black walls). With this rewrite the GPU says which:
 // before each access chain into the pool it loads word id >> 5 of a storage buffer (set `fb_set` binding `fb_binding`, a Block of uint words) and, when bit id & 31 is
-// clear, sets it with an atomic OR; vka_tex.c reads the bits back after each submission and makes the images of the IDs read. The same index read again in the same block
+// clear, sets it with an atomic OR; vka_tex_desc.c reads the bits back after each submission and makes the images of the IDs read. The same index read again in the same block
 // gets no second test. In a loop header block (whose first instructions must stay the header's) the atomic OR is done without the test. The idea and the bitmap's layout
 // follow Anka Native's texture-use feedback (MIT, copyright 2026 seedds and 2026 EddizEge: vk_android_spv.py tex_feedback), which rewrites the library's modules at build time; here
 // the replay rewrites them at pipeline time, so no library changes. A pixel shader with a store loses its early depth test (its stores must not happen for fragments the
@@ -1624,7 +1629,7 @@ uint32_t *vka_spv_input_remap(const uint32_t *w, size_t nw, uint64_t map, size_t
         else if (op == OpTypeFloat && len >= 3 && w[i + 2] == 32 && !t_f32) t_f32 = w[i + 1];
         else if (op == OpTypeVector && len >= 4 && w[i + 2] == t_f32 && t_f32 && w[i + 3] == 4 && !t_v4f) t_v4f = w[i + 1];
         else if (op == OpTypePointer && len >= 4 && w[i + 1] < bound) { ptr_sc[w[i + 1]] = w[i + 2]; ptr_to[w[i + 1]] = w[i + 3]; }
-        else if (op == OpVariable && len >= 4 && w[i + 2] < bound && w[i + 3] == SCInput) var_ty[w[i + 2]] = w[i + 1];
+        else if (op == OpVariable && len >= 4 && w[i + 1] < bound && w[i + 2] < bound && w[i + 3] == SCInput) var_ty[w[i + 2]] = w[i + 1];
         i += len;
     }
     uint16_t taken = 0;
@@ -1646,6 +1651,7 @@ uint32_t *vka_spv_input_remap(const uint32_t *w, size_t nw, uint64_t map, size_t
     for (size_t i = 5; i < nw; i += w[i] >> 16) {
         uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
         if ((op == OpAccessChain || op == OpInBoundsAccessChain) && len >= 4 && w[i + 3] < bound && (kind[w[i + 3]] & 4)) {
+            if (w[i + 1] >= bound || w[i + 2] >= bound) { snprintf(e, errn, "access chain at word %zu: an id past the bound", i); goto fail; }
             if (ptr_sc[w[i + 1]] != SCInput) { snprintf(e, errn, "access chain %u into a constant input with a pointer of another storage class", w[i + 2]); goto fail; }
             kind[w[i + 2]] |= 4;
             continue;
@@ -1664,7 +1670,7 @@ uint32_t *vka_spv_input_remap(const uint32_t *w, size_t nw, uint64_t map, size_t
     }
     for (size_t i = 5; i < nw; i += w[i] >> 16) {
         uint32_t op = w[i] & 0xffff;
-        if ((op == OpAccessChain || op == OpInBoundsAccessChain) && w[i + 2] < bound && (kind[w[i + 2]] & 4)) {
+        if ((op == OpAccessChain || op == OpInBoundsAccessChain) && w[i + 1] < bound && w[i + 2] < bound && (kind[w[i + 2]] & 4)) {
             uint32_t pt = ptr_to[w[i + 1]]; int f = 0;
             for (uint32_t k = 0; k < npriv; k++) f |= priv_of[k][0] == pt;
             if (!f) { if (npriv == 8) { snprintf(e, errn, "too many pointee types"); goto fail; } priv_of[npriv][0] = pt; priv_of[npriv++][1] = nb++; }
@@ -1688,7 +1694,7 @@ uint32_t *vka_spv_input_remap(const uint32_t *w, size_t nw, uint64_t map, size_t
             /* dropped: a Private variable takes no interface decoration */
         } else if (op == OpDecorate && len >= 4 && w[i + 2] == DecLocation && w[i + 1] < bound && (kind[w[i + 1]] & 8)) {
             if (!put_n(&o, w + i, 3) || !put(&o, loc[w[i + 1]])) goto oom;
-        } else if (op == OpVariable && len >= 4 && w[i + 2] < bound && (kind[w[i + 2]] & 4) && var_ty[w[i + 2]]) {
+        } else if (op == OpVariable && len >= 4 && w[i + 1] < bound && w[i + 2] < bound && (kind[w[i + 2]] & 4) && var_ty[w[i + 2]]) {
             if (!decl_done) {   // the new types and constants, before the first constant input (its pointee types are declared before it)
                 for (uint32_t k = 0; k < npriv; k++) { uint32_t x[] = {4u << 16 | OpTypePointer, priv_of[k][1], SCPrivate, priv_of[k][0]}; if (!put_n(&o, x, 4)) goto oom; }
                 uint32_t x[] = {4u << 16 | OpConstant, t_f32, c0, 0, 4u << 16 | OpConstant, t_f32, c1, 0x3f800000u, 7u << 16 | OpConstantComposite, t_v4f, cc, c0, c0, c0, c1};
@@ -1698,7 +1704,7 @@ uint32_t *vka_spv_input_remap(const uint32_t *w, size_t nw, uint64_t map, size_t
             uint32_t pp = 0; for (uint32_t k = 0; k < npriv; k++) if (priv_of[k][0] == ptr_to[w[i + 1]]) pp = priv_of[k][1];
             uint32_t x[] = {5u << 16 | OpVariable, pp, w[i + 2], SCPrivate, cc};
             if (!put_n(&o, x, 5)) goto oom;
-        } else if ((op == OpAccessChain || op == OpInBoundsAccessChain) && len >= 4 && w[i + 2] < bound && (kind[w[i + 2]] & 4)) {
+        } else if ((op == OpAccessChain || op == OpInBoundsAccessChain) && len >= 4 && w[i + 1] < bound && w[i + 2] < bound && (kind[w[i + 2]] & 4)) {
             uint32_t pp = 0; for (uint32_t k = 0; k < npriv; k++) if (priv_of[k][0] == ptr_to[w[i + 1]]) pp = priv_of[k][1];
             if (!put(&o, w[i]) || !put(&o, pp) || !put_n(&o, w + i + 2, len - 2)) goto oom;
         } else if (!put_n(&o, w + i, len)) goto oom;

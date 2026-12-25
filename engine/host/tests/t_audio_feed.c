@@ -223,6 +223,8 @@ static void test_steady(void) {
         sim_to(vnow + 100 * 20 * MS - 1);   // phases below 20 ms: exactly 100 callbacks fall inside
         EXPECT(cb_count, 100, "steady: callbacks"); EXPECT(under() - c0, 0, "steady: underruns (phase %llu us)", (unsigned long long)(phases[p] / 1000));
         EXPECT(served_total, 100 * BURST, "steady: frames played"); EXPECT(wrong, 0, "steady: wrong samples");
+        // GetAudioOutPlayedSampleCount counts what the feeder took from the guest queue: the frames the card played plus the ring's fill (the lead the ring gives, at most its target), no silence
+        EXPECT(atomic_load(&A.played_bytes) / (2 * (uint64_t)A.ch), served_total + ring_fill(), "steady: played sample count = frames played + ring"); EXPECT(ring_fill() <= O.target, 1, "steady: ring lead within its target");
         sim_end();
     }
     printf("audio feed: steady game (%d-frame blocks queued x%d, %d-frame callbacks): 0 underruns and 0 wrong samples over 100 callbacks at 4 callback phases from the priming poll\n", BF, NB, BURST);

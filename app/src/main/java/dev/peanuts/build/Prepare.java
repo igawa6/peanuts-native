@@ -237,7 +237,7 @@ final class Prepare {
                 // the new kit, and the step keeps what did not change (rewrite_reuse, shader_reuse); a kit that changes neither is only kept with the pack
                 String fix = Kits.fix(c, id, packDir);
                 boolean kitFix = Kits.asks(fix), kitCode = Kits.FIX_BUILD.equals(fix) || Kits.FIX_CODE.equals(fix), kitShaders = Kits.FIX_BUILD.equals(fix) || Kits.FIX_SHADERS.equals(fix);
-                boolean code = blocking != null || noOrig(packDir) || Boolean.FALSE.equals(Upstream.packCode(c, pack, dumpR)) || kitCode, sh = shaders != null || stale || needsShaderRepair(packDir, id) || kitShaders;
+                boolean code = blocking != null || noOrig(packDir) || Boolean.FALSE.equals(Upstream.packCode(c, pack, dumpR)) || kitCode || !GenericProfile.fresh(c, id, packDir), sh = shaders != null || stale || needsShaderRepair(packDir, id) || kitShaders;
                 job = Upstream.jobAdopt(r, packDir, code, sh);
                 if (program > 0) Upstream.jobProgram(job, program);
                 Upstream.jobSave(job);
@@ -448,7 +448,8 @@ final class Prepare {
         try {
             Object pack = Upstream.packRead(packDir);
             return pack != null && Upstream.packBlocking(c, pack, dump) == null && !Boolean.FALSE.equals(Upstream.packCode(c, pack, dump)) && Upstream.packShaders(packDir, id) == null && !needsShaderRepair(packDir, id)
-                    && !Kits.asks(Kits.fix(c, id, packDir));   // a newer build kit that changes a step: not current
+                    && !Kits.asks(Kits.fix(c, id, packDir))   // a newer build kit that changes a step: not current
+                    && GenericProfile.fresh(c, id, packDir);   // nor one whose own profile is another app version's: the pack step makes it new
         } catch (ReflectiveOperationException | RuntimeException e) { return true; }   // cannot judge: as before
     }
 
@@ -479,6 +480,9 @@ final class Prepare {
             Object p = Upstream.packRead(pack);
             @SuppressWarnings("unchecked") java.util.List<String> builds = (java.util.List<String>) Upstream.get(p, "builds");
             if (!RuntimeShaderMap.matchesBuild(Kits.tables(c, titleId), titleId, builds)) return false;
+        } catch (IOException e) {   // no tables to compare with: a check that cannot be made never stops a build
+            log("prepare: the shaders of " + titleId + " were not compared with its kit (" + e.getMessage() + ")");
+            return false;
         } catch (ReflectiveOperationException | RuntimeException e) { return false; }   // cannot establish that this map describes the pack
         int missing;
         try { missing = RuntimeShaderMap.missingStatic(Kits.tables(c, titleId), titleId, library); }

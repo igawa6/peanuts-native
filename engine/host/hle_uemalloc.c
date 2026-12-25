@@ -57,6 +57,10 @@ static void used(int64_t d) {
 }
 static bool ue4_page_allocations;   // page alignment outside the small pools (UE 4.27, #236)
 static uint32_t align_of(size_t n, uint32_t a) {
+    // A page-aligned block of 64 KB or more gets 64 KB, the Switch's large-page granularity that Unreal's OS allocations come in there. Wwise's rpmalloc maps its spans
+    // through FMemory::Malloc(size rounded up to 4 KB, 4096) and finds a span's header by masking a block to 64 KB, so 4 KB alignment read an unmapped page
+    // (LEGO Horizon Adventures: SIGSEGV at main+0x515d3d0 setting the aligned-blocks flag, 1 s into the boot)
+    if (a >= 4096 && a < 65536 && n >= 65536) return 65536;
     // UE4 Binned3 uses virtual pages outside its small pools. SDK workspaces can depend on this stronger alignment.
     if (ue4_page_allocations && (a > 16 || n > 128 * 1024) && a < 4096) return 4096;
     return a > 16 ? a : 16;
@@ -153,6 +157,8 @@ int dm_ue_heap_owns(uint64_t a, uint64_t n) {
     }
     return 1;
 }
+// The game's Unreal heap is on the host: a companion's reads and writes of its objects are let through (engine/peanuts/peanuts.c rt_mem_allowed)
+int dm_ue_heap_live(void) { return g_zone != NULL; }
 
 // Why dm_ue_heap_owns refuses [a, a + n), in a sentence for MapMemory's refusal line (the host mapping the platform reports around a)
 void dm_ue_heap_why(uint64_t a, uint64_t n, char *buf, size_t len) {

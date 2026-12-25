@@ -1,5 +1,8 @@
 # Adding a game that has no profile yet
 
+> [!NOTE]
+> Game profiles and build kits are now managed in [peanuts-kits](https://github.com/davdxpx/peanuts-kits). Open new game kit pull requests and **Kit in progress** claims there. The steps below remain for reference and for existing profiles in this repository.
+
 [BUILDER.md](BUILDER.md) builds a game whose profile is already in `games/<title ID>/`, and stops with `no profile for <id> in games` otherwise. This page covers that second case. It takes a Switch 1 game with no profile, in Peanuts or in Banana Native, to a pack that plays on the device and a pull request. It was first walked end to end with Kirby's Return to Dream Land Deluxe (`01006B601380E000`, base game only) on macOS and an AYN Thor; see [its note](../../games/01006B601380E000/README.md).
 
 Most of the work is automatic. Two things decide how long it takes:
@@ -12,7 +15,7 @@ Keep every game file and everything made from it outside the repository, beside 
 ## Crucial steps (the ones that cost hours when missed)
 
 1. **Put the packer's Python first on `PATH`**, also for Gradle: macOS's own `python3` (3.9) cannot import `games/game.py`, and Gradle's `:nxGenericProfiles` fails with `SyntaxError: f-string expression part cannot include a backslash`.
-2. **Run the shader split by hand.** `build_ipa_from_nsp.py` writes the provisional profile and then stops at the first stage that needed the iPhone or Mac host (the IPA, Xcode project and Mac app stages are removed), before the split. Its `shader_map.tsv` is then a header only, and the pack has `0 of 0 MB` of shaders.
+2. **Run the shader split by hand.** `build_ipa_from_nsp.py` writes the provisional profile and stops: it has no shader split any more (it ran on the Mac with the removed iPhone and Mac stages). Its `shader_map.tsv` is then a header only, and the pack has `0 of 0 MB` of shaders.
 3. **Make the pack from the `.nup`**, the file the device plays, not from the extracted dump folder.
 4. **Give the test app its own Keys and Firmware.** A test app is a separate app with its own data, and the release app's settings do not carry over. Without the firmware's shared fonts, some games crash at startup on a missing glyph (`CRASH sig=11 … x1=0x25a1`: U+25A1). Such a game goes into `FontGate.NEED_FONTS`.
 5. **Start the game from the Peanuts library**, not with an `am start` intent. The library's Play writes `PN_BUILD_ID` (the whole build ID that a companion's native module checks) into the game's env lines. Without it the companion log says `native module rejected this game build` with a black second screen.
@@ -71,14 +74,12 @@ It is not a dump. The survey and the provisional profile ([step 3](#3-the-provis
 ## 3. The provisional profile and the shader split
 
 ```sh
-python scripts/build_ipa_from_nsp.py "<work dir>/dump" --platform mac
+python scripts/build_ipa_from_nsp.py "<work dir>/dump"
 ```
 
-This writes `<work dir>/dump/<TITLE ID>_build/profile/<TITLE ID>/game.tsv`. It then stops at a removed stage, which is fine here.
+This writes `<work dir>/dump/<TITLE ID>_build/profile/<TITLE ID>/game.tsv`. On a PC it then stops with a `[RED] tools not found: xcodebuild` line, the check for the removed iPhone stages, which is fine here. The profile is there before the stop, with header-only shader tables. Nothing measures its memory keys any more (the heap check booted the game in the removed Mac host): the memory keys stay the survey's guess, so take them from the closest profile of the same engine when its note says the guess failed there.
 
-**On Linux, leave `--platform mac` out.** With it the script stops before the survey: `--platform mac runs the game in the Mac host … it needs a Mac with Apple silicon`. Without it the script surveys, writes the same provisional profile, and then stops at the first removed iPhone stage, which is fine too. The profile is there before the stop, with header-only shader tables, and the heap check that would correct its memory keys does not run: on Linux the memory keys stay the survey's guess, so take them from the closest profile of the same engine when its note says the guess failed there.
-
-Then split the shaders into that profile. This is the command `build_ipa_from_nsp.py` runs (`split_shaders`); for a game with updates, `<romfs>` and `<main>` are comma-separated lists, one per version:
+Then split the shaders into that profile; for a game with updates, `<romfs>` and `<main>` are comma-separated lists, one per version:
 
 ```sh
 P="<work dir>/dump/<TITLE ID>_build/profile/<TITLE ID>"
