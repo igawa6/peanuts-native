@@ -113,6 +113,7 @@ void cs_op(uint32_t op, uint32_t size);                  // nvn_cmdmem.c
 uint8_t *cmd_alloc_keep(cmd_t *o, uint32_t size, uint32_t keep);   // nvn_cmdmem.c
 // per recorded command: inline, as when the layer was one file
 static inline void put_hdr(uint8_t *p, uint32_t op, uint32_t size) { op_hdr h = {op, size}; memcpy(p, &h, sizeof h); if (op && g_cs_on) cs_op(op, size); }
+void cmd_index_note(cmd_t *o, const uint8_t *p, uint32_t op);   // nvn_cmdmem.c: after every record of an op the submit reads (OP_CALL, OP_FENCE_SYNC, OP_WAIT_SYNC, OP_WAIT_EVENT, OP_SIGNAL_EVENT)
 static inline uint8_t *cmd_alloc(cmd_t *o, uint32_t size) { return cmd_alloc_keep(o, size, OP_RESERVE); }
 // nvn_shpool.c: shader-code pools (DM_VK_PLACE_SHADER_POOLS, DM_VK_SHPOOL_LOG)
 extern _Atomic int g_shp_n;

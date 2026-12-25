@@ -1,5 +1,6 @@
 // NVN command buffers: command memory, host-lent segments, command arena rooms, the memory callback, copied and called command lists
 #include "nvn_internal.h"
+#include "nvn_cmdindex.h"
 __attribute__((weak)) int dm_ue_malloc_ue4_20(void) { return 0; }   // hle_uemalloc.c; graphics unit tests have no host allocator
 
 // ---------- Command buffer: record into the game's command memory, perform CPU-visible side effects at submit ----------
@@ -12,6 +13,46 @@ __attribute__((weak)) int dm_ue_malloc_ue4_20(void) { return 0; }   // hle_uemal
 
 NVN(nvnCommandBufferInitialize, NVNboolean, NVNcommandBuffer *c, NVNdevice *d) {
     memset(c, 0, sizeof(cmd_t)); CB(c)->magic = MAGIC('C', 'M', 'D', 'B'); CB(c)->dev = d; return 1;
+}
+// The positions of the records a submit reads (nvn_cmdindex.h), noted while a list is recorded and filed under its handle at EndRecording. Of the signals and event waits only
+// a list's first matters to the submit (whether a signal comes before the first wait), and none after a wait: vka_worker.c sync_rec.
+// The notes stay on the host, a few open recordings per thread, and cmd_t only names them: the game may copy, clear or abandon its command buffer at any time. The name
+// changes with every note, so it fits one command buffer at one point of its recording. Where it does not fit (a copy of the object, one put back to an earlier state, a recording that
+// moved to another thread, records made outside Begin and End, notes taken over because more than CIX_OPEN recordings were open), the list is filed as "read it from its first record"
+#define CIX_NONE 0x6e6f206e6f746573ull   // a recording with no such record so far; every other value is a name, or 0: not known
+enum { CIX_OPEN = 8 };
+typedef struct { uint64_t name; const cmd_t *o; nvn_cix x; } cix_notes;
+static __thread cix_notes t_cix[CIX_OPEN];
+static __thread unsigned t_cix_next;
+static nvn_cix_tab g_cix;
+int nvn_cmd_index(const uint8_t *h, nvn_cix *x) { return nvn_cix_get(&g_cix, h, x); }
+int nvn_cmd_index_empty(const uint8_t *h) { return nvn_cix_empty(&g_cix, h); }
+void nvn_cmd_index_ahead(const uint8_t *h, int entry) { if (!entry) { __builtin_prefetch((const void *)nvn_cix_pair(&g_cix, h)); return; } const char *e = (const char *)nvn_cix_slot(&g_cix, h); __builtin_prefetch(e); __builtin_prefetch(e + 64); }
+static cix_notes *cmd_index_notes(const cmd_t *o) { cix_notes *s = &t_cix[o->ix % CIX_OPEN]; return o->ix && s->name == o->ix && s->o == o ? s : NULL; }
+void cmd_index_note(cmd_t *o, const uint8_t *p, uint32_t op) {
+    if (op != OP_CALL && op != OP_FENCE_SYNC && op != OP_WAIT_SYNC && op != OP_WAIT_EVENT && op != OP_SIGNAL_EVENT) return;
+    cix_notes *s = cmd_index_notes(o);
+    if (!s) {
+        if (o->ix != CIX_NONE) { o->ix = 0; return; }
+        static _Atomic uint64_t serial;
+        unsigned i = 0; while (i < CIX_OPEN && t_cix[i].name) i++;
+        if (i == CIX_OPEN) i = t_cix_next++ % CIX_OPEN;
+        s = &t_cix[i]; s->o = o; s->x.n = s->x.more = s->x.w0 = 0;
+        s->name = (atomic_fetch_add_explicit(&serial, 1, memory_order_relaxed) + 1) << 8 | i;   // bits 3 to 7 count the notes: at most NVN_CIX_N and one for more
+    }
+    if (((op == OP_SIGNAL_EVENT || op == OP_WAIT_EVENT) && s->x.w0) || s->x.more) return;
+    if (op != OP_CALL && op != OP_FENCE_SYNC) s->x.w0 = 1;
+    nvn_cix_add(&s->x, p);
+    o->ix = s->name += CIX_OPEN;
+}
+static void cmd_index_begin(cmd_t *o) { cix_notes *s = cmd_index_notes(o); if (s) s->name = 0; o->ix = CIX_NONE; }
+// Filed only once a list has recorded a fence or wait: no submit looks before that, and a list from before is not in the table, so it is read
+static void cmd_index_end(cmd_t *o) {
+    static const nvn_cix none; const nvn_cix whole = {.n = 1, .more = 1, .at = {o->begin}};
+    cix_notes *s = cmd_index_notes(o);
+    if (o->begin && nvn_recorded_cmd_sync()) nvn_cix_put(&g_cix, o->begin, s ? &s->x : o->ix == CIX_NONE ? &none : &whole);
+    if (s) s->name = 0;
+    o->ix = 0;
 }
 NVN(nvnCommandBufferFinalize, void, NVNcommandBuffer *c) { CB(c)->magic = 0; }
 NVN(nvnCommandBufferSetMemoryCallback, void, NVNcommandBuffer *c, PFNNVNCOMMANDBUFFERMEMORYCALLBACKPROC cb) { CB(c)->cb = cb; }
@@ -226,11 +267,13 @@ uint8_t *cmd_alloc_keep(cmd_t *o, uint32_t size, uint32_t keep) {
 NVN(nvnCommandBufferBeginRecording, void, NVNcommandBuffer *c) {
     cmd_t *o = CB(c);
     if (o->recording) LOG("[RED] BeginRecording re-entered");
+    cmd_index_begin(o);
     o->recording = 2;   // 2: recording, no command yet (cmd_alloc sets begin)
 }
 NVN(nvnCommandBufferEndRecording, NVNcommandHandle, NVNcommandBuffer *c) {
     cmd_t *o = CB(c);
     uint8_t *p = cmd_alloc_keep(o, 8, 0); put_hdr(p, OP_END, 8);   // nothing follows: the END may take the segment's last bytes
+    cmd_index_end(o);
     o->recording = 0;
     cmdarena_end(o);   // #807, a room's tail after the END goes back
     return (NVNcommandHandle)o->begin;
@@ -254,7 +297,7 @@ static void cmd_copy_list(cmd_t *o, const uint8_t *s) {
             static int once; if (!once++) LOG("[RED] CopyCommands: record %u of the source list at %p is not a record (op %u, size %u): the copy stops there", n, (const void *)s, h.op, h.size);
             return;
         }
-        memcpy(cmd_alloc(o, h.size), s, h.size);
+        uint8_t *p = cmd_alloc(o, h.size); memcpy(p, s, h.size); cmd_index_note(o, p, h.op);
         s += h.size;
     }
 }
@@ -262,7 +305,7 @@ NVN(nvnCommandBufferCopyCommands, void, NVNcommandBuffer *c, int n, const NVNcom
     for (int i = 0; i < n; i++) cmd_copy_list(CB(c), (const uint8_t *)(uintptr_t)h[i]);
 }
 static void cmd_call_lists(NVNcommandBuffer *c, int n, const NVNcommandHandle *h) {   // CallCommands: the source stays the game's until the GPU is done with it
-    for (int i = 0; i < n; i++) { uint8_t *p = cmd_alloc(CB(c), 16); put_hdr(p, OP_CALL, 16); memcpy(p + 8, &h[i], 8); }
+    for (int i = 0; i < n; i++) { uint8_t *p = cmd_alloc(CB(c), 16); put_hdr(p, OP_CALL, 16); memcpy(p + 8, &h[i], 8); cmd_index_note(CB(c), p, OP_CALL); }
 }
 
 // Command buffer memory usage: record bytes written in this recording (accumulated across segments; the host does not use control memory, always 0); the memory callback switch is ignored.

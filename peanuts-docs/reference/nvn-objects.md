@@ -371,6 +371,14 @@ Games read this count as a position in their own command memory and size their h
 - **Fix:** recording `OP_FENCE_SYNC`, `OP_WAIT_SYNC` or `OP_WAIT_EVENT` enables the walk for the lifetime of the process. Before that, including for copies and calls of existing lists, there cannot be a relevant command to find. Capture replay bypasses the NVN recorders, so decoding these commands also enables the walk before the first affected submission. Queue-level waits and the replay's ordering are unchanged.
 - **Found on:** [Breath of the Wild](../../games/01007EF00011E000/README.md), 1.9.0, AYN Thor with Turnip 27.0.0-R2.
 
+### A submit reads every record to find its fences and waits (Android)
+
+- **Symptom:** (Android) a game that fences or waits inside its command lists spends submit-thread time (nvnQueueSubmitCommands) on reading every draw of every list, each frame.
+- **Cause:** once a fence or wait has been recorded, the walk before each submission (`vka_worker.c` `fence_syncs`) read every record of every list it reaches. Pokémon Legends: Z-A fences once a frame inside a list; the walk read about 4,300 lists a frame for it, 2,900 of them without such a record.
+- **Fix:** the recorder notes where a list's fences, waits, signals and CALLs are and files them under the list's handle at EndRecording (`nvn_cmdindex.h`, `nvn_cmdmem.c` `cmd_index_note`). The walk reads only those records, in the same order. A list the index does not hold is read whole as before, and one with more than 14 such records is read on from the last one noted. `DM_VK_SUBMIT_INDEX=0` (live) reads every list whole again.
+- **Check:** `engine/host/tests/t_nvn_cmdindex.c`. On a Retroid Pocket 6 (Turnip, Mesa 27.0.0-devel `2648b2059f`), Z-A standing still at a 120 fps cap, alternating with the full walk every 12 s: 1.08 → 0.40 ms a frame for the walk, the frame rate unchanged (76.8 and 77.0 fps), and the two walks found the same in all 1,102 submissions compared.
+- **Found on:** [Pokémon Legends: Z-A](../../games/0100F43008C44000/README.md).
+
 ### GPU event and sync waits order work across queues on the Vulkan replay
 
 - **Symptom:** a pass that reads what another queue's pass writes in the same frame reads last frame's data instead: on Ocarina of Time a pale outline around Link and scene-wide lighting flashes (upstream, on the Mac); on the phone possibly part of its white veil, over-bright picture and white streaks on Link (pending a phone check). No `[RED]` line: the waits were silent no-ops.
