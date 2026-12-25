@@ -1,0 +1,4 @@
+# Borderlands 2 (010096F00FF22000) boot and opening gameplay smoke route
+save	new
+keys	F1000:A,F1300:A
+reach	73050@120

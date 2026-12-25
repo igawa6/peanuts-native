@@ -1,0 +1,33 @@
+# Borderlands 2 (010096F00FF22000), v151 (v9895936), SDK 9.3.0, Unreal Engine 3 on NVN.
+# ---- Identity ----
+title_id	010096F00FF22000
+program_id	010096F00FF22000
+
+# ---- App ----
+name	Borderlands 2
+ipa	Borderlands2.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v9895936	1.0.0	main=f7c233469f20ee3f2383f3cd5bcf775a	sdk=230994acc1eb0f13878dd155361beff3
+package	v9895936
+
+# ---- Files ----
+modules	main sdk
+romfs_marker	WillowGame/CookedSwitch/GlobalShaderCache-Switch.bin
+zip_store	.bik:.bnk:.pck:.tfc:.xxx
+
+# ---- Memory ----
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+sys_resource	0x0
+mem_used	0x8000000
+
+# ---- Shader split ----
+shader_groups	/WillowGame/CookedSwitch/GlobalShaderCache=global /WillowGame/CookedSwitch/=willow /WillowGame/DLC/=dlc
+shader_note	Unreal Engine 3 DNBC shader caches (GlobalShaderCache and CookedSwitch .xxx packages)
+
+# ---- Debug shader dump ----
+baseline	3
