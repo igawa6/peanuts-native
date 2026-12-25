@@ -1015,6 +1015,7 @@ int nx_container_titles(NxContainer *c, NxTitle **out, int *count) {
             if (ct == 1 && !t.program[0]) { hexid(t.program, r + 0x20); memcpy(t.program_sha, r, 32); t.program_size = sz; }
             else if (ct == 3 && !t.control[0]) { hexid(t.control, r + 0x20); memcpy(t.control_sha, r, 32); t.control_size = sz; }
             else if (ct == 2 && !t.data[0]) { hexid(t.data, r + 0x20); memcpy(t.data_sha, r, 32); t.data_size = sz; }
+            else if (ct == 4 && !t.html[0]) { hexid(t.html, r + 0x20); memcpy(t.html_sha, r, 32); t.html_size = sz; }
         }
         free(b); nx_node_free(root); nx_nca_close(&m);
         if (t.kind < 0) continue;   // system/delta metas are not titles of the library

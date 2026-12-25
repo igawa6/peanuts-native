@@ -124,9 +124,9 @@ public final class CheatImport {
         return new String[] {null, null, null};
     }
 
-    /** Whether a path is in a romfs or exefs folder (a mod's) */
+    /** Whether a path is in a romfs, exefs or manual_html folder (a mod's) */
     static boolean modPath(String path) {
-        for (String seg : norm(path).toLowerCase(Locale.ROOT).split("/")) if (seg.equals("romfs") || seg.equals("exefs") || seg.equals("exefs_patches")) return true;
+        for (String seg : norm(path).toLowerCase(Locale.ROOT).split("/")) if (seg.equals("romfs") || seg.equals("exefs") || seg.equals("exefs_patches") || seg.equals("manual_html")) return true;
         return false;
     }
 

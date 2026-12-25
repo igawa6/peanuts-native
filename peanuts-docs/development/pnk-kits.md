@@ -72,7 +72,7 @@ it, kept beside as `<title ID>.pnk-base`:
   is refused at import (`Kits.pnkCodeProblem`) and again at the build. A `.py` file anywhere is refused.
 - The launcher reads the kit's `game.tsv` too (`PnkStore.overlayIndex`), so a game that exists only as a kit has its recommended settings
   (`recommend`). Its own switches (`option`, `option_group`, `option_patch`) count only in a signed kit, for they set the game's environment and
-  may write code words. The 3D scene and Resolution presets (`scene_scale`, `scene_arg`, `res_preset`) of a kit are not read yet.
+  may write code words. A kit that is not signed may offer those of `PnkStore.UNSIGNED_OPTIONS`: `DM_HTML_PAGES`, the game's own HTML pages. The 3D scene and Resolution presets (`scene_scale`, `scene_arg`, `res_preset`) of a kit are not read yet.
 - Not placed: the kit's compiled `profile.bin`, `runtime.toml`, `patches.toml` and `anchors.toml`. Nothing in the packer or the host reads them,
   so of the capabilities a kit asks for only its game settings (`runtime_tuning`) do anything, and the sheet says so.
 

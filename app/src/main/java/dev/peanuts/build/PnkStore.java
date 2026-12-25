@@ -681,6 +681,13 @@ public final class PnkStore {
             "game_args", "game_env", "fastboot_env"));
 
     /**
+     * The switches a kit that is not signed may offer too. Each only decides whether something of the game's own is shown: it names no file, writes no code and opens no
+     * network. DM_HTML_PAGES: the game's own HTML pages (hle_offline.c). Ni no Kuni: Wrath of the White Witch keeps its save list on one, so without it a build from the
+     * .pnk could neither load nor start a game, and nobody could try the kit before it was signed
+     */
+    static final Set<String> UNSIGNED_OPTIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList("DM_HTML_PAGES")));
+
+    /**
      * Why a kit's game.tsv cannot be placed, or null: it must be UTF-8 text without NUL, every row a key and its values, a title_id or program_id row of this
      * game only (the checks of an unsigned build kit, Kits.unsignedInfo); and a kit that is not signed (tier 2) must have the base's rows of every CODE_KEYS key,
      * cells compared stripped. base: the game.tsv the game's folder has without the kit (the APK's or its build kit's), null when there is none
@@ -1158,6 +1165,11 @@ public final class PnkStore {
                 row[20] = options;
                 row[44] = formatOptionGroups(rows.get("option_group"));
             }
+        } else if (row[20] == null || row[20].isEmpty()) {   // the app's own switches of a game it knows stay
+            List<String[]> listed = new ArrayList<>();
+            for (String[] o : rows.getOrDefault("option", Collections.emptyList())) if (o.length > 1 && UNSIGNED_OPTIONS.contains(o[1])) listed.add(o);
+            String options = formatOptions(listed, null);
+            if (options != null) row[20] = options;
         }
         // after the columns above: a recommend row counts only for a setting the game offers
         String recommend = formatRecommend(rows.get("recommend"), row);

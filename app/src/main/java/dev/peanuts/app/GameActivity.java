@@ -211,6 +211,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         TextInput.screen(this);
         CtrlScreen.screen(this);   // the controller applet's join screen shows on this screen (again, when the game was waiting on it as the screen was recreated)
+        OfflinePage.screen(this);   // the game's own HTML pages show on this screen
         UserPicker.screen(this);   // the user selector shows on this screen, as the input box   // the keyboard applet's input box shows on this screen (again, when the game was waiting on it as the screen was recreated)
         // The host starts once per process. A screen created again while it runs (Android recreated the activity: "Don't keep activities", a font or language
         // change while in the background) takes its window over; a screen restored into a new process (Android ended the old one while it was in the background)
@@ -1148,6 +1149,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // (hle_cheats.c reads a single flat folder by build ID); a "code" mod's exefs/exefs_patches never reach this process at all.
             String modOverlay = dev.peanuts.mods.ModRuntime.romfsOverlayEnv(this, modHome, id, sceneOverlay, packDir);   // mods beside the game; packDir: a code mod's files only with its build
             if (modOverlay != null) env.add(modOverlay);
+            // the game's own HTML pages, read only when the game asks for one (DM_HTML_PAGES): the .nup's manual_html, or a folder dump's, with the mods' over it
+            final File pageFiles = getFilesDir(), pageGame = game, pageRomfs = Nup.isNup(game) ? null : new File(pack.romfsPath(game));
+            final String pageSel = pack.romfsSelector();
+            OfflinePage.document = () -> HtmlDocument.folder(pageFiles, id, pageGame, pageSel, pageRomfs, dev.peanuts.mods.ModRuntime.manualHtmlDirs(modHome, id, packDir), Native::note);
             String modShaders = dev.peanuts.mods.ModRuntime.shadersEnv(modHome, id, packDir, BuildConfig.NX_DMSH_VK_CHAIN);   // the same mods' own shaders (vka_shader.c)
             if (modShaders != null) env.add(modShaders);
             env.addAll(dev.peanuts.mods.ModRuntime.addOnOverlayEnv(modHome, id, packDir));   // mods for the game's add-on content (#633)
@@ -1410,6 +1415,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (isFinishing()) dev.peanuts.online.OnlineBeat.end(this);   // the online start's end to Nextendo
         TextInput.gone(this);
         UserPicker.gone(this);
+        OfflinePage.gone(this);
         CtrlScreen.gone(this);
         ui.removeCallbacksAndMessages(null);
         if (rumble != null) rumble.stopAll();

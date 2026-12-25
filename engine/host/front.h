@@ -12,6 +12,9 @@ int front_text_input(const char *title, const char *sub, const char *guide, cons
 // some out), def = the preselected user; the calling thread blocks until one is picked. The picked index, -1 for a cancel, -2 when the front end has no picker (the host
 // then takes the preselected user). Android: the launcher's picker (front_android.c); elsewhere a weak default returns -2
 int front_user_select(const char *const *names, const int *offered, int n, int def);
+// Offline HTML page (nn::web::ShowOfflineHtmlPage, hle_offline.c): the front end shows page (with its query) of the game's HTML document; clear = the game shows through it.
+// The applet's exit reason: 3 with the address the page ended on in url, 1 back, 0 the page ended the applet; -2 when the front end has no such page. Android: the launcher's (front_android.c); elsewhere a weak default returns -2
+int front_offline_page(const char *page, int clear, char *url, int cap);
 // Controller applet (nn::hid::ShowControllerSupport, hle_hid.c): the front end shows the join screen for the game's argument (pad_join.h: ctrl_arg) and the calling thread
 // blocks until it ends; the joined controllers are then the game's players (dm_pad_players). 1 OK with *count players, 0 canceled, -2 when the front end has no join screen
 // (the host then answers at once with the controllers already connected). Android: the launcher's screen (front_android.c); elsewhere a weak default returns -2

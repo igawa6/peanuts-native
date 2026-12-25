@@ -18,6 +18,7 @@ int front_text_input(const char *title, const char *sub, const char *guide, cons
     return android_text_input(title, sub, guide, initial, max_chars, g_swkbd_min_chars > 0 ? g_swkbd_min_chars : 0, out, out_cap);
 }
 // User selector (front.h): the launcher's picker over the game (input_android.c, GameActivity's UserPicker); -2 without its callback (the host takes the preselected user)
+int front_offline_page(const char *page, int clear, char *url, int cap) { return android_offline_page(page, clear, url, cap); }
 int front_user_select(const char *const *names, const int *offered, int n, int def) { return android_user_select(names, offered, n, def); }
 // Controller applet (front.h): the launcher's join screen over the game (input_android.c, GameActivity's CtrlScreen); -2 without its callback (the host answers at once)
 int front_controller_support(const void *arg, int *count) { return android_controller_support(arg, count); }

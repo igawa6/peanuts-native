@@ -84,6 +84,11 @@ int android_text_input(const char *title, const char *sub, const char *guide, co
 typedef int (*nxhost_user_select_fn)(void *ctx, const char *const *names, const int *offered, int n, int def);
 NXHOST_API void nxhost_user_select_callback(nxhost_user_select_fn fn, void *ctx);
 int android_user_select(const char *const *names, const int *offered, int n, int def);   // host-internal (front_android.c): -2 without a callback
+// The offline HTML page applet (nn::web::ShowOfflineHtmlPage): fn shows page (with its query) of the game's HTML document over the game, clear = the game shows
+// through it, and gives front_offline_page's answer (front.h). Without a callback the host answers by itself. The input is held as for text
+typedef int (*nxhost_offline_page_fn)(void *ctx, const char *page, int clear, char *url, int cap);
+NXHOST_API void nxhost_offline_page_callback(nxhost_offline_page_fn fn, void *ctx);
+int android_offline_page(const char *page, int clear, char *url, int cap);   // host-internal (front_android.c): -2 without a callback
 // The controller applet's join screen (nn::hid::ShowControllerSupport, pad_join.h). The host calls fn(ctx, 1) from the guest thread when the screen opens and fn(ctx, 0) when
 // it ends (a short call each: the launcher shows or hides its screen on its own thread). While it is open, the pad keys the launcher sends go to the screen, not the game:
 // L and R held together join a controller, A on a joined one ends it once enough have joined, B cancels; sticks and touches are held. With no controller on player 1 and

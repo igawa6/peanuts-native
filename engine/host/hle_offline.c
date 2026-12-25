@@ -218,10 +218,40 @@ HLE_FORCE("_ZN2nn3pdm30QueryApplicationPlayStatisticsEPNS0_25ApplicationPlayStat
 HLE_FORCE("_ZN2nn3web13ShowLobbyPageEPNS0_20LobbyPageReturnValueERKNS0_16ShowLobbyPageArgE", "online lobby web applet (cut)", Result, h_web_Lobby, void *rv, const void *arg) { (void)rv; (void)arg; LOG("web::ShowLobbyPage (cut)"); return RES_FAIL; }
 // Tears of the Kingdom imports the general web page applet too (the game constructs the return value itself, so it stays as constructed)
 HLE_FORCE("_ZN2nn3web11ShowWebPageEPNS0_18WebPageReturnValueERKNS0_14ShowWebPageArgE", "web page applet (cut)", Result, h_web_Page, void *rv, const void *arg) { (void)rv; (void)arg; LOG("web::ShowWebPage (cut)"); return RES_FAIL; }
-// Octopath Traveler 0 imports the offline HTML page applet too (pages shipped in the game's HTML document NCA, which the host does not extract).
-// BioShock Infinite (SDK 9.3.1) shows two offline EULA/privacy pages at boot and loops until ShowOfflineHtmlPage returns RES_OK with OfflineExitReason == 4 (CallbackUrlReached, offset 0 in OfflineHtmlPageReturnValue).
-HLE_FORCE("_ZN2nn3web19ShowOfflineHtmlPageEPNS0_26OfflineHtmlPageReturnValueERKNS0_22ShowOfflineHtmlPageArgE", "offline HTML page applet (auto-accepted)", Result, h_web_Offline, void *rv, const void *arg) {
-    (void)arg;
+// Octopath Traveler 0 imports the offline HTML page applet too (pages shipped in the game's HTML document NCA).
+// BioShock Infinite (SDK 9.3.1) shows two offline EULA/privacy pages at boot and loops until ShowOfflineHtmlPage returns RES_OK with OfflineExitReason == 4 (offset 0 in OfflineHtmlPageReturnValue).
+// So the answer is that at once, without a page, but for a game whose profile turns on DM_HTML_PAGES (game.tsv option and recommend): the front end shows it the page it asks for. Ni no Kuni:
+// Wrath of the White Witch (SDK 9.3.1, 32-bit) asks this way for its agreement and for the save slot (main+0x7fd904, main+0xbed50c: "?id=<n>" at +0x15), so it needs the page's answer.
+// The argument is a list: u16 count, u32 at +4 the applet's kind, then from +8 each entry {u16 type, u16 size, u32 0, size bytes}; type 6 is the page (a path in the document, with a
+// query), 0x18 the background (0: none, else the game's picture). The return value is {u32 exit reason, +8 the last address, char[0x1000], +0x1008 its size, u64}. The reasons: 0 the
+// page ended the applet (nx.endApplet), 1 back, 3 the page ended on an address of http://localhost/, which the game reads its answer from.
+__attribute__((weak)) int front_offline_page(const char *page, int clear, char *url, int cap) { (void)page; (void)clear; (void)url; (void)cap; return -2; }
+static const uint8_t *web_arg(const uint8_t *a, unsigned type, unsigned *size) {
+    uint16_t n, t, z; memcpy(&n, a, 2);
+    for (unsigned i = 0, at = 8; i < n && i < 64 && at + 8 <= 0x2000; i++, at += 8 + z) {
+        memcpy(&t, a + at, 2); memcpy(&z, a + at + 2, 2);
+        if (t == type && at + 8 + z <= 0x2000) { *size = z; return a + at + 8; }
+    }
+    return NULL;
+}
+HLE_FORCE_BIG("_ZN2nn3web19ShowOfflineHtmlPageEPNS0_26OfflineHtmlPageReturnValueERKNS0_22ShowOfflineHtmlPageArgE", "offline HTML page applet: auto-accepted, or the front end's page (DM_HTML_PAGES)", Result, h_web_Offline, void *rv, const void *arg) {
+    const char *on = getenv("DM_HTML_PAGES");
+    if (on && atoi(on) && rv && arg) {
+        unsigned z = 0, bz = 0; const uint8_t *p = web_arg(arg, 6, &z), *b = web_arg(arg, 0x18, &bz); char page[0xC01] = "", url[0x1000] = ""; uint32_t bg = 0;
+        if (p) { size_t k = z < sizeof page ? z : sizeof page - 1; memcpy(page, p, k); page[k] = 0; }
+        if (b && bz >= 4) memcpy(&bg, b, 4);
+        DM_APPLET("offline page");
+        int r = page[0] ? front_offline_page(page, bg != 0, url, sizeof url) : -2;
+        if (r >= 0) {
+            size_t n = r == 3 ? strlen(url) : 0;
+            *(uint32_t *)rv = (uint32_t)r;
+            memcpy((char *)rv + 8, url, n); ((char *)rv)[8 + n] = 0;
+            *(uint64_t *)((char *)rv + 0x1008) = n ? n + 1 : 0;
+            LOG("web::ShowOfflineHtmlPage %.60s (background %u): exit reason %d%s%s", page, bg, r, n ? ", " : "", n ? url : "");
+            return RES_OK;
+        }
+        LOG("web::ShowOfflineHtmlPage %.200s: no such page in the game's document, or the front end shows none", page[0] ? page : "?");
+    }
     if (rv) *(uint32_t *)rv = 4; // OfflineExitReason::CallbackUrlReached
     LOG("web::ShowOfflineHtmlPage (auto-accepted)");
     return RES_OK;

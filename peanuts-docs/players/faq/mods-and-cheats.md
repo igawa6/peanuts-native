@@ -14,7 +14,7 @@ without turning it into an IPS patch first: the app applies its `@enabled` patch
 
 The app reads a mod in these layouts, as a folder or as a zip:
 
-- Atmosphère: `atmosphere/contents/<title ID>/` with `romfs`, `exefs` or `cheats` in it, and patches in
+- Atmosphère: `atmosphere/contents/<title ID>/` with `romfs`, `exefs`, `cheats` or `manual_html` (the game's own HTML pages) in it, and patches in
   `atmosphere/exefs_patches/<name>/`.
 - The mod's own folder with `romfs` or `exefs` inside, or a folder that holds one such folder, as Yuzu and Eden keep mods. The inner
   folder's name becomes the mod's name.

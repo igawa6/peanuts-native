@@ -341,6 +341,7 @@ public final class CheatLoaderJvmTest {
         mod.put("atmosphere/contents/" + TID + "/cheats/" + B + ".txt", SMALL);
         check(fromZip(mod, "mod.zip").mod, "romfs: the mod import's");
         check(fromZip(Map.of("My Mod/exefs/main.ips", "x"), "mod.zip").mod, "exefs: the mod import's");
+        check(fromZip(Map.of("atmosphere/contents/" + TID + "/manual_html/html-document/s.htdocs/s.htm", "x"), "pages.zip").mod, "manual_html: the mod import's");
         // no cheats and no romfs or exefs folder, but files: the mod import's too (it takes SD card folders, and says what loose game files need); a readme alone is not
         CheatImport.Found loose = fromZip(Map.of("natives/NSW/a.tex.1", "x", "readme.txt", "put it in the game"), "Rise.zip");
         check(!loose.mod && loose.noCheatsButFiles(), "loose game files: the mod import's");
