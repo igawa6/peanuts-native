@@ -213,8 +213,21 @@ void unref_locked(vka_img *im) {
     if (im->soft) { g_soft_n--; g_soft_bytes -= im->soft_saved; }
     vka_after(f, img_destroy, im);   // image retirement covers the recording submission (f above)
 }
+static int target_cube_compat(const vka_img *a, const tex_t *t) {
+    if (a->d.target == t->d.target) return a->d.depth == t->d.depth;
+    if (!VKA_ENV("DM_VK_CUBE_SHARE", 1)) return 0;   // a default gate (env_switches.tsv): 0 = targets must be equal, as before
+    // 2D_ARRAY, CUBEMAP and CUBEMAP_ARRAY share one layered 2D block-linear layout (nvn_tex.c) and one
+    // VK_IMAGE_TYPE_2D image when CUBE_COMPATIBLE was set at creation (img_create_: square, layers a multiple of 6, 1 sample, non-sparse).
+    // MLB The Show 26 builds its HDR IBL cubemaps as 2D_ARRAY (target 4) and samples them as CUBEMAP (target 8) over the same storage.
+    int at = a->d.target, tt = t->d.target;
+    int ac = at == NVN_TEXTURE_TARGET_2D_ARRAY || at == NVN_TEXTURE_TARGET_CUBEMAP || at == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY;
+    int tc = tt == NVN_TEXTURE_TARGET_2D_ARRAY || tt == NVN_TEXTURE_TARGET_CUBEMAP || tt == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY;
+    if (!ac || !tc) return 0;
+    uint32_t tl = t->L.layers ? t->L.layers : 1;
+    return !a->base && a->layers == tl && (a->cflags & VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) != 0;
+}
 static int same_shape(const vka_img *a, const tex_t *t, const vka_fmt *f, int learn) {   // learn = 0: a diagnostic's question (vka_cap_shared), nothing learned or logged
-    if (a->mem != t->mem || a->d.target != t->d.target || a->d.width != t->d.width || a->d.height != t->d.height || a->d.depth != t->d.depth || a->d.levels != t->d.levels || a->d.samples != t->d.samples) return 0;
+    if (a->mem != t->mem || !target_cube_compat(a, t) || a->d.width != t->d.width || a->d.height != t->d.height || a->d.levels != t->d.levels || a->d.samples != t->d.samples) return 0;
     if (a->f.vk == f->vk) return 1;
     if (!(a->f.kind <= 2 && f->kind <= 2 && a->f.bpb == f->bpb && !compressed(&a->f) && !compressed(f))) return 0;
     int lv = img_lists(a, f->vk), lw = img_lists(a, f->view);
@@ -1092,7 +1105,8 @@ void vka_tex_soft_copy(vka_img *im, int dst_level, VkCommandBuffer cb) {
 // subregion dirty tracking for BC alias sync (avoids copying an entire multi-MiB atlas like UE4's RVT physical pool when only one tile was written)
 typedef struct { uint32_t lv, l0, nl, x, y, w, h; } bc_rect;
 typedef struct { vka_img *im; uint8_t full, nrect; bc_rect r[8]; } bc_ent;
-static bc_ent g_bc_sync[64];
+enum { BC_SYNC_MAX = 256 };   // raised from 64 so a bulk roster/scene load frame does not overflow before flush
+static bc_ent g_bc_sync[BC_SYNC_MAX];
 static _Atomic int g_nbc_sync;   // atomic: draws test it without g_tmu (vka_tex_bc_sync_any_pending)
 static void bc_cancel_locked(vka_img *im) {   // caller holds g_tmu: the forced free in vka_tex_drop_pool drops the queue's reference
     for (int i = 0; i < g_nbc_sync; i++) if (g_bc_sync[i].im == im) g_bc_sync[i].im = NULL;
@@ -1100,7 +1114,10 @@ static void bc_cancel_locked(vka_img *im) {   // caller holds g_tmu: the forced 
 static int bc_alias_match(const vka_img *src, const vka_img *dst) {
     if (!src || !dst || src == dst || !src->mem || src->mem != dst->mem) return 0;
     if (compressed(&src->f) || !compressed(&dst->f) || src->f.bpb != dst->f.bpb) return 0;
-    if (src->levels != dst->levels || src->layers != dst->layers) return 0;
+    // a full-mip-chain BC texture has 1-2 more mip levels than its (W/bw)x(H/bh) uncompressed
+    // block alias can have (4x2, 2x1 and 1x1 BC mips are all 1x1 blocks); copy all matching levels 0..min(src->levels, dst->levels)-1.
+    if (!VKA_ENV("DM_VK_BC_ALIAS_LEVELS", 1)) { if (src->levels != dst->levels || src->layers != dst->layers) return 0; }   // a default gate (env_switches.tsv): 0 = equal level counts, as before
+    else if (!src->levels || !dst->levels || src->layers != dst->layers || src->depth != 1 || dst->depth != 1 || src->samples != 1 || dst->samples != 1) return 0;
     uint32_t bw = (dst->w + dst->f.bw - 1) / dst->f.bw, bh = (dst->h + dst->f.bh - 1) / dst->f.bh;
     return src->w == bw && src->h == bh;
 }
@@ -1136,7 +1153,7 @@ static void bc_sync_queue_rect_locked(vka_img *src, const bc_rect *rc) {
         else g_bc_sync[i].full = 1;
         return;
     }
-    if (g_nbc_sync >= 64) { static _Atomic int full; if (!atomic_exchange(&full, 1)) VRED("bc alias sync: more than 64 images wait for a copy into their block-compressed alias; the rest are skipped until the queue drains"); return; }
+    if (g_nbc_sync >= (VKA_ENV("DM_VK_BC_ALIAS_LEVELS", 1) ? BC_SYNC_MAX : 64)) { static _Atomic int full; if (!atomic_exchange(&full, 1)) VRED("bc alias sync: more than %d images wait for a copy into their block-compressed alias; the rest are skipped until the queue drains", VKA_ENV("DM_VK_BC_ALIAS_LEVELS", 1) ? BC_SYNC_MAX : 64); return; }
     int has_dst = 0, lk;
     for (vka_img *o = live_first(src->mem, &lk); o; o = live_next(o, src->mem, &lk))
         if (bc_alias_match(src, o)) { has_dst = 1; break; }
@@ -1180,7 +1197,7 @@ void bc_sync_flush_locked(VkCommandBuffer cb, const int *ids, int nids, vka_img 
                         };
                     }
                 } else {
-                    for (uint32_t l = 0; l < src->levels && nreg < 16; l++) {
+                    for (uint32_t l = 0; l < src->levels && l < dst->levels && nreg < 16; l++) {
                         uint32_t sw = src->w >> l ? src->w >> l : 1, sh = src->h >> l ? src->h >> l : 1;
                         uint32_t dw = dst->w >> l ? dst->w >> l : 1, dh = dst->h >> l ? dst->h >> l : 1;
                         if (sw != (dw + dst->f.bw - 1) / dst->f.bw || sh != (dh + dst->f.bh - 1) / dst->f.bh) break;
@@ -1752,7 +1769,24 @@ vka_img *vka_tex_acquire_tex(const tex_t *t) {
     pthread_mutex_lock(&g_tmu); smap_ent *e = map_get(t->serial); vka_img *im = vka_present_pin(e ? e->im : NULL, pin_search, &c); pthread_mutex_unlock(&g_tmu);
     return im;
 }
-
+// nvnTextureReadTexels may be called on a fresh NVNtexture over storage whose live image was written on the GPU through an earlier texture object
+// (same storage and shape, as vka_tex_get_ shares it). Match by serial first, then fall back to a live GPU-owned same-shape image over t->mem.
+vka_img *vka_tex_acquire_for(const tex_t *t) {
+    pthread_mutex_lock(&g_tmu);
+    smap_ent *e = map_get(t->serial);
+    vka_img *im = e ? e->im : NULL;
+    if (!im && t->mem) {
+        vka_fmt f;
+        if (vka_fmt_of(t->d.format, &f)) {
+            int lk;
+            for (vka_img *o = live_first(t->mem, &lk); o && !im; o = live_next(o, t->mem, &lk))
+                if (o->gpu_owned && !img_pool_dead(o) && same_shape(o, t, &f, 0)) im = o;
+        }
+    }
+    if (im) { im->refs++; im->holds++; im->last_frame = vka_frame(); im->last_fence = vka_fence_last(); }
+    pthread_mutex_unlock(&g_tmu);
+    return im;
+}
 // References to the live images (at most max), for the replayer's dumps; each dropped with vka_tex_drop. Returns how many were taken
 int vka_tex_live_refs(vka_img **out, int max) {
     pthread_mutex_lock(&g_tmu); int n = 0;

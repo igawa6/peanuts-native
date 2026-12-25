@@ -268,9 +268,18 @@ The replay on Metal (`engine/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layer
 - **Symptom:** a 3D scene that stays black or loses whole objects on Android while its UI draws; log lines `texture buffers are not images yet`, `texel buffers are not on Vulkan yet (shader … binding …): bound as null`.
 - **Cause:** the Vulkan replay bound every buffer texture (`NVN_TEXTURE_TARGET_BUFFER`) as null: texel buffer descriptors had no view, and a buffer texture in a sampled image slot (the translator's [row wrap](#buffer-textures-read-by-1d-integer-fetches-row-wrap), a 2D read at `(x & 0x3FFF, x >> 14)`) was refused by the image code. Unreal Engine 5 keeps its per-object data in buffer textures that vertex shaders fetch, so those objects got zero transforms and collapsed.
 - **Fix:** `vka_tbuf.c`. A texel buffer descriptor gets a `VkBufferView` over the guest memory itself (the placed segment's buffer, `vka_addr_run`), so it reads and writes what the GPU holds at that point. Views are cached by buffer, offset, range and format, made again once a segment's buffer is destroyed (`vka_seg_gen`), and destroyed after the GPU is past them. A buffer texture read as a sampled image is copied on the GPU from its memory into an image of 16,384-texel rows (or a 1D image), outside the render pass and between full barriers. The copy is made at its first use in a frame and again after GPU work that writes its range was recorded (`vka_tbuf_wrote`, from `gw_add` in `vka_tex_gw.c`). `vka_tex_id_pending` no longer counts a buffer texture as an image still to make, so it does not end a render pass at every draw.
-- **Open:** a buffer texture bound as a storage image (writes through an image descriptor) is unbound (`[RED]`). A view at an offset that is not a multiple of the device's `minTexelBufferOffsetAlignment` is not bound (`[RED]`). A write that only the raw global memory log reports reaches the image copy at the next frame.
+- **Open:** a buffer texture bound as a storage image (writes through an image descriptor) is unbound (`[RED]`). A view at an offset that is not a multiple of the device's texel buffer alignment ([below](#texel-buffer-views-at-the-devices-own-alignment-android)) is not bound (`[RED]`). A write that only the raw global memory log reports reaches the image copy at the next frame.
 - **Found on:** [Orbitals](../../games/040032B023CA4000/README.md): the title screen's background plane (vertex shader `995c2e803134d795` reads buffer texture ID 558, 8 RGBA texels, as a 2D image).
 - **Check:** a replay of the title-screen capture (`nxreplay …`, with every pool placed at Initialize, as the replay then did) binds 3 buffer textures as texel buffers and 3 as row images with no `[RED]` line, and the plane draws where the live frame was black.
+
+### Texel buffer views at the device's own alignment (Android)
+
+- **Symptom:** characters and objects that the game hides by a visibility test of its own are missing on Android, only their outline or rim pass drawn; the log has `buffer texture ID … offset … in its segment is not a multiple of the device's texel buffer alignment 64: not bound` (`[RED]`).
+- **Cause:** the replay rounded a texel buffer view's offset to `minTexelBufferOffsetAlignment` (64 bytes on Turnip and Qualcomm's driver). Vulkan 1.3 (`VK_EXT_texel_buffer_alignment`, core) says a view's offset only has to be a multiple of `storageTexelBufferOffsetAlignmentBytes` / `uniformTexelBufferOffsetAlignmentBytes`, or of one texel where `…OffsetSingleTexelAlignment` is true (one component's size for a three-component format); the old limit is only the largest of these. A game that writes its visibility flags into a storage texel buffer 16, 40 or 56 bytes past a 64-byte boundary got the view left unbound, its writes lost, and every object it tested counted as hidden.
+- **Fix:** `vka_dev.c` `vka_tbuf_align(storage, texel)` reads the two Vulkan 1.3 limits and their single-texel flags at device creation and gives the alignment a view needs; `vka_tbuf.c` and `vka_draw.c` (the storage and uniform texel buffer views) use it in place of `minTexelBufferOffsetAlignment`. It ships as a default gate (`DM_VK_TBUF_ALIGN`, epoch 4, [default gates](../development/development.md#default-gates)): a game whose profile's `baseline` is below 4 keeps the old rule until its profile takes the new one. `DM_VK_TBUF_ALIGN=0` or `1` (live) sets either rule for A/B runs. A device that reports no Vulkan 1.3 limits keeps the old one. The guest-memory buffers (`vka_mem.c` `seg_buffer`) are made for both uses, so a view meets both the uniform and the storage alignment (VUIDs `VkBufferViewCreateInfo-buffer-02750` and `-02751`): `vka_tbuf_align_both()` in `vka_tbuf_align.h` takes the least common multiple of the two rules.
+- **Found on:** Assassin's Creed II (The Ezio Collection, `0100670014482000`, 1.3.0): its visibility pass, pixel shader `f17624f1613d0321`, writes R32 flags into the storage texel buffer at binding 257; every character drew as a white rim only.
+- **Check:** Galaxy S26 Ultra (Adreno 840), Turnip: with the fix the characters draw and the `[RED]` lines are gone; `DM_VK_TBUF_ALIGN=0` brings both back.
+- **Not checked:** Qualcomm's own driver (it reports the same 64-byte `minTexelBufferOffsetAlignment`; its Vulkan 1.3 limits were not read here).
 
 <!-- buffer → texture copies written into the texture's storage too (Android) -->
 ### A buffer → texture copy's texels in the texture's storage (Android)
@@ -2413,3 +2422,47 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Cause:** A recording can switch guest blocks with AddCommandMemory. Its handle stays in the first block. Treating all bytes from that handle through the last jump as one range makes an unrelated grant in the gap release the live host segment. Two command lists then jump to the same segment and the later one overwrites the first list's tail.
 - **Fix:** In hostseg_take limit the origin to the current recording within the latest guest grant. The byte count resets on a guest grant. Chained host segments inherit the original range. The t_nvn regression checks that a grant in the gap preserves the report and a grant covering the actual jump releases the tail.
 - **Found on:** Borderlands 3 Ultimate Edition 1.0.3, AYN Odin3, Android 15, Turnip Gen8 V41. The Spendopticon reproduced this on a 0.2.0 build.
+
+### Command-buffer handle binds over 32 handles
+
+- **Symptom:** `[RED] bind handle count 119` or `[RED] bind handle count 121` flooded across frames, with the game's texture/image binds dropped.
+- **Cause:** NVN allows binding up to 128 handles in a single `nvnCommandBufferBindTextures` / `BindTexturesDeferred` / `BindImages` call, while `bind_handles` in `engine/gfx/nvn/nvn_record.c` rejected any count over 32 (`p_bind_handles` holds 32 handles).
+- **Fix:** `bind_handles` and `nvnCommandBufferBindTexturesDeferred` split counts above 32 into back-to-back 32-handle `p_bind_handles` records (`bind_handles_one`), keeping the 280-byte record and capture format unchanged. The accepted range follows the replay's tables (`vka_bind.h`): textures `first + n <= 256` (combined 0-127, separate from `NVN_SEPTEX_SLOT0`), samplers `first + n <= 128`, images `first + n <= 32`. A bind past its table logs `[RED] <texture|sampler|image> bind of stage S first F count N: the host keeps L, the part past it is dropped` (first 8 times) and binds only the part that fits (`bind_handles_clamp`); the replay (`OP_BIND_SAMP` / `OP_BIND_IMG` in `vka_draw.c`) logs a `VRED_ONCE` line for any record that still falls outside its table.
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; 35,846 dropped 119/121-handle binds eliminated on AYN Thor with Turnip T30; profile follows in a separate PR).
+
+### Packed 10-10-10-2 integer and scaled vertex attribute formats (Android)
+
+- **Symptom:** `[RED] vk: vertex attribute format 0x3e is not mapped`, dropping or misreading vertex attributes using `NVN_FORMAT_RGB10A2UI` (or `RGB10A2I`, `RGB10A2_UI2F`, `RGB10A2_I2F`).
+- **Cause:** `vin_format()` in `engine/gfx/vk_android/vka_draw.c` lacked mappings for NVN formats `0x3E` (`RGB10A2UI`), `0x6A` (`RGB10A2I`), `0x6B` (`RGB10A2_UI2F`), and `0x6C` (`RGB10A2_I2F`).
+- **Fix:** map `0x3E` / `0x6A` / `0x6B` / `0x6C` to `VK_FORMAT_A2B10G10R10_{UINT,SINT,USCALED,SSCALED}_PACK32` in `vin_format()`, with full `want` / `*retype` / `*changed` handling.
+
+### Cube-compatible `2D_ARRAY` and `CUBEMAP` target sharing (Android)
+
+- **Symptom:** environment reflections and image-based lighting render pitch black (uniforms, helmets, gear, and player faces dark) when the game renders cubemap faces through a `2D_ARRAY` render target and samples the same pool storage through a `CUBEMAP` texture.
+- **Cause:** `same_shape()` in `engine/gfx/vk_android/vka_tex.c` required exact `o->d.target == t->d.target`, so a `CUBEMAP` / `CUBEMAP_ARRAY` texture over a `2D_ARRAY` render target's pool storage created a separate zero-filled image instead of sharing the live `VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT` image.
+- **Fix:** allow `2D_ARRAY` and `CUBEMAP` / `CUBEMAP_ARRAY` targets to match in `same_shape()` (`target_cube_compat()`) when the live image carries `VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT`.
+- **Switch:** `DM_VK_CUBE_SHARE` (live, default 1, a default gate at epoch 4: a game whose `baseline` is below it keeps 0, the targets-must-be-equal rule of before).
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).
+
+### Block-compressed alias sync across differing mip counts (Android)
+
+- **Symptom:** GPU-encoded `BC1`/`BC3`/`BC7` textures (such as dynamically composited player face textures) render black or stale when a compute shader writes a 1-mip raw `RGBA32UI`/`RG32UI` alias over pool storage sampled as a multi-mip compressed texture, or when more than 64 compressed aliases are composited in a single frame.
+- **Cause:** `bc_alias_match()` in `engine/gfx/vk_android/vka_tex.c` required `src->levels == dst->levels`, rejecting 1-mip compute aliases writing mip 0 of a multi-mip BC image, and `BC_SYNC_MAX` capped queued alias copies at 64 per frame.
+- **Fix:** allow `src->levels <= dst->levels` in `bc_alias_match()` (copying only the levels present in `src`), and raise `BC_SYNC_MAX` from 64 to 256.
+- **Switch:** `DM_VK_BC_ALIAS_LEVELS` (live, default 1, a default gate at epoch 4): `0` keeps the equal-level-count rule and the 64-image queue of before.
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).
+
+### `nvnTextureReadTexels` on a fresh texture object aliasing GPU-written storage (Android)
+
+- **Symptom:** CPU readback via `nvnTextureReadTexels` returns all zeros even though the texture's pool storage was just written on the GPU (causing CPU-sampled shader constants such as Create-a-Player skin tone `fp_c3[1]` to stay `(0, 0, 0, 0)` and faces to render pitch black).
+- **Cause:** `gpb_read_texels()` in `engine/gfx/vk_android/vka_tex_sync.c` looked up the live Vulkan image only by `t->serial` (`vka_tex_acquire`). When the game creates a fresh `NVNtexture` object over pool storage already written on the GPU through an earlier texture object and calls `nvnTextureReadTexels` before ever binding the new object to the replay, `map_get(t->serial)` returns `NULL` and falls back to reading untouched guest RAM.
+- **Fix:** `vka_tex_acquire_for()` in `engine/gfx/vk_android/vka_tex.c` (called by `gpb_read_texels()` in `vka_tex_sync.c`) checks `map_get(t->serial)` first and falls back to `live_first(t->mem)` for a live `gpu_owned` image matching `same_shape(o, t, &f, 0)` (the sharing predicate `vka_tex_get_` uses, with `learn` 0: a CPU read never records a view-format pair or logs).
+- **Switch:** `DM_VK_READTEXELS_ALIAS` (live, default 1, a default gate at epoch 4): `0` looks the image up by serial only, as before.
+
+### Bindless storage image descriptor table capped at 65,536 slots (Android)
+
+- **Symptom:** `[RED] vk: texture ID 65588 beyond the table` when a game registers storage images at pool IDs above 65,535.
+- **Cause:** `bindless_init_once()` in `engine/gfx/vk_android/vka_tex_desc.c` capped `g_nimg_slots` at `1u << 16` (65,536) even when the device reported a larger `maxDescriptorSetUpdateAfterBindStorageImages` limit, whereas `g_ntex_slots` is capped at `1u << 20`.
+- **Fix:** raise the `g_nimg_slots` cap from `1u << 16` to `1u << 18` (`DM_VK_IMG_SLOTS`) (still clamped to the device's `maxDescriptorSetUpdateAfterBindStorageImages` and `maxPerStageDescriptorUpdateAfterBindStorageImages` limits).
+- **Switch:** `DM_VK_IMG_SLOTS` (read when the device is set up, default 262144 = `1u << 18`, a default gate at epoch 5: a game whose `baseline` is below it keeps 65536). The cap is `1u << 18`, a quarter of the sampled-image table's `1u << 20`, and the device limits still bound it.
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).

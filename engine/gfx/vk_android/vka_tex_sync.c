@@ -940,7 +940,7 @@ void gpb_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
     int inside = r->xoffset >= 0 && r->yoffset >= 0 && r->zoffset >= 0 && r->height >= 0 && r->depth >= 0 &&
                  (uint64_t)r->xoffset / bw + ((uint64_t)r->width + bw - 1) / bw <= lp / bpb && (uint64_t)r->yoffset / bh + ((uint64_t)rh + bh - 1) / bh <= lr &&
                  (is3d ? (uint64_t)r->zoffset + nz <= lz : (uint64_t)layer0 + r->zoffset + nz <= t->L.layers);
-    vka_img *im = inside && vka_ok() ? vka_tex_acquire(t->serial) : NULL;
+    vka_img *im = !(inside && vka_ok()) ? NULL : VKA_ENV("DM_VK_READTEXELS_ALIAS", 1) ? vka_tex_acquire_for(t) : vka_tex_acquire(t->serial);   // DM_VK_READTEXELS_ALIAS is a default gate (env_switches.tsv): 0 = by serial only, as before
     int gpu = im && im->gpu_owned, done = 0; const char *how = "storage";
     // Vulkan's copy takes offsets on block corners and an extent of whole blocks or one reaching the level's edge, no larger than the level in texels; else the storage is read
     if (gpu && !(r->xoffset % bw) && !(r->yoffset % bh) && (!(r->width % bw) || (uint64_t)r->xoffset + r->width >= lw) && (!(rh % bh) || (uint64_t)r->yoffset + rh >= lh)) {
