@@ -1880,6 +1880,14 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Fix:** skip that present and keep the previous image and readback until a later wait succeeds. Device loss during the wait or swapchain acquisition goes through the GPU hang handler. A lost device still fails the readback.
 - **Check:** the host test covers a failed wait followed by success, an out-of-date swapchain and device loss. No phone run yet.
 
+### The developer readout flashes on the second screen when a game starts (Android)
+
+- **Symptom:** for a moment after a game with a dual-screen companion starts, the second screen shows white text on black: "Peanuts Native", the game's name and rows such as `frames`, `build`, `main`, `chains`, `rt … frames=0` and `scan`. Then the companion comes up.
+- **Cause:** `CompanionPage` shows its developer readout whenever the companion runtime has no page yet. At a game's start that is so until the companion draws its first frame.
+- **Fix:** while a companion is loaded (`Bridge.RT_LOADED`) and has no page yet, the window stays plain black. The readout still shows without a companion, when the runtime refused it, and with `PeanutsPrefs.developerReadout` on.
+- **Check:** XCOM 2 and War of the Chosen on an AYN Thor: no readout at either game's start. With `developerReadout` on it shows until the companion comes up, and stays for BioShock Infinite, which has none.
+- **Found on:** XCOM 2 on an AYN Thor. Applies to every game with a dual-screen companion.
+
 ### Recording held back by the driver's command recording on the Vulkan replay
 
 - **Symptom:** (Android) the replay thread's recording time (`recording … ms a frame` in the replay statistics) decides the frame rate: Donkey Kong Bananza's level recorded ~29-31 ms a frame (~3.8 us a draw, ~8,000 draws) and its frame-rate controller (frame start to GPU end) fell from 30 to 20 fps whenever the phone's CPU cap dropped to 2.0 GHz.
