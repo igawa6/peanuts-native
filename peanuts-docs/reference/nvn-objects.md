@@ -734,6 +734,14 @@ Games read this count as a position in their own command memory and size their h
 - **Found on:** [LEGO MARVEL Super Heroes](../../games/01006F600FFC8000/README.md) (issue #618).
 - **Check:** `t_dirty_race` / `t_dirty_mpfail` count `PG_PROT` pages where they read the count.
 
+### The write check of command memory looked at every pool
+
+- **Symptom:** game threads spend CPU time in `prep_write` (`engine/gfx/nvn/nvn_dirty.c`) in games that register thousands of memory pools and add command memory many times a frame; the frame rate is lower where those threads are the limit.
+- **Cause:** `nvnCommandBufferAddCommandMemory` makes the memory it is given writable first (`prep_write`), and that looked at every tracked range on each call. Tears of the Kingdom has 2,800 ranges and makes some 130 calls a frame, nearly always for the same few blocks.
+- **Fix:** each thread keeps the ranges that overlap the 8 MiB from the 1 MiB block a call starts in (64 answers of up to 8 ranges), until a range is added there (`g_wgen`, a count per 1 MiB block). A range that is gone is told by its live flag, a reused slot by its bounds. A call that reaches past the 8 MiB, or finds more than 8 ranges, looks at every range as before.
+- **Found on:** [Tears of the Kingdom](../../games/0100F2C0115B6000/README.md), Lookout Landing: 171,000 ranges looked at a frame before, 6,000 after.
+- **Check:** `t_dirty_kept`: random pool creations, retirements, protections and host writes, on one thread and on eight; every page a call covers must be writable after it.
+
 ### A retired pool remains read-only
 
 - **Symptom:** a host system call writing into storage after its NVN pool was finalized fails with `EFAULT`; a direct write can fault after the tracker stopped owning the page.
