@@ -968,6 +968,14 @@ HLE_FORCE("_ZN2nn3hid18SendVibrationValueERKNS0_21VibrationDeviceHandleERKNS0_14
 // Values queued by the vibration graph (VibrationNode::Update) reach it from the sdk's internal FlushEnqueuedVibrationValues through the PLT, into the hid service proxy (sm abort). Metroid Dread
 // sets handles on its VibrationTargets even when the host reports 0 devices, so values get queued; return success and the flush clears its count as usual
 HLE_FORCE("_ZN2nn3hid6detail19SendVibrationValuesEPKNS0_21VibrationDeviceHandleEPKNS0_14VibrationValueEi", "vibration batch: update all channels atomically", Result, h_hid_SendVibs, const uint32_t *h, const dm_vibration *v, int n) { vib_send(h, v, n); return RES_OK; }
+// Forced vibration session (Super Mario Party 1.1.0, SDK 9.4.0, calls EndForcedVibrationSession at start-up): the sdk wrapper reaches detail::EndPermitVibrationSession, which opens the hid service and reads the null proxy (CRASH sig=11 addr=0 sdk+0x3526bc). The host has no permit session to begin or end; vibration permission already follows the output (IsVibrationPermitted above)
+HLE_FORCE("_ZN2nn3hid27BeginForcedVibrationSessionEv", "forced vibration session: nothing to begin on the host", void, h_hid_BeginForced, void) {}
+HLE_FORCE("_ZN2nn3hid25EndForcedVibrationSessionEv", "forced vibration session: nothing to end on the host", void, h_hid_EndForced, void) {}
+HLE_FORCE("_ZN2nn3hid6detail27BeginPermitVibrationSessionEv", "vibration permit session: nothing to begin on the host", Result, h_hid_BeginPermit, void) { return RES_OK; }
+HLE_FORCE("_ZN2nn3hid6detail25EndPermitVibrationSessionEv", "vibration permit session: nothing to end on the host", Result, h_hid_EndPermit, void) { return RES_OK; }
+// Values queued on a VibrationTarget (UnsetVibrationDeviceHandle, OnNextSampleRequired) reach detail::EnqueueVibrationValue / FlushEnqueuedVibrationValues through the PLT, into the hid service proxy. Send at enqueue; the flush has nothing left
+HLE_FORCE("_ZN2nn3hid6detail21EnqueueVibrationValueERKNS0_21VibrationDeviceHandleERKNS0_14VibrationValueE", "vibration queue: update one channel at once", Result, h_hid_EnqueueVib, const uint32_t *h, const dm_vibration *v) { vib_send(h, v, 1); return RES_OK; }
+HLE_FORCE("_ZN2nn3hid6detail28FlushEnqueuedVibrationValuesEv", "vibration queue: nothing queued on the host", Result, h_hid_FlushVibs, void) { return RES_OK; }
 // Mouse / keyboard: not connected
 HLE_FORCE("_ZN2nn3hid15InitializeMouseEv", "mouse; not provided by the host", void, h_hid_InitMouse, void) {}
 HLE_FORCE("_ZN2nn3hid14GetMouseStatesEPNS0_10MouseStateEi", "mouse states: 0 entries", int, h_hid_MouseStates, void *out, int n) { (void)out; (void)n; return 0; }
