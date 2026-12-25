@@ -40,6 +40,9 @@ t_timestamp: t_timestamp.c ../nvn/nvn_timestamp.h
 	$(CC) -std=c11 -O2 -g -Wall -Wextra -Werror -o $@ $<
 t_gpu_ts: t_gpu_ts.c ../nvn/nvn_gpu_ts.h
 	$(CC) -std=c11 -O2 -g -Wall -Wextra -Werror -o $@ $<
+
+t_shpool: t_shpool.c ../nvn/nvn_shpool.c ../nvn/nvn_shpcache.h
+	$(CC) -std=c11 -O2 -g -Wall -Wextra -Werror -Wno-unused-function -o $@ $< -lpthread
 t_fstep: t_fstep.c ../nvn/nvn_fstep.h
 	$(CC) -O1 -Wall -o $@ t_fstep.c -lm
 .PHONY: clean
