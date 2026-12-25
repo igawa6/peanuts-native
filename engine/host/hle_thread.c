@@ -70,6 +70,8 @@ typedef struct thr {
 
     _Atomic int *host_work;    // points at the thread's dm_host_work (registered when the thread starts)
     int native_wait;          // nesting depth of a blocking native HLE wait (G held)
+    uint8_t wspin[8], wfail[8];   // by what is waited for (wait_spin_slot): 2 or more = sleep at once; watches that ended in a sleep since the last that did not (block)
+    int wwatch, wsame;         // the current wait: 1 = woken while it watched, 2 = watched to the end (wait_spin); woken by a thread of its own guest core that runs on (wake)
     uint64_t spin_skip, spin_skip_ns;   // the lock address whose last spin ended early, and when: the next ArbitrateLock on it soon after waits in the queue (lock_spin)
     _Atomic int preempt_req;   // core lock: a higher-priority thread of its core waits (on_preempt_sig)
     int clk;                   // core lock: the core whose lock this thread holds while it runs guest code (core_lock_take), -1 none
@@ -494,7 +496,9 @@ static void wake(thr_t *t, int64_t res) {
       }
 
     }
-    wait_unlink(t); t->wkind = 0; t->woke = 1; t->wres = res; pthread_cond_signal(&t->cv);
+    // Pinned to one core together and not held for a handoff (note_runnable): on Horizon t does not run before the waker gives the core up (wait_spin)
+    { thr_t *self = pthread_getspecific(g_keythr); t->wsame = self && self != t && t->prio >= self->prio && t->mask == 1ull << (self->core & 63) && !(self->mask & ~t->mask); }
+    wait_unlink(t); t->wkind = 0; t->wres = res; __atomic_store_n(&t->woke, 1, __ATOMIC_RELEASE); pthread_cond_signal(&t->cv);   // (release: wait_spin reads woke without G)
     note_runnable(t);
 }
 // a guest wait's timeout runs on the monotonic clock on Android. pthread_cond_timedwait takes its deadline on the wall clock unless the condition
@@ -522,21 +526,86 @@ static void main_handoff_wait(thr_t *self, thr_t *peer) {
     if (self->handle == 0x1001 && g_main_handoff_peer == peer) g_main_handoff_peer = NULL;
 }
 
+static inline void cpu_relax(void) {   // the unit tests build this file on x86 with __aarch64__ defined (Makefile PN_ASIF)
+#if defined(__aarch64__) && !defined(__x86_64__)
+    __asm__ volatile("yield");
+#elif defined(__x86_64__)
+    __asm__ volatile("pause");
+#endif
+}
+// A guest wait's short watch before it sleeps (DM_GUEST_WAIT_SPIN=<µs>, off by default, at most 100). A thread that sleeps on its condition variable costs its waker a system call
+// and comes back 20-30 µs after the wake on a phone. Pokémon Legends: Z-A's main thread and its two job threads hand work to each other about 35 times a frame, and more than half
+// of those waits are over within that time. The thread is registered as waiting before the watch and stays so: to the game, the wakers and the same-core
+// handoffs it is asleep (hand_leave has run), and only the host's sleep is saved. The watch reads woke without G, which the waker needs.
+// Most waits are longer, and a watch that ends in a sleep anyway is wasted work on a core another thread may want. So each thread keeps, by what it waits for, whether the last
+// waits were short (wspin), and at most WAIT_SPIN_MAX threads watch at once. A wake that comes right after a watch ran out means the watch may have kept the waker off its core
+// (both on one host CPU), and so may WAIT_SPIN_FAILS failed watches with no good one between them: the next WAIT_SPIN_REST short waits on it sleep at once.
+// A woken thread pinned to its waker's guest core never runs beside it on Horizon. The host always let it, but a wake-up later; a game that signals and then writes what the
+// signalled thread reads got away with that, so the watch gives such a wake the same delay and saves nothing there
+#define WAIT_SPIN_MAX 3
+#define WAIT_SPIN_REST 64
+#define WAIT_SPIN_FAILS 4
+#define WAIT_SPIN_WAKE_NS 20000   // a host wake-up: a sleep up to this much longer than the watch would have ended within the watch
+enum { WS_WAITS, WS_SPINS, WS_HITS, WS_NS, WS_N };
+static _Atomic uint64_t g_ws[WS_N];
+static _Atomic int g_wspinners;
+void peanuts_wait_spin_counts(uint64_t out[4]) { for (int i = 0; i < WS_N; i++) out[i] = atomic_load(&g_ws[i]); }
+__attribute__((weak)) uint64_t peanuts_wait_spin_ns(void) {   // (weak: a test sets its own)
+    static _Atomic int us = -1;
+    int v = atomic_load_explicit(&us, memory_order_relaxed);
+    if (v < 0) { const char *e = getenv("DM_GUEST_WAIT_SPIN"); v = e && *e ? atoi(e) : 0; v = v < 0 ? 0 : v > 100 ? 100 : v;
+                 int was = -1; if (atomic_compare_exchange_strong(&us, &was, v) && v) LOG("guest waits: up to %d µs of watching before a sleep (DM_GUEST_WAIT_SPIN)", v); }
+    return (uint64_t)v * 1000;
+}
+static unsigned wait_spin_slot(thr_t *t) {   // holding G, at the start of the wait (a condition wait may turn into a lock wait later)
+    uint64_t k = t->wkind == 2 ? t->wkey : t->wkind == 4 ? (t->whn > 0 ? t->whs[0] : 0) : t->waddr;
+    return (unsigned)(((k ^ (uint64_t)t->wkind << 60) * 0x9E3779B97F4A7C15ull) >> 61);
+}
+// Holding G on entry and on return; the caller looks at woke itself
+static void wait_spin(thr_t *t, uint64_t spin) {
+    if (atomic_fetch_add(&g_wspinners, 1) < WAIT_SPIN_MAX) {
+        pthread_mutex_unlock(&G);
+        uint64_t t0 = now_ns(), tn = t0; int hit;
+        for (uint32_t i = 1; !(hit = __atomic_load_n(&t->woke, __ATOMIC_ACQUIRE)); i++) {
+            if (i % 16 == 0 && (tn = now_ns()) - t0 >= spin) break;
+            cpu_relax();
+        }
+        atomic_fetch_add_explicit(&g_ws[WS_SPINS], 1, memory_order_relaxed); atomic_fetch_add_explicit(&g_ws[WS_NS], tn - t0, memory_order_relaxed);
+        t->wwatch = hit ? 1 : 2;
+        if (hit) atomic_fetch_add_explicit(&g_ws[WS_HITS], 1, memory_order_relaxed);
+        if (hit && t->wsame) for (uint64_t t1 = now_ns(); now_ns() - t1 < WAIT_SPIN_WAKE_NS; ) cpu_relax();
+        // The waker holds G until its SVC is done with it: a lock here at once would sleep on G instead
+        int got = 0;
+        for (int i = 0; i < 64 && !(got = !pthread_mutex_trylock(&G)); i++) for (int k = 0; k < 8; k++) cpu_relax();
+        if (!got) pthread_mutex_lock(&G);
+    }
+    atomic_fetch_sub(&g_wspinners, 1);
+}
+
 // Suspend until woken or timed out (ns<0 infinite, 0 immediate timeout); returns wres or R_TIMEOUT
-static int64_t block_wait(thr_t *t, int kind, int64_t ns);
+static int64_t block_wait(thr_t *t, int kind, int64_t ns, uint64_t spin);
 static int64_t block(thr_t *t, int kind, int64_t ns) {
     t->wkind = kind; t->woke = 0; t->next = g_wait; g_wait = t; t->wseq = ++g_wseq;
     if (ns == 0) { wait_unlink(t); t->wkind = 0; return R_TIMEOUT; }
     // The time blocked, for the [longframe] line (dm_guest_wait_take): a frame whose presenting thread stood in a guest wait names the kind and the thread that ended it
     uint64_t t0 = now_ns(); t->woke_by = 0;
     t->w_t0 = t0; t->w_ns = ns;   // since when and with what timeout, for the state dump
-    int64_t r = block_wait(t, kind, ns);
+    uint64_t spin = dm_detclock_enabled() ? 0 : peanuts_wait_spin_ns(); unsigned ws = spin ? wait_spin_slot(t) : 0; t->wwatch = 0;
+    int64_t r = block_wait(t, kind, ns, spin && t->wspin[ws] < 2 ? ns > 0 && (uint64_t)ns < spin ? (uint64_t)ns : spin : 0);
     uint64_t d = now_ns() - t0; t->gw_ns += d;
+    if (spin) {
+        uint8_t *miss = &t->wspin[ws], *fail = &t->wfail[ws]; int brief = t->woke && d <= spin + WAIT_SPIN_WAKE_NS;
+        atomic_fetch_add_explicit(&g_ws[WS_WAITS], 1, memory_order_relaxed);
+        if (t->wwatch == 1) *fail = 0;
+        if (t->wwatch == 2 && (brief || ++*fail >= WAIT_SPIN_FAILS)) { *miss = WAIT_SPIN_REST; *fail = 0; }   // the wake came as the watch ended, or watching keeps failing
+        else if (!(t->woke && t->wsame) && (t->wwatch == 1 || (brief && !t->wwatch))) { if (*miss) --*miss; }
+        else if (*miss < 3) ++*miss;   // (a wake from the thread's own guest core too: nothing was saved)
+    }
     t->w_dur += d;   // for the thread's SVC history (svc_thread)
     if (d > t->gw_max_ns) { t->gw_max_ns = d; t->gw_max_by = t->woke ? t->woke_by : 0; t->gw_max_kind = kind; }
     return r;
 }
-static int64_t block_wait(thr_t *t, int kind, int64_t ns) {
+static int64_t block_wait(thr_t *t, int kind, int64_t ns, uint64_t spin) {
     (void)kind;
     hand_leave(t);
     struct timespec dl;
@@ -544,6 +613,7 @@ static int64_t block_wait(thr_t *t, int kind, int64_t ns) {
     uint64_t guest_deadline = det_wait ? guest_ns() + (uint64_t)ns : 0;
     if (ns > 0 && !det_wait) { clock_gettime(WAIT_CLOCK, &dl); dl.tv_sec += ns / 1000000000; dl.tv_nsec += ns % 1000000000;   // the clock of the thread's cv (WAIT_CLOCK above)
                   if (dl.tv_nsec >= 1000000000) { dl.tv_sec++; dl.tv_nsec -= 1000000000; } }
+    if (spin) wait_spin(t, spin);
     while (!t->woke) {
         int rc;
         if (det_wait) {
@@ -620,13 +690,6 @@ static void lock_spin_report(uint64_t now) {
     LOG("[lockspin] %.1f s: ArbitrateLock %llu calls, %llu slept; spins %llu: %llu ended by the unlock, %llu by the owner stopping, %llu timed out; %.1f ms spinning",
         (now - n + 10000000000ull) / 1e9, (unsigned long long)d[LS_CALLS], (unsigned long long)d[LS_SLEPT], (unsigned long long)d[LS_SPINS], (unsigned long long)d[LS_HITS],
         (unsigned long long)d[LS_STOPPED], (unsigned long long)d[LS_TIMEOUTS], d[LS_NS] / 1e6);
-}
-static inline void cpu_relax(void) {   // the unit tests build this file on x86 with __aarch64__ defined (Makefile PN_ASIF)
-#if defined(__aarch64__) && !defined(__x86_64__)
-    __asm__ volatile("yield");
-#elif defined(__x86_64__)
-    __asm__ volatile("pause");
-#endif
 }
 // Holding G. The live thread that owns a lock word of this tag: by thread ID (SDK 22 on) or by handle (before). After about 4,000 thread creations an ID can
 // fall in the handle range; when the two name different threads the owner is not known, and the caller does not spin
