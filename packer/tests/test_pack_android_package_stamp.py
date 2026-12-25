@@ -92,6 +92,43 @@ class PackageStamp(unittest.TestCase):
         write(self.pkg / 'pkg' / 'b.bin', b'shader b')
         self.assertTrue(self.pack(built=True))
 
+    def test_installing_an_addon_invalidates_a_partial_library_even_without_the_split(self):
+        root = Path(self.d.name)
+        g = argparse.Namespace(id='0100F00DF00D0000', dir=root / 'profile', words=lambda key: ['v0'])
+        write(g.dir / 'shader_map.tsv', b'ps_a.bin\t0\tpixel\tkey\t/aoc/1/extra\n')
+        args = argparse.Namespace(shader_cache=root / 'cache', shader_pkg=None, in_process=False, pack_ver=0, J=1, shader_python=None)
+        pkg, omitted = root / 'android-shaders/pkg', self.lib / '_absent.tsv'
+        calls = []
+        def split(*a):
+            calls.append('split')
+            write(pkg / 'pkg/shaders.bin', b'shaders')
+            if not a[5]: write(pkg / '_absent.tsv', b'# addons\nkey\n')
+        def build(cmd, env):
+            f = env.get('DMSH_VK_ABSENT_FILE')
+            calls.append(('build', Path(f).read_text() if f else None))
+            return argparse.Namespace(returncode=0)
+        def pack(aoc=()):
+            pack_android.pack_shaders(args, g, root, root / 'out', root / 'v', aoc=aoc)
+        with patch.multiple(pack_android, require_shaders=lambda g: None, vk_chain=lambda: 'test', split_shaders=split,
+                            lib_stamp=lambda l: {'game': g.id, 'inputs': 'x'},
+                            library_current=lambda *a: bool(calls), shader_python=lambda p: 'python', child_env=lambda **kw: kw,
+                            peanuts_env=lambda s: {}, selected_keys=lambda p: None), \
+             patch.object(pack_android.dmsh_chain, 'inputs', lambda g: 'x'), patch.object(pack_android.subprocess, 'run', side_effect=build):
+            pack()
+            packed = root / 'out/shaders/v-test/_absent.tsv'
+            self.assertEqual(omitted.read_text(), '# addons\nkey\n')
+            self.assertEqual(packed.read_bytes(), omitted.read_bytes())
+            pack()
+            self.assertEqual(calls, ['split', ('build', 'key\n')])
+            args.shader_pkg = pkg
+            with self.assertRaisesRegex(pack_android.Error, 'omit --shader-pkg'): pack([(1, 'extra')])
+            args.shader_pkg = None
+            pkg.rename(root / 'old')
+            pack([(1, 'extra')])
+            self.assertEqual(calls[2:], ['split', ('build', None)])
+            self.assertFalse(omitted.exists())
+            self.assertFalse(packed.exists())
+
 
 if __name__ == '__main__':
     unittest.main()

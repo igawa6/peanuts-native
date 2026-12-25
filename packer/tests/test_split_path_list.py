@@ -99,6 +99,14 @@ class PathList(unittest.TestCase):
         self.assertFalse(any(s.startswith('/aoc/romfs/') for s in src), src)
         self.assertEqual(self.split('one', r0, m0, f'1={a}'), [s for s in src if not s.startswith('/aoc/2/')], 'one add-on whose path holds a comma')
 
+    def test_direct_addons_include_missing_files(self):
+        manifest = self.tmp / 'nsp-direct.tsv'
+        header = f'format\t1\ntitle_id\t{GAME}\nversion\t0\nbase\tgame.nsp\n'
+        manifest.write_text(header)
+        self.assertEqual(ss.direct_addons(f'{manifest}:romfs'), [])
+        manifest.write_text(header + f'aoc\t7\t{int(GAME, 16) + 0x1007:016X}\tmissing.nsp\n')
+        self.assertEqual(ss.direct_addons(f'{manifest}:romfs'), [7])
+
     def test_discover_addon_in_folder_and_nup(self):
         dump = self.tmp / ODD
         rom, main = self.dump(f'{ODD}/base', 1)
@@ -122,6 +130,18 @@ class PathList(unittest.TestCase):
                 romfs, exefs_main, src = args
                 paths = self.split(kind, romfs, exefs_main, '--dump', str(src))
                 self.assertEqual(sorted(s.partition('#')[0] for s in paths), expected)
+                self.assertEqual((self.tmp / kind / 'pkg/addons.txt').read_text(), '1 7\n')
+
+        # The marker reports the index even when no shader was read from its files.
+        (addon / 's2.bnsh').unlink()
+        self.split('folder', rom, main, '--dump', str(dump))
+        marker = self.tmp / 'folder/pkg/addons.txt'
+        self.assertEqual(marker.read_text(), '1 7\n')
+        shutil.rmtree(dump / 'dlc')
+        self.split('folder', rom, main, '--dump', str(dump))
+        self.assertEqual(marker.read_text(), '0\n')
+        self.split('folder', rom, main)
+        self.assertFalse(marker.exists(), 'a scan without the dump cannot prove that no DLC is installed')
 
 
 if __name__ == '__main__':

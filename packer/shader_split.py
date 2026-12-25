@@ -5386,6 +5386,14 @@ def save(out, paths):
             if p and os.path.isfile(p): shutil.copyfile(p, os.path.join(d, 'final.' + os.path.basename(p)))
 # PEANUTS end
 
+def direct_addons(romfs_root):
+    """Include the manifest entries whose backing files were missing from NspDirect.pythonAocPaths."""
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+    import pack_dump
+    return sorted(pack_dump._direct_manifest(Path(romfs_root).parent).aoc)
+
+
 def split_once():   # PEANUTS: was main(); its outputs are written by save
     romfs_l, main_l, pkg, mapout, factsout = sys.argv[1:6]
     pairsout = sys.argv[6] if len(sys.argv) > 6 else None
@@ -5518,6 +5526,12 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         stage(f'reading all {len(files):,} of the game\'s files')
         cd = (os.path.join(rd, 'full') if targeted else rd) if rd else None
         out = split_tables(list(results), big, todo, dumps, J, common, zdicts, ScanCache(cd, scan_digest(inputs, big + todo + mains)) if cd else None)
+        # Only a full scan can establish that no other add-on supplied a missing key.
+        # Keep even a shader-free add-on or a direct manifest entry whose file is missing.
+        if sys.argv[8:9] == ['--dump']:
+            out['addons'] = sorted(int(n) for n in dlc_n)
+        elif os.path.basename(romfs_l) == 'nsp-direct.tsv:romfs':
+            out['addons'] = direct_addons(romfs_l)
     return out, (pkg, mapout, factsout, pairsout, psopairsout)   # PEANUTS: written by save (main)
 
 class Fallback(Exception): pass   # the targeted scan cannot give the full scan's outputs (split_tables)
@@ -5874,6 +5888,12 @@ def write_outputs(t, pkg, mapout, factsout, pairsout, psopairsout):
     if KEEP is not None:
         with open(sel, 'w', encoding='utf-8', newline='\n') as f: f.write(''.join(k + '\n' for k in sorted(KEEP)))
     elif os.path.exists(sel): os.unlink(sel)
+    # A counted list distinguishes an empty installation from an old or interrupted split.
+    indices = os.path.join(pkg, 'addons.txt')
+    if 'addons' in t and not bad:
+        with open(indices, 'w', encoding='utf-8', newline='\n') as f:
+            print(len(t['addons']), *t['addons'], file=f)
+    elif os.path.exists(indices): os.unlink(indices)
     if KEEP is not None: print(f'package: the code of {kept:,} of {len(t["rows"]):,} shaders (DM_SPLIT_SELECTED: the profile\'s shader_seen.tsv and their pixel shaders); the others are empty records', flush=True)
     for path, text in ((mapout, t['map']), (factsout, t['facts']), (pairsout, t['pairs']), (psopairsout, t['pso']), (os.environ.get('DM_SPLIT_FILES'), t['files'])):
         if path:

@@ -35,6 +35,11 @@ public final class RuntimeShaderMapTest {
             else if (args.length == 2 && args[1].equals("all-runtime")) System.out.println(RuntimeShaderMap.allRuntime(new File(args[0])));   // PEANUTS
             else if (args.length > 2 && args[2].equals("capture-keys")) System.out.println("[" + RuntimeShaderMap.captureKeys(new FileInputStream(args[0]), args[1]) + "]");
             else if (args.length > 3 && args[3].equals("runtime-files")) System.out.println(RuntimeShaderMap.missingRuntime(new File(args[0]), new File(args[2])));
+            else if (args.length > 3 && args[3].equals("addons")) {
+                java.util.Set<Integer> addons = new java.util.HashSet<>();
+                for (int i = 4; i < args.length; i++) addons.add(Integer.parseInt(args[i]));
+                System.out.println(RuntimeShaderMap.missingStatic(new FileInputStream(args[0]), args[1], new File(args[2]), addons));
+            }
             else if (args.length > 4) System.out.println(RuntimeShaderMap.matchesBuild(new FileInputStream(args[0]), args[1], java.util.Arrays.asList(args[4].split(","))));
             else if (args.length > 3) System.out.println(RuntimeShaderMap.missingStatic(new FileInputStream(args[0]), args[1], new File(args[2])));
             else if (args.length > 2) System.out.println(RuntimeShaderMap.missing(new FileInputStream(args[0]), args[1], new File(args[2])));
@@ -45,13 +50,13 @@ public final class RuntimeShaderMapTest {
     }
 }
 ''')
-        subprocess.run(['javac', '-d', str(cls.root), str(SRC), str(runner)], check=True)
+        subprocess.run(['javac', '-d', str(cls.root), str(SRC), str(SRC.parents[1] / 'app/ShaderLibs.java'), str(runner)], check=True)
 
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def detect(self, entries, title, library=None, static=False, builds=None):
+    def detect(self, entries, title, library=None, static=False, builds=None, addons=None):
         archive = self.root / 'tools.zip'
         with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as z:
             for name, text in entries.items():
@@ -59,7 +64,9 @@ public final class RuntimeShaderMapTest {
         args = ['java', '-cp', str(self.root), 'dev.peanuts.build.RuntimeShaderMapTest', str(archive), title]
         if library is not None:
             args.append(str(library))
-        if static:
+        if addons is not None:
+            args.extend(['addons', *map(str, addons)])
+        elif static:
             args.append("static")
         if builds is not None:
             args.append(builds)
@@ -193,6 +200,36 @@ public final class RuntimeShaderMapTest {
         lib = self.library(title, [('1', 1)])
         self.assertEqual(self.detect(entries, title, lib, static=True), '0')
         self.assertEqual(self.detect(entries, title, lib), '1')
+
+    def test_static_repair_requires_base_and_installed_addons(self):
+        title = '0100000000000000'
+        root = f'dm/games/{title}/'   # the map may come before game.tsv in a kit
+        entries = {root + 'shader_map.tsv':
+                   'vs_file.bin\t0\tvertex\t1\t/base/file\n'
+                   'vs_file.bin\t1\tvertex\t2\t/aoc/1/shaders/a\n'
+                   'vs_file.bin\t2\tvertex\t3\t/aoc/2000/b\n'
+                   'vs_file.bin\t3\tvertex\t1\t/aoc/1/shared\n',
+                   root + 'game.tsv': 'package\tv0\nshader_versions\tv0\n'}
+        lib = self.library(title, [('1', 1)])
+        self.assertEqual(self.detect(entries, title, lib, addons=[]), '0')
+        self.assertEqual(self.detect(entries, title, lib, addons=[1]), '1')
+        self.assertEqual(self.detect(entries, title, lib, addons=[2000]), '1')
+        self.assertEqual(self.detect(entries, title, lib, addons=[1, 2000]), '2')
+        self.assertEqual(self.detect(entries, title, lib, static=True), '2', 'unknown add-ons')
+        second = '0100000000000001'
+        other = {k.replace(title, second): v for k, v in entries.items()}
+        self.assertEqual(self.detect(other, second, self.library(second, [('1', 1)]), addons=[]), '2', 'secondary program')
+        self.assertEqual(self.detect(entries, title, self.library(title, [('1', 0)]), addons=[]), '1', 'a shared base key still counts')
+        entries[root + 'game.tsv'] = 'package\tv200\nshader_versions\tv0\n'
+        self.assertEqual(self.detect(entries, title, self.library(title, [('1', 1)]), addons=[]), '2', 'unlisted build')
+
+    def test_static_repair_only_recognizes_indexed_addon_sources(self):
+        title = '0100000000000000'
+        paths = ['aoc/1/file', '/base/aoc/1/file', '/aoc/romfs/file', '/aoc/01/file', '/aoc/0/file',
+                 '/aoc/+1/file', '/aoc/2001/file', '/aoc/99999999999/file', '/aoc/1', '/aoc/1/', '/aoc/1a/file']
+        entries = {f'games/{title}/game.tsv': 'package\tv0\nshader_versions\tv0\n',
+                   f'games/{title}/shader_map.tsv': ''.join(f'vs_file.bin\t{i}\tvertex\t{i:x}\t{p}\n' for i, p in enumerate(paths))}
+        self.assertEqual(self.detect(entries, title, self.library(title, []), addons=[]), str(len(paths)))
 
     def test_static_repair_respects_optional_and_selected_profiles(self):
         title = '0100000000000001'

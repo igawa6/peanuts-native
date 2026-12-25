@@ -115,7 +115,7 @@ public final class ShaderLibsJvmTest {
             case "missing": {   // the keys a split lacks and the files they come from
                 java.util.Map<String, String> m;
                 try {
-                    m = ShaderLibs.missingSources(new File(a[1]), new File(a[2]));
+                    m = ShaderLibs.missingSources(new File(a[1]), new File(a[2]), a.length > 3 ? Long.parseLong(a[3]) : -1);
                 } catch (java.io.IOException e) {
                     throw new RuntimeException(e);
                 }
@@ -128,7 +128,10 @@ public final class ShaderLibsJvmTest {
                 try {
                     File prof = new File(a[1]);
                     long v = Long.parseLong(a[3]);
-                    List<String> absent = ShaderLibs.absentOptional(prof, new File(a[2]), v), others = ShaderLibs.otherVersions(prof, v);
+                    ShaderLibs.Omissions result = new ShaderLibs.Omissions();
+                    List<String> absent = ShaderLibs.absentOptional(prof, new File(a[2]), v, result) ? result.keys : null;
+                    if (a.length == 5) result.writeAddonMarker(new File(a[4]));
+                    List<String> others = ShaderLibs.otherVersions(prof, v);
                     java.util.Set<String> theirs = new java.util.TreeSet<>(ShaderLibs.otherVersionKeys(prof, v));
                     java.util.Set<String> hit = new java.util.TreeSet<>(theirs);
                     if (absent != null) hit.retainAll(absent); else hit.clear();

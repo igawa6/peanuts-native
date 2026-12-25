@@ -78,7 +78,7 @@ def in_tree(t, game_path, gwork, key, every, jobs, tag):
     aoc = pa.indexed_aoc(dlc, app if isinstance(app, int) else int(app, 16)) if hasattr(pa, 'indexed_aoc') else list(dlc.values())
     if not pkg.is_dir(): pa.split_shaders(a, g, pack_dump.version_dir(Path(game_path), vers, ver), pkg, (romfs, exe), aoc)
     keys = pa.selected_keys(g.dir)
-    absent = pa.absent_optional(g, pkg, ver)
+    absent = pa.absent_optional(g, pkg, ver, aoc) if hasattr(pa, 'absent_addon_keys') else pa.absent_optional(g, pkg, ver)
     if every > 1:   # a sample of the set the phone builds, without the keys this dump lacks
         with open(g.table('shader_map.tsv'), encoding='utf-8') as f:
             every_key = {c[3] for c in (l.rstrip('\n').split('\t', 4) for l in f if l.strip() and not l.startswith(('#', 'package\t'))) if len(c) > 3}

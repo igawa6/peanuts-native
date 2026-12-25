@@ -402,6 +402,13 @@
 - **Fix:** Prepare scans the NUP or folder for the same add-on roots the packer uses. It rescans older completed splits when resuming those unfinished jobs. Direct NSP/XCI splits and finished packs stay usable. The app still checks the split against the profile.
 - **Found on:** [Final Fantasy X/X-2 HD Remaster](../../games/0100BC300CB48000/README.md#found-on-this-game).
 
+### A base game needs shaders from an add-on the player has not installed
+
+- **Symptom:** a base game stops at the shader check. Every missing shader comes from an absent add-on. A pack made without those shaders can also ask for repair on every launch.
+- **Cause:** the profile covers the base game and its add-ons together. The split reads only the installed files, but the builder and the repair check required the whole map.
+- **Fix:** for a primary program and a listed shader version, compare the index in each missing `/aoc/<index>/` source with the installed add-ons. A base or installed source still requires its key. On Android a completed full scan records the indices in `pkg/addons.txt`, including add-ons with no shaders. Both builders keep the omitted keys and their add-on list in `_absent.tsv` beside a partial library. The PC builder checks them again before reusing a split or library, including an Android pack used as `--shader-cache`. Prepare checks the pack and any direct add-ons before asking for repair.
+- **Found on:** [Final Fantasy X/X-2 HD Remaster](../../games/0100BC300CB48000/README.md#found-on-this-game). The v0 map assigns 3,229 of its 5,752 keys to add-on 1.
+
 ### The shader split prints nothing for minutes, then scans every file
 
 - **Symptom:** the PC packer's window stays at "Splitting the shaders out of the dump (a few minutes)" with no new line after `shaders: splitting the shaders out of …` for a long time (a Windows PC with Mario Kart World 1.8.0 as update 917504). Then the log says `targeted split: not taken, the targeted scan made a shader_map.tsv that differs from the profile's: every file is scanned`, and the full scan reads all 206,326 RomFS files.
