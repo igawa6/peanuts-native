@@ -20,7 +20,7 @@ public final class KitRows {
     private final String titleId, name;
     private final Runnable changed;
     private final KitRow kit, companion;
-    private final PUi.Setting show;
+    private final PUi.Setting show, art;
     private KitShelf.Item last;
 
     /** changed: the game's kit is another one now (the page says whether the game needs a build), null for a page without the kit's row */
@@ -42,6 +42,9 @@ public final class KitRows {
         Icons.tile((TextView) show.view.getChildAt(0), "tv-companion");
         show.view.setVisibility(View.GONE);
         list.addView(show.view);
+        art = CompanionAssetsUi.row(a, this.titleId, name, null);
+        art.view.setVisibility(View.GONE);
+        list.addView(art.view);
         load();
     }
 
@@ -74,7 +77,10 @@ public final class KitRows {
             if (a.isFinishing() || a.isDestroyed()) return;
             companion.show(c);
             if (kit == null) GamePage.companionSays(titleId, KitShelf.line(c));
-            show.view.setVisibility(c.have != null ? View.VISIBLE : View.GONE);
+            int vis = c.have != null ? View.VISIBLE : View.GONE;
+            show.view.setVisibility(vis);
+            art.view.setVisibility(vis);
+            if (vis == View.VISIBLE) CompanionAssetsUi.refreshValue(a, art, titleId);
             if (k == null) return;
             KitShelf.Item was = last;
             last = k;

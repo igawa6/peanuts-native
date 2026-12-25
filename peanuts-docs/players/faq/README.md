@@ -168,6 +168,7 @@ When something goes wrong, start at [Troubleshooting](../troubleshooting/README.
 - [How do I install a companion without the internet?](companions.md#how-do-i-install-a-companion-without-the-internet)
 - [How do I see which version is installed, update it, or go back to an earlier one?](companions.md#how-do-i-see-which-version-is-installed-update-it-or-go-back-to-an-earlier-one)
 - [How do I remove a companion, or turn the second screen off for one game?](companions.md#how-do-i-remove-a-companion-or-turn-the-second-screen-off-for-one-game)
+- [How do I add custom art for a companion?](companions.md#how-do-i-add-custom-art-for-a-companion)
 - [What happens with companions when I am offline?](companions.md#what-happens-with-companions-when-i-am-offline)
 - [Can I use a companion on a phone with one screen?](companions.md#can-i-use-a-companion-on-a-phone-with-one-screen)
 - [Can a TV or another screen show the companion?](companions.md#can-a-tv-or-another-screen-show-the-companion)

@@ -129,6 +129,21 @@ It applies from the game's next start. The
 second screen then shows what Settings › Screens › **Games without a companion** says, and on a device with one screen
 the in-game menu has no **Companion** row.
 
+### How do I add custom art for a companion?
+
+Some companions read extra player-supplied art files (such as map or item icons) from the app's private storage, which
+regular Android file managers cannot open without root. You can import those files directly inside the app once the
+game's companion is installed:
+
+1. Open the game's page and go to **Companion** (or **Kit and companion** on the game's sheet).
+2. Tap **Companion art**.
+3. Pick **Import from .zip** to choose a `.zip` archive, or **Import from folder** to choose an unzipped folder on your
+   device.
+
+Importing copies the files into the companion's private art folder for that game, replacing any art you imported for it
+before, and takes effect the next time the game starts. Close the game first. Tap **Companion art** › **Remove art** to
+delete the imported files for that game.
+
 ### What happens with companions when I am offline?
 
 - Settings › App › **Companions** shows what is on this device and says "No internet". **Import a file** still works.
