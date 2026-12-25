@@ -1399,10 +1399,17 @@ def check_before_copy(insl, ctx, ld, idx, rb=None):   # PEANUTS(upstream-candida
         return p.mnemonic == 'add' and re.fullmatch(rf'{rb}, {rb}, #(0x[0-9a-f]+|\d+)', p.op_str)
     while b_idx >= 1 and rb and table_base(ctx[b_idx]):
         b_idx -= 1
-    if b_idx < 1 or ctx[b_idx].mnemonic != 'b.hi' or ctx[b_idx - 1].mnemonic != 'cmp': return None
-    m = re.fullmatch(r'(w\d+), #(0x[0-9a-f]+|\d+)', ctx[b_idx - 1].op_str)
+    if b_idx < 1 or ctx[b_idx].mnemonic != 'b.hi': return None
+    # a store between the cmp and its b.hi keeps the flags (Brothers: A Tale of Two Sons main+0x50733c: cmp w3,#4; str w6,[x18]; b.hi): only stores are read
+    # through, at most four, and only here, after every other form has failed
+    ci = b_idx - 1
+    for _ in range(4):
+        if ci < 1 or not ctx[ci].mnemonic.startswith('st'): break
+        ci -= 1
+    if ctx[ci].mnemonic != 'cmp': return None
+    m = re.fullmatch(r'(w\d+), #(0x[0-9a-f]+|\d+)', ctx[ci].op_str)
     if not m: return None
-    src, kl = m.group(1), insl.index(ctx[b_idx - 1])
+    src, kl = m.group(1), insl.index(ctx[ci])
     def writes(p):   # capstone lists a compare's first operand as written (cmp w18,#4 at main+0x2dd8c30); it only sets the flags
         return set() if p.mnemonic in ('cmp', 'cmn', 'tst') else {'w' + p.reg_name(r)[1:] for r in p.regs_access()[1]}
     for q in range(kl - 1, -1, -1):
@@ -1413,7 +1420,7 @@ def check_before_copy(insl, ctx, ld, idx, rb=None):   # PEANUTS(upstream-candida
         if mm and mm.group(1) in idx and mm.group(2) == src: break
         if writes(p) & (idx | {src}): return None
     else: return None
-    return ctx[b_idx - 1]
+    return ctx[ci]
     # PEANUTS end
 def jump_offsets(insl, j, copy_first=False, far_base=False, forward_base=False):
     """The br x18 is preceded by the offset-table form (Engage main+0x12eec94): cmp w18,#N; b.hi; ldrsw x18,[xB,x18,lsl #2]; add x18,x18,xB.
@@ -1931,12 +1938,18 @@ def jump_masked_pred(insl, j):
     addresses = {p.address for p in insl}
     return t if all(x in addresses for x in t) else None
 def tail_call_at_end(insl, j):
-    """The br x18 is an indirect tail call, not a jump table: the last write of x18 before it is a plain pointer load and the br ends the function. Ace Attorney Investigations Collection
-    (Unity 2022.3 IL2CPP) main+0x1d271bc: ldr x18,[x0,#0x18]; ...; ldr x16,[sp]; ...; br x18, a thunk that moves stack arguments and jumps to the method pointer at +0x18"""
-    if j + 1 != len(insl): return False
+    """The br x18 is an indirect tail call, not a jump table: the last write of x18 before it is a plain pointer load and the br ends the function, or only traps follow it
+    (udf, brk: the padding a dispatch block carries). Ace Attorney Investigations Collection (Unity 2022.3 IL2CPP) main+0x1d271bc: ldr x18,[x0,#0x18]; ...; ldr x16,[sp]; ...; br x18,
+    a thunk that moves stack arguments and jumps to the method pointer at +0x18. Moving Out 2 (Unity 2021.3 IL2CPP) main+0xd29e68, an interface dispatch: ldr x18,[x0]; ldrh w17,[x17,#0x50];
+    add x17,x18,x17,lsl #4; ldp x18,x17,[x17,#0x138]; br x18; udf #0 — no table base is formed, so nothing is relocated, and the 16-byte entry and its #0x138 slot hold method
+    pointers, which the rewriter never moves"""
+    traps = bool(insl[j + 1:]) and all(p.mnemonic in ('udf', 'brk') for p in insl[j + 1:])
+    if not traps and j + 1 != len(insl): return False
     for p in reversed(insl[:j]):
         if 'x18' not in [p.reg_name(r) for r in p.regs_access()[1]]: continue
-        return p.mnemonic == 'ldr' and bool(re.fullmatch(r'x18, \[(x\d+|sp)(, #(0x[0-9a-f]+|\d+))?\]', p.op_str))
+        if p.mnemonic == 'ldr': return bool(re.fullmatch(r'x18, \[(x\d+|sp)(, #(0x[0-9a-f]+|\d+))?\]', p.op_str))
+        # an ldp that brings x18 with another register: a dispatch block's last word, never a function's (a function ends on a plain ldr, as test_nso keeps)
+        return traps and p.mnemonic == 'ldp' and bool(re.fullmatch(r'x18, x\d+, \[(x\d+|sp)(, #(0x[0-9a-f]+|\d+))?\]', p.op_str))
     return False
 def tail_call(insl, j):
     """Keep the terminal rule, which proves no frame. A br x18 with code after it is a tail call only when the frame is provably gone: a jump inside a function needs that function's frame.
@@ -1944,7 +1957,7 @@ def tail_call(insl, j):
     a 16-byte thunk, stp x29,x30,[sp,#-0x10]!; mov x29,sp, only guards and argument moves, its error blocks after the br; or an ordinary function, sub sp,sp,#N first and add sp,sp,#N right
     before the br, the pair saved to and restored from one slot, whose body may branch and call (lazy init, loops) and whose other paths may follow the br. Either way nothing writes sp, x29
     or x30 on the way, no stack store touches the pair, and from the restore to the br every path runs straight"""
-    if j + 1 == len(insl): return tail_call_at_end(insl, j)
+    if j + 1 == len(insl) or all(p.mnemonic in ('udf', 'brk') for p in insl[j + 1:]): return tail_call_at_end(insl, j)
     if j < 4 or any(b.address != a.address + 4 for a, b in zip(insl, insl[1:])): return False
     writes = lambda p: {p.reg_name(r) for r in p.regs_access()[1]}
     cond = lambda p: p.mnemonic in ('cbz', 'cbnz', 'tbz', 'tbnz') or p.mnemonic.startswith('b.')
