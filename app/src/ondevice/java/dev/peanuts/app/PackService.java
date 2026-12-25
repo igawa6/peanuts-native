@@ -800,6 +800,8 @@ public final class PackService extends Service {
                 if (s.equals("split")) Job.deleteTree(j.splitScan(this));   // recorded done: the scan results are no longer needed
             }
             if (j.next() < 0) {
+                try { dev.peanuts.build.GenericProfile.keepLists(j.pack(), pnk ? new File(PackNative.repo(), "games/" + j.titleId()) : null); }
+                catch (IOException e) { stepLog(j, "build kit: the lists for a start's shaders were not kept: " + e.getMessage()); }   // the game plays, and prepares fewer shaders
                 dev.peanuts.build.PnkStore.recordBuilt(j.pack(), kitNow);   // every step done: the pack is made with the kit placed above
                 j.state("done", null, null);
                 // the split and the translation results are not needed once the library is in the pack
@@ -1595,7 +1597,7 @@ public final class PackService extends Service {
         List<String> gone = j.dropMissing();
         if (!gone.isEmpty()) {
             stepLog(j, "outputs missing " + when + ": " + String.join(", ", gone) + " recorded done, but "
-                    + (gone.contains("rewrite") ? "the pack folder " + j.pack() + " has no complete " + String.join(", ", j.codeModules()) + " (patched.bin and its key)" : "")
+                    + (gone.contains("rewrite") ? "the pack folder " + j.pack() + " has no complete " + String.join(", ", j.codeModules()) + " (patched.bin, fixups.tsv and its key)" : "")
                     + (gone.contains("rewrite") && gone.contains("shaders") ? " and " : "")
                     + (gone.contains("shaders") ? "no shader library v-" + BuildConfig.NX_DMSH_VK_CHAIN + " in " + cache : "")
                     + ": running " + (gone.size() == 1 ? "it" : "them") + " again (finished shader results are kept)");

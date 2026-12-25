@@ -80,6 +80,7 @@ public final class PnkFeedClient {
         NONE,
         META_ONLY,
         PLAY_ONLY,
+        UPDATE,   // the feed does not say what it asks for: the kit itself does, once it is here (PnkImporter.diff)
         REBUILD_CONTENT,
         REBUILD_SHADERS,
         REBUILD_CODE,
@@ -97,8 +98,11 @@ public final class PnkFeedClient {
         public final boolean usable;
         public final String date;
         public final List<KitNotes.Note> notes;
+        public final Map<String, KitStage> stages;   // each game version it builds, oldest first, and how far that was tried; empty when the feed does not say
 
-        KitVersion(String version, String downloadUrl, String sha256, long sizeBytes, String minAppVersion, boolean usable, String date, List<KitNotes.Note> notes) {
+        public final Map<String, List<KitRun>> runs;   // and on which GPUs, for the same game versions
+
+        KitVersion(String version, String downloadUrl, String sha256, long sizeBytes, String minAppVersion, boolean usable, String date, List<KitNotes.Note> notes, Map<String, KitStage> stages, Map<String, List<KitRun>> runs) {
             this.version = version;
             this.downloadUrl = downloadUrl;
             this.sha256 = sha256;
@@ -107,6 +111,23 @@ public final class PnkFeedClient {
             this.usable = usable;
             this.date = date;
             this.notes = Collections.unmodifiableList(notes);
+            this.stages = Collections.unmodifiableMap(stages);
+            this.runs = Collections.unmodifiableMap(runs);
+        }
+
+        /** How far the kit was tried with this version of the game, or with the newest one it builds when it is not known which the player has; null when the feed does not say */
+        public KitStage stage(String gameVersion) { return of(stages, gameVersion); }
+
+        /** The same for this phone: what was seen on its GPU and driver, else on others; null when the feed does not say */
+        public KitRun.Says says(String gameVersion, KitRun.Phone me) {
+            KitStage all = stage(gameVersion);
+            return all == null ? null : KitRun.says(of(runs, gameVersion), all, me);
+        }
+
+        private static <T> T of(Map<String, T> m, String gameVersion) {
+            T newest = null;
+            for (Map.Entry<String, T> e : m.entrySet()) { if (e.getKey().equals(gameVersion)) return e.getValue(); newest = e.getValue(); }
+            return newest;
         }
     }
 
@@ -180,6 +201,18 @@ public final class PnkFeedClient {
         public KitVersion newest() {
             for (KitVersion v : versions) if (v.usable) return v;
             return null;
+        }
+
+        /** The versions this app can use with their notes, newest first, as the kits' own history has them */
+        public List<KitNotes.Version> history() {
+            List<KitNotes.Version> out = new ArrayList<>();
+            for (KitVersion v : versions) {
+                if (!v.usable || v.notes.isEmpty()) continue;
+                KitNotes.Version h = new KitNotes.Version(v.version, v.date, v.minAppVersion == null ? "" : v.minAppVersion);
+                h.notes.addAll(v.notes);
+                out.add(h);
+            }
+            return out;
         }
     }
 
@@ -335,6 +368,25 @@ public final class PnkFeedClient {
         Map<String, String> out = new HashMap<>();
         for (Map.Entry<String, ?> e : Prefs.open(c, PREFS).getAll().entrySet())
             if (e.getKey().startsWith(KEY_HELD) && e.getValue() instanceof String) out.put(e.getKey().substring(KEY_HELD.length()), (String) e.getValue());
+        return out;
+    }
+
+    /** Why the last feed's kit of a game was left out: this app could not read its entry. null when it was not */
+    public static String skipped(Context c, String titleId) {
+        try { return skippedIn(PnkFeed.readCachedFeed(new File(cacheDir(c), CACHE_EVAL_FILE))).get(PnkStore.requireTitleId(titleId)); }
+        catch (IOException | RuntimeException e) { return null; }
+    }
+
+    /** The entries a feed's answer names as left out: title ID, and why */
+    static Map<String, String> skippedIn(String evalJson) {
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        try {
+            JSONArray left = evalJson == null ? null : new JSONObject(evalJson).optJSONArray("skipped");
+            for (int i = 0; left != null && i < left.length(); i++) {
+                JSONObject o = left.optJSONObject(i);
+                if (o != null) out.put(o.optString("title_id", "").toUpperCase(Locale.ROOT), o.optString("reason", ""));
+            }
+        } catch (JSONException e) { /* the answer itself is refused where it is read */ }
         return out;
     }
 
@@ -562,6 +614,7 @@ public final class PnkFeedClient {
             PnkFeed.writeCachedFeed(new File(cacheDirectory, CACHE_SIG_FILE), sigHex);
             PnkFeed.writeCachedFeed(new File(cacheDirectory, CACHE_EVAL_FILE), evalJson);
         }
+        for (Map.Entry<String, String> s : skippedIn(evalJson).entrySet()) android.util.Log.w("peanuts", "pnk feed: the kit of " + s.getKey() + " was left out: " + s.getValue());
         return parseSnapshot(feedJson, evalJson, installed, held, own, fetchedAtMs, null);
     }
 
@@ -582,6 +635,16 @@ public final class PnkFeedClient {
                             ? k.contentSha256.toLowerCase(Locale.ROOT)
                             : "0000000000000000000000000000000000000000000000000000000000000000";
             out.add(new PnkFeed.InstalledKitEntry(k.titleId.toLowerCase(Locale.ROOT), k.version, sha, k.engineBaseline));
+        }
+        return out;
+    }
+
+    /** What the feed says of each game version a kit builds, oldest first (a kit may name them in any order) */
+    private static <T> Map<String, T> perBuild(JSONArray builds, java.util.function.Function<JSONObject, T> says) {
+        Map<String, T> out = new java.util.TreeMap<>((x, y) -> { int c = PnkStore.compareVersions(x, y); return c != 0 ? c : x.compareTo(y); });
+        for (int i = 0; builds != null && i < builds.length(); i++) {
+            JSONObject b = builds.optJSONObject(i);
+            if (b != null) out.put(b.optString("version", ""), says.apply(b));
         }
         return out;
     }
@@ -610,7 +673,8 @@ public final class PnkFeedClient {
             }
             out.add(new KitVersion(version, v.optString("download_url", ""), v.optString("sha256", "").toLowerCase(Locale.ROOT),
                     Math.max(0L, v.optLong("size", 0L)), optNullable(v, "min_app_version"), v.optBoolean("usable", false),
-                    c == null ? "" : c.optString("date", ""), notes));
+                    c == null ? "" : c.optString("date", ""), notes, perBuild(v.optJSONArray("builds"), b -> KitStage.of(b.optString("status", ""))),
+                    perBuild(v.optJSONArray("builds"), b -> KitRun.of(b.optJSONArray("gpus")))));
         }
         return out;
     }
@@ -808,7 +872,7 @@ public final class PnkFeedClient {
                     break;
             }
         }
-        return installed ? UpdateImpact.REBUILD_CONTENT : UpdateImpact.FRESH_INSTALL;
+        return installed ? UpdateImpact.UPDATE : UpdateImpact.FRESH_INSTALL;
     }
 
     interface StreamToFile {
@@ -909,8 +973,8 @@ public final class PnkFeedClient {
         if (feedJson == null || feedJson.isEmpty()) return 0L;
         try {
             JSONObject obj = new JSONObject(feedJson);
-            if (obj.has("feed_serial") && !obj.isNull("feed_serial")) {
-                return obj.optLong("feed_serial", 0L);
+            if (obj.has("serial") && !obj.isNull("serial")) {
+                return obj.optLong("serial", 0L);
             }
             return obj.optLong("version", 0L);
         } catch (JSONException e) {

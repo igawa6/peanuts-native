@@ -1068,7 +1068,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             user.addAll(guard(userEnv(new File(files, "env-" + id + ".txt")), "env-" + id + ".txt", testApp()));   // and env-<title ID>.txt (adb), the same for one game
             // the save is the application's: a program pack (a Switch 2 Edition's program 1, its pack.tsv's application row) keeps the game's save, as on the console;
             // its temp, logs and host are its own. So every start of it (the card's edition switch, a frontend, a shortcut) plays the same save
-            String saveId = pack.application.isEmpty() ? id : pack.application;
+            String saveId = SavePick.saveId(id, pack.application);
             File save = dev.peanuts.build.ShaderCapture.save(this);   // a preparation boot never opens the player's save
             if (save == null) { save = saveDir(files, game, saveId, id); beforeNewBuild(save, game, id, saveId, packDir); }   // beforeNewBuild (#514)
             SaveGuard.start(this);   // the quick menu's Save guard watches the save from its lock on (the Peanuts tab; none for a preparation boot)
@@ -1084,6 +1084,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     "DM_ROMFS=" + romfs, "DM_SAVE=" + save, "DM_TEMP=" + temp, "DM_ROOT=" + root, "DM_AOC_DIR=" + aoc,
                     "HOME=" + files, "TMPDIR=" + getCacheDir(), "DM_BUILD_COMMIT=" + BuildConfig.NX_COMMIT,
                     "DM_CTL=" + new File(files, "ctl.txt"), "NX_EXIT_RECORD=" + ExitWatch.record(this)));   // live control lines (peanuts-docs/development/android/TESTING.md "Live control", tools/nxctl.sh); DM_CTL= in env.txt turns it off
+            String outdated = dev.peanuts.build.GenericProfile.outdated(this, id, packDir);
+            if (outdated != null) throw new IOException(outdated);
             env.addAll(dev.peanuts.build.GenericProfile.envLines(this, id, packDir));   // packDir: a modded variant's own profile.bin (GenericProfile)   // -PnxGenericHost=true DM_PROFILE_PATH/DM_PROFILE_SEED; empty list otherwise
             if (Pack.guestVulkan(id)) {  // authorize guest Vulkan only for a verified build, not an env.txt override.
                 String why = Pack.libraryProblem(packDir, id);

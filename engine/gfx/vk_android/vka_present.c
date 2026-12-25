@@ -946,7 +946,10 @@ static int present_one(const pq_item *it) {
     // texture readback for the companion runtime (vka_readback.inc): rb is 0 unless a companion's request is queued or its copy in flight, and then this
     // present hands over the copies that rode on frame k's fence (just waited for: rb_fw says how that ended), records the queued ones below and notes their fence
     int rb = atomic_load_explicit(&vka_rb_on, memory_order_relaxed);
-    if (rb) vka_rb_poll(g_fr[k].fence, rb_fw);
+    // A failed wait can leave the copy in flight. Keep the slot and its readback for the next wait unless the device is lost.
+    if (rb_fw == VK_ERROR_DEVICE_LOST) vka_device_lost("vkWaitForFences on a present");
+    if (rb && (rb_fw == VK_SUCCESS || rb_fw == VK_ERROR_DEVICE_LOST)) vka_rb_poll(g_fr[k].fence, rb_fw);
+    if (rb_fw != VK_SUCCESS) { vka_tex_drop(im); return 0; }
     if (g_fr[k].held) { vka_tex_drop(g_fr[k].held); g_fr[k].held = NULL; }
     if (g_fsr.mid[k] && !fsr_wanted()) fsr_free(k);   // FSR switched off live: frame k's fence is signalled, so its intermediate image is no longer read
     uint32_t idx; uint64_t t0 = now_ns();
@@ -1069,15 +1072,16 @@ static int present_one(const pq_item *it) {
         VkResult vka_tl_wait(VkSemaphore s, uint64_t v, uint64_t timeout_ns); vka_tl_wait(V.tl, it->fence, vka_hang_ns());   // a timeout: the submission below waits as before, and the hang handling sees it
         g_fg_gpu_ns += now_ns() - gt0;   // game's GPU wait (excludes present's copy fence)
     }
-    // No gate pending when the copy goes to the queue (vka_dev.c vka_gate_drain): on Turnip the driver would hold the copy back behind the gated work while Android
+    // No gate pending when the copy goes to the queue (vka_dev.c vka_gate_drain_until): on Turnip the driver would hold the copy back behind the gated work while Android
     // already shows the image. DM_VK_PRESENT_GATE_WAIT=<ms> (live; 30 on Turnip, 0 = off elsewhere): the longest wait, after which the present goes on as before
     uint64_t gw_ns = (uint64_t)(VKA_ENVF("DM_VK_PRESENT_GATE_WAIT", V.driver_id == VK_DRIVER_ID_MESA_TURNIP ? 30.0 : 0.0) * 1e6), gw_t0 = now_ns(); int gw_had = 0, gw_left = 0;
+    uint64_t gw_until = gw_t0 + gw_ns;   // The deadline can pass while dropping the queue lock.
     for (;;) {
         pthread_mutex_lock(&V.qmu);
         gw_left = vka_hung() ? 0 : vka_gate_pending();
-        if (!gw_left || !gw_ns || now_ns() - gw_t0 >= gw_ns) break;
+        if (!gw_left || !gw_ns || now_ns() >= gw_until) break;
         pthread_mutex_unlock(&V.qmu);   // (the replay's gated submission and its opening need no lock of ours, but its other submissions take this one)
-        gw_had = 1; vka_gate_drain(gw_ns - (now_ns() - gw_t0));
+        gw_had = 1; vka_gate_drain_until(gw_until);
     }
     { static uint64_t n, nw, nl, sum, mx; uint64_t w = gw_had ? now_ns() - gw_t0 : 0;   // (under the queue lock)
       n++; nw += gw_had; nl += gw_left > 0; sum += w; if (w > mx) mx = w;
@@ -1137,6 +1141,7 @@ static int present_one(const pq_item *it) {
                         (unsigned long long)g_panel.period, (unsigned long long)period, (unsigned long long)(th1 - th0),
                         (unsigned long long)atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed));
         pr = vk.vkQueuePresentKHR(V.q, &pi);
+        { extern _Atomic uint64_t dm_present_ns; atomic_store_explicit(&dm_present_ns, now_ns(), memory_order_relaxed); }   // DM_HITCH_DUMP's clock (hle_thread.c)
         if (trace) VLOG("present trace return id=%u at=%llu result=%d", pt.presentID, (unsigned long long)now_ns(), pr);
     }
     vka_qhold_add(0, th1 - th0); vka_qhold_add(1, now_ns() - th1);

@@ -12,7 +12,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::ptr;
 
-use jni_sys::{JNIEnv, jboolean, jbyte, jbyteArray, jclass, jlong, jsize, jstring};
+use jni_sys::{JNIEnv, jboolean, jbyte, jbyteArray, jclass, jint, jlong, jsize, jstring};
 use pnk::AppSupport;
 use pnk::ops::{self as kit_ops, error_json, to_json_string};
 use pnk_format::{BaselineWindow, PnkError, TrustPolicy};
@@ -36,19 +36,11 @@ pub const EPOCH_CURRENT: u32 = 3;
 pub const FEATURES: &[&str] = &["kit.options", "kit.recommend"];
 
 fn app_support() -> AppSupport<'static> {
-    AppSupport {
-        epoch_floor: EPOCH_FLOOR,
-        epoch_current: EPOCH_CURRENT,
-        features: Some(FEATURES),
-        version: None,
-    }
+    AppSupport::new(EPOCH_FLOOR, EPOCH_CURRENT, FEATURES)
 }
 
 pub(crate) fn app_baseline_window() -> BaselineWindow {
-    BaselineWindow {
-        floor: EPOCH_FLOOR,
-        current: EPOCH_CURRENT,
-    }
+    BaselineWindow::new(EPOCH_FLOOR, EPOCH_CURRENT)
 }
 
 /// `{"ok":true,…}`: the `pnk` result's fields after the flag the app reads first.
@@ -371,6 +363,39 @@ pub unsafe extern "system" fn Java_dev_peanuts_build_PnkNative_nativeDiffKitImpa
     })
 }
 
+/// A GPU and its driver under the names test reports use: `{"gpu":"Adreno 740","group":"adreno-7xx","driver":"turnip"}`. The driver
+/// goes by its `VkDriverId`, and by the text only when that is not known (0) or is none of the kinds.
+fn gpu_json(name: &str, driver_id: u32, driver: &str) -> String {
+    let gpu = pnk::gpu_name(name);
+    let kind = match pnk::driver_kind_of_id(driver_id) {
+        "other" => pnk::driver_kind(driver),
+        k => k,
+    };
+    serde_json::json!({"gpu": gpu.model, "group": gpu.group, "driver": kind}).to_string()
+}
+
+/// `PnkNative.nativeGpu(name, driverId, driver)`
+///
+/// # Safety
+/// The JVM calls it, with the calling thread's JNIEnv and the arguments' local references.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_dev_peanuts_build_PnkNative_nativeGpu(
+    env: *mut JNIEnv,
+    _cls: jclass,
+    name: jstring,
+    driver_id: jint,
+    driver: jstring,
+) -> jstring {
+    json_call(env, || {
+        let (name, driver) = unsafe { (rust_string(env, name)?, rust_string(env, driver)?) };
+        Ok(with_ok(gpu_json(
+            &name,
+            u32::try_from(driver_id).unwrap_or(0),
+            &driver,
+        )))
+    })
+}
+
 /// `PnkNative.nativePnkFromFolder(dir, out)`
 ///
 /// # Safety
@@ -445,6 +470,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_gpu_and_its_driver_go_by_the_reports_names() {
+        for (name, id, text, json) in [
+            (
+                "Adreno (TM) 740",
+                18,
+                "Mr. Purple T30",
+                r#"{"driver":"turnip","gpu":"Adreno 740","group":"adreno-7xx"}"#,
+            ),
+            (
+                "Adreno (TM) 740",
+                0,
+                "Adreno (TM) 740",
+                r#"{"driver":"qualcomm","gpu":"Adreno 740","group":"adreno-7xx"}"#,
+            ),
+            (
+                "Mali-G57 MC4",
+                0,
+                "PanVK_faux123_universal",
+                r#"{"driver":"panvk","gpu":"Mali-G57","group":"mali"}"#,
+            ),
+        ] {
+            assert_eq!(gpu_json(name, id, text), json);
+        }
+    }
+
+    #[test]
     fn version_is_three_numbers() {
         let parts: Vec<&str> = pack_version().split('.').collect();
         assert_eq!(parts.len(), 3, "{}", pack_version());
@@ -517,16 +568,10 @@ mod tests {
             scope: &[&str],
             expires_at: Option<&str>,
         ) -> DelegationEntry {
-            let p = pk(seed);
-            DelegationEntry {
-                key_id: key_id_hex(&p),
-                pubkey: p,
-                role,
-                scope_title_ids: scope.iter().map(|s| s.to_string()).collect(),
-                valid_from: None,
-                expires_at: expires_at.map(str::to_string),
-                note: None,
-            }
+            let mut e = DelegationEntry::new(pk(seed), role);
+            e.scope_title_ids = scope.iter().map(|s| s.to_string()).collect();
+            e.expires_at = expires_at.map(str::to_string);
+            e
         }
 
         let root_seed = [0x11u8; 32];
@@ -568,15 +613,8 @@ mod tests {
         .unwrap();
         let rev_toml = sign_signed_toml(
             &root_seed,
-            format_revocations_toml(
-                1,
-                &[RevocationEntry {
-                    key_id: key_id_hex(&pk(&revoked_seed)),
-                    revoked_on: None,
-                    reason: None,
-                }],
-            )
-            .as_bytes(),
+            format_revocations_toml(1, &[RevocationEntry::new(key_id_hex(&pk(&revoked_seed)))])
+                .as_bytes(),
         )
         .unwrap();
 
