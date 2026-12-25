@@ -43,6 +43,7 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_pad_motion
 	TMPDIR="$(abspath $(B))" $(B)/t_hid
 	$(B)/t_haptics
+	$(B)/t_friends
 	$(B)/t_guest_layout
 	$(B)/t_eos_standin
 	$(B)/t_pack_modules
@@ -393,6 +394,9 @@ $(B)/t_pad_motion: t_pad_motion.c ../android/pad_motion.h | $(B)
 # nxnative 84e63860, account::GetUserId takes any handle
 $(B)/t_account: t_account.c ../hle_account.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(GINC) -o $@ t_account.c
+run: $(B)/t_friends
+$(B)/t_friends: t_friends.c ../hle_friends.c ../hle.h ../hle_coop.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(ASIF) -I.. $(GINC) -o $@ t_friends.c
 # On Linux built as if for Android, with t_hid_stubs.c for what hle_hid.c names in files it does not link (-Wno-format: hle_hid.c prints uint64_t with %llx)
 HID_LINUX = $(if $(filter Linux,$(shell uname -s)),$(ASIF) -Wno-format)
 HID_LINUX_SRC = $(if $(filter Linux,$(shell uname -s)),t_hid_stubs.c -lpthread -lm)
