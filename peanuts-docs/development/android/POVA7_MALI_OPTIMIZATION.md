@@ -82,3 +82,31 @@ Before changing C/C++ behavior on this branch:
 4. Only then decide whether to enable the existing FD-alias route on Mali, improve its fallback, or implement another backend. Keep all new behavior capability-gated and leave the existing Adreno path unchanged.
 
 No runtime backend or performance improvement is claimed by this audit. The next code change should be the smallest test/diagnostic addition that closes a specific gap, not a speculative memory-path rewrite.
+
+## Sparse residency and texture-format audit (branch audit)
+
+### Sparse image residency
+
+The Android Vulkan path has two separate sparse mechanisms which must not be conflated:
+
+- Sparse residency images are handled in `vka_tex.c` and `vka_sparse.c`. Device-level eligibility requires sparse binding, 2D image residency, the standard 2D block shape, strict non-resident reads, and a queue family with sparse binding. The readiness report exposes these checks and per-format sparse-image support.
+- Even after device-level eligibility passes, each image is checked for its actual usage, format, dimensions, layers, mip levels, and NVN tile shape. `vks_new()` also refuses metadata aspects, more than four sparse memory requirements, non-standard tile sizes, or failure to create its sparse timeline. Those cases return to the caller, which creates a dense image instead.
+- This is a safe image-level fallback, not proof that every sparse virtual memory pool is supported. `nvn_vpool.c` has its own guest virtual-pool/page-table translation. Its comments explicitly describe limitations for inconsistent physical mappings and host-page alignment; that path needs independent tests and must not be treated as equivalent to sparse image residency.
+- Sparse tiles are bound through queued `vkQueueBindSparse` batches coordinated with queue submissions and a timeline semaphore. Disabling sparse residency can therefore change memory use substantially; it should remain capability-gated and should not be enabled or disabled globally based only on the GPU name.
+
+### Texture formats
+
+- `vka_tex_fmt.c` maps NVN formats to Vulkan formats, including BC1–BC7 and ASTC formats. A mapping in the table is only a candidate mapping; `fmt_of_slow()` checks the device's optimal-tiling features and rejects a format unless the required sampled-image or transfer-destination capability is present.
+- When that check fails, the current code logs that the NVN format has no Vulkan format on the device and returns failure. The audited path does not establish a general BC-to-RGBA software decompression/transcoding fallback. Do not claim that unsupported BC formats are automatically converted.
+- The readiness report currently records representative sparse formats (RGBA8, RGBA16F, BC1, BC6H, BC7, ASTC 4x4 and ASTC 8x8), their sampled/transfer-destination format support, and sparse-image properties. This is useful for triage but is not a complete inventory of every NVN texture format or every usage (for example, storage-image use).
+- The user's earlier Pova 7 readiness report indicated BC compression was unavailable. That is a device-report observation, not a reason to remap BC formats to an arbitrary uncompressed format: block geometry, bytes per block, sRGB behavior, filtering, and shader-visible values must all be preserved by any conversion.
+- Before implementing a conversion fallback, collect the actual NVN formats encountered in representative titles, distinguish sampled textures from render/storage targets, and measure CPU/GPU conversion time plus transient and resident memory. A blanket BC-to-RGBA conversion could increase memory use and upload bandwidth enough to worsen frame pacing on an 8 GB phone.
+
+### Build and validation gate
+
+The repository's current `.github/workflows/android-build.yml` push trigger lists only `main`; this feature branch will not automatically run that workflow on push. It does include `workflow_dispatch`, so a manual run can target the branch once the workflow is selected in GitHub Actions. No build or device test is claimed by this audit.
+
+### Resulting implementation decision
+
+No runtime code change is justified yet. The existing sparse-image fallback is already capability-checked, while sparse virtual-pool translation and unsupported texture-format handling have distinct correctness requirements. The next useful change should be driven by a concrete Pova 7 readiness report plus a reproducible game log identifying the first unsupported format or sparse path. Avoid adding a speculative texture transcoder or globally disabling sparse residency before that evidence exists.
+
