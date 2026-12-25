@@ -2406,3 +2406,9 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Fix:** at a sticky restart after a native crash `PackService` reads the abort message from the crash's tombstone (`BuildWatch.abortMessage`, field 14 of `tombstone.proto`), lowers the workers when it says out of memory or no memory, and writes the message into the step log. `ended with exit code -9` is a kill (`ID_KILLED`), and a step that fails as `ID_MEMORY` or `ID_KILLED` raises the level before Retry. The level halves the workers at most three times (`BuildMemory.plan`, never under one), and a step Android ends more than `MAX_STARTS` times still fails, so another native crash still stops the build.
 - **Check:** `python3 -m unittest packer/tests/test_android_exitnotice.py packer/tests/test_android_preparetext.py tests/test_build_queue.py` (with a JDK).
 - **Found on:** Batman: Arkham Asylum (`0100E870163CA000`, GitHub issues #2563 and #2600), Retroid Pocket 6 with 12 GB and 8 GB.
+### An older Level-5 archive gives no shaders (VFS3 version 1)
+
+- **Symptom:** the split of a Level-5 game finds only its few loose shader files (Ni no Kuni: 4 of 2,163).
+- **Cause:** its `data.vfs` is VFS3 version 1: 20-byte directories, 24-byte files found by a 30-bit hash of their lower-case path, and members as zstd v0.4 frames, which today's zstd does not read. `ssr_vfs3.py` reads version 0x10 (Ni no Kuni II).
+- **Fix:** `packer/formats/ssr_vfs3_v1.py` claims the version 1 magic and reads the folder that holds a known `data/shader/mgfx_pack<n>.<version>.pac`; `packer/zstd04.py` decodes the frames with the standard library alone.
+- **Found on:** Ni no Kuni: Wrath of the White Witch Remastered (`0100E5600D446000`, update 1.0.2): 2,163 shaders (1,060 vertex, 1,103 pixel).
