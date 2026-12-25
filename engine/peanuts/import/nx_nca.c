@@ -959,6 +959,16 @@ static int header_reads(const NxContainer *c, const NxEntry *e) {
     return !memcmp(h + 0x200, "NCA3", 4) || !memcmp(h + 0x200, "NCA2", 4);
 }
 
+// #3647: a meta NCA inside a combined NSP/XCI can be stored as <id>.nca (without .cnmt.nca) or with uppercase extensions;
+// its decrypted header identifies it by magic and content_type == 1 (Meta) without disturbing the caller's error state
+static int is_meta_nca(const NxContainer *c, const NxEntry *e) {
+    uint8_t h[0x400]; NxAes a1, a2;
+    if (!nx_keys.has_header_key || e->size < 0xC00 || pread(c->fd, h, sizeof h, (off_t)e->off) != (ssize_t)sizeof h) return 0;
+    nx_aes_init(&a1, nx_keys.header_key); nx_aes_init(&a2, nx_keys.header_key + 16);
+    nx_aes_xts_decrypt(&a1, &a2, 0, 0x200, h, h, 0x400);
+    return (!memcmp(h + 0x200, "NCA3", 4) || !memcmp(h + 0x200, "NCA2", 4)) && h[0x205] == 1;
+}
+
 // #1697, #1745, #1750: a title's meta NCA whose header does not decrypt to an NCA's said only "<nca>: not an NCA (wrong header key?)", and the app's
 // card "Tap Retry", which can never help. Three players saw it on a base game while the probe of their update file, with the same keys, read its meta NCA:
 // their keys were right. The rest of the file tells the cases apart, and the message says which, starting with the file's name, which the card names
@@ -989,20 +999,26 @@ int nx_container_titles(NxContainer *c, NxTitle **out, int *count) {
     NxTitle *ts = NULL; int n = 0;
     for (int i = 0; i < c->n; i++) {
         const NxEntry *e = &c->e[i]; size_t l = strlen(e->name);
-        int is_meta = (l > 9 && !strcmp(e->name + l - 9, ".cnmt.nca")) || c->kind == 2;
+        int named_meta = l > 9 && !strcasecmp(e->name + l - 9, ".cnmt.nca");
+        int is_nca = l > 4 && !strcasecmp(e->name + l - 4, ".nca");
+        int is_meta = named_meta || c->kind == 2 || (is_nca && is_meta_nca(c, e));
         if (!is_meta) continue;
         NxNca m; if (nx_nca_open(&m, c, e)) { if (c->kind == 2) continue; meta_not_nca(c, e); goto fail; }
         if (m.content_type != 1) { nx_nca_close(&m); continue; }
         int s = nx_nca_find_section(&m, NX_FS_PFS0); NxNode *root = s >= 0 ? nx_pfs0_tree(&m, s) : NULL; if (s < 0) nx_err("%s: the meta NCA %s has no PFS0 section", c->path, e->name);
         if (!root && s >= 0 && !m.key_ok) nx_err("%s: %s: %s", leaf_name(c->path), e->name, m.key_why);   // names the file, as a cut-off one is (#1427)
         if (!root) { nx_nca_close(&m); goto fail; }
-        NxNode *cf = NULL; for (int k = 0; k < root->nkids; k++) { size_t kl = strlen(root->kids[k]->name); if (kl > 5 && !strcmp(root->kids[k]->name + kl - 5, ".cnmt")) { cf = root->kids[k]; break; } }
+        NxNode *cf = NULL; for (int k = 0; k < root->nkids; k++) { size_t kl = strlen(root->kids[k]->name); if (kl > 5 && !strcasecmp(root->kids[k]->name + kl - 5, ".cnmt")) { cf = root->kids[k]; break; } }
         uint8_t *b = NULL;
         if (!cf || cf->size < 0x20 || nx_node_read_whole(cf, &b, 1u << 20)) { nx_node_free(root); nx_nca_close(&m); if (!cf) nx_err("%s: no .cnmt in %s", c->path, e->name); goto fail; }
         NxTitle t; memset(&t, 0, sizeof t); t.c = c; t.meta = e;
         t.title_id = u64(b); t.version = u32(b + 8); int type = b[0xC]; uint16_t ext = u16(b + 0xE), cc = u16(b + 0x10);
         t.kind = type == 0x80 ? 0 : type == 0x81 ? 1 : type == 0x82 ? 2 : -1;
         t.app_id = t.kind == 0 ? t.title_id : (ext >= 8 && cf->size >= 0x28 ? u64(b + 0x20) : 0);
+        if (!t.app_id) {
+            if (t.kind == 1) t.app_id = t.title_id & ~0xFFFULL;
+            else if (t.kind == 2 && t.title_id >= 0x1000ULL) t.app_id = (t.title_id - 0x1000ULL) & ~0xFFFULL;
+        }
         for (uint32_t k = 0; k < cc; k++) {
             size_t ro = 0x20 + ext + 0x38 * k; if (ro + 0x38 > cf->size) break;
             const uint8_t *r = b + ro; int ct = r[0x36];

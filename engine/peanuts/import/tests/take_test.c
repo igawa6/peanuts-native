@@ -30,6 +30,63 @@ static void stitch(const char **paths, int n, const char *out) {
     for (int i = 0; i < n; i++) free(raw[i]); free(raw);
 }
 
+// #3647: stitch PFS0 containers into a combined NSP (xci == 0) or XCI secure partition (xci == 1), optionally
+// renaming specific input indices' .cnmt.nca entries: mode[i] == 1 -> plain .nca, mode[i] == 2 -> uppercase .CNMT.NCA
+static void stitch_combined(const char **paths, const int *mode, int n, const char *out, int xci) {
+    FxEnt *e = NULL; int ne = 0, cap = 0; uint8_t **raw = calloc((size_t)n, sizeof *raw); if (!raw) abort();
+    for (int i = 0; i < n; i++) {
+        struct stat st; FILE *f = fopen(paths[i], "rb"); if (!f || stat(paths[i], &st)) { perror(paths[i]); abort(); }
+        uint8_t *buf = malloc((size_t)st.st_size); if (!buf || fread(buf, 1, (size_t)st.st_size, f) != (size_t)st.st_size) abort();
+        fclose(f); raw[i] = buf;
+        uint32_t k, ss; memcpy(&k, buf + 4, 4); memcpy(&ss, buf + 8, 4);
+        const uint8_t *names = buf + 0x10 + 0x18 * k, *data = names + ss;
+        for (uint32_t q = 0; q < k; q++) {
+            const uint8_t *r = buf + 0x10 + 0x18 * q; uint64_t off, sz; uint32_t no; memcpy(&off, r, 8); memcpy(&sz, r + 8, 8); memcpy(&no, r + 0x10, 4);
+            if (ne == cap) { cap = cap ? cap * 2 : 32; e = realloc(e, sizeof *e * (size_t)cap); if (!e) abort(); }
+            const char *nm = (const char *)names + no; size_t nl = strlen(nm);
+            if (mode && mode[i] == 1 && nl > 9 && !strcmp(nm + nl - 9, ".cnmt.nca")) snprintf(e[ne].name, sizeof e[ne].name, "%.*s.nca", (int)(nl - 9), nm);
+            else if (mode && mode[i] == 2 && nl > 9 && !strcmp(nm + nl - 9, ".cnmt.nca")) snprintf(e[ne].name, sizeof e[ne].name, "%.*s.CNMT.NCA", (int)(nl - 9), nm);
+            else snprintf(e[ne].name, sizeof e[ne].name, "%s", nm);
+            e[ne].p = data + off; e[ne++].n = (size_t)sz;
+        }
+    }
+    FxBuf b = {0};
+    if (!xci) {
+        fx_fs0(e, ne, 0, &b); fx_write(out, b.p, b.n); free(b.p);
+    } else {
+        FxBuf sec = {0}, root = {0};
+        fx_fs0(e, ne, 1, &sec);
+        FxEnt pe; memset(&pe, 0, sizeof pe); strcpy(pe.name, "secure"); pe.p = sec.p; pe.n = sec.n;
+        fx_fs0(&pe, 1, 1, &root);
+        uint8_t hdr[0x200]; memset(hdr, 0, sizeof hdr);
+        memcpy(hdr + 0x100, "HEAD", 4);
+        uint64_t roff = 0x200, rsz = root.n;
+        memcpy(hdr + 0x130, &roff, 8); memcpy(hdr + 0x138, &rsz, 8);
+        fx_put(&b, hdr, sizeof hdr); fx_put(&b, root.p, root.n);
+        fx_write(out, b.p, b.n);
+        free(b.p); free(root.p); free(sec.p);
+    }
+    free(e);
+    for (int i = 0; i < n; i++) free(raw[i]); free(raw);
+}
+static void rm_tree(const char *path) {
+    DIR *d = opendir(path);
+    if (!d) { remove(path); return; }
+    struct dirent *e; char sub[800];
+    while ((e = readdir(d))) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        snprintf(sub, sizeof sub, "%s/%s", path, e->d_name);
+        struct stat st;
+        if (!stat(sub, &st) && S_ISDIR(st.st_mode)) rm_tree(sub); else remove(sub);
+    }
+    closedir(d); rmdir(path);
+}
+static int file_has(const char *path, const char *needle) {
+    FILE *f = fopen(path, "rb"); if (!f) return 0;
+    char buf[4096]; size_t got = fread(buf, 1, sizeof buf - 1, f); fclose(f); buf[got] = 0;
+    return strstr(buf, needle) != NULL;
+}
+
 // The packages of a .nup as selectors, in order: "base,update/131072,addon/..."
 typedef struct Sels { char s[400]; } Sels;
 static int sel_cb(void *u, const char *path, unsigned long long size, unsigned long long off, int codec) {
@@ -99,7 +156,35 @@ int main(void) {
       free(all_info);
       for (int i = 0; i < NA; i++) { for (int f = 0; f < many[i].nf; f++) free((void *)many[i].f[f].data); free(many[i].f); } }
 
-    { DIR *d = opendir(dir); struct dirent *e; char p[800]; while (d && (e = readdir(d))) if (e->d_name[0] != '.') { snprintf(p, sizeof p, "%s/%s", dir, e->d_name); remove(p); } if (d) closedir(d); rmdir(dir); }
+
+    // #3647: combined NSP and combined XCI whose DLC meta NCAs are named <id>.nca (without .cnmt.nca) or <id>.CNMT.NCA
+    { const int modes[] = { 0, 0, 1, 2 };
+      const char *names[2] = { "combined-plainmeta.nsp", "combined-plainmeta.xci" };
+      for (int kind = 0; kind < 2; kind++) {
+          char comb[500], ddir[500], man[560], spec[600];
+          snprintf(comb, sizeof comb, "%s/%s", dir, names[kind]);
+          stitch_combined(parts, modes, 4, comb, kind);
+          NxImportInfo *ci = NULL; int cn = 0, cb = 0, cu = 0, cd = 0;
+          CHECK(!nximport_probe_all(comb, &ci, &cn) && cn == 4 && ci, "%s: probe_all sees base, update and both DLCs (%d, %s)", names[kind], cn, nximport_last_error());
+          for (int i = 0; ci && i < cn; i++) { cb += ci[i].kind == 0; cu += ci[i].kind == 1; cd += ci[i].kind == 2 && !strcmp(ci[i].app_id, tid); }
+          CHECK(cb == 1 && cu == 1 && cd == 2, "%s: probe_all counts base=%d update=%d dlc=%d", names[kind], cb, cu, cd);
+          free(ci);
+          const char *cin[] = { comb };
+          CHECK(!nximport_write_nup(nup, cin, 1, tid, NULL, NULL) && !strcmp(holds(nup), all), "%s: write_nup includes both DLCs (%s)", names[kind], holds(nup));
+          snprintf(ddir, sizeof ddir, "%s/direct-%d", dir, kind);
+          snprintf(man, sizeof man, "%s/nsp-direct.tsv", ddir);
+          CHECK(!nximport_extract_exefs(ddir, cin, 1, tid, NULL, NULL), "%s: direct extract_exefs succeeds (%s)", names[kind], nximport_last_error());
+          char row1[64], row2[64];
+          snprintf(row1, sizeof row1, "aoc\t1\t%016llX\t", (unsigned long long)(TID + 0x1001));
+          snprintf(row2, sizeof row2, "aoc\t2\t%016llX\t", (unsigned long long)(TID + 0x1002));
+          CHECK(file_has(man, row1) && file_has(man, row2), "%s: nsp-direct.tsv lists both add-ons", names[kind]);
+          snprintf(spec, sizeof spec, "nsp:%s|aoc/1", comb);
+          uint8_t rbuf[64];
+          int64_t rgot = nximport_romfs_read_file(spec, d1.f[0].path, rbuf, sizeof rbuf);
+          CHECK(rgot > 0 && (size_t)rgot <= d1.f[0].size && !memcmp(rbuf, d1.f[0].data, (size_t)rgot), "%s: direct aoc/1 read matches DLC 1 (%lld, %s)", names[kind], (long long)rgot, nximport_last_error());
+      } }
+
+    rm_tree(dir);
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "PASS", checks, fails);
     return fails != 0;
 }

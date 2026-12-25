@@ -422,6 +422,7 @@ int nximport_extract_exefs(const char *out_dir, const char **inputs, int n_input
             int dup = 0;
             for (int q = 0; q < naoc; q++) if (aocs[q].index == idx) dup = 1;
             if (dup) continue;
+            if (!t->data[0]) continue;   // metadata-only DLC with no Data NCA (unlock key)
             NxNca dn; memset(&dn, 0, sizeof dn);
             if (open_direct_nca(&dn, t, t->data, "add-on data")) goto fail;
             int ds = nx_nca_find_section(&dn, NX_FS_ROMFS);
