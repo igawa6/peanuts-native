@@ -2389,6 +2389,14 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Check:** `python3 -m unittest packer/tests/test_unity_stream.py` (stored, LZ4 and LZMA bundles, a node header across a block boundary, format 7 padding, `scan_whole` without `plain_blob`).
 - **Found on:** Ori and the Blind Forest: Definitive Edition (`010061D00DB74000`, `Data/data.unity3d`, GitHub issues #2572 and #2575): with one worker on a 12 GB phone, free memory fell from 9 GB to 2.3 GB within 10 s.
 
+### Finding the shaders runs out of memory while keeping graphics records (Android)
+
+- **Symptom:** Prepare restarts with fewer workers, then stops even with one worker. Scudo reports an exhausted size class while several GiB are still available.
+- **Cause:** The split keeps each distinct shader's code and control section until the map fixes the package order. Hundreds of thousands of compressed records can still exhaust one allocator size class when many records have a similar length.
+- **Fix:** For resumable and reusable scans, `entry` in `packer/shader_split.py` keeps a vertex, pixel or geometry record as one LZ4 block when that saves space. After duplicate removal, the splitter groups the retained blocks from each file in one buffer. Checkpoints keep the individual blocks. The pixel input map stays readable. `write_outputs` expands one record at a time in package order. The shader signature and format checks use the original bytes. When the profile map alone exceeds the worker spill threshold, a targeted scan with checkpoints returns one file per job to limit the number of records in flight.
+- **Check:** `python3 packer/tests/test_split_stream.py` compares the package bytes with and without compression and checks batching at the spill threshold.
+- **Found on:** Overcooked! All You Can Eat 1.0.12 (#2637), 520,394 shaders on a 12 GB AYN Thor. The split completed all 329 files after two restarts with compression alone and in one pass with single-file jobs. Single-file jobs still exhausted the 1,648- and 2,096-byte classes. Grouping the retained blocks removed both warnings. The four tables and seven packages matched the desktop build byte for byte.
+
 ### Build-time OOM during shader_split.py on large titles (Android)
 
 <!-- an entry of this fork. -->
