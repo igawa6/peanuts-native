@@ -142,20 +142,73 @@ HLE_FORCE("_ZN2nn4time23StandardUserSystemClock3nowEv", "user clock → host tim
     return user_now(); }   // DM_FIXED_TIME is applied in host_now (issue #329)
 HLE_FORCE("_ZN2nn4time23StandardUserSystemClock9to_time_tERKNSt3__16chrono10time_pointINS0_17SystemClockTraitsENS3_8durationIlNS2_5ratioILl1ELl1EEEEEEE",
           "the SDK implementation pairs with now(), taken over with it", int64_t, h_time_to_time_t, const int64_t *tp) { return *tp; }
+static void calendar_out(const struct tm *tm, const char *zone, CalendarTime *ct, CalendarAdditionalInfo *ai) {
+    if (ct) *ct = (CalendarTime){(int16_t)(tm->tm_year + 1900), (int8_t)(tm->tm_mon + 1), (int8_t)tm->tm_mday, (int8_t)tm->tm_hour, (int8_t)tm->tm_min, (int8_t)tm->tm_sec, 0};
+    if (ai) { memset(ai, 0, sizeof *ai); ai->wday = tm->tm_wday; ai->yday = tm->tm_yday; strlcpy(ai->tzname, zone, sizeof ai->tzname);
+              ai->dst = tm->tm_isdst > 0; ai->offset = (int32_t)tm->tm_gmtoff; }
+}
 HLE_FORCE("_ZN2nn4time14ToCalendarTimeEPNS0_12CalendarTimeEPNS0_22CalendarAdditionalInfoERKNS0_9PosixTimeE",
           "time zone rules of the time service; uses the host localtime_r instead", Result, h_time_ToCalendarTime, CalendarTime *ct, CalendarAdditionalInfo *ai, const int64_t *pt) {
     time_t t = *pt; struct tm tm; localtime_r(&t, &tm);
     static int once; if (!once++) LOG("ToCalendarTime: first conversion %lld → %04d-%02d-%02d %02d:%02d (time zone %s, offset %ld s)", (long long)t, tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_zone ? tm.tm_zone : "?", (long)tm.tm_gmtoff);
-    if (ct) *ct = (CalendarTime){(int16_t)(tm.tm_year + 1900), (int8_t)(tm.tm_mon + 1), (int8_t)tm.tm_mday, (int8_t)tm.tm_hour, (int8_t)tm.tm_min, (int8_t)tm.tm_sec, 0};
-    if (ai) { memset(ai, 0, sizeof *ai); ai->wday = tm.tm_wday; ai->yday = tm.tm_yday; strlcpy(ai->tzname, tm.tm_zone ? tm.tm_zone : "UTC", sizeof ai->tzname);
-              ai->dst = tm.tm_isdst > 0; ai->offset = (int32_t)tm.tm_gmtoff; }
+    calendar_out(&tm, tm.tm_zone ? tm.tm_zone : "UTC", ct, ai);
     return RES_OK;
 }
-// Explicit time zone rules (Monster Hunter Rise, SDK 11): LoadTimeZoneRule reads the rule from the time service; the host keeps the game's rule buffer untouched and converts with localtime_r as above
-HLE_FORCE("_ZN2nn4time16LoadTimeZoneRuleEPNS0_12TimeZoneRuleERKNS0_12LocationNameE", "time zone rule from the time service; the host converts with its own zone, the rule stays unused", Result, h_time_LoadRule,
-          void *rule, const char *name) { (void)rule; LOG("time::LoadTimeZoneRule %.36s (host time zone used instead)", name ? name : "?"); return RES_OK; }
-HLE_FORCE("_ZN2nn4time14ToCalendarTimeEPNS0_12CalendarTimeEPNS0_22CalendarAdditionalInfoERKNS0_9PosixTimeERKNS0_12TimeZoneRuleE", "conversion with an explicit time zone rule; same as the device zone (host localtime_r)",
-          Result, h_time_ToCalendarTimeRule, CalendarTime *ct, CalendarAdditionalInfo *ai, const int64_t *pt, const void *rule) { (void)rule; return h_time_ToCalendarTime(ct, ai, pt); }
+// LocationName = char[0x24], a time zone's name. The device's is the host zone's abbreviation (tzname[0]: "WIB", "GMT"), where a console gives the tz database's name ("Asia/Jakarta")
+static void device_zone(char *out) { memset(out, 0, 0x24); tzset(); strlcpy(out, tzname[0] && *tzname[0] ? tzname[0] : "UTC", 0x24); }
+// The tz database's names of UTC, and the abbreviation the zone gives
+static const struct { char name[14], abbr[4]; } k_utc[] = {
+    {"GMT", "GMT"}, {"GMT0", "GMT"}, {"GMT+0", "GMT"}, {"GMT-0", "GMT"}, {"Greenwich", "GMT"},
+    {"Etc/GMT", "GMT"}, {"Etc/GMT0", "GMT"}, {"Etc/GMT+0", "GMT"}, {"Etc/GMT-0", "GMT"}, {"Etc/Greenwich", "GMT"},
+    {"UTC", "UTC"}, {"UCT", "UTC"}, {"Universal", "UTC"}, {"Zulu", "UTC"}, {"Etc/UTC", "UTC"}, {"Etc/UCT", "UTC"}, {"Etc/Universal", "UTC"}, {"Etc/Zulu", "UTC"}};
+static int utc_name(const char *name) { for (int i = 0; i < (int)(sizeof k_utc / sizeof *k_utc); i++) if (!strcmp(name, k_utc[i].name)) return i; return -1; }
+// "GMT" is also the abbreviation of a phone in London, whose summer time is BST: a game that loads the rule of the name it was given here means the phone's zone. Bit i: k_utc[i].name was given.
+// The name inside a clock snapshot (+0xa8) does not count: Pokémon: Let's Go compares snapshots and names GMT itself
+static _Atomic unsigned g_utc_given;
+HLE_FORCE("_ZN2nn4time21GetDeviceLocationNameEPNS0_12LocationNameE", "device time zone name → host time zone", Result, h_time_LocName, char *out) {
+    device_zone(out);
+    int i = utc_name(out); if (i >= 0) atomic_fetch_or(&g_utc_given, 1u << i);
+    return RES_OK;
+}
+// Explicit time zone rules (Monster Hunter Rise, SDK 11): LoadTimeZoneRule reads the rule from the time service. The host has two zones, the phone's and UTC, and marks in the game's rule buffer (0x4000
+// bytes, read by the take-overs below only) which one the name means, so a copied rule keeps it. The name was ignored and every rule was the phone's zone: Pokémon: Let's Go and Pokémon
+// Violet name GMT, and their conversions with that rule came out off by the phone's offset from it (GitHub issue #2621)
+typedef struct { char mark[8], utc[8]; } zone_rule;   // utc: the abbreviation of a UTC rule, "" for the phone's zone
+#define RULE_MARK "dmTZone"
+static const char *rule_utc(const void *rule) {   // NULL: the phone's zone, also for a rule the host did not load
+    const zone_rule *r = rule; return r && !memcmp(r->mark, RULE_MARK, sizeof r->mark) && r->utc[0] ? r->utc : NULL;
+}
+// whether this name has not been logged with this choice yet (the first 16): a game may load a rule for each conversion (Let's Go: 5,834 loads of GMT in one run)
+static int rule_first(const char *name, int utc) {
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; static struct { char name[0x24]; int utc; } seen[16]; static int n;
+    int i = 0; pthread_mutex_lock(&mu);
+    while (i < n && (seen[i].utc != utc || strncmp(seen[i].name, name, sizeof seen[i].name - 1))) i++;
+    int first = i == n && n < (int)(sizeof seen / sizeof *seen);
+    if (first) { memcpy(seen[n].name, name, strnlen(name, sizeof seen[n].name - 1)); seen[n++].utc = utc; }
+    pthread_mutex_unlock(&mu);
+    return first;
+}
+HLE_FORCE("_ZN2nn4time16LoadTimeZoneRuleEPNS0_12TimeZoneRuleERKNS0_12LocationNameE", "time zone rule from the time service; the host marks the rule as UTC or its own zone", Result, h_time_LoadRule,
+          void *rule, const char *name) {
+    int i = name ? utc_name(name) : -1;
+    if (i >= 0 && atomic_load(&g_utc_given) >> i & 1) i = -1;   // the device's name, as the host gave it
+    zone_rule r = {RULE_MARK, ""}; if (i >= 0) strlcpy(r.utc, k_utc[i].abbr, sizeof r.utc);
+    if (rule) memcpy(rule, &r, sizeof r);
+    if (name && rule_first(name, i >= 0)) {
+        char dev[0x24]; device_zone(dev);
+        if (i >= 0) LOG("time::LoadTimeZoneRule %.36s: UTC", name);
+        else if (!strncmp(name, dev, sizeof dev)) LOG("time::LoadTimeZoneRule %.36s: the device's time zone", name);
+        else LOG("[RED] time::LoadTimeZoneRule %.36s: the host has no rule for this zone, the device's (%s) is used instead", name, dev);
+    }
+    return RES_OK;
+}
+HLE_FORCE("_ZN2nn4time14ToCalendarTimeEPNS0_12CalendarTimeEPNS0_22CalendarAdditionalInfoERKNS0_9PosixTimeERKNS0_12TimeZoneRuleE", "conversion with an explicit time zone rule: UTC (host gmtime_r) or the device zone (host localtime_r)",
+          Result, h_time_ToCalendarTimeRule, CalendarTime *ct, CalendarAdditionalInfo *ai, const int64_t *pt, const void *rule) {
+    const char *utc = rule_utc(rule); if (!utc) return h_time_ToCalendarTime(ct, ai, pt);
+    time_t t = *pt; struct tm tm = {0}; gmtime_r(&t, &tm);
+    calendar_out(&tm, utc, ct, ai);
+    return RES_OK;
+}
 HLE_FORCE("_ZN2nn4time26StandardNetworkSystemClock20IsAccuracySufficientEv", "network clock accuracy (time service): offline, never sufficient", unsigned, h_time_NetAccurate, void) { return 0; }
 // Clock snapshot (Tears of the Kingdom: CreateWithStandardSystemClock asks the time service, which the host never opens → abort in sm::Initialize). 0xD0 bytes, laid out
 // as Ryujinx lays out the service's ClockSnapshot and as this SDK's constructor clears it (its last store is the byte at +0xcd): +0x00 user clock context {offset,
@@ -169,7 +222,7 @@ HLE_FORCE("_ZN2nn4time13ClockSnapshot29CreateWithStandardSystemClockEPS1_", "sna
     memcpy(s + 0x40, &now, 8);
     h_time_ToCalendarTime((CalendarTime *)(s + 0x50), (CalendarAdditionalInfo *)(s + 0x60), &now);
     memcpy(s + 0x90, tp, 0x18);
-    tzset(); strlcpy((char *)s + 0xa8, tzname[0] && *tzname[0] ? tzname[0] : "UTC", 0x24);
+    device_zone((char *)s + 0xa8);
     s[0xcd] = 1;   // The SDK passes type 1 for standard snapshots, 2 for adjustable snapshots; 0 is uninitialized.
     return RES_OK;
 }
@@ -223,9 +276,15 @@ HLE_FORCE("_ZN2nn4time11ToPosixTimeEPiPNS0_9PosixTimeEiRKNS0_12CalendarTimeE",
     if (n > 0 && out) out[0] = (int64_t)t;
     return RES_OK;
 }
-// With an explicit time zone rule (Pokémon Legends: Z-A, SDK 19; the rule came from the host's LoadTimeZoneRule above and stays unused): the device zone, as for ToCalendarTime
-HLE_FORCE("_ZN2nn4time11ToPosixTimeEPiPNS0_9PosixTimeEiRKNS0_12CalendarTimeERKNS0_12TimeZoneRuleE", "conversion with an explicit time zone rule; same as the device zone (host mktime)",
-          Result, h_time_ToPosixTimeRule, int *count, int64_t *out, int n, const CalendarTime *ct, const void *rule) { (void)rule; return h_time_ToPosixTime(count, out, n, ct); }
+// With an explicit time zone rule (Pokémon Legends: Z-A, SDK 19): the zone LoadTimeZoneRule marked in it, as for ToCalendarTime
+static int64_t h_time_ToPosixUtc(const CalendarTime *ct);   // below
+HLE_FORCE("_ZN2nn4time11ToPosixTimeEPiPNS0_9PosixTimeEiRKNS0_12CalendarTimeERKNS0_12TimeZoneRuleE", "conversion with an explicit time zone rule: UTC (host timegm) or the device zone (host mktime)",
+          Result, h_time_ToPosixTimeRule, int *count, int64_t *out, int n, const CalendarTime *ct, const void *rule) {
+    if (!rule_utc(rule)) return h_time_ToPosixTime(count, out, n, ct);
+    if (count) *count = n > 0;
+    if (n > 0 && out) out[0] = h_time_ToPosixUtc(ct);
+    return RES_OK;
+}
 // UTC calendar → absolute seconds (Super Mario Odyssey); no time zone involved, the host's timegm
 HLE_FORCE("_ZN2nn4time18ToPosixTimeFromUtcERKNS0_12CalendarTimeE", "UTC calendar → absolute seconds; host timegm", int64_t, h_time_ToPosixUtc, const CalendarTime *ct) {
     struct tm tm = {.tm_year = ct->year - 1900, .tm_mon = ct->month - 1, .tm_mday = ct->day, .tm_hour = ct->hour, .tm_min = ct->minute, .tm_sec = ct->second};
