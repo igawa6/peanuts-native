@@ -40,7 +40,7 @@ public final class PnkStore {
     public static final long MAX_PNK_BYTES = 64L << 20;
     private static final String INSTALLED_META = ".installed.json";
     private static final String BASE_SUFFIX = ".pnk-base";   // games/<TITLE_ID>.pnk-base: the game's folder before a kit was placed over it (placeForPack)
-    private static final int MIN_INDEX_COLUMNS = 57;
+    private static final int MIN_INDEX_COLUMNS = 58;
     private static final int CODE_COLUMN = 48;   // Kits.CODE_COLUMN (tests/test_pnk_importer.py holds them equal): this class compiles without Kits in its JVM test
 
     public static final class InstalledKit {
@@ -675,7 +675,7 @@ public final class PnkStore {
      */
     public static final List<String> CODE_KEYS = Collections.unmodifiableList(Arrays.asList(
             "fps_decouple", "variant", "variant_romfs",
-            "fpslocker_plan", "fps_plan", "fps_plan_120", "aspect_plan", "ue_malloc", "drs_floor",
+            "fpslocker_plan", "fps_plan", "fps_plan_120", "aspect_plan", "ue_malloc", "drs_floor", "drs_api",
             "fpslocker", "fps_memory", "fps_lock", "fps_step_elapsed", "aspect", "skip_layers", "window_fn", "fps_steps", "drs_ctl", "devtools", "option_patch", "cheats",
             // and what the game is started with: its arguments and environment, which turn host switches on and off (not code, but no unsigned kit's to set)
             "game_args", "game_env", "fastboot_env"));
@@ -995,7 +995,7 @@ public final class PnkStore {
 
     /**
      * Appends synthetic `Profile.parse()` rows for installed `.pnk` kits not already present in `apkTable`,
-     * matching the exact column width of `apkTable` (or at least 57 columns) with empty `CODE_COLUMN` (48); a row `parses` refuses is left out.
+     * matching the exact column width of `apkTable` (or at least 58 columns) with empty `CODE_COLUMN` (48); a row `parses` refuses is left out.
      */
     /**
      * Overlays installed `.pnk` kits onto `apkTable`: installed kits supersede matching built-in rows
@@ -1129,7 +1129,7 @@ public final class PnkStore {
                 if (scale != null) row[9] = scale;
             }
             if (rows.containsKey("fps_decouple")) row[13] = "1";
-            if (rows.containsKey("drs_ctl")) row[14] = "1";
+            if (rows.containsKey("drs_ctl") || rows.containsKey("drs_api")) row[14] = "1";
             String skipLayers = formatSkipLayers(rows.get("skip_layers"));
             if (skipLayers != null) row[23] = skipLayers;
             String variants = formatVariants(rows.get("variant"));
@@ -1152,6 +1152,8 @@ public final class PnkStore {
             if (fpsLock != null) row[54] = fpsLock;
             String drsFloor = formatDrsFloor(rows.get("drs_floor"));
             if (drsFloor != null) row[55] = drsFloor;
+            String drsApi = formatDrsApi(rows.get("drs_api"));
+            if (drsApi != null) row[57] = drsApi;
             // a switch sets the game's environment and may write code words, which no unsigned kit may (CODE_KEYS: game_env, option_patch)
             String options = formatOptions(rows.get("option"), rows.get("option_patch"));
             if (options != null) {
@@ -1552,6 +1554,20 @@ public final class PnkStore {
                     || !c[4].matches("@0x[0-9a-f]+=0x([0-9a-f]{8}|[0-9a-f]{16})(/@0x[0-9a-f]+=0x([0-9a-f]{8}|[0-9a-f]{16})){0,7}")
                     || !c[5].matches("[A-Za-z0-9 ._()'+:-]{1,47}")) return null;
             out.add(c[1] + "," + c[2] + "," + c[3] + "," + c[4] + "," + c[5]);
+        }
+        return out.isEmpty() ? null : String.join(";", out);
+    }
+
+    private static String formatDrsApi(List<String[]> list) {
+        if (list == null || list.isEmpty()) return null;
+        Set<String> builds = new HashSet<>();
+        List<String> out = new ArrayList<>();
+        for (String[] c : list) {
+            if (c.length != 5 || !c[1].matches("[0-9a-f]{32}") || !builds.add(c[1])
+                    || !c[2].matches("[a-z0-9_]{1,23}")
+                    || !c[3].matches("[A-Za-z0-9@_.:=+|&/-]{1,480}")
+                    || !c[4].matches("[A-Za-z0-9 ._()'+:-]{1,47}")) return null;
+            out.add(c[1] + "," + c[2] + "," + c[3] + "," + c[4]);
         }
         return out.isEmpty() ? null : String.join(";", out);
     }

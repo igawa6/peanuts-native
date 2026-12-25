@@ -781,6 +781,12 @@ $(B)/t_android_resscale: t_android_resscale.c $(VKA)/vka_resscale.h | $(B)
 .PHONY: android-resscale
 android-resscale: $(B)/t_android_resscale
 	$(B)/t_android_resscale
+.PHONY: drs-api
+run: drs-api
+drs-api: $(B)/t_drs_api
+	$(B)/t_drs_api parse && $(B)/t_drs_api state && $(B)/t_drs_api provider
+$(B)/t_drs_api: t_drs_api.c ../pn_drs.c ../pn_drs.h ../pn_drs_api_rows.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(ASIF) -I.. $(GINC) -o $@ t_drs_api.c -lpthread
 # transform feedback on the Vulkan replay, the part with no Vulkan (vka_tf_spv.c): the capture layout of a control section and the module rewrite,
 # validated by spirv-val when it is on the PATH; DM_VK_SPV_DIR=<.spv folder> adds those modules. Built with run; android-tf builds and runs it
 run: $(B)/t_android_tf

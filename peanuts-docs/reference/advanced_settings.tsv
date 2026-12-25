@@ -82,6 +82,7 @@ DM_DIRTY_BLOCK_KB	developer	Game			text			both
 DM_DIRTY_FAULT_RUN_KB	developer	Game			text			both						
 DM_DIRTY_FAULT_SITES	developer	Diagnostics			text			both						
 DM_DRS	developer	Graphics			text			both						
+DM_DRS_API_ROWS	developer	Graphics			text			both						
 DM_DRS_FLOOR_ROWS	developer	Graphics			text			both						
 DM_DYNAMIC_RESOLUTION	developer	Game			text			both						
 DM_EOS_STANDIN	developer	Game			text			both						

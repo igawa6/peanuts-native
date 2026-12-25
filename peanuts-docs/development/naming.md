@@ -18,6 +18,7 @@ A function other files call, and a file, take the prefix of the folder's subsyst
 | `engine/gfx/vk_android/` | `vka_<what>.c`, `vka_<what>.h` | `vka_`; `gpb_` for the GPU backend interface in `engine/gfx/nvn/nvn_gpu.h`; `nvn_` for NVN entry points |
 | `engine/gfx/nvn/`, `engine/gfx/tex/` | `nvn_<what>` | `nvn_` |
 | `engine/host/` | `hle_<service>.c` for a Horizon service | the area's family (`hle_`, `plat_`); see "dm_ and pn_" below |
+| `engine/host/` (dynamic resolution) | `pn_drs_<what>.c`, `pn_drs_<what>.h` | `pn_drs_` |
 | `engine/host/plat/` | `plat_<what>` | `plat_` |
 | `engine/host/android/` | `<what>_android.c` | `nxin_` for the input map; `nxhost_` only for what `libnxhost.so` exports |
 | `engine/peanuts/` | `peanuts_<what>.c` | `pn_`; `nxhost_` only for what `libnxhost.so` exports |
