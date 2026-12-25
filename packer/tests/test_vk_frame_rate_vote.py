@@ -24,6 +24,7 @@ static double voted;
 static uint64_t g_refresh_ns;   // 0: no refresh period known, so vkpanel_cap_vote (vka_panel.h) leaves the period as it is
 static double vkpanel_cap_vote(double period, int lim, uint64_t refresh_ns) { (void)lim; return refresh_ns ? 1.0 / 120 : period; }
 int nxhost_fps_limit_get(void);
+static int host_cap_fps(void) { return nxhost_fps_limit_get(); }   // vka_present.c: the frame limit, or a cap an engine limiter holds (vka_pace.h vka_pace_host_cap, t_android_pace.c)
 static void frame_rate(double period) { voted = period; votes++; }
 static void refresh_poll(void) { polls++; }
 static void vote(double period) {
