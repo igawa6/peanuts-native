@@ -20,6 +20,9 @@ import java.util.Map;
  * <li><b>failed</b> n total: the build's shaders step could not make n of its total shaders with this app's translator (Try anyway wrote the library
  *     without them: "more than 64 bindings in one stage"). A build again makes the same n fail, so {@link Prepare} does not count them as a library to repair
  *     (#1818). Kept until a shaders step runs again.</li>
+ * <li><b>absent</b> n total of: the shaders step left n of its total shaders out because the game files do not have them (Try anyway: the app's list also has another
+ *     version's, or the split found no file of theirs). A build again of the same files leaves out the same n, so {@link Prepare} does not count them either
+ *     (#2675). It holds only for of, the app, game build and game files it was counted with: another app's split may find more. Kept as failed is; an import again drops it.</li>
  * </ul>
  * No Android class here: the JVM tests drive it.
  */
@@ -27,7 +30,7 @@ public final class PackNote {
     private PackNote() {}
 
     public static final String FILE = "peanuts-pack.tsv";
-    private static final String STALE = "stale", WITHOUT = "without", FAILED = "failed";
+    private static final String STALE = "stale", WITHOUT = "without", FAILED = "failed", ABSENT = "absent";
 
     private static Map<String, String> read(File packDir) {
         Map<String, String> rows = new LinkedHashMap<>();
@@ -62,6 +65,7 @@ public final class PackNote {
         if (packDir == null || !new File(packDir, "pack.tsv").isFile()) return false;
         Map<String, String> rows = read(packDir);
         rows.put(STALE, "the game file was imported again");
+        rows.remove(ABSENT);   // counted in the old file
         write(packDir, rows);
         return true;
     }
@@ -87,6 +91,30 @@ public final class PackNote {
 
     /** {shaders the last shaders step could not make, its shaders}, null when it made every one (or the pack says nothing) */
     public static long[] failed(File packDir) { return pair(read(packDir).get(FAILED)); }
+
+    /**
+     * A shaders step finished into this pack and left out gone of its total shaders, which the game files do not have (0: none). lacks: the required shaders the
+     * pack's library is without now, as {@link Prepare} counts them. gone can be more than those (it has the run-time shaders and those of other listed versions
+     * too), and the failed ones have their own row: the row says no more than the check needs, so a library that loses one more shader later is still found
+     */
+    public static void absent(File packDir, long gone, long total, long lacks, String of) throws IOException {
+        if (packDir == null || !packDir.isDirectory()) return;
+        Map<String, String> rows = read(packDir);
+        long[] failed = pair(rows.get(FAILED));
+        long n = Math.min(gone, lacks - (failed == null ? 0 : failed[0]));
+        if (n > 0) rows.put(ABSENT, n + "\t" + total + "\t" + of);
+        else rows.remove(ABSENT);
+        write(packDir, rows);
+    }
+
+    /** Whether the lacks required shaders a library is without are the ones its last build left out: not in the game files (absent, counted with the same of) or not made (failed) */
+    public static boolean leftOut(File packDir, long lacks, String of) {
+        Map<String, String> rows = read(packDir);
+        String v = rows.get(ABSENT);
+        long[] absent = pair(v), failed = pair(rows.get(FAILED));
+        String[] c = v == null ? new String[0] : v.split("\t", 3);
+        return absent != null && c.length == 3 && c[2].equals(of) && lacks <= absent[0] + (failed == null ? 0 : failed[0]);
+    }
 
     /** {shaders the pack was built without, the shaders the app knows for the game}, null when the pack lacks none for add-on content (or says nothing) */
     public static long[] without(File packDir) { return pair(read(packDir).get(WITHOUT)); }
