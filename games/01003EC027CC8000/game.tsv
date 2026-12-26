@@ -1,0 +1,38 @@
+# Deep Rock Galactic: Survivor 1.0.3 (v196608), Android bring-up profile.
+# Unity 6000.4.12f1 IL2CPP with FMOD, Nintendo SDK 21.4.11, NVN.
+
+# ---- Identity ----
+title_id	01003EC027CC8000
+program_id	01003EC027CC8000
+
+# ---- App ----
+name	Deep Rock Galactic: Survivor
+ipa	DeepRockGalacticSurvivor.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v196608	1.0.3	main=84ca95b165e778e31a812f5e361d5845	subsdk0=ad9ab2f4d3a3f5beff99d002777afa57	sdk=f1dac4718472539c213a4892547608a5
+package	v196608
+shader_versions	v196608
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	Data/resources.assets.resS
+zip_store	.assets:.bundle:.dat:.resource:.ress
+
+# ---- Memory ----
+# the NPDM declares 16 MB of system resource (virtual address memory) and main never sets a heap: a 5 GB block with a 4.375 GB alias region (measured on RP5 + Turnip T30: alias mapped peak 1.51 GB, VA +3.00 GB, README.md Memory)
+mem_reserve	0x140000000
+mem_alias	0x118000000
+# the NPDM declares 16 MB of system resource
+sys_resource	0x1000000
+# the NPDM declares a 39-bit address space: the Switch's 64 GB alias region, reserved without commit
+address_space	39
+
+# ---- Default gates ----
+baseline	2
+
+# ---- Shader split ----
+shader_groups	/Data/=data
+shader_note	Deep Rock Galactic: Survivor 1.0.3 shaders
