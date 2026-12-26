@@ -810,6 +810,13 @@ Games read this count as a position in their own command memory and size their h
 - **Fix:** the getters read the packed state objects (`nvn_record.c`); the multisample setters the host lacked (alpha-to-coverage dither, raster samples, coverage modulation and coverage-to-colour) are recorded in fields `ms_st` already had.
 - **Found on:** [Pokémon Legends: Z-A](../../games/0100F43008C44000/README.md) (19.3.11, Game Freak's Trinity engine; one boot).
 
+### Advanced blend's normalized destination was a red stub
+
+- **Symptom:** red `NVN unimplemented function called` lines for `nvnBlendStateSetAdvancedNormalizedDst`, thousands of them in one run, with the picture heavily corrupted.
+- **Cause:** the setter and getter were both unimplemented stubs. The setter records whether the destination is normalized, in `blend_st` as `adv_dst_free` beside `adv_npm`; the start state is on, as `NV_blend_equation_advanced` starts. The fixed-function factors `adv_blend` builds read a normalized target as it is, so the flag is kept for the getter and does not change the factors.
+- **Fix:** the setter stores the flag (negated, as `adv_npm` stores a non-premultiplied source) and the getter returns it.
+- **Found on:** TMNT: Splintered Fate (`01005CF01E784000`, Unity 2020; one run past the level load at 60 fps, no other game run).
+
 ### Device getters that were red stubs
 
 - **Fix:** `nvnDeviceGetWindowOriginMode` and `nvnDeviceGetDepthMode` were red stubs: the game sets neither mode and reads both. `nvnDeviceGetTexelFetchHandle` returns the texture ID with sampler 0.
