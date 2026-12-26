@@ -55,6 +55,11 @@ def dies_on_3(a):
     return a
 
 
+def killed_on_3(a):
+    if a == 3: os.kill(os.getpid(), signal.SIGKILL)   # as Android ends a process for memory; a crash ends it by a signal too
+    return a
+
+
 @unittest.skipUnless(hasattr(os, 'fork'), 'no os.fork here')
 class Forks(unittest.TestCase):
     def test_the_same_results_in_order(self):
@@ -74,7 +79,12 @@ class Forks(unittest.TestCase):
 
     def test_a_child_that_dies_fails_the_call(self):
         ns, _ = borrowed({'in_forks'}, 3)
-        with self.assertRaisesRegex(RuntimeError, 'without its results'): ns['in_forks'](dies_on_3, [(i,) for i in range(9)])
+        with self.assertRaisesRegex(RuntimeError, r'without its results \(0 bytes, exit code 9\)'): ns['in_forks'](dies_on_3, [(i,) for i in range(9)])
+        self.assertEqual(self.children(), [])
+
+    def test_the_signal_that_ended_a_child_is_named(self):
+        ns, _ = borrowed({'in_forks'}, 3)
+        with self.assertRaisesRegex(RuntimeError, r'without its results \(0 bytes, killed by signal 9\)'): ns['in_forks'](killed_on_3, [(i,) for i in range(9)])
         self.assertEqual(self.children(), [])
 
     def children(self):
