@@ -535,6 +535,10 @@ static void fd_alias_gpu_probe(void) {
 // Where a placement's time goes (logged every 256 placements): buffer and allocation, the protections read, the copy, the maps, the prefault, the protections put back
 static uint64_t g_ph[6], g_ph_n;
 static __thread uint64_t t_place_bytes, t_pend_ns;   // this thread's bytes placed and time in pend_wait (gpb_pool_add's attribution: other threads place while it waits)
+// The smallest allocation the driver refused since this thread's place_pool began (0: none). Nothing of the range was touched by then, and the same allocation may be
+// given once other memory is freed, so gpb_pool_need tries it again; the other failures (the memory's type or size, the placed map) are of the pool or the driver and stay
+static __thread uint64_t t_refused;
+static void alloc_refused(VkDeviceSize n) { if ((n <= V.max_alloc || !V.max_alloc) && (!t_refused || n < t_refused)) t_refused = n; }   // (a larger one goes in pieces next, cover)
 static int place(uintptr_t lo, uintptr_t hi, VkDeviceSize *grow) {
     VkDeviceSize n = hi - lo; seg_t s = {lo, hi, .refs = 1}; VkResult r; uint64_t p0 = mono_ns(), p1, p2, p3, p4, p5;
     vka_fd_memory exported = {.fd = -1};
@@ -545,10 +549,13 @@ static int place(uintptr_t lo, uintptr_t hi, VkDeviceSize *grow) {
     if (V.fd_alias) {
         fd_alias_gpu_probe();
         r = vka_fd_create(&vk, V.pd, V.dev, &V.memp, n, V.bda, &exported);
-        if (r) { VRED("pool memory %#lx+%#llx: exported allocation %d", (unsigned long)lo, (unsigned long long)n, r); return 0; }
+        if (r) {
+            if (r != VK_ERROR_EXTENSION_NOT_PRESENT && r != VK_ERROR_FEATURE_NOT_PRESENT) alloc_refused(n);
+            VRED("pool memory %#lx+%#llx: exported allocation %d", (unsigned long)lo, (unsigned long long)n, r); return 0;
+        }
         s.buf = exported.buf; s.mem = exported.mem; s.fd_alias = 1;
     } else {
-        if (!(s.buf = seg_buffer(n))) { VRED("pool memory %#lx+%#llx: vkCreateBuffer failed", (unsigned long)lo, (unsigned long long)n); return 0; }
+        if (!(s.buf = seg_buffer(n))) { alloc_refused(n); VRED("pool memory %#lx+%#llx: vkCreateBuffer failed", (unsigned long)lo, (unsigned long long)n); return 0; }
         VkMemoryRequirements mr; vk.vkGetBufferMemoryRequirements(V.dev, s.buf, &mr);
         if (V.guest_type == UINT32_MAX || !(mr.memoryTypeBits >> V.guest_type & 1)) {
             VRED("pool memory %#lx+%#llx: the buffer takes types %#x, not the guest type %u", (unsigned long)lo, (unsigned long long)n, mr.memoryTypeBits, V.guest_type);
@@ -559,7 +566,7 @@ static int place(uintptr_t lo, uintptr_t hi, VkDeviceSize *grow) {
         VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = V.bda ? &af : NULL, .allocationSize = mr.size, .memoryTypeIndex = V.guest_type};
         if ((r = vk.vkAllocateMemory(V.dev, &ai, NULL, &s.mem))) {
             if (n <= V.max_alloc || !V.max_alloc) VRED("pool memory %#lx+%#llx: vkAllocateMemory %d (%.2f GiB placed so far)", (unsigned long)lo, (unsigned long long)n, r, g_placed_bytes / 1073741824.0);
-            vk.vkDestroyBuffer(V.dev, s.buf, NULL); return 0;
+            alloc_refused(n); vk.vkDestroyBuffer(V.dev, s.buf, NULL); return 0;
         }
         vk.vkBindBufferMemory(V.dev, s.buf, s.mem, 0);
     }
@@ -1373,7 +1380,7 @@ static int chunks_walk(uint64_t *lo, uint64_t *hi, uint64_t *bda, int max) {
 // so a granule no buffer or texture lies in is one the GPU is never sent to. A range given to the GPU across a granule placed earlier and one placed now lies in two
 // segments, and lookups over the whole range would fail there (vka_addr: index buffers, indirect arguments, storage buffers): the segments are joined into one at the
 // replay's next submission (Joining parts, below)
-typedef struct { uintptr_t mem; uint64_t size; seglist segs; int lazy, part; uint64_t id, pbytes; uint32_t nparts, nspan; uint64_t *gmap; } pool_ent;   // gmap: a pool placed by parts, one bit a granule placed (under g_pmu)   // lazy: 1 not (wholly) placed yet, 2 being placed (gpb_pool_need); part: placed by parts (pbytes placed so far, in nparts placements); id: unique (two pools may share a start)
+typedef struct { uintptr_t mem; uint64_t size; seglist segs; int lazy, part; uint64_t id, pbytes; uint32_t nparts, nspan; uint64_t *gmap; uint64_t refused; } pool_ent;   // gmap: a pool placed by parts, one bit a granule placed (under g_pmu)   // lazy: 1 not (wholly) placed yet, 2 being placed (gpb_pool_need); part: placed by parts (pbytes placed so far, in nparts placements); id: unique (two pools may share a start); refused: the last allocation the driver refused for it (0: none)
 static pool_ent *g_pool; static int g_npool, g_poolcap;
 static pthread_mutex_t g_pmu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_lzcv = PTHREAD_COND_INITIALIZER;   // g_lzcv: a placement by gpb_pool_need ended
 static _Atomic int g_nlazy; static uint64_t g_lazy_bytes, g_pool_id;   // pools not (wholly) placed yet and their bytes not placed (g_lazy_bytes, g_pool_id under g_pmu)
@@ -1397,6 +1404,7 @@ static int can_place(uint64_t size) { return size && vka_ok() && placed_on() && 
 // crossed a 256 MiB step since the last line (*tot). *mine: the bytes this call placed
 static int place_pool(uintptr_t mem, uint64_t size, seglist *l, int *lg, uint64_t *tot, uint64_t *mine_out) {
     uintptr_t al = pg_align(), lo = mem & ~(al - 1), hi = (mem + size + al - 1) & ~(al - 1);
+    t_refused = 0;
     // The placement's own time and bytes: from here (not the wait for another placement), less the time cover waited for give-backs (pend_wait, which lets other
     // placements run: their bytes are theirs)
     uint64_t b0 = t_place_bytes, tw = mono_ns(); t_pend_ns = 0;
@@ -1412,7 +1420,7 @@ static void placed_line(uint64_t tot) {
     pthread_mutex_lock(&g_pmu); int n = g_npool, nl = atomic_load(&g_nlazy), np = 0; uint64_t lb = g_lazy_bytes;
     for (int i = 0; i < g_npool; i++) if (g_pool[i].lazy && g_pool[i].pbytes) np++;
     pthread_mutex_unlock(&g_pmu);
-    VLOG("%.2f GiB of memory pools is placed Vulkan memory (%d pools whole, %d by parts; %d pools, %.2f GiB not placed: no GPU address taken in them yet)", tot / 1073741824.0, n - nl, np, nl, lb / 1073741824.0);
+    VLOG("%.2f GiB of memory pools is placed Vulkan memory (%d pools whole, %d by parts; %d pools, %.2f GiB not placed: no GPU address taken in them yet, or no memory for them)", tot / 1073741824.0, n - nl, np, nl, lb / 1073741824.0);
 }
 static void maps_start(void);
 void gpb_pool_add(const void *mem, uint64_t size) {
@@ -1426,7 +1434,7 @@ void gpb_pool_add(const void *mem, uint64_t size) {
         if (!t) { pthread_mutex_unlock(&g_pmu); VRED("memory pool %p+%#llx: no memory to note it: the GPU does not see it", mem, (unsigned long long)size); return; }
         g_pool = t; g_poolcap = c;
     }
-    g_pool[g_npool++] = (pool_ent){(uintptr_t)mem, size, l, lazy, part, ++g_pool_id, 0, 0, 0, part ? calloc((size_t)(size / part_gran() / 64 + 1), 8) : NULL};
+    g_pool[g_npool++] = (pool_ent){(uintptr_t)mem, size, l, lazy, part, ++g_pool_id, 0, 0, 0, part ? calloc((size_t)(size / part_gran() / 64 + 1), 8) : NULL, 0};
     if (lazy) { atomic_fetch_add(&g_nlazy, 1); g_lazy_bytes += size; atomic_fetch_add(&g_lzgen, 1); }
     static int nlog; int first = nlog++ < 8;
     pthread_mutex_unlock(&g_pmu);
@@ -1445,6 +1453,7 @@ void gpb_pool_add(const void *mem, uint64_t size) {
 // pool placed by parts, the granules [addr, addr+len) touches. Returns once they are placed, also when another thread is placing one of them
 // Ranges a thread asked for with nothing left to place (no pool not placed yet overlaps them, or the parts they touch are placed), while g_lzgen stands (direct-mapped by
 // a hash of the 4 KiB page): the asks that keep missing one placed segment (a buffer past its pool's end, one across two segments, a buffer of a sparse virtual pool) skip the scan of every pool.
+// A range the driver refused memory for is recorded as well, until it may be tried again (t_neg_until)
 // Indexed by (a >> 16) & 63 every 4 MiB-aligned pool base shared slot 0: DOOM Eternal asks for the buffer addresses of ~360 pools from three job threads, the asks evicted each
 // other and each took g_pmu and scanned every pool (~60 % of each job thread)
 enum { NNEG = 1024, NDONE = 8 };
@@ -1574,6 +1583,22 @@ static void rjoin_queue(uintptr_t a, uintptr_t e, const char *why) {
 
 typedef struct { uint64_t gen; uintptr_t a, e; int join; } negent;   // join, 1 = the recorded ask was a joining one (vka_place.h vkp_neg_hit)
 static __thread negent t_neg[NNEG];
+static __thread uint64_t t_neg_until[NNEG];   // the driver refused memory for the recorded range: the record holds up to this time only (0: while g_lzgen stands)
+// Memory the driver refused is asked for again when the game asks for the range again, which can be at every draw: REF_MIN after the refusal, then after twice the time of the
+// wait before, up to REF_MAX. One wait for all pools (g_pmu), since it is the same memory they lack: while it runs, an ask that was refused before is held back when it takes as
+// much as g_ref_bytes, the smallest allocation refused in it. A smaller one is tried, and so is a first ask (a pool's, or for a pool placed by parts a range's), which may be the only one
+static const uint64_t REF_MIN = 250000000ull, REF_MAX = 8000000000ull;
+static uint64_t g_ref_until, g_ref_wait, g_ref_bytes;
+static void ref_note(uint64_t bytes, uint64_t now) {
+    if (now >= g_ref_until) { g_ref_wait = !g_ref_wait ? REF_MIN : g_ref_wait < REF_MAX / 2 ? g_ref_wait * 2 : REF_MAX; g_ref_until = now + g_ref_wait; g_ref_bytes = bytes; }
+    else if (bytes < g_ref_bytes) g_ref_bytes = bytes;
+}
+static int ref_held(const pool_ent *p, uintptr_t a, uintptr_t e, int again) {   // again: this thread's last ask for the range was refused
+    uint64_t lo, hi;
+    if (!g_ref_until || mono_ns() >= g_ref_until) return 0;
+    if (!p->part) return p->refused && p->refused >= g_ref_bytes;
+    return again && (vkp_part(p->mem, p->size, a, e, part_gran(), &lo, &hi) ? hi - lo : p->size - p->pbytes) >= g_ref_bytes;
+}
 // [a, e) lies in parts of pool *p that were all placed by earlier asks (a buffer made over two parts that two other buffers placed): no placement, but it may lie across
 // two of them as well. Called without the locks
 static void join_placed(const pool_ent *p, uintptr_t a, uintptr_t e, const char *why) {
@@ -1601,9 +1626,13 @@ static void pool_need(const void *addr, uint64_t len, const char *why, int join)
     if (e < a) e = UINTPTR_MAX;
     if (vka_addr(a, e - a, NULL, NULL, NULL)) return;   // placed already (the common case: one lookup, cached per thread)
     negent *ng = &t_neg[(uint64_t)(a >> 12) * 0x9E3779B97F4A7C15ull >> 54];   // (54: the top 10 bits, NNEG slots)
+    uint64_t *ngu = &t_neg_until[ng - t_neg];
+    int again = *ngu && a >= ng->a && e <= ng->e;
+    if (again && mono_ns() >= *ngu) ng->gen = 0;   // (no generation: the record ran out)
     uint64_t gen = atomic_load_explicit(&g_lzgen, memory_order_acquire);
     if (vkp_neg_hit(ng->gen, ng->a, ng->e, ng->join, gen, a, e, join)) return;   // a record left by gpb_pool_place does not answer a joining ask
     uint64_t done[NDONE]; int ndone = 0;   // pools placed by parts this call has placed its part of (each is still not wholly placed: the scan skips it)
+    ng->gen = *ngu = 0;   // the old record goes: the scan writes the new one, with a time in *ngu when the driver refused memory
     for (;;) {
         pthread_mutex_lock(&g_pmu);
         int k = -1, busy = 0; pool_ent cp = {0};   // cp: a pool whose parts [a, e) lies in are all placed (one segment, or a join to queue)
@@ -1611,7 +1640,9 @@ static void pool_need(const void *addr, uint64_t len, const char *why, int join)
             int skip = 0; for (int j = 0; j < ndone; j++) if (done[j] == g_pool[i].id) skip = 1;
             if (skip) continue;
             if (parts_placed(&g_pool[i], a, e)) { if (!cp.id && g_pool[i].lazy == 1) cp = g_pool[i]; continue; }
-            if (g_pool[i].lazy == 2) busy = 1; else { k = i; break; }
+            if (g_pool[i].lazy == 2) busy = 1;
+            else if (ref_held(&g_pool[i], a, e, again)) *ngu = g_ref_until;
+            else { k = i; break; }
         }
         if (k < 0 && busy) { pthread_cond_wait(&g_lzcv, &g_pmu); pthread_mutex_unlock(&g_pmu); continue; }
         if (k < 0) { *ng = (negent){gen, a, e, join}; pthread_mutex_unlock(&g_pmu); if (cp.id && join) join_placed(&cp, a, e, why); return; }   // join   // (gen read before the scan: a pool added since bumped it)
@@ -1629,6 +1660,9 @@ static void pool_need(const void *addr, uint64_t len, const char *why, int join)
         pthread_mutex_unlock(&g_pl);
         pthread_mutex_lock(&g_pmu);   // (gpb_pool_del waits while the pool is being placed: it is still in the table)
         uint32_t nparts = 0, nspan = 0;
+        uint64_t ref = placed ? 0 : t_refused;
+        if (ref) { ref_note(ref, mono_ns()); *ngu = g_ref_until; whole = 0; }   // whole: it stays not placed, for a later ask
+        else if (placed && mine >= g_ref_bytes) g_ref_until = g_ref_wait = g_ref_bytes = 0;   // (memory is there again)
         for (int i = 0; i < g_npool; i++) if (g_pool[i].id == pe.id) {
             pool_ent *p = &g_pool[i]; p->segs = l;
             if (whole && (placed || !pe.part)) { g_lazy_bytes -= pe.size - (pe.pbytes < pe.size ? pe.pbytes : pe.size); p->lazy = 0; atomic_fetch_sub(&g_nlazy, 1); }
@@ -1639,11 +1673,12 @@ static void pool_need(const void *addr, uint64_t len, const char *why, int join)
             if (mine) p->nparts++;
             if (span) { p->nspan++; joinq = join_queue(pe.id, sa, se, why); }
             nparts = p->nparts; nspan = span ? p->nspan : 0;
+            p->refused = ref;
             break;
         }
         if ((!whole || pe.part) && ndone < NDONE) done[ndone++] = pe.id;
         pthread_cond_broadcast(&g_lzcv);
-        static int nlog; int first = nlog++ < 8 || (whole && pe.pbytes);
+        static int nlog; int first = nlog++ < 8 || (whole && (pe.pbytes || pe.refused));
         pthread_mutex_unlock(&g_pmu);
         if (!placed) { static _Atomic int nred; if (atomic_fetch_add(&nred, 1) < 8) VRED("memory pool %#lx+%#llx is not in placed memory: the GPU does not see it", (unsigned long)pe.mem, (unsigned long long)pe.size); }
         else if (whole && pe.pbytes) VLOG("memory pool %#lx+%#llx placed whole after %u parts (%.0f MiB) when the GPU was given %#lx+%#lx (%s; %.1f ms): ranges across the parts' ends lie in two segments",
