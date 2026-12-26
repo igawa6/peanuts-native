@@ -12,6 +12,7 @@
 #include "../hle_audren_svc.c"
 #include <math.h>
 
+int g_hook_pack;   // loader.c: no hook module here
 static int checks, fails;
 #define CHECK(c, msg) do { checks++; if (!(c)) { fails++; fprintf(stderr, "FAIL: %s (line %d)\n", msg, __LINE__); } } while (0)
 

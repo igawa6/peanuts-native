@@ -11,6 +11,7 @@
 static int checks, fails, events;
 #define CHECK(c, msg) do { checks++; if (!(c)) { fails++; fprintf(stderr, "FAIL: %s (line %d)\n", msg, __LINE__); } } while (0)
 Result dm_audren_serve(sf_req *r) { (void)r; return 0; } int dm_audren_served(void) { return 0; }   // hle_sf.c's audio renderer service (hle_audren_svc.c), not served here
+int g_hook_pack;   // loader.c: a run with a hook module, which pm:dmnt is served in (tests/test_hook_own_process.py)
 uint32_t hle_new_event(uint32_t *write_end) { events++; if (write_end) *write_end = 0x2000 + events; return 0x1000 + events; }
 
 // A CMIF request for command cmd on a non-domain session (HIPC type 4, no special header, no descriptors): the data words from +8, "SFCI" at +0x10
@@ -26,6 +27,7 @@ int main(void) {
     CHECK(request(h, m, 0) == RES_OK, "olsc:u request");
     CHECK(!(m[1] >> 31) && m[4] == 0x4f434653 && m[6] == RES_OK, "olsc:u: success, no special header, SFCO at +0x10");
     CHECK(h_sf_Connect(&h, "chat:u") == 0xe15u, "a service the host does not serve is not registered");
+    CHECK(h_sf_Connect(&h, "pm:dmnt") == 0xe15u, "pm:dmnt is not registered in a run without a hook module");
 
     uint32_t cam = 0;
     CHECK(h_cam_Context(&cam) == RES_OK && cam, "the camera context is a host session");

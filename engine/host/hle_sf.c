@@ -20,7 +20,22 @@ static pthread_mutex_t g_sf_mu = PTHREAD_MUTEX_INITIALIZER;
 static const char *const sf_served[] = {"olsc:u", "caps:su", "caps:u", "caps:a", "caps:c", "caps:sc", "caps:ss", "bt", "btm:u"};   // offline Bluetooth
 // services that read their requests and answer with data (hle.h sf_req), each only when its condition holds (the audio renderer service: an SDK with no renderer of its own)
 Result dm_audren_serve(sf_req *r); int dm_audren_served(void);   // hle_audren_svc.c
-static struct { const char *name; sf_serve serve; int (*when)(void); } const sf_serving[] = {{"audren:u", dm_audren_serve, dm_audren_served}};
+// pm:dmnt, in a run with a hook module (dm.h g_hook_pack): a Skyline-style module that does not know GetInfo 65001 (hle_svc.c) gets the handle of its own process here, for the process
+// memory SVCs. Atmosphère's process manager has a command for it that Nintendo's lacks, 65000 (its docs/modules/pm.md): a process ID in (svcGetProcessId); out, the process's handle,
+// copied, and where its program is. The host is one process, so the handle is the pseudo handle, which svcCloseHandle leaves alone (hle_thread.c). Any other command is refused
+static int pmdmnt_served(void) { return g_hook_pack; }
+static Result pmdmnt_serve(sf_req *r) {
+    static _Atomic int unknown, other;
+    if (r->cmd == SF_CLOSE) return RES_OK;
+    if (r->cmd != 65000) { if (!unknown++) LOG("[RED] sf: pm:dmnt command %u not served", r->cmd); return 0x1ba0au; }   // sf ResultUnknownCommandId
+    uint64_t pid = 0; if (r->nin >= 8) memcpy(&pid, r->in, 8);
+    if (pid != DM_PROCESS_ID) { if (!other++) LOG("[RED] sf: pm:dmnt: no process %#llx, the game's is %#x", (unsigned long long)pid, DM_PROCESS_ID); return 0x20fu; }   // pm ResultProcessNotFound
+    const char *e = getenv("DM_PROGRAM_ID");
+    uint64_t where[2] = {e ? strtoull(e, NULL, 16) : DM_GAME_PROGRAM_ID, 5};   // the program ID (as GetInfo's) and its storage, the SD card. A newer client reads override flags after them: zero, none
+    memcpy(r->out, where, sizeof where); r->nout = sizeof where; r->copy = 0xFFFF8001;
+    return RES_OK;
+}
+static struct { const char *name; sf_serve serve; int (*when)(void); } const sf_serving[] = {{"audren:u", dm_audren_serve, dm_audren_served}, {"pm:dmnt", pmdmnt_serve, pmdmnt_served}};
 
 static int sf_slot(uint32_t h) {
     unsigned i = h - SF_H0;
@@ -158,6 +173,9 @@ HLE_FORCE_BIG("_ZN2nn2sf4hipc15SendSyncRequestENS_3svc6HandleEPvm", "send a requ
     static int trace = -1; if (trace < 0) trace = getenv("DM_SF_TRACE") && atoi(getenv("DM_SF_TRACE"));
     if (trace) { char hx[3 * 0x80 + 1] = ""; for (unsigned k = 0; k < 0x80 && k < size; k++) snprintf(hx + 3 * k, 4, "%02x ", base[k]); LOG("sf: %s request: %s", g_sf[i].name, hx); }
     if (type == 2) return 0xf601u;   // HIPC Close: the session ends, and the kernel answers the closed-session result (SDK 21's client sends one for a session it is done with: Star Fox's camera session)
+    if (type == 5 && magic == 0x49434653 && cmd == 3) {   // libnx's client asks each new session for its pointer buffer size in a message of its own: 0, as h_sf_PtrBuf answers the SDK's
+        memset(base, 0, 0x40); m[1] = (0x40 - 8) / 4; m[4] = 0x4f434653; m[5] = ver; return RES_OK;
+    }
     if (type != 4 && type != 6) { LOG("[RED] sf: %s: HIPC message type %u not served", g_sf[i].name, type); return 0xe401u; }
     if (dtype == 2) {   // a domain object closed: nothing to answer
         if (g_sf[i].serve) { sf_req r = {.name = g_sf[i].name, .slot = i, .domain = 1, .obj = obj, .cmd = SF_CLOSE}; g_sf[i].serve(&r); }
