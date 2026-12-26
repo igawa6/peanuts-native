@@ -94,6 +94,11 @@ class ExitNotice(unittest.TestCase):
         self.assertEqual(self.cause(RUN, SIGNALED, 11), native)
         self.assertEqual(self.cause(RUN + 'state=native\nsig=6\n', CRASH_NATIVE, 6, log='[dm] FATAL too many page fault hooks\n[dm] CRASH sig=6\n'),
                          'The game reached something the app cannot handle yet, so it was stopped.')
+        # Game output or game titles/paths containing "FATAL " must not trigger the host FATAL notice
+        self.assertEqual(self.cause(RUN + 'state=native\nsig=11\n', CRASH_NATIVE, 11,
+                                    log='[dm] [game] src/tool/File.hx:91: FATAL : Could not read save file.\n'), native)
+        self.assertEqual(self.cause(RUN + 'state=native\nsig=11\n', CRASH_NATIVE, 11,
+                                    log='[dm] [fs] romfs: /storage/emulated/0/Switch/SWORD ART ONLINE FATAL BULLET.nsp\n'), native)
         self.assertEqual(self.cause(RUN + 'state=host_exit\nrc=3\n', EXIT_SELF, 3), 'The game ended with an error.')
 
     def test_gpu(self):

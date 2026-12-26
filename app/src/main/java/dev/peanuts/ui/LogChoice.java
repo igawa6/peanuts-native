@@ -107,9 +107,17 @@ public final class LogChoice {
         if ("stopped".equals(st)) return "Stopped";
         if ("java".equals(st) || "native".equals(st) || crashed(log)) return "Crashed";
         if ("host_exit".equals(st)) { String rc = rec.get("rc"); return rc == null || rc.equals("0") ? "Ended" : "Ended with an error"; }
-        if (log.contains("FATAL ")) return "Ended with an error";
+        if (hostFatal(log)) return "Ended with an error";
         if ("running".equals(st)) return log.contains("graceful exit") ? "Ended" : "Closed";
         return "Ended";
+    }
+
+    /** Only a leading host fatal line ("[dm] FATAL " from die() or "FATAL ") counts, not game output or game titles/paths containing "FATAL". */
+    private static boolean hostFatal(String log) {
+        for (String line : log.split("\n")) {
+            if (line.startsWith("[dm] FATAL ") || line.startsWith("FATAL ")) return true;
+        }
+        return false;
     }
 
     /** The lines the host and the launcher write when the game crashes (ExitNotice reads the same) */
