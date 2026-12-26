@@ -434,7 +434,7 @@ public final class CheatsPage {
             File pack = g.packDir == null || g.packDir.isEmpty() ? null : new File(g.packDir);
             File game = g.gameDir == null || g.gameDir.isEmpty() ? null : new File(g.gameDir);
             if (pack == null || !new File(pack, "pack.tsv").isFile()) return null;
-            return ModStore.gameDir(ModRuntime.modsRoot(ModRuntime.home(c, g.titleId, game, pack.getParentFile())), g.titleId);
+            return ModStore.gameDir(ModRuntime.modsRoot(ModRuntime.home(c, g.titleId, game, pack.getParentFile()), g.titleId), g.titleId);
         } catch (RuntimeException e) {
             return null;
         }

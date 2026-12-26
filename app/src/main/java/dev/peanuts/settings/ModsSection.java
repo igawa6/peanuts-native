@@ -321,9 +321,9 @@ public final class ModsSection {
         List<ModStore.Mod> mods = ModRuntime.mods(home, titleId);
         boolean deleting = titleId.equals(deleteTitle), importing = titleId.equals(importTitle) || deleting;   // either: the list's switches and bins wait
         // what an install or a delete left when the app ended in the middle of it: once per run, and never while one goes on (its folders are what a sweep looks for)
-        if (deleteTitle == null && importTitle == null && SWEPT.add(home.getPath())) {
+        File root = ModRuntime.modsRoot(home, titleId);
+        if (deleteTitle == null && importTitle == null && SWEPT.add(root.getPath())) {
             android.content.Context app = a.getApplicationContext();
-            File root = ModRuntime.modsRoot(home);
             new Thread(() -> { ModStore.sweepDeleted(root, titleId); if (mergeCopies(app, root, titleId)) MAIN.post(() -> { renderCurrent(); if (listChanged != null) listChanged.run(); }); }, "peanuts-mod-sweep").start();
         }
         if (importTitle == null && SWEPT.add("the app's cache")) ModImportUi.sweepStaging(a);
@@ -342,7 +342,7 @@ public final class ModsSection {
             if (kit != null) body.addView(kit, SectionUi.lp(0, 0));
         }
         View get = dev.peanuts.ui.ModCatalogUi.row(a, (value, tap) -> icon(ui.setting("", "Get mods", value, tap), "download"), titleId, gameName, game == null ? null : game.getPath(),
-                pack.getPath(), ModStore.gameDir(ModRuntime.modsRoot(home), titleId), importTitle == null && deleteTitle == null);   // the catalogue's mods for this game
+                pack.getPath(), ModStore.gameDir(ModRuntime.modsRoot(home, titleId), titleId), importTitle == null && deleteTitle == null);   // the catalogue's mods for this game
         if (get != null) body.addView(get, SectionUi.lp(0, 0));
         if (titleId.equals(importTitle)) body.addView(changeName == null ? ui.setting("📥", "Installing a mod", importText, null)
                 : icon(ui.setting("", changeName, importText, null), "kit"), SectionUi.lp(0, 0));
@@ -459,7 +459,7 @@ public final class ModsSection {
         b.setEnabled(false);   // until this write lands: a quick second flip wrote beside it, and whichever landed last won, maybe not the last flip
         new Thread(() -> {
             String err = null;
-            try { ModStore.setEnabled(ModRuntime.modsRoot(home), titleId, m.dir.getName(), on); } catch (IOException e) { err = e.getMessage(); }
+            try { ModStore.setEnabled(ModRuntime.modsRoot(home, titleId), titleId, m.dir.getName(), on); } catch (IOException e) { err = e.getMessage(); }
             final String ferr = err;
             MAIN.post(() -> {
                 b.setEnabled(true);
@@ -519,7 +519,7 @@ public final class ModsSection {
     private void setOrder(List<String> folders) {
         new Thread(() -> {
             String err = null, was = ModStore.variantId(titleId, ModStore.enabledCodeMods(ModRuntime.mods(home, titleId)));
-            try { ModStore.setOrder(ModRuntime.modsRoot(home), titleId, folders); } catch (IOException e) { err = e.getMessage(); }
+            try { ModStore.setOrder(ModRuntime.modsRoot(home, titleId), titleId, folders); } catch (IOException e) { err = e.getMessage(); }
             boolean code = !Objects.equals(was, ModStore.variantId(titleId, ModStore.enabledCodeMods(ModRuntime.mods(home, titleId))));
             final String ferr = err;
             MAIN.post(() -> {
@@ -551,7 +551,7 @@ public final class ModsSection {
         if (code && titleId.equals(buildTitle)) { message("Delete this mod", gameName + " is being built with its mods now. Delete " + m.name + " when the build has ended."); return; }
         deleteTitle = titleId; deleteName = m.name; deleteText = "Counting its files…"; deletePct = -1;
         renderCurrent();
-        File root = ModRuntime.modsRoot(home), gameHome = home;
+        File root = ModRuntime.modsRoot(home, titleId), gameHome = home;
         String id = titleId, folder = m.dir.getName(), name = m.name;
         android.content.Context app = a.getApplicationContext();
         ModsSection self = this;
@@ -568,7 +568,7 @@ public final class ModsSection {
             final String ferr = err;
             MAIN.post(() -> {
                 deleteTitle = null; deleteName = null; deleteText = null; deletePct = -1;
-                if (ferr != null) SWEPT.remove(gameHome.getPath());   // so that the page's next opening looks for what is left, as the message below says
+                if (ferr != null) SWEPT.remove(root.getPath());   // so that the page's next opening looks for what is left, as the message below says
                 if (ferr != null) android.util.Log.w("peanuts", "mods: delete of " + name + ": " + ferr);
                 if (current != null && ferr != null) dev.peanuts.ui.Feel.refused(current.a);
                 if (current != null && ferr != null) current.message("Delete failed", name + ": " + ferr + "\n\nWhat is left of it is removed the next time this page is opened.");
@@ -588,7 +588,7 @@ public final class ModsSection {
      */
     private static void sweepVariants(android.content.Context c, String titleId, File home) {
         try {
-            if (!ModRuntime.modsRoot(home).isDirectory()) return;
+            if (!ModRuntime.modsRoot(home, titleId).isDirectory()) return;
             java.util.Set<String> keep = ModStore.reachableVariantIds(titleId, ModRuntime.mods(home, titleId));
             File files = c.getExternalFilesDir(null);   // the app's packs/<id>, as dev.peanuts.app.AppStorage.pack (its root and packs are not public)
             int n = ModdedBuild.sweepVariants(titleId, keep, new File(files != null ? files : c.getFilesDir(), "packs"), dev.peanuts.PeanutsPrefs.buildGameDir(c, titleId), home);
@@ -618,13 +618,13 @@ public final class ModsSection {
     /** The folder picker's result. a: the activity that got it (the one the pick was started in may have been made again meanwhile) */
     public static void pickedFolder(Activity a, Uri tree) {
         ModsSection s = startImport();
-        if (s != null) ModImportUi.importFolder(a, tree, ModRuntime.modsRoot(s.home), s.titleId, null, ModdedBuild.buildIds(s.pack), s.gameFiles(), ModsSection::importProgress, (ok, message) -> importDone(a, s, ok, message));
+        if (s != null) ModImportUi.importFolder(a, tree, ModRuntime.modsRoot(s.home, s.titleId), s.titleId, null, ModdedBuild.buildIds(s.pack), s.gameFiles(), ModsSection::importProgress, (ok, message) -> importDone(a, s, ok, message));
     }
 
     /** The zip picker's result; displayName: the picked file's name, the mod's name when its layout has none */
     public static void pickedZip(Activity a, Uri doc, String displayName) {
         ModsSection s = startImport();
-        if (s != null) ModImportUi.importZip(a, doc, ModRuntime.modsRoot(s.home), s.titleId, displayName, ModdedBuild.buildIds(s.pack), s.gameFiles(), ModsSection::importProgress, (ok, message) -> importDone(a, s, ok, message));
+        if (s != null) ModImportUi.importZip(a, doc, ModRuntime.modsRoot(s.home, s.titleId), s.titleId, displayName, ModdedBuild.buildIds(s.pack), s.gameFiles(), ModsSection::importProgress, (ok, message) -> importDone(a, s, ok, message));
     }
 
     /**
@@ -640,7 +640,7 @@ public final class ModsSection {
         if (busy != null) return busy + " Nothing was added.";
         importTitle = titleId; importText = "Starting…";
         renderCurrent();
-        ModImportUi.importZipFile(a, zip, own, ModRuntime.modsRoot(s.home), titleId, displayName, ModdedBuild.buildIds(s.pack), s.gameFiles(),
+        ModImportUi.importZipFile(a, zip, own, ModRuntime.modsRoot(s.home, titleId), titleId, displayName, ModdedBuild.buildIds(s.pack), s.gameFiles(),
                 (d, t, n) -> { importProgress(d, t, n); progress.onProgress(d, t, n); }, new ModImportUi.Callback() {
                     @Override public void installed(File mod) { if (installed != null) installed.accept(mod); }
                     @Override public void onDone(boolean ok, String message) {

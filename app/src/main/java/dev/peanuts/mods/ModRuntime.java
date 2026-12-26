@@ -28,9 +28,65 @@ import java.util.List;
 public final class ModRuntime {
     private ModRuntime() {}
 
-    /** A game's mods folder: <game home>/mods, beside its .nup (owner, 2026-11-13: mods next to the game's build): <build folder>/<title ID>/mods for a
-     *  game in a build folder, <game folder>/<Name>/mods beside the .nup and <title ID>-work otherwise */
+    /** Shared mods parent under a game home: <game home>/mods. Per-game operations use {@link #modsRoot(File, String)} so games sharing a folder do not share mods. */
     public static File modsRoot(File gameHome) { return new File(gameHome, "mods"); }
+
+    /**
+     * A game's own mods folder: {@code <game home>/mods/<TITLE ID>} (issue #3565). Multiple .nup or plaintext NSP files in one games folder,
+     * copied .nup files in app storage, collection .nup titles and unbuilt games in packs/ share a {@code gameHome}, so scoping under the title ID
+     * keeps each game's mods isolated. When {@code gameHome} belongs to a single game and still holds legacy flat mods directly under {@code mods/},
+     * they are moved into {@code mods/<TITLE ID>/} once.
+     */
+    public static File modsRoot(File gameHome, String titleId) {
+        File base = modsRoot(gameHome);
+        String id = titleId == null ? "" : titleId.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!id.matches("[0-9A-F]{16}")) return base;
+        File dir = new File(base, id);
+        migrateLegacyMods(gameHome, base, dir, id);
+        return dir;
+    }
+
+    /** True when {@code gameHome} unambiguously belongs to {@code titleId} alone (never a shared folder of multiple games or packs/). */
+    static boolean singleGameHome(File gameHome, String titleId) {
+        if (gameHome == null || !gameHome.isDirectory()) return false;
+        if (titleId != null && gameHome.getName().equalsIgnoreCase(titleId)) return true;
+        File parent = gameHome.getParentFile();
+        if (parent != null && "picked".equals(parent.getName())) return true;
+        File[] entries = gameHome.listFiles();
+        if (entries == null) return false;
+        int games = 0;
+        boolean hasDirect = false, hasDump = false;
+        for (File f : entries) {
+            if (f.isFile()) {
+                String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+                if (n.endsWith(".nup") || n.endsWith(".nsp") || n.endsWith(".xci") || n.endsWith(".nsz") || n.endsWith(".xcz")) games++;
+            } else if (f.isDirectory()) {
+                String n = f.getName();
+                if ("direct".equals(n) && dev.peanuts.build.NspDirect.isDirect(f)) hasDirect = true;
+                else if ("base".equals(n) || "exefs".equals(n) || "romfs".equals(n)) hasDump = true;
+            }
+        }
+        if ((hasDirect || hasDump) && games == 0) return true;
+        return games == 1 && !hasDirect;
+    }
+
+    /** Moves legacy flat mods ({@code <game home>/mods/<Mod>/mod.json}) into {@code <game home>/mods/<TITLE ID>/} when {@code gameHome} holds one game. */
+    static int migrateLegacyMods(File gameHome, File base, File target, String id) {
+        if (!base.isDirectory() || !singleGameHome(gameHome, id)) return 0;
+        File[] kids = base.listFiles();
+        if (kids == null) return 0;
+        List<File> legacy = new java.util.ArrayList<>();
+        for (File k : kids) {
+            if (k.isDirectory() && !k.getName().equalsIgnoreCase(id) && new File(k, "mod.json").isFile()) legacy.add(k);
+        }
+        if (legacy.isEmpty() || (!target.isDirectory() && !target.mkdirs())) return 0;
+        int moved = 0;
+        for (File k : legacy) {
+            File dst = new File(target, k.getName());
+            if (!dst.exists() && k.renameTo(dst)) moved++;
+        }
+        return moved;
+    }
 
     /** Pure home selection for {@link #home}: uses {@code NspDirect.gameHome(builtGame)} when the built game exists or is a picked-.nup stand-in
      *  (whose path is never created on disk by design, PickedNup/PickedPath), matching GameActivity, MainActivity, CheatsBridge and LocalStart */
@@ -77,10 +133,11 @@ public final class ModRuntime {
      *  it, and is no mod while it cannot be ({@link PortInstall#settle}) */
     public static List<ModStore.Mod> mods(File gameHome, String titleId) {
         if (gameHome == null) return new java.util.ArrayList<>();
-        List<ModStore.Mod> l = ModStore.list(modsRoot(gameHome), titleId);
+        File root = modsRoot(gameHome, titleId);
+        List<ModStore.Mod> l = ModStore.list(root, titleId);
         boolean changed = false;
         for (ModStore.Mod m : l) changed |= PortInstall.settle(m.dir);
-        if (changed) l = ModStore.list(modsRoot(gameHome), titleId);
+        if (changed) l = ModStore.list(root, titleId);
         l.removeIf(m -> PortInstall.pending(m.dir));
         return l;
     }

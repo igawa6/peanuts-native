@@ -104,7 +104,78 @@ public final class ModRuntimeHomeTest {
         new File(withDirect, "direct").mkdirs();
         new File(withDirect, "direct/nsp-direct.tsv").createNewFile();
         check(!ModRuntime.adoptMods(withDirect, new File(root, "app/picked/2222222222222222")), "a direct NSP keeps its mods");
+
+        // 8. Per-game mod isolation when multiple games share one gameHome (issue #3565)
+        String MK8 = "0100152000022000", TOTK = "0100F2C0115B6000";
+        File shared = new File(root, "shared_games");
+        shared.mkdirs();
+        new File(shared, "MK8.nup").createNewFile();
+        new File(shared, "TotK.nup").createNewFile();
+        File mk8Root = ModRuntime.modsRoot(shared, MK8);
+        File totkRoot = ModRuntime.modsRoot(shared, TOTK);
+        check(mk8Root.equals(new File(shared, "mods/" + MK8)), "MK8 gets its own title-ID mods folder");
+        check(totkRoot.equals(new File(shared, "mods/" + TOTK)), "TotK gets its own title-ID mods folder");
+        makeMod(mk8Root, "CTGP", true);
+        check(ModRuntime.mods(shared, MK8).size() == 1, "MK8 sees its own mod");
+        check(ModRuntime.mods(shared, TOTK).isEmpty(), "TotK does not see MK8's mod");
+        check(ModRuntime.romfsOverlayEnv(null, shared, MK8, null, null) != null, "MK8 launch gets its overlay");
+        check(ModRuntime.romfsOverlayEnv(null, shared, TOTK, null, null) == null, "TotK launch gets no overlay");
+
+        // 9. Ambiguous legacy flat mod in a shared folder (2+ games) is NOT migrated or applied to either game
+        makeMod(new File(shared, "mods"), "Ambiguous", true);
+        check(ModRuntime.mods(shared, MK8).size() == 1, "shared legacy mod is not applied to MK8");
+        check(ModRuntime.mods(shared, TOTK).isEmpty(), "shared legacy mod is not applied to TotK");
+        check(new File(shared, "mods/Ambiguous/mod.json").isFile(), "shared legacy mod stays untouched");
+
+        // 10. Legacy flat mods in a dedicated single-game folder migrate once into mods/<TITLE_ID>/
+        File singleBuild = new File(root, "builds/" + MK8);
+        singleBuild.mkdirs();
+        makeMod(new File(singleBuild, "mods"), "BuildMod", true);
+        check(ModRuntime.mods(singleBuild, MK8).size() == 1, "build folder legacy mod migrates");
+        check(new File(singleBuild, "mods/" + MK8 + "/BuildMod/mod.json").isFile(), "build folder mod moved under title ID");
+        check(!new File(singleBuild, "mods/BuildMod").exists(), "old build folder mod path gone");
+
+        File singleNupDir = new File(root, "single_nup");
+        singleNupDir.mkdirs();
+        new File(singleNupDir, "MK8.nup").createNewFile();
+        makeMod(new File(singleNupDir, "mods"), "NupMod", true);
+        check(ModRuntime.mods(singleNupDir, MK8).size() == 1, "single-.nup folder legacy mod migrates");
+        check(new File(singleNupDir, "mods/" + MK8 + "/NupMod/mod.json").isFile(), "single-.nup mod moved under title ID");
+
+        File singleDirect = new File(root, "single_direct");
+        new File(singleDirect, "direct").mkdirs();
+        new File(singleDirect, "direct/nsp-direct.tsv").createNewFile();
+        makeMod(new File(singleDirect, "mods"), "DirectMod", true);
+        check(ModRuntime.mods(singleDirect, MK8).size() == 1, "direct NSP folder legacy mod migrates");
+        check(new File(singleDirect, "mods/" + MK8 + "/DirectMod/mod.json").isFile(), "direct NSP mod moved under title ID");
+
+        File singlePicked = new File(root, "app/picked/abcdef0123456789");
+        singlePicked.mkdirs();
+        makeMod(new File(singlePicked, "mods"), "PickedMod", true);
+        check(ModRuntime.mods(singlePicked, MK8).size() == 1, "picked .nup folder legacy mod migrates");
+        check(new File(singlePicked, "mods/" + MK8 + "/PickedMod/mod.json").isFile(), "picked .nup mod moved under title ID");
+
+        File singleDump = new File(root, "single_dump");
+        new File(singleDump, "base").mkdirs();
+        makeMod(new File(singleDump, "mods"), "DumpMod", true);
+        check(ModRuntime.mods(singleDump, MK8).size() == 1, "folder dump legacy mod migrates");
+        check(new File(singleDump, "mods/" + MK8 + "/DumpMod/mod.json").isFile(), "folder dump mod moved under title ID");
+
+        File sharedPacks = new File(root, "shared_packs");
+        sharedPacks.mkdirs();
+        makeMod(new File(sharedPacks, "mods"), "PacksMod", true);
+        check(ModRuntime.mods(sharedPacks, MK8).isEmpty(), "empty/packs folder does not migrate legacy mods");
+        check(new File(sharedPacks, "mods/PacksMod/mod.json").isFile(), "packs legacy mod stays untouched");
         System.out.println("ok");
+    }
+
+    private static void makeMod(File root, String name, boolean enabled) throws Exception {
+        File dir = new File(root, name);
+        new File(dir, "romfs").mkdirs();
+        new File(dir, "romfs/file.bin").createNewFile();
+        ModStore.Mod m = new ModStore.Mod(dir);
+        m.name = name; m.version = "1"; m.enabled = enabled; m.order = 0; m.kind = ModStore.KIND_FILES;
+        ModStore.save(m);
     }
 }
 """
@@ -147,6 +218,13 @@ class ModRuntimeHomeWiringTest(unittest.TestCase):
         self.assertIn('static boolean is(Context c, File f)', picked)
         self.assertIn('dev.peanuts.app.PickedNup', runtime)
         self.assertIn('getDeclaredMethod("is", Context.class, File.class)', runtime)
+
+    def test_all_ui_callers_use_title_scoped_mods_root(self):
+        for rel in ('settings/ModsSection.java', 'mods/ModsTab.java', 'mods/CheatsPage.java'):
+            src = (JAVA / rel).read_text(encoding='utf-8')
+            self.assertIn('ModRuntime.modsRoot(', src, f'{rel} should use ModRuntime.modsRoot')
+            self.assertNotIn('ModRuntime.modsRoot(home)', src, f'{rel} must pass titleId to ModRuntime.modsRoot')
+            self.assertNotIn('ModRuntime.modsRoot(s.home)', src, f'{rel} must pass titleId to ModRuntime.modsRoot')
 
 
 if __name__ == '__main__':

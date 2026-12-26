@@ -175,7 +175,7 @@ public final class ModsTab {
 
     private static File modsRoot(Context c, String titleId, String gameDir, String packDir) {
         File pack = new File(packDir), game = gameDir == null || gameDir.isEmpty() ? null : new File(gameDir);
-        return ModRuntime.modsRoot(ModRuntime.home(c, titleId, game, pack.getParentFile()));
+        return ModRuntime.modsRoot(ModRuntime.home(c, titleId, game, pack.getParentFile()), titleId);
     }
 
     // ---- The tab ----
