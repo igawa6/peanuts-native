@@ -44,6 +44,7 @@ public final class SettingsSectionsJvmTest {
         eq("addons", SettingsSections.place("Update and DLC folder", "Library").icon);   // its own folder icon (pi_addons)
         eq("add", SettingsSections.place("Add folder", "Library").icon);
         eq("library/Space", SettingsSections.place("Storage", "System"));
+        eq("library/Home", SettingsSections.place("Hide unsupported games", "Library"));   // #3162
         eq("console/Keys and firmware", SettingsSections.place("Keys", "Library"));
         eq("console/Keys and firmware", SettingsSections.place("Firmware", "Library"));
         eq("console/Clock", SettingsSections.place("Time of day", "System"));
