@@ -75,6 +75,8 @@
 #define DM_GAME_PUSH_DESC_QCOM_OLD_OFF (g_profile.push_desc_qcom_old_off)   // game.tsv push_desc_qcom_old off (vka_pso.c layout_slow)
 #define DM_GAME_AVC_LOW_LATENCY (g_profile.avc_low_latency)   // game.tsv avc_low_latency (movie_avc_android.c)
 #define DM_GAME_MOVIE_NV12_COLORSPACE ((int)g_profile.movie_nv12_colorspace)   // game.tsv movie_nv12_colorspace (hle_movie.c)
+#define DM_GAME_MOVIE_VIDEO_OUTPUTS ((int)g_profile.movie_video_outputs)   // game.tsv movie_video_outputs, 0 = the host's count (hle_movie.c)
+#define DM_GAME_MOVIE_EOS_LAST ((int)g_profile.movie_eos_last)   // game.tsv movie_eos_time last (hle_movie.c md_eos_pts)
 #define DM_GAME_SB_GW (g_profile.sb_gw)   // game.tsv sb_gw on (vka_draw.c stage_writes)
 #define DM_GAME_IMAGE_RAW32 (g_profile.image_raw32)   // profile image_raw32 (vka_tex_desc.c id_view)
 #define DM_GAME_TBUF_COPY_OFF (g_profile.tbuf_copy_off)   // game.tsv tbuf_copy off (vka_draw.c tbuf_view)
