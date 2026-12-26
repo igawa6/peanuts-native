@@ -1,5 +1,5 @@
 // guest_layout.h: the alias region's size and the block's (hle_svc.c mem_init_once) for the profile's mem_reserve / mem_alias, its address_space, the platform and DM_ALIAS_SIZE.
-// The heap and stack regions must stay as the profile has them whatever the alias region becomes: block - 256 MB - alias - stack is the same before and after
+// The heap region must stay as the profile has it whatever the alias and stack regions become: block - 256 MB - alias - stack is the same before and after
 #include "../guest_layout.h"
 #include <stdio.h>
 
@@ -42,6 +42,14 @@ int main(void) {
     CHECK(guest_alias(0x140000000, 0x118000000, 39, 0, "0x8000000", pg).from == GL_BAD_ENV);
     CHECK(guest_alias(0x140000000, 0x118000000, 39, 0, "0x10001000", pg).from == GL_BAD_ENV);
     CHECK(guest_alias(0x140000000, 0x118000000, 39, 0, "0x10001000", 0x1000).from == GL_ENV);
+
+    // the stack region: the Switch's 2 GB over the profile's 256 MB or 640 MB, a larger one kept, and DM_STACK_SIZE for one run (the old size again for an A/B run)
+    CHECK(guest_stack(STACK, NULL, pg) == GB(2) && guest_stack(0x28000000, "", pg) == GB(2) && guest_stack(GB(2), NULL, pg) == GB(2) && guest_stack(GB(3), NULL, pg) == GB(3));
+    CHECK(guest_stack(STACK, "0x10000000", pg) == STACK && guest_stack(GB(3), "0x80000000", pg) == GB(2));
+    CHECK(!guest_stack(STACK, "0x8000000", pg) && !guest_stack(STACK, "0x10001000", pg) && guest_stack(STACK, "0x10001000", 0x1000) == 0x10001000 && !guest_stack(STACK, "x", pg));
+    // and the heap region stays the profile's with both widened, as mem_init_once adds them
+    r = guest_alias(0x140000000, 0x118000000, 39, 0, NULL, pg);
+    CHECK(r.reserve - STACK + guest_stack(STACK, NULL, pg) - 0x10000000 - r.alias - guest_stack(STACK, NULL, pg) == heap_of(0x140000000, 0x118000000));
 
     // The guard is the last writable word before the key page. A different guard or either bound excludes this layout.
     uint64_t image[14] = { [11] = 0x8000, [12] = 0x80004, [13] = 4 };

@@ -3,13 +3,15 @@
 // NPDM's address space type) the same size, reserved without commit: only address space grows, the application pool still bounds what is mapped (mem_map_limit), and the heap
 // and stack regions stay as the profile has them (the block grows by the difference). A profile without the key keeps its own mem_alias, as before. iOS keeps the profile's size
 // (a single reservation there is at most about 6 GB). DM_ALIAS_SIZE=<bytes> sets the size for one run over both, on every platform (at least 256 MB, whole host pages).
+// The stack region, where nn::os puts every thread's stack at a random address, is the Switch's 2 GB in every game (guest_stack); mem_stack counts only when it is larger.
 // Pure, so that the unit test (tests/t_guest_layout.c) checks it without a game or a platform
 #pragma once
 #include <stdint.h>
 #include <stdlib.h>
 
 #define GL_SWITCH_ALIAS_39 UINT64_C(0x1000000000)   // Horizon's alias region in a 39-bit address space: 64 GB
-#define GL_ALIAS_MIN UINT64_C(0x10000000)           // DM_ALIAS_SIZE's floor, 256 MB
+#define GL_ALIAS_MIN UINT64_C(0x10000000)           // DM_ALIAS_SIZE's and DM_STACK_SIZE's floor, 256 MB
+#define GL_SWITCH_STACK UINT64_C(0x80000000)        // Horizon's stack region: 2 GB with a 39-bit address space; with a 36-bit one 128 MB less, shared with the code
 
 enum { GL_PROFILE, GL_SWITCH, GL_ENV, GL_BAD_ENV };   // where the size comes from (GL_BAD_ENV: DM_ALIAS_SIZE is not a size the host can use; the caller stops)
 typedef struct { uint64_t alias, reserve; int from; } guest_alias_t;
@@ -27,6 +29,17 @@ static inline guest_alias_t guest_alias(uint64_t reserve, uint64_t profile_alias
     }
     r.reserve = reserve - profile_alias + r.alias;
     return r;
+}
+
+// The stack region's size for the profile's mem_stack and DM_STACK_SIZE (one run's own size, NULL or empty: not set); 0: DM_STACK_SIZE is not a size the host can use. The SDK
+// tries 512 random addresses for a new stack and aborts when each one meets a stack or its guard pages, so a region smaller than the Switch's ends a game that starts threads
+// for long enough. Address space only: a stack's pages are the game's own, mapped there
+static inline uint64_t guest_stack(uint64_t profile_stack, const char *env, uint64_t pg) {
+    if (env && *env) {
+        uint64_t v = (uint64_t)strtoull(env, NULL, 0);
+        return v < GL_ALIAS_MIN || (v & (pg - 1)) ? 0 : v;
+    }
+    return profile_stack > GL_SWITCH_STACK ? profile_stack : GL_SWITCH_STACK;
 }
 
 // SDK 0.12.17 constructs the stack allocator at resource manager + 0x40 in nnosInitialize. Its byte range is
