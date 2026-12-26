@@ -87,6 +87,8 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_nvn_progkeys
 # A BindProgram record's own copy of the program and its keys (nvn_progsnap.h)
 	$(B)/t_nvn_progsnap
+# CopyCommands: a copied record's textures are its own copies (nvn_capture.c cap_rec_moved)
+	$(B)/t_nvn_copycmd
 	$(B)/t_android_t2tpath
 	$(B)/t_android_imgstore_dc
 	$(B)/t_android_cmdhandle
@@ -624,6 +626,10 @@ run: $(B)/t_nvn_progkeys
 $(B)/t_nvn_progsnap: t_nvn_progsnap.c ../../gfx/nvn/nvn_progsnap.h ../../gfx/nvn/nvn_obj.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I../../gfx/nvn/include -o $@ t_nvn_progsnap.c
 run: $(B)/t_nvn_progsnap
+# CopyCommands: the game may record over the source as soon as the copy is made, so a copied record's textures name the copies in the copy, not the source's
+$(B)/t_nvn_copycmd: t_nvn_copycmd.c ../../gfx/nvn/nvn_capture.c ../../gfx/nvn/nvn_capture.h ../../gfx/nvn/nvn_progsnap.h ../../gfx/nvn/nvn_obj.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I../../gfx/nvn/include -o $@ t_nvn_copycmd.c
+run: $(B)/t_nvn_copycmd
 # A scaled texture copy is a blit only into a blit destination; a depth one into a format that is none is a draw (vka_t2tpath.h; vka_exec.c copy_t2t)
 $(B)/t_android_t2tpath: t_android_t2tpath.c $(VKA)/vka_t2tpath.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_t2tpath.c
