@@ -104,7 +104,7 @@ void vka_draw_sub_begin(VkCommandBuffer cb, unsigned slot) {
     { void vka_mem_rec_thread(void); vka_mem_rec_thread(); }   // the address lookups' cache outside TLS for the recording thread (vka_mem.c)
     drv_memo_reset();   // the last submission's scratch spans go with its fence
     tbc_reset();   // so do the copies of read-only texel buffers (tbuf_view)
-    if ((g_tbs_on = VKA_ENV("DM_VK_TBUF_STATIC", 1) != 0)) g_tbs_sub++;   // static texel buffers look at each range once a submission (tbuf_static); live, from this submission
+    if ((g_tbs_on = VKA_ENV("DM_VK_TBUF_STATIC", 1))) g_tbs_sub++;   // static texel buffers look at each range once a submission (tbuf_static); live, from this submission
     g_prof_all = VKA_ENV("DM_VK_PROF", 0) != 0; g_prof = g_prof_all; g_prof_every = VKA_ENV("DM_VK_PACE_LOG", 5000) > 0 ? VKA_ENV("DM_VK_PACE_PROF", 16) : 0; g_dyn_filter = VKA_ENV("DM_VK_DYN_FILTER", !V.qcom_old); g_pass_keep = VKA_ENV("DM_VK_PASS_KEEP", 1); g_vb_filter = VKA_ENV("DM_VK_VB_FILTER", 1); g_inst_on = VKA_ENV("DM_VK_INSTANCE", 0);   // live: from this submission; !V.qcom_old
     g_vin_skip = VKA_ENV("DM_VK_VIN_SKIP", 1);
     g_vattr_clear = VKA_ENV("DM_VK_VATTR_CLEAR", 1);
@@ -1468,7 +1468,7 @@ typedef struct { uint64_t addr, n, fence, seq; VkFormat f; VkBufferView v; } tbc
 enum { TBC_CAP = 1024, TBC_MASK = TBC_CAP - 1, TBC_MAX = 768 };   // open-addressed submission copy cache (64 direct-mapped thrashed >2,000 copies/frame in Hogwarts Legacy Hogsmeade)
 static tbc_ent g_tbc[TBC_CAP]; static unsigned g_tbc_n;
 static uint64_t g_tbc_copies, g_tbc_hits, g_tbc_bytes, g_tbv_made, g_tbv_restarts;
-static uint64_t g_tbs_place, g_tbs_static, g_tbs_back, g_tbs_dyn, g_tbs_gpu;   // static texel buffers (tbuf_static): bindings viewed in place, ranges found static, sent back, found refilled, GPU writes seen
+static uint64_t g_tbs_place, g_tbs_static, g_tbs_back, g_tbs_dyn, g_tbs_again, g_tbs_gpu;   // static texel buffers (tbuf_static): bindings viewed in place, ranges found static, sent back, found refilled, watched again, GPU writes seen
 enum { TBS_CAP = 8192, TBS_MAX = 7168 };
 static vktb_static g_tbs_e[TBS_CAP];
 static vktb_stable g_tbs = {g_tbs_e, TBS_CAP, TBS_MAX, 0, 0, 0, 0, 0};   // the ranges watched (vka_tbuf.h vktb_static_get)
@@ -1478,14 +1478,14 @@ void vka_tbuf_stats(char *b, size_t n, double frames) {   // since the last line
              (g_tbv_made - m0) / frames, (g_tbv_restarts - r0) / frames, (g_tbc_copies - c0) / frames, (g_tbc_bytes - b0) / frames / 1e6, (g_tbc_hits - h0) / frames);
     // DM_VK_TBUF_STATIC's own figures, once it has watched a range (the A/B's line: in place instead of copied, and the ranges sent back to copies)
     if ((g_tbs.n || g_tbs.rebuilds) && k > 0 && (size_t)k < n)
-        snprintf(b + k, n - (size_t)k, "; tbuf static: %.1f bindings in place, %u ranges watched, %llu static, %llu back to copies after a CPU or GPU write, %llu refilled (copied), %llu GPU writes seen, %llu not watched (table full), table rebuilt %llu times (%llu ranges dropped)",
-                 (g_tbs_place - p0) / frames, g_tbs.n, (unsigned long long)g_tbs_static, (unsigned long long)g_tbs_back, (unsigned long long)g_tbs_dyn, (unsigned long long)g_tbs_gpu,
+        snprintf(b + k, n - (size_t)k, "; tbuf static: %.1f bindings in place, %u ranges watched, %llu static, %llu back to copies after a CPU or GPU write, %llu refilled (copied), %llu watched again after a hold, %llu GPU writes seen, %llu not watched (table full), table rebuilt %llu times (%llu ranges dropped)",
+                 (g_tbs_place - p0) / frames, g_tbs.n, (unsigned long long)g_tbs_static, (unsigned long long)g_tbs_back, (unsigned long long)g_tbs_dyn, (unsigned long long)g_tbs_again, (unsigned long long)g_tbs_gpu,
                  (unsigned long long)g_tbs.full, (unsigned long long)g_tbs.rebuilds, (unsigned long long)g_tbs.dropped);
     c0 = g_tbc_copies; h0 = g_tbc_hits; b0 = g_tbc_bytes; m0 = g_tbv_made; r0 = g_tbv_restarts; p0 = g_tbs_place;
 }
 // static texel buffers (DM_VK_TBUF_STATIC, live, default 1 for every game since the owner decision of 2026-12-07, 0 the old copies; vka_tbuf.h vktb_static_step2). A read-only texel buffer tbuf_view would copy although it can be
 // viewed in place is watched with the dirty tracker; once neither the CPU nor the GPU has written it for VKTS_QUIET submissions it is viewed in place, until a write sends
-// it back to copies for good. The table is the recording thread's (as g_tbc), rebuilt without stale and refilled ranges when full (vktb_static_get)
+// it back to copies for a while (vktb_static_again; DM_VK_TBUF_STATIC=2: for good). The table is the recording thread's (as g_tbc), rebuilt without stale and refilled ranges when full (vktb_static_get)
 static void tbs_protect(vktb_static *e) { e->stamp = nvn_dirty_now(); nvn_dirty_protect((const void *)(uintptr_t)e->addr, (size_t)e->n); }   // stamp, then protect (nvn_dirty.h)
 static void tbs_note(const vktb_static *e, const char *what) {
     static _Atomic int nl; if (atomic_fetch_add(&nl, 1) >= 24) return;
@@ -1500,6 +1500,7 @@ static int tbuf_static(uint64_t addr, uint64_t n) {   // 1 = view it in place
     // (vka_tex_gw_since), and inline updates deferred and not yet in guest memory (UB.q, flushed at the pass's end). The CPU's dirty tracker sees none of them; a range
     // the GPU writes is not static and keeps its copy, as before (a write done before its next binding is in the memory the view would read, in GPU order)
     uint64_t gs = vka_tex_gw_seq();
+    if (!fresh && g_tbs_on != 2 && vktb_static_again(e, g_tbs_sub)) { fresh = 1; g_tbs_again++; }   // sent to copies a while ago: watched as a new range is
     if (fresh) { e->gseq = gs; tbs_protect(e); return 0; }
     int gpu = vka_tex_gw_since(addr, n, e->gseq) || (UB.q.n && ub_overlaps(addr, n));
     e->gseq = gs;
@@ -1510,8 +1511,8 @@ static int tbuf_static(uint64_t addr, uint64_t n) {   // 1 = view it in place
     if (protect) tbs_protect(e);
     if (e->state != was) {
         if (e->state == VKTS_STATIC) { g_tbs_static++; tbs_note(e, "has not been written by the CPU or the GPU for 8 submissions: viewed in place"); }
-        else if (was == VKTS_STATIC) { g_tbs_back++; tbs_note(e, gpu ? "was written by the GPU after it was found static: copied again for good" : "was written by the CPU after it was found static: copied again for good"); }
-        else { g_tbs_dyn++; tbs_note(e, "is refilled: copied for good, no longer watched"); }
+        else if (was == VKTS_STATIC) { g_tbs_back++; tbs_note(e, gpu ? "was written by the GPU after it was found static: copied again" : "was written by the CPU after it was found static: copied again"); }
+        else { g_tbs_dyn++; tbs_note(e, "is refilled: copied, not watched for a while"); }
     }
     if (place) g_tbs_place++;
     return place;

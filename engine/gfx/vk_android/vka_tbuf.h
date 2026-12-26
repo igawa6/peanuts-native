@@ -81,16 +81,31 @@ static inline int vka_tbuf_copy_live(uint64_t made_sub, uint64_t cur_sub) { retu
 // for every submission. The copy (DM_VK_TBUF_COPY) is there for buffers the game refills for its next frame while the GPU still reads this one (Octopath Traveler 0's
 // boost particles); Hogwarts Legacy binds over 1,600 static skinning buffers a frame, whose copies cost 4-5 ms of replay CPU (a profile can still force in-place views with tbuf_copy off).
 // Each copied range is watched with the dirty tracker (nvn_dirty.c: its pages write-protected, a CPU write stamps them): a range with no CPU write over VKTS_QUIET
-// submissions in a row is static and viewed in place; a CPU write seen after that sends it back to copies for good (the worst case is that one write racing one frame
-// the GPU reads); a range written VKTS_WRITES times while watched is refilled, copied for good and no longer protected (no page faults for the game's refills)
+// submissions in a row is static and viewed in place; a CPU write seen after that sends it back to copies (the worst case is that one write racing one frame
+// the GPU reads); a range written VKTS_WRITES times while watched is refilled, copied and no longer protected (no page faults for the game's refills).
+// Neither is for good. A stamp says that a page of the range may have been written, once: a neighbour's bytes in its first or last page, the tracker letting go of its
+// protections (nvn_dirty_hold, nvn_dirty_release_all), or an area loaded over it. DRAGON QUEST III HD-2D had 1,132 ranges sent back like that by its second area, and 279
+// copies of them, 194 MB, made in every frame of a still picture. So a range sent to copies is watched again after VKTS_HOLD submissions, twice as many each time (at most
+// VKTS_HOLD << VKTS_HOLDS), and then needs VKTS_REQUIET quiet ones; one write in between sends it back. A buffer the game refills costs one page fault a hold
 enum { VKTS_WATCH, VKTS_STATIC, VKTS_DYNAMIC };
 #define VKTS_QUIET 8
 #define VKTS_WRITES 4
+#define VKTS_HOLD 128
+#define VKTS_HOLDS 6
+#define VKTS_REQUIET 64
 // gseq: the GPU writes' sequence number at its last binding (vka_tex_gw.c vka_tex_gw_seq): a GPU write recorded since then over the range counts as a write (vka_draw.c tbuf_static)
-typedef struct { uint64_t addr, n, stamp, sub, gseq; uint16_t quiet; uint8_t writes, state; } vktb_static;
+// sent: the submission that sent it to copies last; back: how many times it was sent there (0 = never)
+typedef struct { uint64_t addr, n, stamp, sub, gseq, sent; uint16_t quiet; uint8_t writes, state, back; } vktb_static;
 // A range seen for the first time in submission sub: watched from now on. 1 = the caller stamps it and protects its pages
 static inline int vktb_static_start(vktb_static *e, uint64_t addr, uint64_t n, uint64_t sub) {
-    e->addr = addr; e->n = n; e->stamp = 0; e->sub = sub; e->gseq = 0; e->quiet = 0; e->writes = 0; e->state = VKTS_WATCH;
+    e->addr = addr; e->n = n; e->stamp = 0; e->sub = sub; e->gseq = 0; e->sent = 0; e->quiet = 0; e->writes = 0; e->state = VKTS_WATCH; e->back = 0;
+    return 1;
+}
+static inline int vktb_static_send_back(vktb_static *e, uint64_t sub) { e->state = VKTS_DYNAMIC; e->sent = sub; if (e->back <= VKTS_HOLDS) e->back++; return 0; }   // (0: copied)
+// A range sent to copies, bound in submission sub: 1 = its hold is over and it is watched again from now on, copied meanwhile: the caller stamps it and protects its pages
+static inline int vktb_static_again(vktb_static *e, uint64_t sub) {
+    if (e->state != VKTS_DYNAMIC || sub - e->sent < (uint64_t)VKTS_HOLD << (e->back ? e->back - 1 : 0)) return 0;
+    e->state = VKTS_WATCH; e->sub = sub; e->quiet = 0; e->writes = VKTS_WRITES - 1;
     return 1;
 }
 // The range bound again in submission sub; wrote: the CPU wrote it since its stamp (nvn_dirty_since; an untracked range counts as written). Looked at once a submission:
@@ -102,10 +117,10 @@ static inline int vktb_static_step2(vktb_static *e, uint64_t sub, int wrote, int
     if (e->sub == sub && !gpu) return e->state == VKTS_STATIC;
     e->sub = sub; wrote |= gpu;
     switch (e->state) {
-    case VKTS_STATIC: if (wrote) { e->state = VKTS_DYNAMIC; return 0; } return 1;
+    case VKTS_STATIC: return wrote ? vktb_static_send_back(e, sub) : 1;
     case VKTS_WATCH:
-        if (wrote) { e->quiet = 0; if (++e->writes >= VKTS_WRITES) { e->state = VKTS_DYNAMIC; return 0; } *protect = 1; return 0; }
-        if (++e->quiet >= VKTS_QUIET) { e->state = VKTS_STATIC; return 1; }
+        if (wrote) { e->quiet = 0; if (++e->writes >= VKTS_WRITES) return vktb_static_send_back(e, sub); *protect = 1; return 0; }
+        if (++e->quiet >= (e->back ? VKTS_REQUIET : VKTS_QUIET)) { e->state = VKTS_STATIC; return 1; }
         return 0;
     default: return 0;
     }
