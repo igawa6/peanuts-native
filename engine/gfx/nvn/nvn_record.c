@@ -196,14 +196,29 @@ NVN(nvnCommandBufferBindStorageBuffer, void, NVNcommandBuffer *c, NVNshaderStage
 NVN(nvnCommandBufferBindStorageBuffers, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNbufferRange *rg) {
     for (int i = 0; i < n; i++) { ssbo_slot_check(st, first + i); shp_bind(SHK_SSBO, rg[i].address, rg[i].size); *REC(c, OP_BIND_SSBO, p_bind_buf) = (p_bind_buf){st, first + i, rg[i].address, rg[i].size}; }
 }
-static p_bind_handles *bind_handles(NVNcommandBuffer *c, int op, int st, int first, int n, const uint64_t *h) {
-    if (n < 0 || n > 32) { LOG("[RED] bind handle count %d", n); return NULL; }
+static p_bind_handles *bind_handles_one(NVNcommandBuffer *c, int op, int st, int first, int n, const uint64_t *h) {   // one 32-handle record (split by bind_handles below)
     p_bind_handles *r = RECN(c, op, p_bind_handles, h, n); r->stage = st; r->first = first; r->n = n; r->defer = 0; r->src = 0;
     // The driver writes each handle into the c2 table as a 32-bit word (texture ID in bits 0-19, sampler ID in bits 20-31), so the GPU never sees the upper half of the 64-bit handle.
     // EA SPORTS FC 27 binds separate textures with bit 32 set (0x1000001d1): read whole, its sampler ID was 4096, beyond any pool, where the GPU reads sampler 0
     for (int i = 0; i < n; i++) r->h[i] = (uint32_t)h[i];
     // no pool bases are added here: Vulkan resolves the original handles against the queue's pools at replay
     return r;
+}
+// NVN allows binding up to 128 handles in one call (MLB The Show 26 binds 119-121 at once); split into 32-handle records so p_bind_handles stays 280 bytes
+// The replay's tables (vka_bind.h): texture slots of a stage 0-255 (combined, then separate from NVN_SEPTEX_SLOT0), samplers 128, images 32. A bind past its table is clamped here, with a log line
+#define BIND_TEX_SLOTS (NVN_SEPTEX_SLOT0 + DMSH_C2_SEP_SLOTS)
+#define BIND_SAMP_SLOTS 128
+#define BIND_IMG_SLOTS 32
+static int bind_handles_clamp(int op, int st, int first, int n) {
+    int lim = op == OP_BIND_SAMP ? BIND_SAMP_SLOTS : op == OP_BIND_IMG ? BIND_IMG_SLOTS : BIND_TEX_SLOTS;
+    if (n >= 0 && first >= 0 && first + n <= lim) return n;
+    static _Atomic int nr;
+    if (atomic_fetch_add(&nr, 1) < 8) LOG("[RED] %s bind of stage %d first %d count %d: the host keeps %d, the part past it is dropped", op == OP_BIND_SAMP ? "sampler" : op == OP_BIND_IMG ? "image" : "texture", st, first, n, lim);
+    return n < 0 || first < 0 || first >= lim ? 0 : lim - first;
+}
+static void bind_handles(NVNcommandBuffer *c, int op, int st, int first, int n, const uint64_t *h) {
+    n = bind_handles_clamp(op, st, first, n);
+    for (int o = 0; o < n; o += 32) { int k = n - o > 32 ? 32 : n - o; bind_handles_one(c, op, st, first + o, k, h + o); }
 }
 // Image (writable texture): handle = texture pool index (GetImageHandle returns it as-is; RegisterImage writes the same table as RegisterTexture)
 NVN(nvnCommandBufferBindImages, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNimageHandle *h) {
@@ -547,8 +562,12 @@ NVN(nvnCommandBufferBindTextures, void, NVNcommandBuffer *c, NVNshaderStage st, 
 //   passing the address of the handle field in the texture sampler object with a count of 1; command blocks are recorded once and submitted repeatedly, and the handle is written / replaced afterwards. The host used to copy the handles at recording (mostly 0),
 //   so every texture of the deferred lighting composite became the dummy texture 0 and the whole 3D picture was black. The address is recorded and the replay layer reads it when it reads the record (bh_fresh)
 NVN_NOPROTO(nvnCommandBufferBindTexturesDeferred, void, NVNcommandBuffer *c, NVNshaderStage st, int first, int n, const NVNtextureHandle *h) {
-    p_bind_handles *r = bind_handles(c, OP_BIND_TEX, st, first, n, (const uint64_t *)h);
-    if (r && h) { r->defer = 1; r->src = (uint64_t)(uintptr_t)h; }
+    n = bind_handles_clamp(OP_BIND_TEX, st, first, n);   // split > 32 into 32-handle records
+    for (int o = 0; o < n; o += 32) {
+        int k = n - o > 32 ? 32 : n - o;
+        p_bind_handles *r = bind_handles_one(c, OP_BIND_TEX, st, first + o, k, (const uint64_t *)h + o);
+        if (r && h) { r->defer = 1; r->src = (uint64_t)(uintptr_t)((const uint64_t *)h + o); }
+    }
 }
 NVN(nvnCommandBufferBindImage, void, NVNcommandBuffer *c, NVNshaderStage st, int i, NVNimageHandle h) { uint64_t v = (uint64_t)h; bind_handles(c, OP_BIND_IMG, st, i, 1, &v); }
 NVN(nvnCommandBufferBindVertexBuffer, void, NVNcommandBuffer *c, int i, NVNbufferAddress a, size_t n) { NVNbufferRange r = {a, n}; h_nvnCommandBufferBindVertexBuffers(c, i, 1, &r); }
