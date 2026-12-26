@@ -826,9 +826,9 @@ public final class BuildService extends Service {
                     log("import: direct NSP/XCI found compressed content (" + e.getMessage() + "); converting to .nup");
                 }
             } else if (takeOk) {
-                log("import: direct NSP/XCI received compressed input; converting all files to .nup");
+                log("import: a compressed input cannot be read directly (solid, or damaged); converting all files to .nup");
             }
-            // Convert existing direct build + new (compressed) update/DLC inputs into a .nup and remove direct/ once complete.
+            // Convert existing direct build + new (solid compressed) update/DLC inputs into a .nup and remove direct/ once complete.
             File buildGameDir = destination(r);
             File dir = buildGameDir != null ? buildGameDir : r.base.getParentFile();
             if (dir == null) throw new IOException("The app cannot tell where to save the imported game. " + Prepare.RETRY_SHARE);

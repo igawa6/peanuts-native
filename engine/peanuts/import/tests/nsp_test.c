@@ -10,6 +10,7 @@
 //   4 add-on content: DM_AOC_DIR/<index>.nsp as a link to a dump and as a link to a descriptor
 //   5 what is refused, and that the reason names it: no keys, wrong keys, an NSZ, a personalized ticket, AES-XTS, another title, another version, an update
 //     without its base, a file that is no dump
+//   7 the host over the same dumps as NSZ / XCZ in blocks, and a solid one refused
 //   6 the companion runtime's provider (peanuts_nup.c) over the same spec
 // hle_fs.c is the host's file as it is: it is compiled here as if for Android arm64 (declarations only; its entry stubs, which are arm64 assembly, are left
 // out), with the handful of host functions it calls stood in below.
@@ -23,7 +24,7 @@
 #include "nximport.h"
 #include "nx_internal.h"
 #include "../../peanuts_nup.h"
-#include "nsp_fixture.h"
+#include "ncz_fixture.h"
 
 // ---- the host around hle_fs.c
 struct dm_flags g_flag; uint64_t g_t0_ns; uint64_t now_ns(void) { return 0; }
@@ -322,8 +323,23 @@ static int refused(const char *spec, uint64_t tid, const char *build, const char
     if (m) { romfs_image_close(m); return 0; }
     return strstr(why, expect) != NULL;
 }
+// ---- 7: the dumps as NSZ in blocks, beside the plain ones' mount d<tag>
+static void test_ncz(const FxGame *g, const char *tag, const char *dir) {
+    char b[700], u[700], s[700], spec[1450], m[32], d[32], why[400]; NzOpt o = { .bexp = 14 }, o2 = { .bexp = 17 }, so = { .bexp = 0 }; uint64_t hits, decodes, held;
+    printf("7 the host, %s as NSZ in blocks\n", tag);
+    snprintf(b, sizeof b, "%s/%s-b.nsz", dir, tag); snprintf(u, sizeof u, "%s/%s-u.nsz", dir, tag); snprintf(s, sizeof s, "%s/%s-solid.nsz", dir, tag); snprintf(m, sizeof m, "z%s", tag); snprintf(d, sizeof d, "d%s", tag);
+    CHECK(!nz_convert(g->base, b, &o) && !nz_convert(g->upd, u, &o2) && !nz_convert(g->base, s, &so), "the dumps written again");
+    snprintf(spec, sizeof spec, "nsp:%s|%s", b, u); int ok = mount_rom(m, spec, g->ubuild);
+    CHECK(ok && img_of(d) && index_differs(img_of(m), img_of(d)) < 0, "DM_ROMFS=nsp:<base.nsz>|<update.nsz> mounts, with the index the NSPs give");
+    if (!ok) return;
+    CHECK(strstr(pn_nsp_describe(img_of(m)), "NCZ blocks"), "the log line says so (%s)", pn_nsp_describe(img_of(m)));
+    CHECK(!files_differ(m, g->uf, g->nuf), "every file read whole is the fixture's");
+    CHECK(!ranges_differ(m, g->uf, g->nuf, THREADS, 2500), "%d threads, 2500 ranges each", THREADS);
+    nx_ncz_cache_stats(&hits, &decodes, &held, NULL); CHECK(hits > decodes && held <= NX_NCZ_CACHE_BYTES, "from the block cache: %llu hits, %llu blocks decompressed, %llu KiB held", (unsigned long long)hits, (unsigned long long)decodes, (unsigned long long)(held >> 10));
+    snprintf(spec, sizeof spec, "nsp:%s|%s", s, g->upd); CHECK(refused(spec, TID, g->ubuild, "solid compressed dump (NSZ / XCZ", why, sizeof why), "a solid one: \"%s\"", why);
+}
 static void test_refused(const FxKeys *k, const FxGame *g, const char *dir, const char *keys, const char *wrong_keys) {
-    char spec[1300], why[400], p[700]; FxAddon xts; FxGame other; FxNca n;
+    char spec[1300], why[400], p[700]; FxAddon xts; FxGame other;
     printf("5 what is refused\n");
     snprintf(spec, sizeof spec, "nsp:%s|%s", g->base, g->upd);
     unsetenv("DM_NX_KEYS"); CHECK(refused(spec, TID, g->ubuild, "DM_NX_KEYS is not set", why, sizeof why), "no DM_NX_KEYS: \"%s\"", why);
@@ -339,10 +355,9 @@ static void test_refused(const FxKeys *k, const FxGame *g, const char *dir, cons
     snprintf(p, sizeof p, "%s/garbage.nsp", dir); { uint8_t *junk = fx_bytes(0x2000); fx_write(p, junk, 0x2000); free(junk); }
     snprintf(spec, sizeof spec, "nsp:%s", p); CHECK(refused(spec, TID, NULL, "not an NSP, XCI or NCA", why, sizeof why), "a file that is no dump: \"%s\"", why);
     CHECK(refused("nsp:fd:987/x.nsp", TID, NULL, "is not open", why, sizeof why), "a descriptor that is not open: \"%s\"", why);
-    // an NSZ: the container of a base with a .ncz in it
-    memset(&n, 0, sizeof n); n.sec[0].present = 1; n.sec[0].fs_type = NX_FS_ROMFS; n.sec[0].crypt = 3; fx_put(&n.sec[0].body, NULL, 0x400);
-    snprintf(p, sizeof p, "%s/packed.nsz", dir); fx_title(k, p, TID, TID, 0, 0, &n, 0, 1, 0);
-    snprintf(spec, sizeof spec, "nsp:%s", p); CHECK(refused(spec, TID, NULL, "compressed dump (NSZ / XCZ", why, sizeof why), "an NSZ: \"%s\"", why);
+    // a solid NSZ
+    snprintf(p, sizeof p, "%s/packed.nsz", dir); CHECK(!nz_convert(g->base, p, &(NzOpt){ .bexp = 0 }), "a solid NSZ is written");
+    snprintf(spec, sizeof spec, "nsp:%s", p); CHECK(refused(spec, TID, NULL, "compressed dump (NSZ / XCZ", why, sizeof why), "a solid NSZ: \"%s\"", why);
     fx_addon(k, dir, "dlc7", TID, 7, FX_TIK_PERSONAL, 3, &xts);
     snprintf(spec, sizeof spec, "nsp:%s|aoc/7", xts.path); CHECK(refused(spec, TID, NULL, "personalized", why, sizeof why), "a personalized ticket: \"%s\"", why);
     fx_addon(k, dir, "dlc8", TID, 8, 0, 2, &xts);
@@ -456,6 +471,7 @@ int main(void) {
     test_aoc(&k, dir);
     test_refused(&k, &plain, dir, keys, wrong);
     test_provider(&comp);
+    test_ncz(&plain, "plain", dir); test_ncz(&comp, "lz4", dir);
     test_stub_base(&k, &plain, dir);
     test_base_only(&k, &plain, dir);
 

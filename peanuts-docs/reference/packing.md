@@ -255,6 +255,14 @@
 - **Fix:** `Compressed.failure` takes `: not an NSP, XCI or NCA` too: the card names the file (its name, not the path the importer gives), says it is not a dump the app can read and that it may be another kind of file or an unfinished download, and to copy it again from the player's dump. The code is `FILE_DAMAGED`, the game's sheet with no Retry, as for a cut-off file. A missing header key (`not an NSP or XCI (and no header key to try an NCA)`) is not this case. Check: `tests/test_compressed.py`.
 - **Found on:** Pokémon Shield (01008DB008C2C000), a player's base file `… (1).nsp` (9.5 GB) on 0.1.10 (issue #1524). Applies to every game's input files.
 
+### An NSZ makes a full-size .nup with direct loading on (Android)
+
+- **Symptom:** with Settings › Library › Space › Load NSP / XCI directly on, a game whose dump is an `.nsz` or `.xcz` is still imported into a `.nup` as large as the uncompressed game, although an NSP of the same game is read where it is (GitHub issue #3765).
+- **Cause:** direct loading refused every `.ncz`. A solid NCZ is one zstd stream, which cannot be read from the middle; one in blocks (`NCZBLOCK`: `nsz --block`, and `.xcz` by default) can.
+- **Fix:** `nx_nca_open_direct` opens an NCZ in blocks like a plain NCA, with one block cache for the process (`nx_ncz.c`, `NX_NCZ_CACHE_BYTES`), and `NspDirect` tells the two kinds apart. A solid NCZ still makes a `.nup`. A damaged one, or one with blocks over 16 MiB, stops with its own message, as in a `.nup` import. The setting is now "Load NSP / XCI / NSZ / XCZ directly". How it reads and what it checks: [NSP-DIRECT.md](../development/NSP-DIRECT.md).
+- **Check:** `engine/peanuts/import/tests/direct_test.c`, `nsp_test.c` and `ncz_test.c`; `tests/test_nsp_direct_java.py`.
+- **Found on:** Super Mario Odyssey, Bayonetta and Captain Toad: Treasure Tracker as `.nsz` in 1 MiB blocks on an SD card (AYN Thor, Snapdragon 8 Gen 2, 16 GB, Android 13, Turnip v27.0.0-R4-patched). The import step took 1.0-1.2 s; the `.nup` import of Bayonetta (8.8 GB) took 377 s on the same phone and card.
+
 ### A game's other program is not found when its NSP is played directly (Android)
 
 - **Symptom:** with Settings › Library › Space › Load NSP / XCI directly on, SONIC X SHADOW GENERATIONS builds and starts, but Sonic Generations from its menu says "Program 1 of SONIC X SHADOW GENERATIONS was not found, or it has no pack yet". The run log has `DM_ROMFS=nsp:<base>.nsp|<update>.nsp`.

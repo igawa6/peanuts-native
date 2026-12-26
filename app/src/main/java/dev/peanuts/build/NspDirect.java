@@ -209,40 +209,48 @@ public final class NspDirect {
 
     /**
      * Whether these inputs can be built directly without converting to a .nup:
-     * non-empty, no compressed NSZ/XCZ files (by extension or by inspecting PFS0/XCI headers for .ncz entries),
-     * and no path characters forbidden in {@code nsp-direct.tsv} or {@code DM_ROMFS}.
+     * non-empty, no NSZ/XCZ (or renamed one) holding a solid .ncz, which can only be unpacked whole (one compressed in blocks
+     * is read where it is, engine/peanuts/import/nx_ncz.c), and no path characters forbidden in {@code nsp-direct.tsv} or {@code DM_ROMFS}.
      */
     public static boolean canDirect(List<File> inputs) {
         if (inputs == null || inputs.isEmpty()) return false;
         for (File f : inputs) {
             if (f == null) return false;
-            if (Compressed.is(f) || hasNczEntry(f)) return false;
+            Ncz z = ncz(f);
+            if (z == Ncz.OTHER || z == Ncz.NONE && Compressed.is(f)) return false;   // a .nsz whose tables do not read: the .nup import says why
             String p = f.getAbsolutePath();
             if (p.indexOf('|') >= 0 || p.indexOf('\t') >= 0 || p.indexOf('\n') >= 0 || p.indexOf('\r') >= 0) return false;
         }
         return true;
     }
 
-    /** True when a native direct-extract error message reports compressed (.ncz) content that must fall back to .nup. */
+    /**
+     * True when a native direct-extract error message reports compressed content that only a .nup import can read (a solid .ncz). A damaged one, or one
+     * whose keys do not match, fails the import too: its message goes to the card ({@link Compressed#failure}) instead of a whole import first.
+     */
     public static boolean isCompressedError(String msg) {
         if (msg == null) return false;
-        String low = msg.toLowerCase(Locale.ROOT);
-        return low.contains("compressed dump") || low.contains(".ncz");
+        return msg.toLowerCase(Locale.ROOT).contains("compressed dump");
     }
 
     /**
      * Inspects a PFS0 (.nsp) or XCI (.xci) container header for any {@code .ncz} entry so an NSZ/XCZ
      * renamed to {@code .nsp}/{@code .xci} is detected before choosing direct mode.
      */
-    public static boolean hasNczEntry(File f) {
-        if (f == null || !f.isFile()) return false;
+    public static boolean hasNczEntry(File f) { return ncz(f) != Ncz.NONE; }
+
+    /** The {@code .ncz} entries of a container: none, all compressed in blocks (readable where they are), or any other (solid, or not readable as an NCZ) */
+    enum Ncz { NONE, BLOCKS, OTHER }
+
+    static Ncz ncz(File f) {
+        if (f == null || !f.isFile()) return Ncz.NONE;
         try (RandomAccessFile raf = new RandomAccessFile(f, "r")) {
             long len = raf.length();
-            if (len < 16) return false;
+            if (len < 16) return Ncz.NONE;
             byte[] head = new byte[16];
             raf.readFully(head);
             if (head[0] == 'P' && head[1] == 'F' && head[2] == 'S' && head[3] == '0') {
-                return tableHasNcz(raf, 0L, len, false);
+                return tableNcz(raf, 0L, len, false);
             }
             if (len >= 0x140) {
                 raf.seek(0x100L);
@@ -252,38 +260,57 @@ public final class NspDirect {
                     long rootOff = le64(xci, 0x30);
                     if (rootOff >= 0 && rootOff + 16 <= len) {
                         long secOff = findHfs0EntryOffset(raf, rootOff, len, "secure");
-                        if (secOff >= 0 && secOff + 16 <= len) return tableHasNcz(raf, secOff, len, true);
+                        if (secOff >= 0 && secOff + 16 <= len) return tableNcz(raf, secOff, len, true);
                     }
                 }
             }
         } catch (IOException ignored) { /* unreadable or truncated: native importer will report clearly */ }
-        return false;
+        return Ncz.NONE;
     }
 
-    private static boolean tableHasNcz(RandomAccessFile raf, long off, long fileLen, boolean hfs0) throws IOException {
+    private static Ncz tableNcz(RandomAccessFile raf, long off, long fileLen, boolean hfs0) throws IOException {
         raf.seek(off);
         byte[] hdr = new byte[16];
         raf.readFully(hdr);
         if (hfs0) {
-            if (hdr[0] != 'H' || hdr[1] != 'F' || hdr[2] != 'S' || hdr[3] != '0') return false;
+            if (hdr[0] != 'H' || hdr[1] != 'F' || hdr[2] != 'S' || hdr[3] != '0') return Ncz.NONE;
         } else {
-            if (hdr[0] != 'P' || hdr[1] != 'F' || hdr[2] != 'S' || hdr[3] != '0') return false;
+            if (hdr[0] != 'P' || hdr[1] != 'F' || hdr[2] != 'S' || hdr[3] != '0') return Ncz.NONE;
         }
         int count = le32(hdr, 4), strSize = le32(hdr, 8);
         int entSize = hfs0 ? 64 : 24;
-        if (count <= 0 || count > 8192 || strSize <= 0 || strSize > (1 << 20)) return false;
+        if (count <= 0 || count > 8192 || strSize <= 0 || strSize > (1 << 20)) return Ncz.NONE;
         long strOff = off + 16L + (long) count * entSize;
-        if (strOff + strSize > fileLen) return false;
+        if (strOff + strSize > fileLen) return Ncz.NONE;
         byte[] ents = new byte[count * entSize];
         raf.readFully(ents);
         byte[] strs = new byte[strSize];
         raf.readFully(strs);
+        Ncz found = Ncz.NONE;
         for (int i = 0; i < count; i++) {
             int nameOff = le32(ents, i * entSize + 16);
             String name = cstr(strs, nameOff);
-            if (name != null && name.toLowerCase(Locale.ROOT).endsWith(".ncz")) return true;
+            if (name == null || !name.toLowerCase(Locale.ROOT).endsWith(".ncz")) continue;
+            if (!inBlocks(raf, strOff + strSize + le64(ents, i * entSize), fileLen)) return Ncz.OTHER;
+            found = Ncz.BLOCKS;
         }
-        return false;
+        return found;
+    }
+
+    /** Whether the NCZ at off has a block table: "NCZSECTN" at 0x4000, a count, its ranges of 0x40 bytes, then "NCZBLOCK" (a solid one's zstd stream begins there) */
+    private static boolean inBlocks(RandomAccessFile raf, long off, long fileLen) throws IOException {
+        long at = off + 0x4000L;
+        if (off < 0 || at + 16 > fileLen) return false;
+        byte[] h = new byte[16];
+        raf.seek(at);
+        raf.readFully(h);
+        long ranges = le64(h, 8);
+        if (!"NCZSECTN".equals(new String(h, 0, 8, StandardCharsets.US_ASCII)) || ranges <= 0 || ranges > 0x10000) return false;
+        at += 16 + 0x40L * ranges;
+        if (at + 8 > fileLen) return false;
+        raf.seek(at);
+        raf.readFully(h, 0, 8);
+        return "NCZBLOCK".equals(new String(h, 0, 8, StandardCharsets.US_ASCII));
     }
 
     private static long findHfs0EntryOffset(RandomAccessFile raf, long off, long fileLen, String want) throws IOException {

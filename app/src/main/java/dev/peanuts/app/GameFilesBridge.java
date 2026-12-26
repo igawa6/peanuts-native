@@ -36,7 +36,7 @@ public final class GameFilesBridge {
     public static byte[] romfsFile(File game, File packDir, String path, BooleanSupplier keys) throws IOException {
         String romfs = Pack.read(packDir).romfsPath(game);
         if (romfs == null) throw new IOException("the game's RomFS is not there");
-        // #1552: a game played from its NSP or XCI files (Load NSP / XCI directly) has the RomFS nsp:<base>[|<update>], which the importer reads.
+        // #1552: a game played from its NSP or XCI files (Load NSP / XCI / NSZ / XCZ directly) has the RomFS nsp:<base>[|<update>], which the importer reads.
         // Nup.parse took it for a .nup (it ends in .nsp), so every mod a port installs failed with "nsp:<base>|<update> is not a file".
         // The importer reads it only with the player's keys, which this process may not have loaded yet (a fresh app start whose library came from its cache):
         // loaded first, and a read that fails for any reason but a file the game lacks stops the install, or the port would install without its edits.
@@ -47,7 +47,7 @@ public final class GameFilesBridge {
             byte[] b = dev.peanuts.build.NspDirect.readRomfsFileOrFail(romfs, path, DIRECT_MAX);
             if (b != null && b.length >= DIRECT_MAX)
                 throw new IOException(path + " of the game is " + (DIRECT_MAX >> 20) + " MB or more, more than the app reads at once from NSP or XCI files. Turn off"
-                        + " Load NSP / XCI directly (Settings › Library), build the game again, then try again.");
+                        + " Load NSP / XCI / NSZ / XCZ directly (Settings › Library), build the game again, then try again.");
             return b;
         }
         Nup.Ref r = Nup.parse(romfs);

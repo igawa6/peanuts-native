@@ -74,7 +74,9 @@ uncompressed update, for example. You do not need an uncompressed copy of the ga
 - A file compressed with settings the app cannot read stops with a message that says so: compress it again with nsz's
   default settings, or build from the uncompressed file.
 - The keys are your own `prod.keys` and the file's ticket, as for an `.nsp`.
-- **Load NSP / XCI directly** does not apply to them: compressed files are always imported into a `.nup`.
+- With **Load NSP / XCI / NSZ / XCZ directly** on, a file compressed in blocks is played from where it is, with no `.nup` copy. One
+  compressed as a solid stream is still imported into a `.nup`. nsz makes solid `.nsz` files unless it is told `--block`
+  (`-B`); its `.xcz` files are in blocks. The checksum of the whole file is checked by a `.nup` import only.
 
 ### How do updates and DLC work?
 
@@ -294,7 +296,7 @@ How the three labels differ:
 
 The base game, or the update the build would take, was in your folders when the app found it and is not there now. Typical
 causes: the file was moved, renamed or deleted, or the microSD card was removed. For a game read straight from its NSP or XCI
-files ([Load NSP / XCI directly](#can-i-play-my-nsp-or-xci-files-without-a-nup-copy)), one of those files is missing.
+files ([Load NSP / XCI / NSZ / XCZ directly](#can-i-play-my-nsp-or-xci-files-without-a-nup-copy)), one of those files is missing.
 
 1. Put the file back, or insert the card.
 2. Tap Settings › Library › **Rescan**. If the folder itself moved, add it again with Settings › Library › **Add folder** and
@@ -326,16 +328,16 @@ version each one builds. Settings › About › **Games** lists every game with 
   are never listed.
 - A game imported with an update by version 0.1.6 or older: **Import again** makes its `.nup` smaller, see
   [Why is a `.nup` smaller since 0.1.7?](#why-is-a-nup-smaller-since-017)
-- **Load NSP / XCI directly** makes no `.nup` copy at all: see the next question.
+- **Load NSP / XCI / NSZ / XCZ directly** makes no `.nup` copy at all: see the next question.
 
 ### Can I play my NSP or XCI files without a `.nup` copy?
 
-Yes. Turn on Settings › Library › **Load NSP / XCI directly** (it is off by default). A build of uncompressed NSP and XCI files
+Yes. Turn on Settings › Library › **Load NSP / XCI / NSZ / XCZ directly** (it is off by default). A build of NSP and XCI files
 then reads them where they are and makes no `.nup` copy, which saves gigabytes. The game's **Base** card reads **Direct
 NSP/XCI**.
 
 - The original files must stay where they are, and your keys must stay in the app at every start.
-- NSZ and XCZ files are still imported into a `.nup`.
+- NSZ and XCZ files compressed in blocks are read directly too. Solid ones are still imported into a `.nup`.
 - A direct build takes the newest update and every DLC in the files. When you chose an older update, no update, or left DLC
   out, the build imports a `.nup` instead.
 - Turning the setting off changes only new builds.

@@ -40,17 +40,6 @@ static int parse_tid16(const char *s, uint64_t *out) {
     return 0;
 }
 
-static int has_ncz(const NxContainer *c, char *out_name, size_t n) {
-    for (int i = 0; i < c->n; i++) {
-        size_t l = strlen(c->e[i].name);
-        if (l > 4 && !strcasecmp(c->e[i].name + l - 4, ".ncz")) {
-            if (out_name && n) snprintf(out_name, n, "%s", c->e[i].name);
-            return 1;
-        }
-    }
-    return 0;
-}
-
 static int crypt_supported(const NxNca *n, int sec, int patch_ok, const char *role) {
     int t = n->sec[sec].crypt_type;
     if (t == 1 || t == 3 || (t == 4 && patch_ok)) return 1;
@@ -60,14 +49,12 @@ static int crypt_supported(const NxNca *n, int sec, int patch_ok, const char *ro
 }
 
 static int open_direct_nca(NxNca *n, const NxTitle *t, const char *id, const char *role) {
-    char nm[48];
-    snprintf(nm, sizeof nm, "%s.nca", id);
-    const NxEntry *e = id[0] ? nx_container_find(t->c, nm) : NULL;
+    const NxEntry *e = id[0] ? nx_container_find_nca(t->c, id) : NULL;
     if (!e) {
-        nx_err("%s: the %s NCA %s is not in the file", leaf_of(t->c->path), role, id[0] ? nm : "(none in CNMT)");
+        nx_err("%s: the %s NCA %s%s is not in the file", leaf_of(t->c->path), role, id[0] ? id : "(none in CNMT)", id[0] ? ".nca" : "");
         return -1;
     }
-    if (nx_nca_open(n, t->c, e)) return -1;
+    if (nx_nca_open_direct(n, t->c, e)) return -1;   // an NCZ in blocks too
     if (!n->key_ok) {
         if (n->has_rights && t->c->personal)
             nx_err("%s: the %s NCA's ticket is personalized (its title key is wrapped for one console), which cannot be read", leaf_of(t->c->path), role);
@@ -352,9 +339,6 @@ int nximport_extract_exefs(const char *out_dir, const char **inputs, int n_input
         if (atomic_load(&nx_stop)) NX_FAIL("the import was stopped");
         src[i].path = inputs[i];
         if (nx_container_open_rt(&src[i].c, inputs[i], -1)) goto fail;
-        char ncz[256] = "";
-        if (has_ncz(&src[i].c, ncz, sizeof ncz))
-            NX_FAIL("%s is a compressed dump (NSZ / XCZ: it holds %s), which cannot be read directly: import it to a .nup", leaf_of(inputs[i]), ncz);
         if (nx_container_titles(&src[i].c, &src[i].ts, &src[i].n)) goto fail;
     }
 
@@ -658,9 +642,6 @@ NxRomfs *nximport_romfs_open(const char *spec) {
         NxContainer *c = &r->c[r->nc];
         if (nx_container_open_rt(c, p, -1)) { c->fd = -1; goto fail; }
         r->nc++;
-        char ncz[256] = "";
-        if (has_ncz(c, ncz, sizeof ncz))
-            NX_FAIL("%s is a compressed dump (NSZ / XCZ: %s), which cannot be read directly", leaf_of(p), ncz);
         if (nx_container_titles(c, &r->ts[r->nc - 1], &r->nts[r->nc - 1])) goto fail;
     }
     if (!r->nc) NX_FAIL("no file in dump spec");

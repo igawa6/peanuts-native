@@ -1,5 +1,5 @@
 // direct_test: tests NSP Direct Stage 2 C APIs (nximport_extract_exefs and nximport_romfs_*) on Linux and Windows,
-// using synthetic encrypted NSP / XCI / LZ4 / DLC dumps from nsp_fixture.h (no game data or console keys).
+// using synthetic encrypted NSP / XCI / LZ4 / DLC dumps from nsp_fixture.h, and the same written again as NSZ / XCZ (ncz_fixture.h; no game data or console keys).
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,11 +7,12 @@
 #include <sys/stat.h>
 #include "nximport.h"
 #include "nx_internal.h"
-#include "nsp_fixture.h"
+#include "ncz_fixture.h"
 
 static int fails, checks;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("  FAIL "); } else printf("  ok   "); printf(__VA_ARGS__); printf("\n"); } while (0)
 
+static const NxEntry *nz_entry(const NxContainer *c) { for (int i = 0; i < c->n; i++) if (nz_is(c->e[i].name, ".ncz")) return &c->e[i]; return &c->e[0]; }
 static int file_exists(const char *p) { struct stat st; return !stat(p, &st) && S_ISREG(st.st_mode); }
 static int dir_exists(const char *p) { struct stat st; return !stat(p, &st) && S_ISDIR(st.st_mode); }
 
@@ -69,6 +70,109 @@ static void *mt_worker(void *arg) {
     return NULL;
 }
 
+static int same_file(const char *a, const char *b) {
+    FILE *x = fopen(a, "rb"), *y = fopen(b, "rb"); int same = x && y, c = 0;
+    while (same && c != EOF) { c = fgetc(x); same = c == fgetc(y); }
+    if (x) fclose(x);
+    if (y) fclose(y);
+    return same;
+}
+static int mt_differ(const char *spec, const FxFile *f, int nf, int reads) {   // 8 threads on random ranges; the reads that differ, -1 when it does not open
+    pthread_t th[8]; MtJob jobs[8]; int bad = 0; NxRomfs *r = nximport_romfs_open(spec);
+    if (!r) return -1;
+    for (int i = 0; i < 8; i++) { jobs[i] = (MtJob){ r, f, nf, reads, 0, 0x9E3779B97F4A7C15ull * (uint64_t)(i + 1) }; pthread_create(&th[i], NULL, mt_worker, &jobs[i]); }
+    for (int i = 0; i < 8; i++) { pthread_join(th[i], NULL); bad += jobs[i].bad; }
+    nximport_romfs_close(r); return bad;
+}
+// One NCZ's store read by several threads at once: the reads of the window [off, off + span) that fail
+typedef struct { NxStore *s; const uint8_t *want; uint64_t off, span; int reads, failed, wrong; uint64_t seed; } StJob;
+static void *st_worker(void *arg) {
+    StJob *j = arg; uint64_t rng = j->seed; uint8_t buf[700];
+    for (int i = 0; i < j->reads; i++) {
+        rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17;
+        size_t len = 1 + (size_t)(rng % 700); uint64_t at = j->off + (rng >> 20) % (j->span - len);
+        if (j->s->raw(j->s, at, buf, len)) j->failed++; else if (memcmp(buf, j->want + at, len)) j->wrong++;
+    }
+    return NULL;
+}
+static void st_threads(NxStore *s, const uint8_t *want, uint64_t off, uint64_t span, int reads, int *failed, int *wrong) {
+    pthread_t th[8]; StJob j[8]; *failed = *wrong = 0;
+    for (int i = 0; i < 8; i++) { j[i] = (StJob){ s, want, off, span, reads, 0, 0, 0xD1B54A32D192ED03ull * (uint64_t)(i + 1) }; pthread_create(&th[i], NULL, st_worker, &j[i]); }
+    for (int i = 0; i < 8; i++) { pthread_join(th[i], NULL); *failed += j[i].failed; *wrong += j[i].wrong; }
+}
+
+// NSZ / XCZ in blocks read where they are (nx_nca_open_direct): every file as from the uncompressed dumps, the block cache, damaged files, solid ones refused
+static void test_blocks(const char *dir, const char *tid, const FxGame *plain, const FxGame *comp, const FxGame *card, const FxAddon *dlc) {
+    enum { B, U, UB9, L, LU, C, D, SOLID, N }; static const struct { const char *name; NzOpt o; } mk[N] = {
+        { "b14.nsz", { .bexp = 14, .real = 1 } }, { "u14.nsz", { .bexp = 14, .real = 1 } }, { "u9.nsz", { .bexp = 9 } }, { "l12.nsz", { .bexp = 12, .real = 1 } }, { "lu20.nsz", { .bexp = 20, .real = 1 } },
+        { "c16.xcz", { .bexp = 16 } }, { "d14.nsz", { .bexp = 14 } }, { "solid.nsz", { .bexp = 0 } } };
+    const char *from[N] = { plain->base, plain->upd, plain->upd, comp->base, comp->upd, card->base, dlc->path, plain->upd };
+    char p[N][600], spec[1400], out[600], a[700], b[700]; int made = 0; uint64_t hits, decodes, held, blocks;
+    for (int i = 0; i < N; i++) { snprintf(p[i], sizeof p[i], "%s/%s", dir, mk[i].name); made += !nz_convert(from[i], p[i], &mk[i].o); }
+    CHECK(made == N, "the dumps written again as NSZ and XCZ");
+#define SAME(what, f, n, ...) do { snprintf(spec, sizeof spec, __VA_ARGS__); int d = verify_romfs_files(spec, f, n); CHECK(!d, "%s: every file matches the fixture (%s)", what, d ? nximport_last_error() : "ok"); } while (0)
+    SAME("block NSZ base + block NSZ update", plain->uf, plain->nuf, "nsp:%s|%s", p[B], p[U]);
+    SAME("block NSZ base alone", plain->bf, plain->nbf, "nsp:%s", p[B]);
+    SAME("NSP base + block NSZ update (512-byte blocks)", plain->uf, plain->nuf, "nsp:%s|%s", plain->base, p[UB9]);
+    SAME("block NSZ base + NSP update", plain->uf, plain->nuf, "nsp:%s|%s", p[B], plain->upd);
+    SAME("LZ4 RomFS in block NSZs (4 KiB and 1 MiB blocks)", comp->uf, comp->nuf, "nsp:%s|%s", p[L], p[LU]);
+    SAME("block XCZ base + NSP update", card->uf, card->nuf, "nsp:%s|%s", p[C], card->upd);
+    SAME("block NSZ add-on", dlc->f, dlc->nf, "nsp:%s|aoc/1", p[D]);
+    snprintf(spec, sizeof spec, "nsp:%s|%s", p[B], p[U]); CHECK(!mt_differ(spec, plain->uf, plain->nuf, 1500), "8 threads x 1500 random ranges over block NSZs");
+    snprintf(spec, sizeof spec, "nsp:%s|%s", p[L], p[LU]); CHECK(!mt_differ(spec, comp->uf, comp->nuf, 1500), "and over an LZ4 RomFS in block NSZs");
+    nx_ncz_cache_budget(3 << 14); snprintf(spec, sizeof spec, "nsp:%s|%s", p[B], p[U]);   // three blocks for eight threads: reads without a slot use a buffer of their own
+    CHECK(!mt_differ(spec, plain->uf, plain->nuf, 1500), "with room for three blocks in the cache");
+    nx_ncz_cache_budget(0); CHECK(!mt_differ(spec, plain->uf, plain->nuf, 300), "and for none");
+    nx_ncz_cache_budget(NX_NCZ_CACHE_BYTES);
+    nx_ncz_cache_stats(&hits, &decodes, &held, &blocks);
+    CHECK(hits && decodes && !held && !blocks, "nothing of a closed dump is left in the cache (%llu hits, %llu blocks decompressed)", (unsigned long long)hits, (unsigned long long)decodes);
+
+    // the build's own step: the same ExeFS as from the NSPs, and a manifest naming the compressed files
+    snprintf(out, sizeof out, "%s/direct_nsz", dir); snprintf(a, sizeof a, "%s/direct_ref", dir);
+    { const char *in[3] = { p[B], p[U], p[D] }, *ref[3] = { plain->base, plain->upd, dlc->path };
+      CHECK(!nximport_extract_exefs(out, in, 3, tid, NULL, NULL) && !nximport_extract_exefs(a, ref, 3, tid, NULL, NULL), "extract_exefs from block NSZs (%s)", nximport_last_error()); }
+    snprintf(a, sizeof a, "%s/direct_ref/updates/131072/exefs/main", dir); snprintf(b, sizeof b, "%s/updates/131072/exefs/main", out);
+    CHECK(file_exists(b) && same_file(a, b), "the ExeFS's main is the one the NSPs give");
+    snprintf(b, sizeof b, "%s/nsp-direct.tsv", out); { char *m = read_text(b); CHECK(m && strstr(m, "b14.nsz\n") && strstr(m, "u14.nsz\n") && strstr(m, "d14.nsz\n"), "nsp-direct.tsv names the NSZs"); free(m); }
+
+    // a solid one is for the .nup import, whichever file it is
+    { const char *in[2] = { plain->base, p[SOLID] };
+      CHECK(nximport_extract_exefs(out, in, 2, tid, NULL, NULL) && strstr(nximport_last_error(), "compressed dump") && strstr(nximport_last_error(), "solid"), "a solid NSZ update is refused (%s)", nximport_last_error());
+      snprintf(spec, sizeof spec, "nsp:%s|%s", plain->base, p[SOLID]); CHECK(!nximport_romfs_open(spec) && strstr(nximport_last_error(), "solid"), "and by the RomFS reader"); }
+
+    // one NCZ by itself: threads on one block, a damaged block, foreign keys
+    uint64_t off = 0, size = 0, noff = 0, nsize = 0; uint8_t *z, *nca; FILE *f; NxContainer c; NxNca n; int failed, wrong;
+    if (!nz_find(p[B], ".ncz", &off, &size) || !nz_find(plain->base, ".nca", &noff, &nsize) || !(nca = malloc((size_t)nsize)) || !(z = malloc((size_t)size))) { CHECK(0, "the NCZ is found"); return; }
+    f = fopen(plain->base, "rb"); if (!f || fseek(f, (long)noff, SEEK_SET) || fread(nca, 1, (size_t)nsize, f) != nsize) abort();
+    fclose(f);
+    f = fopen(p[B], "rb"); if (!f || fseek(f, (long)off, SEEK_SET) || fread(z, 1, (size_t)size, f) != size) abort();
+    fclose(f);
+#define OPEN_NCZ(path) (nx_container_open_rt(&c, path, -1) ? -1 : nx_nca_open_direct(&n, &c, nz_entry(&c)))
+    CHECK(!OPEN_NCZ(p[B]) && n.key_ok && n.size == nsize, "the NCZ opens as its NCA, with its size (%s)", nximport_last_error());
+    { uint8_t *all = malloc((size_t)nsize); CHECK(!n.store->raw(n.store, 0, all, (size_t)nsize) && !memcmp(all, nca, (size_t)nsize), "read whole it is the NCA, encrypted as it was"); free(all); }
+    uint64_t d0, d1; nx_ncz_cache_stats(NULL, &d0, NULL, NULL);
+    st_threads(n.store, nca, 0x4000 + (2 << 14), 1 << 14, 2000, &failed, &wrong); nx_ncz_cache_stats(NULL, &d1, NULL, NULL);
+    CHECK(!failed && !wrong && d1 - d0 == 1, "8 threads x 2000 reads inside one block: decompressed %llu time(s)", (unsigned long long)(d1 - d0));
+    nx_nca_close(&n); nx_container_close(&c);
+    uint64_t nsec, tab, at; uint32_t nb, bad = UINT32_MAX, st; memcpy(&nsec, z + 0x4008, 8); tab = 0x4010 + 0x40 * nsec; memcpy(&nb, z + tab + 12, 4); at = tab + 0x18 + 4ull * nb;
+    for (uint32_t i = 0; i < nb; i++) { memcpy(&st, z + tab + 0x18 + 4ull * i, 4); if (st < 1 << 14 && i + 1 < nb) { bad = i; break; } at += st; }
+    CHECK(bad != UINT32_MAX, "block %u of %u is a zstd frame", bad, nb);
+    if (bad != UINT32_MAX) {
+        snprintf(b, sizeof b, "%s/damaged.nsz", dir); { char *t = NULL; size_t tn = 0; f = fopen(p[B], "rb"); fseek(f, 0, SEEK_END); tn = (size_t)ftell(f); fseek(f, 0, SEEK_SET); t = malloc(tn); if (fread(t, 1, tn, f) != tn) abort(); fclose(f);
+          t[off + at] ^= 0x55; fx_write(b, t, tn);
+          CHECK(!OPEN_NCZ(b), "an NSZ with a damaged block still opens");
+          st_threads(n.store, nca, 0x4000 + ((uint64_t)bad << 14), 1 << 14, 50, &failed, &wrong); uint8_t two[16]; int one = n.store->raw(n.store, 0x4000 + ((uint64_t)bad << 14), two, 16);
+          CHECK(failed == 400 && one && strstr(nximport_last_error(), "does not decompress"), "every read of that block fails, from 8 threads at once too (%s)", nximport_last_error());
+          st_threads(n.store, nca, 0x4000 + ((uint64_t)(bad + 1) << 14), 1 << 13, 50, &failed, &wrong); CHECK(!failed && !wrong, "and the next block reads");
+          nx_nca_close(&n); nx_container_close(&c);
+          t[off + at] ^= 0x55; for (uint64_t i = 0; i < nsec; i++) t[off + 0x4010 + 0x40 * i + 0x20] ^= 1;
+          fx_write(b, t, tn); free(t);
+          CHECK(OPEN_NCZ(b) && strstr(nximport_last_error(), "do not match"), "keys inside that are not the ticket's: refused (%s)", nximport_last_error()); nx_container_close(&c); }
+    }
+    nx_ncz_cache_stats(NULL, NULL, &held, &blocks); CHECK(!held && !blocks, "the cache is empty again");
+    free(z); free(nca);
+}
+
 static int export_fixture(const char *dir) {
     char keys[600], tid[17], out[600], exp_tsv[600];
     snprintf(keys, sizeof keys, "%s/prod.keys", dir);
@@ -88,6 +192,11 @@ static int export_fixture(const char *dir) {
     const char *in_lz4[2] = { comp.base, comp.upd };
     snprintf(out, sizeof out, "%s/direct_lz4", dir);
     if (nximport_extract_exefs(out, in_lz4, 2, tid, NULL, NULL)) return 3;
+    { char zb[600], zu[600]; NzOpt o = { .bexp = 14, .real = 1 };   // the same game as block NSZs
+      snprintf(zb, sizeof zb, "%s/plain_base.nsz", dir); snprintf(zu, sizeof zu, "%s/plain_upd.nsz", dir);
+      if (nz_convert(plain.base, zb, &o) || nz_convert(plain.upd, zu, &o)) return 7;
+      const char *in_nsz[3] = { zb, zu, dlc1.path }; snprintf(out, sizeof out, "%s/direct_nsz", dir);
+      if (nximport_extract_exefs(out, in_nsz, 3, tid, NULL, NULL)) return 8; }
     const char *in_card[2] = { card.base, card.upd };
     snprintf(out, sizeof out, "%s/direct_card", dir);
     if (nximport_extract_exefs(out, in_card, 2, tid, NULL, NULL)) return 4;
@@ -279,17 +388,20 @@ int main(int argc, char **argv) {
         CHECK(nximport_romfs_read_file(spec, "no/such/file.txt", small, sizeof small) < 0, "nximport_romfs_read_file fails cleanly on missing file");
     }
 
+    printf("block NSZ / XCZ read where they are%s\n", zl_ok() ? "" : " (no libzstd here: raw and RLE frames only)");
+    test_blocks(dir, tid, &plain, &comp, &card, &dlc1);
+
     // 3. Refusal cases
     {
         char out_bad[600]; snprintf(out_bad, sizeof out_bad, "%s/direct_bad", dir);
-        // NSZ refused (both .nsz and renamed to .nsp)
-        FxNca n; memset(&n, 0, sizeof n); n.sec[0].present = 1; n.sec[0].fs_type = NX_FS_ROMFS; n.sec[0].crypt = 3; fx_put(&n.sec[0].body, NULL, 0x400);
+        // A solid NSZ refused (both .nsz and renamed to .nsp)
+        const NzOpt solid = { .bexp = 0 };
         char nsz[600]; snprintf(nsz, sizeof nsz, "%s/packed.nsz", dir);
-        fx_title(&k, nsz, TID, TID, 0, 0, &n, 0, 1, 0);
+        CHECK(!nz_convert(plain.base, nsz, &solid), "a solid NSZ is written");
         const char *in_nsz[1] = { nsz };
         CHECK(nximport_extract_exefs(out_bad, in_nsz, 1, tid, NULL, NULL) != 0 && strstr(nximport_last_error(), "NSZ"), "NSZ refused (%s)", nximport_last_error());
         char nsz_as_nsp[600]; snprintf(nsz_as_nsp, sizeof nsz_as_nsp, "%s/renamed_nsz.nsp", dir);
-        fx_title(&k, nsz_as_nsp, TID, TID, 0, 0, &n, 0, 1, 0);
+        CHECK(!nz_convert(plain.upd, nsz_as_nsp, &solid), "and one named .nsp");
         const char *in_nsz_nsp[2] = { plain.base, nsz_as_nsp };
         CHECK(nximport_extract_exefs(out_bad, in_nsz_nsp, 2, tid, NULL, NULL) != 0 && strstr(nximport_last_error(), ".ncz"),
               "renamed-NSZ .nsp refused with .ncz (%s)", nximport_last_error());
