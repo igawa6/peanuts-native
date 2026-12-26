@@ -30,7 +30,7 @@ static qstate S;
 enum { NQS = 8 };
 static qstate g_qs[NQS]; static int g_nqs;
 enum { NSLOT = 8 };
-enum { NCHUNK = 32 };
+enum { NCHUNK = 80, NCHUNK_SHORT = 32 };   // the parts a submission may have after its first (chunk); how many of its parts are cut at DM_VK_CHUNK draws, the later ones at twice that (part_draws)
 static struct { VkCommandBuffer cb; uint64_t fence; VkCommandBuffer x[NCHUNK]; VkFence vf; int vf_on; } g_slot[NSLOT];   // vf: set when its commit had no timeline signal (vf_on)   // x: the command buffers a submission goes on in once it hands its first part to the queue (chunk)
 static unsigned g_slot_i;
 static int g_chunk_draws = -1, g_nx; static uint64_t g_chunk_d0;   // chunk(): draws a part, parts this submission, draws at its part's start
@@ -725,6 +725,11 @@ static void chunk(void) {
     vka_draw_cb_switch(g_cb); vka_gp_part(g_cb);
     g_chunk_d0 = g_stat_draws; g_n_chunks++;
 }
+// How many draws the part in progress takes before it is cut, for n = DM_VK_CHUNK or DM_VK_CHUNK_PASS: n in the first NCHUNK_SHORT parts, 2n in the later ones. Once no part is
+// left, all that follows is one part, which the GPU gets only when the recording ends. With 32 parts of 150 draws that part began at draw 4,800: in the long frames of Animal
+// Crossing: New Horizons at 6,800 draws the GPU waited 5 to 6 ms for the recording (0.7 ms with DM_VK_CHUNK=250, 27 parts; issue #3294). 32 parts of 150 draws and 48 of 300 go
+// as far as 32 of 600 did, 19,200 draws. Not above 300: Turnip draws a pass of 320 draws or more in tile memory, where a pass that reads its own attachment goes wrong (#1358)
+static uint64_t part_draws(int n) { return g_nx < NCHUNK_SHORT ? (uint64_t)n : 2 * (uint64_t)n; }
 // DM_VK_CHUNK_PASS's default, on its own line to change after a wider comparison: 150 since 2026-11-21 (was 600), measured only on Breath of the Wild with
 // Turnip (see DM_VK_CHUNK above). Each in-pass split ends the pass and opens it again with loadOp LOAD, a store and a load of its targets on a tiler, in every game
 #define VKA_CHUNK_PASS_DEFAULT 150   // DM_VK_CHUNK_PASS default
@@ -743,9 +748,9 @@ static inline void chunk_check(void) {
     }
     if (!g_cb || g_nx >= NCHUNK) return;   // no part left: chunk() would do nothing and leave the draw count, so every later draw would end its pass
     uint64_t in = g_stat_draws - g_chunk_d0;
-    if (g_chunk_draws > 0 && in >= (uint64_t)g_chunk_draws && vka_rp_split_ok(&S.rt, S.has_rt)) { vka_rp_end(); chunk(); return; }
+    if (g_chunk_draws > 0 && in >= part_draws(g_chunk_draws) && vka_rp_split_ok(&S.rt, S.has_rt)) { vka_rp_end(); chunk(); return; }
     int cp = VKA_ENV("DM_VK_CHUNK_PASS", VKA_CHUNK_PASS_DEFAULT);   // the default above
-    if (cp > 0 && in >= (uint64_t)cp && vka_rp_open_for(&S.rt, S.has_rt)) {
+    if (cp > 0 && in >= part_draws(cp) && vka_rp_open_for(&S.rt, S.has_rt)) {
         uint32_t w = 0, h = 0; int dep = vka_rp_depth(&w, &h);
         if ((uint64_t)w * h >= (16ull << 20)) return;   // a 6400x6400 ink map costs ~400 MB to store and load on a tiler: never split it mid-pass for chunking
         if (VKA_ENV("DM_VK_PARTLOG", 0)) VLOG("part split inside a pass of %ux%u%s", w, h, dep ? " with depth" : "");
