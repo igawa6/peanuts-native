@@ -465,6 +465,15 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Found on:** Red Dead Redemption (`01007820196A6000`, RAGE's `TIME::Update` adds the tick delta) with 60 fps rows on the AYN Thor: a lead of median 188 ms, up to 392 ms, and 28 underruns in 16 minutes counted by frames; tempo 1.000, its game clock at 0.994 of real time and no underruns in 18 minutes with its frames not counted.
 - **Check:** `t_peanuts_audiosync`: frames counted by real time keep the game's pace at 1 at any frame rate (the elapsed-time case above); the key only chooses that path in `peanuts_tick`.
 
+### A rhythm game's music falls behind its notes
+
+- **Symptom:** a steady tone at the start of a song wavers in pitch, and the notes come before the music. The log's `the sound follows the game's pace` lines show a tempo under 1.000.
+- **Cause:** the game keeps its own time: a whole song of Project DIVA Mega Mix lasts 186.7 to 187.0 s at 50, 57 and 60 fps. The follower slows the sound by up to 1 % when frames are late, which lowers its pitch and leaves the music later each time, and nothing brings it back. `audio_clock own` is not enough: its pace is measured over 0.5 s, so frames that come unevenly still read as a slow game.
+- **Fix:** the profile key `audio_follow off` (`peanuts.c` `pn_as_game_off`, read by `peanuts_audiosync.c` `cfg`): the sound is passed on sample for sample. `PN_AUDIO_FOLLOW=1` turns following on again for one run. Every game without the key is as before.
+- **Found on:** Project DIVA Mega Mix (`01001CC00FA1A000`) 1.0.6 on a Galaxy S20 FE, the same song recorded with `DM_AUDIO_DUMP` and compared with a 60 fps run without following. At a 57 fps cap: 0.76 s late at the end with following, 0.05 and 0.09 s in two runs with `audio_clock own`, 0 without following; also 0 at a 50 fps cap and with 15 slow frames every 600.
+- **Check:** `t_peanuts_audiosync`: a game at 0.9 of its pace with the key keeps every sample; with `PN_AUDIO_FOLLOW=1` over it the tempo goes to 0.990.
+- **Open:** this rests on one game, one phone and one driver (Turnip T30). That the music sounds steady and in time is one player's ear, on the phone speaker; Bluetooth and headsets were not judged. Before another game takes the key, show that it keeps its own time: the same song or scene lasts as long at 50 fps as at 60. To recheck a game that has the key, play it with a 57 fps cap with and without `PN_AUDIO_FOLLOW=1`. The key is not needed any more once the follower itself leaves such a game alone, and it does harm if an update of the game makes its time follow its frames: the sound then runs ahead of the picture.
+
 ### Audio pace drift under a frame cap
 
 - **Symptom:** `peanuts: the sound follows the game's pace: game 0.500 of real time ... sound +300 ms ahead` during 30 fps caps or FPSLocker cutscene drops.

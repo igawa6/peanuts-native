@@ -58,6 +58,7 @@ SCALAR = {
     'IKB_APPEAR_DELAY': ('ikb_appear_delay', 'int'),   # hle_swkbd.c h_ikb_Appear (game.tsv ikb_appear_delay)
     'IKB_WORD_GUARD': ('ikb_word_guard', 'int'),   # hle_swkbd.c h_ikb_UnsetWords (game.tsv ikb_word_guard)
     'AUDIO_CLOCK_OWN': ('audio_clock_own', 'int'),   # peanuts.c peanuts_tick, the audio follower (game.tsv audio_clock own)
+    'AUDIO_FOLLOW_OFF': ('audio_follow_off', 'int'),   # peanuts.c pn_as_game_off, the audio follower (game.tsv audio_follow off)
     'DEPTH_MODE': ('depth_mode', 'int'),   # vka_pso.c pcl_open (game.tsv depth_mode: 0 not set, 1 gl, 2 zero)
     'MEM_FILEBACK': ('mem_fileback', 'int'),   # vka_mem.c fb_kinds (game.tsv mem_fileback)
     'POOL_GIVEBACK_ASYNC': ('pool_giveback_async', 'int'),   # vka_mem.c giveback_async (game.tsv pool_giveback)
@@ -105,6 +106,7 @@ LAYOUT = [
     ('ikb_appear_delay', 'u32'),
     ('ikb_word_guard', 'u32'),
     ('audio_clock_own', 'u32'),
+    ('audio_follow_off', 'u32'),
     ('depth_mode', 'u32'),
     ('mem_fileback', 'u32'),
     ('pool_giveback_async', 'u32'),
@@ -436,6 +438,7 @@ FIELD_NOTES = {
     'ikb_appear_delay': 'game.tsv ikb_appear_delay (hle_swkbd.c h_ikb_Appear)',
     'ikb_word_guard': 'game.tsv ikb_word_guard (hle_swkbd.c h_ikb_UnsetWords)',
     'audio_clock_own': 'game.tsv audio_clock own (peanuts.c peanuts_tick: the audio follower counts no frames)',
+    'audio_follow_off': 'game.tsv audio_follow off (peanuts.c pn_as_game_off: the sound keeps its own speed)',
     'depth_mode': 'game.tsv depth_mode: 0 not set, 1 gl (near = -w), 2 zero (near = 0) (vka_pso.c pcl_open, the first launch\'s shader parts)',
     'mem_fileback': 'game.tsv mem_fileback on (vka_mem.c fb_kinds)',
     'pool_giveback_async': 'game.tsv pool_giveback async (vka_mem.c giveback_async)',

@@ -10,6 +10,7 @@
 // 0.1.8 followed in full once a game paused and restarted a group of voices within 300 ms twice within 60 s while it ran slow (peanuts_audiovoice.c), and on
 // later starts (<DM_TEMP>/audio_follow); with a frame rate cap below the game's own rate that slowed and stretched the sound (#600), so since 0.1.9 the finding
 // is only logged and an old audio_follow file is ignored. PN_AUDIO_FOLLOW=0 turns it off, 2 follows fully from the start (WSOLA time-stretch, pitch kept).
+// A profile with audio_follow off has it off without the switch: a game that keeps its own time, where a slowed sound only falls behind (a rhythm game)
 #pragma once
 #include <stdint.h>
 

@@ -45,6 +45,8 @@ __attribute__((weak)) int nvn_game_fps(void);   // engine/gfx/nvn/nvn_present.c:
 // a game that steps by measured time in a way the host cannot see (game.tsv audio_clock own; DM_AUDIO_CLOCK=own / frames overrides it): peanuts_tick counts
 // its frames by real time, as for an elapsed-time frame step or an Unreal main. Red Dead Redemption (RAGE TIME::Update adds the tick delta)
 static int audio_clock_own(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_AUDIO_CLOCK"); v = e && *e ? !strcmp(e, "own") : DM_GAME_AUDIO_CLOCK_OWN; } return v; }
+// a game whose sound is never to follow its pace (game.tsv audio_follow off; PN_AUDIO_FOLLOW overrides it), asked once by peanuts_audiosync.c cfg
+int pn_as_game_off(void) { return DM_GAME_AUDIO_FOLLOW_OFF; }
 __attribute__((weak)) int dm_fps_lock_unreal(void);   // engine/host/hle_fpslock.c: an Unreal main, which steps by elapsed time; absent in this file's PC test
 __attribute__((weak)) int dm_fps_plan_step_take(uint64_t *ns);   // engine/host/hle_fpslock.c: 1 while the FPS plan gives the game its frame step, with the time given since the last call
 __attribute__((weak)) int nxhost_fps_limit_get(void);   // engine/host/hle_fpslock.c: effective host frame limit (including FPSLocker cutscene caps)

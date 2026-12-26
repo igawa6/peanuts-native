@@ -91,18 +91,19 @@ static void taps_init(void) {
     }
 }
 
+__attribute__((weak)) int pn_as_game_off(void);   // peanuts.c: the profile's audio_follow off; absent in a build without it
 static void cfg(void) {
     if (atomic_load_explicit(&g_on, memory_order_acquire) >= 0) return;
     pthread_mutex_lock(&g_cfg_mu);   // a second first caller waits here, not reading the taps while the first one writes them
     if (atomic_load_explicit(&g_on, memory_order_relaxed) >= 0) { pthread_mutex_unlock(&g_cfg_mu); return; }
     const char *e = getenv("PN_AUDIO_FOLLOW");
-    int on = e ? atoi(e) : 1;
+    int off = !e && pn_as_game_off && pn_as_game_off(), on = e ? atoi(e) : !off;
     if (on < 0 || on > 2) on = 1;
     if (on) taps_init();
     // #600: a finding an earlier start kept in <DM_TEMP>/audio_follow no longer turns full following on. With a frame rate cap below the game's
     // own rate the game itself runs slower, and following it in full slowed and stretched the sound (Breath of the Wild, Tears of the Kingdom at a 30 fps cap)
     if (on == 2) atomic_store(&g_coupled, 1);
-    AS_LOG("peanuts: the sound follows the game's pace: %s", on == 0 ? "off (PN_AUDIO_FOLLOW=0)" : on == 2 ? "in full (PN_AUDIO_FOLLOW=2)"
+    AS_LOG("peanuts: the sound follows the game's pace: %s", off ? "off (game.tsv audio_follow off)" : on == 0 ? "off (PN_AUDIO_FOLLOW=0)" : on == 2 ? "in full (PN_AUDIO_FOLLOW=2)"
            : "within 1 % (PN_AUDIO_FOLLOW=1; 2 follows in full, 0 off)");
     atomic_store_explicit(&g_on, on, memory_order_release);
     pthread_mutex_unlock(&g_cfg_mu);
