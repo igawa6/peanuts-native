@@ -461,6 +461,14 @@ The replay on Metal (`engine/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layer
 - **Finding the next one:** a black frame with the HUD still drawn is a scene target read while empty. A diagnostic build that copies a few pixels of each presented frame into a host buffer names the black frames exactly (frame numbers, not times); in each of them here a texture serial had its image made twice in the frame (`first_use` twice), and `gpb_tex_release` of that serial, with `gpu_owned` 0, came between. Ruled out on the way: `DM_VK_IMG_DEAD=0`, `DM_VK_ZSHARE=0`, `DM_VK_EAGER_TEX=1` (fewer flashes, 1.7 GiB of images), texture pool reads of a null slot (none), and new images at the storage of a same-size GPU-drawn one (none).
 - **Found on:** [Cult of the Lamb](../../games/01002E7016C46000/README.md) (GitHub issue igawa6/peanuts-native #1499).
 
+### NVN mixed samples: a multisampled depth target beside single-sampled colour targets (Android)
+
+- **Symptom:** characters are see-through and the scene is flat or grey, with `[RED] vk: depth target (format 0x...) cannot be a Vulkan depth attachment: drawn without depth`, although the format is a plain depth format.
+- **Cause:** NVN rasterizes at more samples than the colour targets have (`raster_samples` 4 with coverage modulation, a 4x depth target and 1x colour targets). Vulkan needs a mixed-sample extension for that, so `rp_begin` left the depth out. A game that lays depth down in a 4x prepass and then draws its lit passes with an EQUAL depth test gets no depth test at all.
+- **Fix:** the profile key `ms_single 1` (`DM_VK_MS_SINGLE=1`, off by default). Every multisampled texture is made single-sampled (`vka_tex.c`), and each shader fetch of a sample becomes a fetch of the one texel (`vka_spvpatch.c` `vka_spv_ms_single`), so the prepass and the lit passes rasterize alike and EQUAL holds. Coverage-modulated edges and any MSAA are lost, so this is a workaround until the host can draw mixed samples.
+- **Check:** `t_android_spvpatch` rewrites a pixel shader that reads a multisampled and a single-sampled image and validates the result.
+- **Found on:** Sid Meier's Civilization VII (0100C3601518C000), Adreno 840, Turnip: the leaders and the map.
+
 ### Transient render targets shared by storage
 
 - **Symptom:** ≈13 MB/frame leak.

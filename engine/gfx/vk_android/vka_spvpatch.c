@@ -2599,3 +2599,65 @@ done:
     return o.w;   // NULL when the module declares no Int64
 }
 
+// multisampled sampled images read as single-sampled (vka_spv_ms_single; DM_VK_MS_SINGLE, a profile's ms_single, which also makes every multisampled
+// texture single-sampled, vka_tex.c). Each OpTypeImage with MS 1 and Sampled 1 gets MS 0, and each OpImageFetch of such an image with the Sample operand alone reads
+// Lod 0 instead: the one sample there is. Civilization VII's 36 such modules read them only that way (its depth resolves: the min of samples 0-3 becomes four reads of
+// the same texel, which is that texel). Any other access to such an image (a size or sample-count query, a storage image, other operands) refuses the module.
+// A cleared type that would repeat another OpTypeImage (SPIR-V allows one declaration of each) takes another Depth operand, which Vulkan ignores ("the Depth operand of
+// OpTypeImage is ignored"): its own, else 2, 1 or 0, the first that no other image type has
+enum { MS_ImageQuerySizeLod = 103, MS_ImageQuerySize = 104, MS_ImageQueryLevels = 106, MS_ImageQuerySamples = 107, MS_ImageSparseFetch = 313, MS_Sample = 0x40, MS_Lod = 2 };
+uint32_t *vka_spv_ms_single(const uint32_t *w, size_t nw, size_t *out_nw, int *sites, char *err, size_t errn) {
+    if (err && errn) err[0] = 0;
+    *sites = 0;
+    if (nw < 5 || w[0] != 0x07230203 || !w[3] || w[3] > 0x3fffff) return NULL;
+    uint32_t bound = w[3], next = bound, t_int = 0, zero = 0, *ty = calloc(bound, 4);
+    uint8_t *ms = calloc(bound, 1);   // ms[id]: id is a multisampled sampled image type
+    size_t func0 = 0; int types = 0; vec_t o = {0}; const char *why = NULL;
+    if (!ty || !ms) { why = "out of memory"; goto done; }
+    for (size_t i = 5; i < nw;) {   // the types and a 32-bit int 0; the result type of each value in the functions
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || len > nw - i) { why = "malformed module"; goto done; }
+        if (op == OpFunction && !func0) func0 = i;
+        if (func0) { if (len >= 3 && !no_result(op) && w[i + 2] < bound) ty[w[i + 2]] = w[i + 1]; }
+        else if (op == OpTypeImage && len >= 9 && w[i + 1] < bound && w[i + 6] == 1) {
+            if (w[i + 7] != 1) { why = "a multisampled storage image"; goto done; }
+            ms[w[i + 1]] = 1; types++;
+        } else if (op == OpTypeInt && len == 4 && w[i + 2] == 32 && !t_int) t_int = w[i + 1];
+        else if (op == OpConstant && len == 4 && t_int && w[i + 1] == t_int && !w[i + 3] && !zero) zero = w[i + 2];
+        i += len;
+    }
+    if (!types) goto done;
+    if (!func0 || !t_int) { why = "no function or no 32-bit int type"; goto done; }
+#define MS_IMG(id) ((id) < bound && ty[id] < bound && ms[ty[id]])
+    for (size_t i = func0; i < nw; i += w[i] >> 16) {   // every access to such an image is a fetch of one sample
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (op == OpImageFetch && len >= 5 && MS_IMG(w[i + 3])) { if (len != 7 || w[i + 5] != MS_Sample) { why = "a fetch with other operands"; goto done; } (*sites)++; }
+        else if ((op == OpImageRead || op == MS_ImageQuerySizeLod || op == MS_ImageQuerySize || op == MS_ImageQueryLevels || op == MS_ImageQuerySamples || op == MS_ImageSparseFetch)
+                 && len >= 4 && MS_IMG(w[i + 3])) { why = "a query or read other than a fetch"; goto done; }
+    }
+    int ok = put_n(&o, w, func0);
+    for (size_t i = 5; i < func0 && ok; i += w[i] >> 16) {
+        if ((w[i] & 0xffff) != OpTypeImage || (w[i] >> 16) < 9 || !ms[w[i + 1]]) continue;
+        uint32_t len = w[i] >> 16, depth[4] = {w[i + 4], 2, 1, 0}; int dup = 1;
+        o.w[i + 6] = 0;
+        for (int d = 0; d < 4 && dup; d++) {
+            o.w[i + 4] = depth[d]; dup = 0;
+            for (size_t j = 5; j < func0 && !dup; j += w[j] >> 16)
+                if (j != i && (w[j] & 0xffff) == OpTypeImage && (w[j] >> 16) == len && !memcmp(o.w + j + 2, o.w + i + 2, (len - 2) * 4)) dup = 1;
+        }
+        if (dup) { why = "no distinct single-sampled image type"; goto done; }
+    }
+    if (ok && !zero) { zero = next++; uint32_t x[4] = {4u << 16 | OpConstant, t_int, zero, 0}; ok = put_n(&o, x, 4); }
+    for (size_t i = func0; i < nw && ok; i += w[i] >> 16) {
+        size_t at = o.n; ok = put_n(&o, w + i, w[i] >> 16);
+        if (ok && (w[i] & 0xffff) == OpImageFetch && MS_IMG(w[i + 3])) { o.w[at + 5] = MS_Lod; o.w[at + 6] = zero; }
+    }
+#undef MS_IMG
+    if (!ok) { why = "out of memory"; goto done; }
+    o.w[3] = next; *out_nw = o.n;
+done:
+    free(ty); free(ms);
+    if (why) { *sites = 0; if (err && errn) snprintf(err, errn, "%s", why); free(o.w); return NULL; }
+    if (!types) { free(o.w); return NULL; }
+    return o.w;
+}

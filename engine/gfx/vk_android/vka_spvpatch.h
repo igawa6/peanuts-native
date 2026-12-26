@@ -105,3 +105,6 @@ uint32_t *vka_spv_lower_addr64(vka_addr64_res *lo, const uint32_t *spv, size_t n
 // Whether every module made goes through vka_spv_lower_addr64: sw the DM_VK_I64_ADDR_LOWER value (-1 unset, 0 off, else on), has_int64 the device's shaderInt64
 static inline int vka_spv_addr64_wanted(int sw, int has_int64) { return sw < 0 ? !has_int64 : sw != 0; }
 
+// multisampled sampled images declared single-sampled, each fetch of a sample a fetch of Lod 0 (vka_spvpatch.c vka_spv_ms_single; DM_VK_MS_SINGLE). A malloc'd
+// copy (*out_nw words; *sites the fetches rewritten); NULL with err empty when the module has no such image, NULL with the reason in err when it cannot be rewritten
+uint32_t *vka_spv_ms_single(const uint32_t *w, size_t nw, size_t *out_nw, int *sites, char *err, size_t errn);

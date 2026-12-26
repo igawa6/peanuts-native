@@ -498,6 +498,24 @@ static void quad_shfl(uint64_t key, int stage, uint32_t **w, size_t *nb) {
     free(*w); *w = o; *nb = on * 4;
 }
 
+// DM_VK_MS_SINGLE (a profile's ms_single): every multisampled texture is made single-sampled (vka_tex.c), so a module's multisampled images are read as
+// single-sampled (vka_spv_ms_single), and its shader's bindings say so (ms_single_binds, vka_shader_make: the view lookup then asks for a single-sampled view)
+static int ms_single_on(void) { return VKA_ENV("DM_VK_MS_SINGLE", 0) != 0; }
+static void ms_single(uint64_t key, uint32_t **w, size_t *nb) {
+    if (!ms_single_on()) return;
+    size_t on = 0; int sites = 0; char e[160] = ""; uint32_t *o = vka_spv_ms_single(*w, *nb / 4, &on, &sites, e, sizeof e);
+    if (!o) { if (e[0]) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("shader %016llx: its multisampled images not made single-sampled (DM_VK_MS_SINGLE): %s", (unsigned long long)key, e); } return; }
+    static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VLOG("shader %016llx: multisampled images read as single-sampled, %d fetch%s of a sample made Lod 0 (DM_VK_MS_SINGLE)", (unsigned long long)key, sites, sites == 1 ? "" : "es");
+    free(*w); *w = o; *nb = on * 4;
+}
+static void ms_single_binds(vka_shader *s, const vka_shlib *L, const dmsh_vk_entry *e, const dmsh_vk_module *m) {   // only when its base module takes the rewrite
+    int any = 0; for (uint32_t k = 0; k < e->bind_count; k++) any |= (s->b[k].dim & DMSH_VK_DIM_MS) != 0;
+    size_t nb = 0, on = 0; int sites = 0; char err[160] = "";
+    uint32_t *w = any ? vka_shlib_spirv(L, m, &nb, err, sizeof err) : NULL, *o = w ? vka_spv_ms_single(w, nb / 4, &on, &sites, err, sizeof err) : NULL;
+    dmsh_vk_bind *b = o ? malloc(e->bind_count * sizeof *b) : NULL;
+    if (b) { memcpy(b, s->b, e->bind_count * sizeof *b); for (uint32_t k = 0; k < e->bind_count; k++) b[k].dim &= (uint8_t)~DMSH_VK_DIM_MS; s->b = b; }
+    free(w); free(o);
+}
 // The library's words for a module, made ready for this device: subgroups of one lane where the stage has none (single_lane), a geometry shader's empty runs filled (gs_fill)
 static void prep_words(const dmsh_vk_entry *e, uint64_t key, uint32_t **w, size_t *nb) {
     if (e->stage == DMSH_VK_STAGE_FS) {   // apply depth precision to existing packs and every derived pixel module.
@@ -508,6 +526,7 @@ static void prep_words(const dmsh_vk_entry *e, uint64_t key, uint32_t **w, size_
     if (e->flags & DMSH_VK_F_SUBGROUP) single_lane(key, e->stage, w, nb);
     if (e->flags & DMSH_VK_F_SUBGROUP) quad_shfl(key, e->stage, w, nb);   // quad shuffles keep their helper lanes
     gs_fill(key, e->stage, w, nb);
+    ms_single(key, w, nb);   // DM_VK_MS_SINGLE
     vka_tf_prep(key, w, nb);   // a transform feedback capture variant's words get their capture (vka_tf.c; a key of no variant, every library key among them: untouched)
 }
 // tables of texture handles read through the texture pool (vka_spv_table_pool has the why: the translator's 32-element arrays over Hogwarts Legacy's
@@ -1100,6 +1119,7 @@ vka_shader *vka_shader_make(const vka_shlib *L, uint64_t key) {
         { const csimg_ent *ci = why ? NULL : csimg_of(L, e); if (ci) { s->e = ci->e; s->b = ci->b; } }   // compute UBO_PTR NOSLOT storage image arrays -> scalar IMG_UBO
         const dmsh_vk_module *m = why ? NULL : vka_shlib_module(L, e, DMSH_VK_MOD_BASE);
         if (!why && !m) why = "no base module";
+        if (m && !why && ms_single_on()) ms_single_binds(s, L, e, m);   // DM_VK_MS_SINGLE (above)
         memset(s->fcomp, 0xf, sizeof s->fcomp);
         if (m && V.memu && (e->stage == DMSH_VK_STAGE_TS || e->stage == DMSH_VK_STAGE_MS)) {}   // drawn through compute: its converted modules are made at its first draw (vka_memu.c)
         else if (m) s->mods[DMSH_VK_MOD_BASE] = spv_module(L, e, m, key, &why, err, sizeof err, e->stage == DMSH_VK_STAGE_FS && VKA_ENV("DM_VK_FOUT_COMPS", 1) ? s->fcomp : NULL, DMSH_VK_MOD_BASE); // (PR #164)
