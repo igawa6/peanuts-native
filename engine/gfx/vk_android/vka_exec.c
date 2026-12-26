@@ -874,7 +874,10 @@ int gpb_wait_acq(uint64_t fence, uint64_t timeout_ns) { return vka_wait_done(fen
 void gpb_finish(void) { vka_wait_done(vka_fence_last(), UINT64_MAX); }
 void gpb_present_flush(void);
 void vka_pso_pause(int on);
-void gpb_drain(void) { vka_pso_pause(1); vka_pso_save(1); gpb_present_flush(); gpb_finish(); if (vka_ok()) vka_queue_idle(); }
+// The pipeline threads are paused last, once nothing submitted is left to replay. A draw or dispatch that is not skipped waits for a pipeline another thread has taken or
+// queued (vka_pso.c vka_gfx_pipeline_now, busy_wait): with the threads paused first it was never made, and this wait, on the app's UI thread, did not end. A submission
+// still queued also lifts the pause as it begins (vka_rp_sub_begin). The save stays first: the drain can take as long as a compile, and the app may be stopped meanwhile
+void gpb_drain(void) { vka_pso_save(1); gpb_present_flush(); gpb_finish(); if (vka_ok()) vka_queue_idle(); vka_pso_pause(1); }
 
 // ---------- Buffers ----------
 static void buf_copy(uint64_t src, uint64_t dst, uint64_t n) {
