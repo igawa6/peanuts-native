@@ -74,7 +74,7 @@ static void samples_xy(int s, uint32_t *sx, uint32_t *sy) {
 // Yoshi's Crafted World ships its streamed textures pre-swizzled in the 64 KB tile shapes below (sparse_tile_h): a 384×384 DXT5 level is 32 GOBs × two 8-GOB block rows (0x40000 bytes, 16-GOB blocks
 // gave 0x30000), a 1350×270 BGRA8 one 88 GOBs × three 16-GOB block rows. UE sizes its upload buffer from the host's layout, and the larger level data overran it into the heap
 enum { SPARSE_TILE = 0x10000 };
-static int sparse_of(const nvn_texdesc *d) { return (d->flags & 0x20) && !(d->flags & 0x50) && d->target != 10; }
+static int sparse_of(const nvn_texdesc *d) { return (d->flags & 0x20) && !(d->flags & 0x50) && d->target != 0 && d->target != 3 && d->target != 10; }
 // a texture packaged in 64 KB tiles without the SPARSE flag. Packaged byte 1 is log2 of the tile width in GOBs (128 >> block height and depth):
 // 4 for Bayonetta 3's 1024x1024 ASTC 6x6 character textures (block height 8 GOBs), 0 for a texture packed as usual. The game's files hold them laid out as a sparse texture's
 // tiled levels (level 0 48 GOBs wide instead of 43, level 1 at 0x90000 instead of 0x81000) and the game creates them with flags IMAGE only; read unpadded, every row of
