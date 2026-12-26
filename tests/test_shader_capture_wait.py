@@ -50,11 +50,12 @@ public class CaptureWaitTest {
     }
     CAPTURED
     CAPTURE
-    static String run(long s, long e, long shaders, String why) throws Exception {
+    static String run(long s, long e, long shaders, String why) throws Exception { return run(s, e, shaders, why, 2, 2); }
+    static String run(long s, long e, long shaders, String why, int need, int files) throws Exception {
         dir = Files.createTempDirectory("cw").toFile(); File work = new File(dir, "work"); dir = new File(work, "glslc_capture");
         now = 1000; starts = now + s; ends = now + e; shaderAt = now + shaders; reason = why; started = killed = false; said.clear();
         long t0 = now; String r;
-        try { r = String.valueOf(new CaptureWaitTest().capture("0100", work, new File("g"), new File("p"), 2, (p, d) -> {}, () -> false)); }
+        try { r = String.valueOf(new CaptureWaitTest().capture("0100", work, new File("g"), new File("p"), need, files, (p, d) -> {}, () -> false)); }
         catch (IOException x) { r = x.getMessage(); }
         if (started && !killed) throw new AssertionError("the game's process is always ended");
         return (now - t0) / 1000 + " s: " + r;
@@ -63,6 +64,8 @@ public class CaptureWaitTest {
     public static void main(String[] a) throws Exception {
         final long NEVER = Long.MAX_VALUE / 4;
         is(run(100, NEVER, 20_000, null), "20 s: true");   // the shaders come
+        is(run(100, NEVER, 20_000, null, 4, 2), "20 s: true");   // two files with two shaders each: complete, not two short
+        is(run(100, NEVER, 20_000, null, 1, 3), "151 s: false");   // one shader missing, two files there: the third may be the one
         is(run(100, 850, NEVER, "why it stopped"), "1 s: Finishing graphics setup stopped. RETRY\nwhy it stopped");   // #3400: over before the first look, with its reason
         String notReady = ShaderCapture.notReady("Missing: Placed memory maps, Swapchain", true, "[readiness] 0100: FAIL");
         is(run(100, 850, NEVER, notReady), "1 s: This phone is not ready for the game, so its graphics setup cannot finish. Missing: Placed memory maps, Swapchain."
