@@ -9,7 +9,8 @@ package dev.peanuts.companion;
  * AYN Thor's "move to screen" in its Recents. The game then goes back home once, when its activity is the root of a task of its own (Swap screens starts it
  * so, dev.peanuts.screens.Screens): a start of it on another display moves that task. Started from Home without Swap screens it shares Home's task, and such a start
  * made a second game activity there (seen on the AYN Thor, 2026-11-20), so it is not moved. If it is not moved, or does not get there (Android refused, or the
- * display is gone), the companion follows the game: it takes the display the game is not on.
+ * display is gone), the companion follows the game: it takes the display the game is not on. The other screen of Swap screens can go away and come back, as a new
+ * display (a clip-on one in sleep, #1568): that one is the game's home then (Companion.screenBack).
  * <p>
  * Plain Java, so the rule is tested on the JVM (ScreenPlaceJvmTest).
  */
