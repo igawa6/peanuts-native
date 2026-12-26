@@ -145,7 +145,7 @@ void shp_bind_slow(int k, uint64_t a, uint64_t n) {
 }
 void shp_report(uint64_t presents) {
     if (!(presents == 60 || presents == 300 || (presents && presents % 1800 == 0))) return;
-    { char fb[420]; if (dm_gfx_fileback_line(fb, sizeof fb)) LOG("[nvn] file-backed pools at present %llu: %s", (unsigned long long)presents, fb); }   // (DM_MEM_FILEBACK; the per-pool lines stop at 8, then every 64th)
+    { char fb[512]; if (dm_gfx_fileback_line(fb, sizeof fb)) LOG("[nvn] file-backed pools at present %llu: %s", (unsigned long long)presents, fb); }   // (DM_MEM_FILEBACK; the per-pool lines stop at 8, then every 64th)
     if (!g_shp_log) return;
     char b[1400]; size_t o = 0; double M = 1048576.0;
     pthread_mutex_lock(&g_shp_mu);
