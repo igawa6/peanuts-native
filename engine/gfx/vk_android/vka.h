@@ -369,6 +369,7 @@ typedef struct vka_img {
     // tf_in = its range is in the GPU-written set; tf_gpu = the GPU-write epoch of its newest GPU write; tf_up = the epoch counter at its last upload;
     // tf_key = the rule took it in place of a profile key set in the profile (DM_VK_TEX_FOLLOW=2): mode 0 tracks it through that key (vka_tf_wb_tracked)
     uint8_t tf, tf_in, tf_key; uint64_t tf_gpu, tf_up;
+    uint8_t zkept;           // a depth target vka_tex_depth_follow has noted since the image was made
     uint8_t pool_fit;        // its memory requirements fit its storage in the pool (vka_tex_alias_stats): type, size and alignment
     // pool: the texture's pool at the image's creation, pgen its Initialize serial then (nvn_pool.c nvn_pool_live; 0: none or not live); pfin: nvn_pool_fin at the last check;
     // pdead: that pool was finalized since (vka_tex.c img_pool_dead): its storage is not read again
@@ -464,6 +465,7 @@ void vka_tex_bc_sync_queue_full(vka_img *im);
 // Call it before taking a view of im for the write. Any thread that records (takes the table lock); no render pass may be open in cb unless upload batches are on
 void vka_tex_own(vka_img *im, VkCommandBuffer cb);
 void vka_lrz_touch(VkCommandBuffer cb, vka_img *cur, int loads, int mode);   // Adreno LRZ across depth buffers (vka_tex.c, DM_VK_LRZ_TOUCH)
+void vka_tex_depth_follow(VkCommandBuffer cb, vka_img *im);   // a small depth target whose storage another image drew into since starts at the far value; no pass open (vka_tex.c, DM_VK_DEPTH_FOLLOW)
 // Before a copy out of im, or into its texture level dst_level (-1: a copy out of it): a soft texture (vka_soft.h) the game copies from, or into at its finest level, is made
 // whole again from its storage and stays whole (vka_tex.c soft_harden). Any thread that records; no render pass may be open in cb unless upload batches are on
 void vka_tex_soft_copy(vka_img *im, int dst_level, VkCommandBuffer cb);

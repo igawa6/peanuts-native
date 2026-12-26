@@ -11,3 +11,6 @@ static inline int vkln_keep(int on, int has_mem, int gpu_owned, int refs, int li
     if (gpu_owned) return 1;
     return fresh && gpu_content && last_frame && cur_frame <= last_frame + 1;
 }
+// How many images may linger at once (DM_VK_TEX_LINGER_MAX): 32 by default, 1 to VKLN_TOP. Past it the one lingering longest goes, even while the replay still needs it
+enum { VKLN_DEFAULT = 32, VKLN_TOP = 512 };
+static inline int vkln_max(int want) { return want < 1 ? 1 : want > VKLN_TOP ? VKLN_TOP : want; }

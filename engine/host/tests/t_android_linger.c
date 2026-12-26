@@ -16,5 +16,8 @@ int main(void) {
     CHECK(!vkln_keep(1, 0, 1, 1, 0, 1, 1, 8258, 8258), "no storage: goes");
     CHECK(!vkln_keep(1, 1, 1, 2, 0, 1, 1, 8258, 8258), "another texture still holds it: not this object's to keep");
     CHECK(!vkln_keep(1, 1, 1, 1, 1, 1, 1, 8258, 8258), "already lingering");
+    CHECK(vkln_max(VKLN_DEFAULT) == 32, "32 images linger at most by default");
+    CHECK(vkln_max(512) == 512 && vkln_max(100000) == VKLN_TOP, "DM_VK_TEX_LINGER_MAX: never more than the list holds");
+    CHECK(vkln_max(0) == 1 && vkln_max(-5) == 1, "DM_VK_TEX_LINGER_MAX: at least one");
     printf("%s\n", fails ? "FAILED" : "ok"); return fails != 0;
 }

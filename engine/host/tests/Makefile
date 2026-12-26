@@ -58,6 +58,7 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_android_livemap
 	$(B)/t_android_smap
 	$(B)/t_android_linger
+	$(B)/t_android_depthfollow
 	$(B)/t_android_texown
 # the NVN1 first-sample storage test joins the run
 	$(B)/t_android_texcontent
@@ -577,6 +578,9 @@ $(B)/t_android_livemap: t_android_livemap.c $(VKA)/vka_livemap.h | $(B)
 # The texture cache's serial -> image map and early-CPU-write set (vka_smap.h; vka_tex.c "Images by serial": tombstones, live count, bounded table)
 $(B)/t_android_smap: t_android_smap.c $(VKA)/vka_smap.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_smap.c
+run: $(B)/t_android_depthfollow
+$(B)/t_android_depthfollow: t_android_depthfollow.c $(VKA)/vka_depthfollow.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_depthfollow.c
 run: $(B)/t_android_linger   # (a prerequisite of run; its line in the recipe above runs it)
 $(B)/t_android_linger: t_android_linger.c $(VKA)/vka_linger.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_linger.c
