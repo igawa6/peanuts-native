@@ -3708,7 +3708,8 @@ public final class Library {
         long u = up == null ? 0 : up.version;
         List<String> items = new ArrayList<>();
         // a dump folder carries its update inside
-        items.add(u == 0 && LibraryScanner.baseVersion(t) > 0 ? "the game at " + versionWords(t, LibraryScanner.baseVersion(t)) : "the game");
+        long own = LibraryScanner.versionWithoutUpdate(a, t);
+        items.add(u == 0 && own > 0 ? "the game at " + versionWords(t, own) : "the game");
         if (u > 0) items.add("update " + versionWords(t, u));
         dev.peanuts.build.FileChoice c = GameSheet.choice(a, t);
         java.util.Set<String> dlc = new HashSet<>();
