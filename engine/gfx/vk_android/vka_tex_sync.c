@@ -321,8 +321,8 @@ static void rw_fallback_whole_locked(vka_img *im);
 void gpb_tex_cpu_written(const tex_t *t) {
     pthread_mutex_lock(&g_tmu);
     smap_ent *e = map_get(t->serial);
-    if (!e) { cpuw_take(t->serial, 1); tf_mark_mode0(t->serial); }
-    else if (e->im) { tf_img_mode0(e->im); rw_fallback_whole_locked(e->im); }
+    if (!e || !e->im) { cpuw_take(t->serial, 1); tf_mark_mode0(t->serial); }   // (no image yet, or none for want of memory: vka_tex_nomem_retry_locked)
+    else { tf_img_mode0(e->im); rw_fallback_whole_locked(e->im); }
     pthread_mutex_unlock(&g_tmu);
 }
 
@@ -412,8 +412,8 @@ void gpb_tex_flushed(const tex_t *t) {
     if (why) {
         uint64_t k = g_tf_n[VKA_TF_FLUSH_GPU]++;
         if (k < 8) VLOG("texture follow: serial %llu %ux%u format %#x flushed by the CPU, not uploaded: %s (%llu so far)", (unsigned long long)t->serial, t->d.width, t->d.height, t->d.format, why, (unsigned long long)k + 1);
-    } else if (!e) { cpuw_take(t->serial, 1); vksm_put(&g_tfcpuw, t->serial, NULL); g_tf_n[VKA_TF_FLUSH_NEW]++; }
-    else if (im) {
+    } else if (!im) { cpuw_take(t->serial, 1); vksm_put(&g_tfcpuw, t->serial, NULL); g_tf_n[VKA_TF_FLUSH_NEW]++; }
+    else {
         if (vka_tf_flush_takes(top->track)) top->tf = 1;   // (an image mode 0 tracks already stays mode 0's: vka_tf_flush_takes)
         if (top->tf && DM_GAME_TEX_FLUSH_UPLOAD) top->tf_key = 1;   // (mode 2: in place of tex_flush_upload's mark, which mode 0 tracks it with)
         rw_fallback_whole_locked(im); uint64_t k = g_tf_n[VKA_TF_FLUSH_REDO]++;
@@ -618,6 +618,7 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // image retirement
     g_recorded_fence = vto_retire_fence(g_recorded_fence, fence);   // before draining writes or releasing the table lock; never move back on another queue
     pfb_consume_locked();   // the texture IDs read through the pool in submissions done: their images stamped used, null slots written again with their images ("Texture pool reads")
     vka_tex_prune_locked();   // (the limit measured again every 60 frames; nothing to do under it)
+    vka_tex_nomem_retry_locked();     // (a texture that got no memory for its image: made again at its next use)
     // fallback for reads the draw/dispatch hook cannot see: a bindless texture-pool handle is read with
     // r[i].tid == 0, so no sampled ID names its BC alias. Drain only what is still queued from earlier
     // submissions, before this submission's commands are recorded; intra-submission ordering is unchanged.
