@@ -107,6 +107,7 @@ int img_own(vka_img *im, VkCommandBuffer cb);
 extern _Thread_local int t_no_wr_stamp;
 void bc_sync_flush_locked(VkCommandBuffer cb, const int *ids, int nids, vka_img *const *keep, int nkeep, const char *where);
 void vka_tex_prune_locked(void);
+void vka_tex_nomem_retry_locked(void);
 VkFormat class_twin(VkFormat v, int cls);
 // vka_tex_fmt.c
 VkFormatFeatureFlags feats(VkFormat f);
