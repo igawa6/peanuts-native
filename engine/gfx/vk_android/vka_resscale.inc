@@ -1,4 +1,4 @@
-// new file. Resolution scale (DM_RES_SCALE=0.5 | 0.75 | 1.25 | 1.5 | 2, read once at the device's start): the game's render targets are made larger or
+// new file. Resolution scale (DM_RES_SCALE=0.25 | 0.5 | 0.75 | 1.25 | 1.5 | 1.75 | 2, read once at the device's start): the game's render targets are made larger or
 // smaller than the game asked for, for every game, without the game knowing. Part of vka_tex.c (included there: it works on the texture cache's own tables under its
 // lock); the arithmetic is vka_resscale.h, the hooks are in vka_draw.c (the pass, viewport, scissor, the shaders' support buffer), vka_exec.c (clears, copies) and
 // vka_present.c (the crop).
@@ -50,7 +50,7 @@ void vka_rs_init(void) {
     }
     VLOG("res scale: depth and stencil formats of this device: %s (a scaled depth target keeps its content across a change of scale only with a blit)", b);
     const char *e = getenv("DM_RES_SCALE"); uint32_t q = vkrs_parse(e);
-    if (e && *e && q == VKRS_ONE && strtod(e, NULL) != 1.0) VRED("res scale: DM_RES_SCALE=%s is not one of 0.5, 0.75, 1, 1.25, 1.5, 2: off", e);
+    if (e && *e && q == VKRS_ONE && strtod(e, NULL) != 1.0) VRED("res scale: DM_RES_SCALE=%s is not one of 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2: off", e);
     if (q == VKRS_ONE) return;
     vka_rs_q = q;
     VLOG("res scale: x%.2f (DM_RES_SCALE=%s): render targets are made at %u/4 of the size the game asks for (a 1920x1080 target: %ux%u), from their first use as a target; restart only",
