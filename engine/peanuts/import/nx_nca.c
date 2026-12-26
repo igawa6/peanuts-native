@@ -806,6 +806,8 @@ void nx_nca_close(NxNca *n) { for (int i = 0; i < 4; i++) { if (n->sec[i].check)
 
 // a sparse section with no entries holds no data (Castlevania: Belmont's Curse's base: its ExeFS is in the update only) and counts as absent
 int nx_nca_find_section(const NxNca *n, int fs_type) { for (int i = 0; i < 4; i++) if (n->sec[i].present && n->sec[i].fs_type == fs_type && !(n->sec[i].sparse && !n->sec[i].sparse->nr)) return i; return -1; }
+// (not nx_nca_find_section's -1: a sparse section with no entries gives that too, and its data is in the update)
+int nx_nca_no_romfs(const NxNca *n) { for (int i = 0; i < 4; i++) if (n->sec[i].present && n->sec[i].fs_type == NX_FS_ROMFS) return 0; return 1; }
 
 // ---------------------------------------------------------------- trees
 NxNode *nx_node_new(const char *name, size_t nlen, int is_dir) {

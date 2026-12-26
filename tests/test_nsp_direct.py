@@ -228,6 +228,14 @@ class NativeDirectRomfsTests(unittest.TestCase):
         self._verify_tree(f'{self.root / "direct_card" / "nsp-direct.tsv"}:romfs', self.expected['card'])
         self._verify_tree(f'{self.root / "direct_plain" / "nsp-direct.tsv"}:aoc/1', self.expected['dlc1'])
 
+    def test_a_program_with_no_data(self):   # issue #977 (ANIMAL WELL): the pack step finds an empty RomFS folder, as a dump folder's empty romfs/ is
+        d = self.root / 'direct_nodata'
+        (d / 'updates/131072/exefs/main.npdm').write_bytes(_make_npdm(0x0100AAAA0000B000))
+        app, vers, dlc = pack_dump.scan(d)
+        self.assertEqual((app, sorted(vers), dlc), (0x0100AAAA0000B000, [131072], {}))
+        self.assertTrue(pack_dump.version_part(d, vers, 131072, 'romfs').is_dir())
+        self._verify_tree(f'{d / "nsp-direct.tsv"}:romfs', {})
+
     def test_seek_chunked_read_and_mmap_spill(self):
         # Pick the largest file in lz4 fixture (exercises multi-chunk LZ4 + seek + mmap spill)
         rel, want = max(self.expected['lz4'].items(), key=lambda kv: len(kv[1]))

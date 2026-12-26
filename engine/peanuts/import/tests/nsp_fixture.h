@@ -130,6 +130,7 @@ typedef struct FxSeg { uint64_t v, len, b; } FxSeg;
 // ---- a compressed data level: img cut into entries (LZ4 blocks of literals, stored, zeros), then the bucket-tree table (16 KiB nodes: the root, then sets of
 // 682 entries of 0x18: virtual offset, physical offset, type, physical size). A base run is one stored entry, so the patch can still map its bytes.
 static int fx_base_no_romfs;   // set: fx_game's base has no RomFS section (ExeFS only, like a 7 MB stub base) and its update's patch carries every byte itself
+static int fx_upd_no_romfs;   // set: fx_game's update has no RomFS section either (with fx_base_no_romfs: a program with no data at all)
 static int fx_bad_psize;   // set: the first LZ4 entry's table row claims one byte more than LZ4 can make of the entry (a damaged table)
 static void fx_compress(const FxBuf *img, const FxSeg *seg, int nseg, FxBuf *phys, FxSeg *pseg, int *npseg, uint64_t *toff, uint64_t *tsize, uint32_t *cnt) {
     typedef struct { uint64_t virt, phys; uint8_t type; uint32_t psize; } E;
@@ -433,6 +434,7 @@ static void fx_game(const FxKeys *k, const char *dir, const char *tag, uint64_t 
     // the patch's hash layers are of the patched image (virt), which the patch carries: they are written into virt before it is cut into the patch
     if (compressed) { int np; fx_compress(&g->uimg, seg, ns, &virt, pseg, &np, &S->toff, &S->tsize, &S->tcnt); fx_layers(&virt, NX_FS_ROMFS, FX_HASH, S->hinfo); S->hinfo_set = 1; fx_patch(&virt, pseg, np, S); }
     else { fx_put(&virt, g->uimg.p, g->uimg.n); for (int i = 0; i < ns; i++) seg[i].v += FX_HASH; fx_layers(&virt, NX_FS_ROMFS, FX_HASH, S->hinfo); S->hinfo_set = 1; fx_patch(&virt, seg, ns, S); }
+    if (fx_upd_no_romfs) S->present = 0;
     fx_title(k, g->upd, tid + 0x800, tid, 1, 0x20000, &un, 0, 0, 0);
     free(virt.p); free(seg); free(pseg); free(bn.sec[0].body.p); free(bn.sec[1].body.p); free(un.sec[0].body.p); free(un.sec[1].body.p);
 }

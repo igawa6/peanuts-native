@@ -13,6 +13,11 @@ blob region. A package is `base` (kind 0), `update` (1, one per version) or `add
 frame for the whole file, content size in the frame header). Equal files may share one extent. An update package holds a
 full RomFS (as `updates/<version>/romfs` does in a folder dump): no layering is needed.
 
+A `romfs_dir` of 0xFFFFFFFF means that the package's data is not here: an update without one uses the base's, and a game with
+none in any package is refused. A game that has no data at all (no program NCA of it has a RomFS section: ANIMAL WELL keeps
+everything in `main`) says so with an empty `romfs` directory in its base package, which the tools and the host read as a
+RomFS with no files.
+
 ## Naming a package: `<file>.nup:<selector>`
 
 Everywhere a path to a RomFS (or an ExeFS) is given, a `.nup` package is named as the file's path, a colon, and:
