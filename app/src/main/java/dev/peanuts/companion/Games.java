@@ -15,6 +15,12 @@ final class Games {
         Entry(String titleId, String name, String gameDir, String packDir) { this.titleId = titleId; this.name = name; this.gameDir = gameDir; this.packDir = packDir; }
         /** Where this title's companion packages live: <game>/<title ID>-work/peanuts (beside android-pack), or null without a pack */
         File companionRoot() { return packDir == null || packDir.isEmpty() ? null : new File(new File(packDir).getParentFile(), "peanuts"); }
+        /** The folder of the game's file (a .nup or .xci), or the game's dump folder; null without one. A build folder that was the game's folder put its peanuts/ there */
+        File gameFolder() {
+            if (gameDir == null || gameDir.isEmpty() || gameDir.contains(":")) return null;   // a dump spec (nsp:...) names no one folder
+            File g = new File(gameDir);
+            return g.isDirectory() ? g : g.getAbsoluteFile().getParentFile();
+        }
     }
 
     private Games() {}
