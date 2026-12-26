@@ -91,6 +91,11 @@ static int export_fixture(const char *dir) {
     const char *in_card[2] = { card.base, card.upd };
     snprintf(out, sizeof out, "%s/direct_card", dir);
     if (nximport_extract_exefs(out, in_card, 2, tid, NULL, NULL)) return 4;
+    FxGame none; const char *in_none[2];   // a program with no data (issue #977)
+    fx_base_no_romfs = fx_upd_no_romfs = 1; fx_game(&k, dir, "nodata", TID, 0, 0, &none); fx_base_no_romfs = fx_upd_no_romfs = 0;
+    in_none[0] = none.base; in_none[1] = none.upd;
+    snprintf(out, sizeof out, "%s/direct_nodata", dir);
+    if (nximport_extract_exefs(out, in_none, 2, tid, NULL, NULL)) return 7;
     // Write raw expected bytes for Python parity verification
     snprintf(exp_tsv, sizeof exp_tsv, "%s/expected.tsv", dir);
     FILE *ef = fopen(exp_tsv, "wb");
@@ -183,6 +188,32 @@ int main(int argc, char **argv) {
         if (bad) nximport_romfs_close(bad);
         const char *alone[1] = { stub.upd };
         CHECK(nximport_extract_exefs(sout, alone, 1, stid, NULL, NULL) && strstr(nximport_last_error(), "the base dump must be among the files"), "the update alone: the base is asked for");
+    }
+
+    // A program with no data (issue #977, ANIMAL WELL: neither the base's program NCA nor the update's has a RomFS section): extracted, and read as an empty RomFS. An update
+    // alone is not that: its base may hold the data
+    {
+        const uint64_t NONE = 0x0100AAAA0000D000ull; FxGame g; char ntid[17], nout[600], nspec[1300], np[700], b[16];
+        fx_base_no_romfs = fx_upd_no_romfs = 1; fx_game(&k, dir, "nodata", NONE, 0, 0, &g); fx_base_no_romfs = fx_upd_no_romfs = 0;
+        snprintf(ntid, sizeof ntid, "%016llx", (unsigned long long)NONE); snprintf(nout, sizeof nout, "%s/direct_nodata", dir); snprintf(np, sizeof np, "%s/updates/131072/exefs/main", nout);
+        const char *in[2] = { g.base, g.upd };
+        int rc = nximport_extract_exefs(nout, in, 2, ntid, NULL, NULL);
+        CHECK(!rc && file_exists(np), "a program with no data: extract_exefs (%s)", rc ? nximport_last_error() : "");
+        rc = nximport_extract_exefs(nout, in, 1, ntid, NULL, NULL);
+        CHECK(!rc, "and its base alone (%s)", rc ? nximport_last_error() : "");
+        for (int both = 0; both < 2; both++) {
+            snprintf(nspec, sizeof nspec, both ? "nsp:%s|%s" : "nsp:%s", g.base, g.upd);
+            NxRomfs *r = nximport_romfs_open(nspec); const NxRomfsEnt *e = nximport_romfs_entries(r);
+            CHECK(r && nximport_romfs_count(r) == 1 && e[0].is_dir && !e[0].size && !nximport_romfs_find(r, "") && nximport_romfs_find(r, "a") < 0, "%s: the reader gives an empty RomFS (%s)", both ? "base and update" : "the base", r ? "" : nximport_last_error());
+            nximport_romfs_close(r);
+        }
+        CHECK(nximport_romfs_read_file(nspec, "data/a.bin", b, sizeof b) < 0 && strstr(nximport_last_error(), "data/a.bin not found"), "a file of it is not found: \"%s\"", nximport_last_error());
+        const char *alone[1] = { g.upd };
+        CHECK(nximport_extract_exefs(nout, alone, 1, ntid, NULL, NULL) && strstr(nximport_last_error(), "has no RomFS section"), "the update alone is refused: \"%s\"", nximport_last_error());
+        snprintf(nspec, sizeof nspec, "nsp:%s", g.upd);
+        NxRomfs *bad = nximport_romfs_open(nspec);
+        CHECK(!bad && strstr(nximport_last_error(), "the game has no RomFS"), "and by the reader");
+        nximport_romfs_close(bad);
     }
 
     // Re-extracting base-only (v0) cleans stale updates/ and writes base/exefs/; the new version is staged first, and a staging folder a crash left goes

@@ -285,6 +285,31 @@ public final class GameListJvmTest {
                 && !RomfsCheck.sameBuild("100", "e25c90c1c1366388"), "sameBuild");
     }
 
+    /** A program with no data (issue #977, ANIMAL WELL): the importer gives its base an empty romfs directory, and nup_pack.py writes an empty folder the same way */
+    static void noData(File repo, File run, String python) throws Exception {
+        File root = new File(run, "nodata");
+        long[][] cases = {{0}, {0, 65537}};   // the base alone, and with an update that has no romfs directory of its own
+        for (long[] vs : cases) for (int empty = 1; empty >= 0; empty--) {
+            File folder = new File(root, "v" + vs.length + (empty != 0 ? "-empty" : "-missing"));
+            for (long v : vs) version(new File(folder, v == 0 ? "base" : "updates/" + v), FIX2, 11, false);
+            if (empty != 0) check(new File(folder, "base/romfs").mkdirs(), "an empty base/romfs");
+            File d = nup(repo, folder, new File(root, folder.getName() + ".nup"), python);
+            long v = vs[vs.length - 1];
+            DumpLayout.Found f = DumpLayout.find(d);
+            Pack p = pack(new File(root, "pack-" + folder.getName()), FIX2, String.valueOf(v), "main=" + id(11), "sdk=" + id(3));
+            if (empty != 0) {
+                check(f.error == null && f.version == v && Pack.isDump(d), d.getName() + ": a program with no data is a game: " + f.error);
+                check(DumpLayout.hasRomfs(d, v) && DumpLayout.path(d, v, "romfs").endsWith(".nup:base/romfs"), d.getName() + ": its RomFS is the base's empty one: " + DumpLayout.path(d, v, "romfs"));
+                check((d.getAbsolutePath() + ":base/romfs").equals(p.romfsPath(d)), d.getName() + ": DM_ROMFS " + p.romfsPath(d));
+            } else {   // no package says anything about a RomFS: the data is missing, as before
+                check(f.error != null && f.error.contains("The game data is missing from these game files") && !Pack.isDump(d), d.getName() + ": no romfs directory at all is refused: " + f.error);
+                check(!DumpLayout.hasRomfs(d, v) && p.romfsPath(d) == null, d.getName() + ": and gives no DM_ROMFS: " + p.romfsPath(d));
+            }
+            DumpLayout.Found g = DumpLayout.find(folder);   // a folder cannot say it: an empty romfs is what a cut-off copy leaves
+            check(g.error != null && g.error.contains("The game data is missing from these game files"), folder.getName() + ": the folder is refused: " + g.error);
+        }
+    }
+
     static File nup(File repo, File dump, File out, String python) throws IOException, InterruptedException {
         Process p = new ProcessBuilder(python, "-I", new File(repo, "packer/nup_pack.py").getPath(), dump.getPath(), out.getPath(), "--raw").redirectErrorStream(true).start();
         String o = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
@@ -324,6 +349,7 @@ public final class GameListJvmTest {
         buildCheck(repo, run, python);
         layouts(repo, run, python);
         romfsChecks(repo, run, python);
+        noData(repo, run, python);
         gameList(run);
         System.out.println("ok " + n);
     }

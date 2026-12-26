@@ -241,8 +241,10 @@ romfs_img *pn_nsp_open(const char *spec, uint64_t title_id, const char *main_bui
         } else if (brom >= 0) {
             a->top = &a->base; a->sec = brom;
             if (a->base.sec[brom].sparse) BAD("the base dump's RomFS is sparse (it holds only what its update reads from it): the update dump must be among the files");
+        } else if (a->has_base && nx_nca_no_romfs(&a->base) && (!a->has_upd || nx_nca_no_romfs(&a->upd))) {
+            if (!(tree = nx_node_new("", 0, 1))) { e = ENOMEM; BAD("out of memory"); }   // the program has no data: an empty RomFS (top stays NULL, no file reads from it)
         } else BAD("the game has no RomFS");
-        if (!crypt_ok(a->top, a->sec, 1, role, why, wn)) goto bad;
+        if (a->top && !crypt_ok(a->top, a->sec, 1, role, why, wn)) goto bad;
         if (main_build && *main_build) {   // the version: the dumps' main against the module the game runs
             char got[33] = ""; int r = a->has_upd ? main_build_of(&a->upd, got, why, wn) : 1;
             if (r > 0 && a->has_base) r = main_build_of(&a->base, got, why, wn);
@@ -255,9 +257,9 @@ romfs_img *pn_nsp_open(const char *spec, uint64_t title_id, const char *main_bui
         int p = base ? snprintf(a->what, sizeof a->what, "base %.120s", leaf(base->c->path)) : 0;
         if (upd && p < (int)sizeof a->what) snprintf(a->what + p, sizeof a->what - (size_t)p, "%supdate v%u %.120s", base ? " + " : "", upd->version, leaf(upd->c->path));
     }
-    if (nx_sec_share(a->top, a->sec)) BAD("the RomFS section's compression table: %s", nximport_last_error());
-    if (a->top->sec[a->sec].compressed && strlen(a->what) + 32 < sizeof a->what) strcat(a->what, ", compressed (LZ4)");
-    if (!(tree = nx_romfs_tree(a->top, a->sec))) BAD("the RomFS cannot be read (wrong keys?): %s", nximport_last_error());
+    if (a->top && nx_sec_share(a->top, a->sec)) BAD("the RomFS section's compression table: %s", nximport_last_error());
+    if (a->top && a->top->sec[a->sec].compressed && strlen(a->what) + 32 < sizeof a->what) strcat(a->what, ", compressed (LZ4)");
+    if (a->top && !(tree = nx_romfs_tree(a->top, a->sec))) BAD("the RomFS cannot be read (wrong keys?): %s", nximport_last_error());
     if (!(m = index_of(tree, why, wn))) { e = errno; goto bad; }
     nx_node_free(tree);
     m->fd = -2; m->aux = sh; m->aux_free = nsp_shared_release;

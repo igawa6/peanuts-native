@@ -399,12 +399,12 @@ int nximport_extract_exefs(const char *out_dir, const char **inputs, int n_input
     } else if (brom >= 0) {
         rom_nca = &base_prog; rom_sec = brom;
         if (base_prog.sec[brom].sparse) NX_FAIL("the base dump's RomFS is sparse: the update dump must be among the files");
-    } else {
+    } else if (!has_base_prog || !nx_nca_no_romfs(&base_prog) || (has_upd_prog && !nx_nca_no_romfs(&upd_prog))) {
         NX_FAIL("the game %s has no RomFS section", base_title_id);
     }
-    if (!crypt_supported(rom_nca, rom_sec, 1, role)) goto fail;
-    if (nx_sec_prepare(rom_nca, rom_sec)) goto fail;
-    {
+    if (rom_nca) {   // else the program has no data (nx_nca_no_romfs): nximport_romfs_open and peanuts_nsp.c give it an empty RomFS
+        if (!crypt_supported(rom_nca, rom_sec, 1, role)) goto fail;
+        if (nx_sec_prepare(rom_nca, rom_sec)) goto fail;
         NxNode *rtree = nx_romfs_tree(rom_nca, rom_sec);
         if (!rtree) goto fail;
         int empty = rtree->nkids == 0;
@@ -701,12 +701,14 @@ NxRomfs *nximport_romfs_open(const char *spec) {
         } else if (brom >= 0) {
             r->top = &r->base; r->sec = brom;
             if (r->base.sec[brom].sparse) NX_FAIL("the base dump's RomFS is sparse: the update dump must be among the files");
+        } else if (r->has_base && nx_nca_no_romfs(&r->base) && (!r->has_upd || nx_nca_no_romfs(&r->upd))) {
+            if (!(tree = nx_node_new("", 0, 1))) NX_FAIL("out of memory");   // the program has no data: an empty RomFS (top stays NULL, no file reads from it)
         } else NX_FAIL("the game has no RomFS");
-        if (!crypt_supported(r->top, r->sec, 1, role)) goto fail;
+        if (r->top && !crypt_supported(r->top, r->sec, 1, role)) goto fail;
     }
 
-    if (nx_sec_share(r->top, r->sec)) goto fail;
-    if (!(tree = nx_romfs_tree(r->top, r->sec))) goto fail;
+    if (r->top && nx_sec_share(r->top, r->sec)) goto fail;
+    if (r->top && !(tree = nx_romfs_tree(r->top, r->sec))) goto fail;
     if (build_flat_index(r, tree)) goto fail;
     nx_node_free(tree);
     pthread_mutex_unlock(&g_direct_mu);

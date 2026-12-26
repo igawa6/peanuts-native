@@ -405,6 +405,22 @@ static void test_stub_base(const FxKeys *k, const FxGame *plain, const char *dir
             "an update that maps ranges of the base, over a base with no RomFS: refused, not as a damaged file, \"%s\"", nximport_last_error()); }
 }
 
+// a program with no data (issue #977, ANIMAL WELL: neither program NCA has a RomFS section): an empty RomFS, from the .nup the importer makes and from the dumps
+static void test_no_data(const FxKeys *k, const char *dir) {
+    FxGame g; char nup[700], spec[1300], tid[17], why[300] = ""; uint8_t b[16]; printf("1 the importer, a program with no data\n");
+    fx_base_no_romfs = fx_upd_no_romfs = 1; fx_game(k, dir, "nodata", TID, 0, 0, &g); fx_base_no_romfs = fx_upd_no_romfs = 0;
+    snprintf(tid, sizeof tid, "%016llx", (unsigned long long)g.tid); snprintf(nup, sizeof nup, "%s/nodata.nup", dir);
+    { const char *in[2] = { g.base, g.upd }; int made = !nximport_write_nup(nup, in, 2, tid, NULL, NULL);
+      CHECK(made && !nximport_verify_nup(nup, NULL, NULL), "its base and update make a .nup that verifies");
+      snprintf(spec, sizeof spec, "%s:base/romfs", nup);
+      if (made) CHECK(mount_rom("lnone", spec, g.ubuild) && img_of("lnone")->n == 1 && fs_read("lnone", "a", 0, b, sizeof b) < 0, "it mounts, and holds no file"); }
+    snprintf(spec, sizeof spec, "nsp:%s|%s", g.base, g.upd);
+    CHECK(mount_rom("dnone", spec, g.ubuild) && img_of("dnone")->n == 1 && fs_read("dnone", "a", 0, b, sizeof b) < 0, "DM_ROMFS=nsp:<base>|<update>: the same");
+    CHECK(refused(spec, g.tid, g.bbuild, "another version", why, sizeof why), "its version is checked all the same: \"%s\"", why);
+    snprintf(spec, sizeof spec, "nsp:%s", g.upd);
+    CHECK(refused(spec, g.tid, g.ubuild, "the game has no RomFS", why, sizeof why), "the update alone is refused: its base may hold the data: \"%s\"", why);
+}
+
 static void test_base_only(const FxKeys *k, const FxGame *plain, const char *dir) {
     FxGame g = *plain; FxNca n = {0}; FxSec *rom = &n.sec[1]; Sect s; uint8_t build[32], buf[128];
     FxSeg all = {0, FX_HASH + g.bimg.n, 0}; FxBuf image = {.n = all.len};
@@ -457,6 +473,7 @@ int main(void) {
     test_refused(&k, &plain, dir, keys, wrong);
     test_provider(&comp);
     test_stub_base(&k, &plain, dir);
+    test_no_data(&k, dir);
     test_base_only(&k, &plain, dir);
 
     nftw(dir, rm_cb, 16, FTW_DEPTH | FTW_PHYS);
