@@ -1,7 +1,6 @@
 package dev.peanuts.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -91,9 +90,9 @@ final class FrameAnalyzer {
         } else {
             body.addView(line(a, "Game: " + p.getString(PREFIX + "game", "Unknown")));
             body.addView(line(a, String.format(Locale.ROOT, "Rata-rata FPS: %.1f", p.getFloat(PREFIX + "avg_fps", 0))));
-            body.addView(line(a, String.format(Locale.ROOT, "P95 frame time: %.1f ms", p.getFloat(PREFIX + "p95_frame", 0))));
+            body.addView(line(a, String.format(Locale.ROOT, "P95 frame time (recent ~60 s): %.1f ms", p.getFloat(PREFIX + "p95_frame", 0))));
             float gpu = p.getFloat(PREFIX + "p95_gpu", Float.NaN);
-            body.addView(line(a, Float.isNaN(gpu) ? "P95 GPU time: unavailable" : String.format(Locale.ROOT, "P95 GPU time: %.1f ms", gpu)));
+            body.addView(line(a, Float.isNaN(gpu) ? "P95 GPU time: unavailable" : String.format(Locale.ROOT, "P95 GPU time (recent ~60 s): %.1f ms", gpu)));
             body.addView(line(a, "Lonjakan ≥33,3 ms: " + p.getLong(PREFIX + "stutters", 0) + " sampel"));
             body.addView(line(a, "Sampel GPU-bound*: " + p.getLong(PREFIX + "gpu_bound", 0)));
             body.addView(line(a, "Jumlah sampel: " + n));
