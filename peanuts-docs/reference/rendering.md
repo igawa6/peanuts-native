@@ -347,6 +347,13 @@ The replay on Metal (`engine/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layer
 - **Fix:** a sparse texture is bound as a view starting at its first level whose pages, and those of every smaller level, are all mapped (`sparse_view` in `nvn_mtl.m`). That samples exactly as a minimum LOD would; the view follows each upload.
 - **Found on:** [Monster Hunter Rise](../../games/0100B04011742000/README.md).
 
+### Sparse 3D textures uploaded whole (Android)
+
+- **Symptom:** (Android) multi-second stalls at area transitions, GPU idle: recording 1.3-3.3 s a door, texture prepare averaging 4.8-13 ms a frame against a normal 0.1, scratch memory jumping to 1.5 GiB, 340k-585k minor faults a stalled frame. The sparse log lines show 207 / 414 MiB through staging for 1.5-8.1 MiB of pages mapped, 10-15 GiB of staging a run.
+- **Cause:** `upload_sparse_parts` (`vka_tex_upload.c`) uploaded a sparse 2D texture by bands (only the bands with a mapped page, the rest zero texels) but gave a 3D level one band of the whole level, so every upload gathered, deswizzled and staged all of it however little was mapped. The textures are 768x768x736 BC6H / BC1 light volumes, a few MiB of pages mapped in 414 / 207 MiB.
+- **Fix:** a 3D level's cells (one band of block rows by one block-depth group of slices, numbered zg-major as the storage lays them out) are contiguous storage ranges, so the band machinery carries over: only cells with a mapped page are gathered, unchanged cells are left alone, unmapped cells are zero texels from the zero buffer instead of a scratch memset of the level. `nvn_deswizzle_bands3d` gives the cell geometry, `nvn_deswizzle_rows_z` deswizzles a cell's rows and slices from its own bytes; `t_tex` checks 323 cells read from their own bytes only. `DM_VK_SPARSE3D_BANDS=0` is the whole-level path again. Not yet run on a device.
+- **Found on:** Metroid Prime 4: Beyond (`010019A01E2F2000`, no profile yet; Galaxy Tab S9+, Adreno 740, Android 16, Turnip 27.0.0-R2 and the older v26.3.0-R6 alike: the driver changed the death, not the stall).
+
 ### Sampler reduction (min / max)
 
 - **Cause:** a sampler built with `SamplerBuilderSetReductionFilter` (min / max) was averaged by the host. Metal 26 has the same thing (`MTLSamplerDescriptor.reductionMode`), but ignores it with a nearest or no mip filter.
