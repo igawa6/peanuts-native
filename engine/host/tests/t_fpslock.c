@@ -61,7 +61,7 @@ static uint8_t *frostbite(uint8_t *base, uint8_t *inst) {
                   "a48c0de3bc353efa0e4d359bde05ef24,fps_f64,0xda20e38/0x8,2,0,FIFA frame regulator;" \
                   "464512b32a94dd3b6517a5b5d711d0d0,fps_f64,0xda5d0f8/0x8,2,0,FIFA frame regulator;" \
                   "e25c90c1c136638885659fd55bf8a03b,min_vsyncs_i32,0x26cc208/0x0/0x218/0x0,1,0,sead frame-rate controller minimum interval"
-static void check(int which) {
+static void check(int which, int ue_interval) {
     setenv("DM_FPS_LOCK_ROWS", LOCK_ROWS, 1);
     size_t len = 0x27000000;   // up to the floor row's global (main+0x26cc208)
     uint8_t *base = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
@@ -87,7 +87,7 @@ static void check(int which) {
         *(uintptr_t *)(base + 0x7c738d0 + 0x10) = (uintptr_t)object;
         *(uintptr_t *)(base + 0x7b32690 + 0x10) = (uintptr_t)(object + 16);
         f = (float *)object; f[0] = f[1] = 30;
-        sync = (int32_t *)(object + 16); sync[0] = sync[1] = 2;
+        sync = (int32_t *)(object + 16); sync[0] = sync[1] = ue_interval;
     } else if (which == 14 || which == 22) {   // 22, EA SPORTS FC 27 1.8d.f570: the regulator behind another global
         strcpy(g_mod[0].build_id, which == 22 ? "464512b32a94dd3b6517a5b5d711d0d0" : "a48c0de3bc353efa0e4d359bde05ef24");
         *(uintptr_t *)(base + (which == 22 ? 0xda5d0f8 : 0xda20e38)) = (uintptr_t)object;
@@ -135,12 +135,27 @@ static void check(int which) {
         dm_fps_target_set(0, "test"); dm_fps_lock_tick(); assert(*f == 30 && writes == 3);   // back to the game's own
     }
     else if (which == 7) assert(fabsf(*f - (1000.0f / 60 - 0.5f)) < 0.001f && writes == 1);
-    else if (which == 8) assert(f[0] == 60 && f[1] == 60 && sync[0] == 1 && sync[1] == 1 && writes == 4);
+    else if (which == 8) {
+        assert(f[0] == 60 && f[1] == 60 && sync[0] == 1 && sync[1] == 1 && writes == (ue_interval == 2 ? 4 : 2));
+        for (int cap = 45; cap >= 40; cap -= 5) {
+            dm_fps_target_set(30, "test"); dm_fps_lock_tick();
+            assert(f[0] == 30 && f[1] == 30 && sync[0] == 2 && sync[1] == 2);
+            dm_fps_target_set(cap, "test"); dm_fps_lock_tick();
+            assert(f[0] == cap && f[1] == cap && sync[0] == 1 && sync[1] == 1);
+            int before = writes; dm_fps_lock_tick(); assert(writes == before);
+        }
+        dm_fps_target_set(0, "test"); dm_fps_lock_tick();
+        assert(f[0] == 30 && f[1] == 30 && sync[0] == ue_interval && sync[1] == ue_interval);
+    }
     else if (which == 9) {
+        assert(!(dm_fps_lock_rates() & (8 | 16)));   // no Unreal rate variable, only an interval
         assert(sync[0] == 1 && sync[1] == 1 && writes == 2);
         dm_fps_lock_tick(); assert(writes == 2);
         sync[0] = sync[1] = 2; dm_fps_lock_tick();
         assert(sync[0] == 1 && sync[1] == 1 && writes == 4);
+        dm_fps_target_set(30, "test"); dm_fps_lock_tick();
+        dm_fps_target_set(45, "test"); dm_fps_lock_tick();
+        assert(sync[0] == 2 && sync[1] == 2 && writes == 6);   // no rate variable to pace 45
     } else if (which == 10) assert(sync[0] == 2 && sync[1] == 2 && writes == 2);
     else if (which == 14 || which == 22) { double *d = (double *)(object + 8); assert(d[0] == 60 && d[1] == 60 && writes == 2); }   // 22
     else if (which == 23) assert(*unity == 30 && writes == 0 && dm_fps_lock_rates() == 0);   // no engine row
@@ -350,6 +365,9 @@ static void steps_check(int which) {
 }
 
 int main(void) {
+    // These synthetic games use their own interval unless the case requests display pacing. A display-paced build
+    // would otherwise cache its initial target in sead_rate_check before the child processes set DM_FPS_TARGET.
+    setenv("DM_PRESENT_INTERVAL", "game", 1);
     for (int i = 0; i < 3; i++) { pid_t p = fork(); assert(p >= 0); if (!p) { steps_check(i); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     sead_rate_check();
     { pid_t p = fork(); assert(p >= 0); if (!p) { thermal_check(); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }   // thermal_check
@@ -357,9 +375,12 @@ int main(void) {
     { pid_t p = fork(); assert(p >= 0); if (!p) { limit_state_check(); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     // Each process starts the production one-time initialization with a fresh build and target.
     for (int i = 0; i < 25; i++) {   // 25 (case 22, FC 27 1.8d.f570; 23, a malformed fps_lock row; 24, FPSLocker rows first)
-        pid_t p = fork(); assert(p >= 0);
-        if (!p) { check(i); _exit(0); }
-        int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+        // Paired Unreal variables can start at interval 1 or 2. Both must survive a cap change and return to the game's own.
+        for (int interval = 1; interval <= (i == 8 ? 2 : 1); interval++) {
+            pid_t p = fork(); assert(p >= 0);
+            if (!p) { check(i, interval); _exit(0); }
+            int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+        }
     }
     puts("Frame limits: integer/float FPS, milliseconds, vsync copies, floors behind pointers and under the controller's maximum, caps set while running, build gates and overrides, sead's controller at the measured rate (on and off live), framework step counts, the thermal cap's hold of the frame limit passed");   // the thermal cap
 }
