@@ -22,7 +22,7 @@ public final class ControllerSettings {
     /** Grid size ("grid_size", dp): a dragged centre lands on a multiple of it */
     public static final int GRID_DP = 16;
     public static final int[] GRID_SIZES = {8, 12, 16, 24, 32};
-    /** Swipe sensitivity ("swipe", 0.25 to 3): how far a swipe of the right stick in Swipe mode tilts it (StickFloat.swipe) */
+    /** Swipe sensitivity ("swipe", 0.25 to 3): how far a swipe of the right stick in Swipe mode turns it (StickFloat.Swipe) */
     public static final float SWIPE = 1f;
     /** Invert right stick ("invert_y" up / down, "invert_x" left / right): the direction turned over for the game, in every stick mode */
     public static final boolean INVERT = false;

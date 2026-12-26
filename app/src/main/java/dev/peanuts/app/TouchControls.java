@@ -61,6 +61,8 @@ import dev.peanuts.touch.TimedButtons;
  * Turbo and macro buttons (a button's Mode in the editor) are the launcher's own, as Home and Capture: TimedButtons says what they hold when, and each Switch button
  * one of them presses is a control of the host's parked off the view (TIMED_X), pressed and let go with a pointer of its own (sendTimed). A toggle runs from one tap to
  * the next; it stops with a new layout, the controls hidden, the game menu, a dialog and the game leaving the screen (releaseTimed).
+ * Swipe tilts its stick with a pointer of its own too (turn), as the camera can turn on for a moment after the finger lifted (StickFloat.Swipe). All of those stop it
+ * at once, and so does Pause (stopSwipe).
  */
 final class TouchControls extends View implements dev.peanuts.companion.ArrangeScreens.Picture {
     // DM_BTN_* of the D-pad (engine/host/dm_input.h, nn::hid::NpadButton order; ControlsDoc.PRESS has them all)
@@ -328,10 +330,12 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
     private String sticksRead = "";   // Settings' Left stick / Right stick as the last layout used them (a screen without a layout)
     private float swipeSens = ControllerSettings.SWIPE;
     private int invert;   // Invert right stick, the host's bits: it turns the stick over for the game, the drawn one follows the thumb
-    // Swipe: where its finger was at its last event, the stick's radius, and what brings the stick back to its centre once the finger rests
-    private final float[] swX = new float[2], swY = new float[2], floatR = new float[2];
-    private final long[] swT = new long[2];   // Swipe: when the finger was last at swX, swY (event time)
+    // Swipe: the stick's tilt with what it still owes the finger, what ends that tilt when its time is over, the stick's radius, and its pointer's id in the host (+ the
+    // stick): not the finger's, which Android gives the next finger while the stick still turns. After the stick taps' (tap), before the timed buttons' (TIMED_ID)
+    private final StickFloat.Swipe[] swipe = {new StickFloat.Swipe(), new StickFloat.Swipe()};
     private final Runnable[] rest = {() -> restStick(0), () -> restStick(1)};
+    private final float[] floatR = new float[2];
+    private static final int SWIPE_ID = 34;
     private final boolean[] tiltSaid = new boolean[2];   // the log has a floated stick's first tilt (once per touch)
     // Floating: the pointer on each stick (0 left, 1 right; -1 none) and what its touches are shifted by for the host (the parked stick's centre − where it came down)
     private final int[] floatId = {-1, -1};
@@ -387,13 +391,15 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
     }
 
     private void stopTimed() {
+        stopSwipe();
         timed.clear();
         removeCallbacks(timedTick);
         sendTimed(0);
     }
 
-    /** The game menu or a dialog opens, or the game leaves the screen: no turbo, macro or toggle goes on behind it */
+    /** The game menu or a dialog opens, or the game leaves the screen: no turbo, macro or toggle goes on behind it, and no swipe */
     void releaseTimed() {
+        stopSwipe();
         if (timed.next() < 0 && !timed.toggled()) return;
         stopTimed();
         scheduleHide();
@@ -1339,25 +1345,25 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
             if (waitT[s] >= 0) {
                 int st = StickFloat.settle(x - waitX[s], y - waitY[s], t - waitT[s], up, ViewConfiguration.get(getContext()).getScaledTouchSlop(), ViewConfiguration.getLongPressTimeout());
                 if (st == StickFloat.WAIT) return;
-                long held = t - waitT[s];
-                swT[s] = waitT[s]; waitT[s] = -1;
+                long came = waitT[s], held = t - came;
+                waitT[s] = -1;
                 if (st != StickFloat.FLOAT) {   // lifted before it moved: a tap where it came down goes to the game's touchscreen, a rested thumb to nothing
                     floatId[s] = -1; invalidate();   // drawn back home
                     if (st == StickFloat.TAP && input) tap(s, waitX[s] / w, waitY[s] / h, held);
                     return;
                 }
-                give(MotionEvent.ACTION_POINTER_DOWN, id, (waitX[s] + floatDx[s]) / w, (waitY[s] + floatDy[s]) / h, major / h);   // it moved: the stick, from its centre
-                swX[s] = waitX[s]; swY[s] = waitY[s];
+                if (smode[s] == StickFloat.SWIPE) swipe[s].from(waitX[s], waitY[s], came);   // what the last finger is still owed goes on
+                else give(MotionEvent.ACTION_POINTER_DOWN, id, (waitX[s] + floatDx[s]) / w, (waitY[s] + floatDy[s]) / h, major / h);   // it moved: the stick, from its centre
             }
-            if (smode[s] == StickFloat.SWIPE) {   // the finger's speed tilts it, not its place; full tilt at 0.8 radii (input_map.c STICK_FULL)
-                if (!up && x == swX[s] && y == swY[s]) return;   // another finger's event (a MOVE holds every finger): the stick stays as it is, or rests
-                float[] v = up ? new float[2] : StickFloat.swipe(x - swX[s], y - swY[s], t - swT[s], floatR[s], swipeSens);
-                swX[s] = x; swY[s] = y; swT[s] = t;
-                x = waitX[s] + floatDx[s] + v[0] * 0.8f * floatR[s]; y = waitY[s] + floatDy[s] - v[1] * 0.8f * floatR[s];
-                removeCallbacks(rest[s]);
-                if (!up) postDelayed(rest[s], StickFloat.SWIPE_REST_MS);
-            } else { x += floatDx[s]; y += floatDy[s]; }
             if (up) { floatId[s] = -1; invalidate(); }   // drawn back home
+            if (smode[s] == StickFloat.SWIPE) {   // the finger's movement tilts it, not its place
+                StickFloat.Swipe v = swipe[s];
+                if (!up && v.still(x, y)) return;   // another finger's event (a MOVE holds every finger): the stick stays as it is, or rests
+                if (up) v.lift(x, y, t, floatR[s], swipeSens); else v.move(x, y, t, floatR[s], swipeSens);
+                turn(s);
+                return;
+            }
+            x += floatDx[s]; y += floatDy[s];
         }
         give(action, id, x / w, y / h, major / h);   // with the contact size (input_map.c: Contact area)
     }
@@ -1368,12 +1374,24 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
         else if (tried != null) tried.touch(action, id, x, y, size);
     }
 
-    /** Swipe: the finger rested SWIPE_REST_MS, the stick goes back to its centre */
+    /** Swipe: the stick to the host as swipe[s] has it now, by its own pointer. A tilt never goes out without rest[s] set to end it */
+    private void turn(int s) {
+        StickFloat.Swipe v = swipe[s];
+        removeCallbacks(rest[s]);
+        if (v.hold > 0) postDelayed(rest[s], v.hold);
+        int act = v.tell();
+        if (act != StickFloat.Swipe.NOTHING)   // on the parked stick, full tilt at 0.8 radii (input_map.c STICK_FULL)
+            give(act, SWIPE_ID + s, (waitX[s] + floatDx[s] + v.x * 0.8f * floatR[s]) / getWidth(), (waitY[s] + floatDy[s] - v.y * 0.8f * floatR[s]) / getHeight(), 0);
+    }
+
+    /** Swipe: the tilt's time is over, with the finger down or lifted: the stick goes back to its centre */
     private void restStick(int s) {
-        if (floatId[s] < 0 || waitT[s] >= 0) return;
-        give(MotionEvent.ACTION_MOVE, floatId[s], (waitX[s] + floatDx[s]) / getWidth(), (waitY[s] + floatDy[s]) / getHeight(), 0);   // no contact size: the stick back at its centre
+        swipe[s].rest(); turn(s);
         if (tried != null) poll();   // Try draws it
     }
+
+    /** Whatever makes the host let go of the fingers, and Pause: no swipe turns on, a stick still tilted goes to its centre now */
+    void stopSwipe() { for (int s = 0; s < 2; s++) { swipe[s].rest(); turn(s); } }
 
     // a waiting touch that turned out a tap (send): pressed now and let go as long after as the finger was down, as Fixed would have sent it (a press and a release in
     // one go is lost on games that look at the touchscreen once a frame). Its own pointer id, 32 + the stick, as Android's ids stop at 31: the finger's id can come down
