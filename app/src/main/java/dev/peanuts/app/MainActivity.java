@@ -390,6 +390,9 @@ public final class MainActivity extends Activity {
         pacingRow = new Ui.Setting(this, "〰️", "Frame pacing target", v -> framePacing()).chevron(this);
         pacingRow.value(pacingLabel(Prefs.fpsCap(this)));
         perf.addView(pacingRow.view);
+        perf.addView(new Ui.Setting(this, "⚡", "Optimize for TECNO Pova 7 5G", v -> pova7Preset())
+                .value("Apply balanced Mali-G615 settings: 0.75x render scale, SGSR 1 upscaling and 60 FPS target. Per-game overrides stay unchanged.")
+                .chevron(this).view);
         perf.addView(new Ui.Setting(this, "🌡️", "Thermal monitor", v -> PerformanceMonitor.show(this)).chevron(this)
                 .value("Live battery temperature, Android thermal status, headroom and temperature history. Monitoring only.").view);
         perf.addView(new Ui.Setting(this, "🧠", "Memory Management", v -> MemoryManagement.show(this)).chevron(this)
@@ -1778,6 +1781,20 @@ public final class MainActivity extends Activity {
     }
 
     private String resLabel() { return Prefs.windowName(Prefs.window(this), true); }
+
+    /** Applies a conservative global baseline for TECNO Pova 7 5G; per-game overrides are deliberately preserved. */
+    private void pova7Preset() {
+        new dev.peanuts.ui.Sheet(this).setTitle("Optimize for TECNO Pova 7 5G")
+                .setMessage("Apply a balanced preset for Dimensity 7300 Ultimate and Mali-G615 MC2? This sets the global render scale to 0.75x, SGSR 1 upscaling and a 60 FPS target. Existing per-game overrides are not changed. Resolution scale takes effect the next time a game starts.")
+                .setPositiveButton("Apply preset", (d, w) -> {
+                    ResScale.global(this, 3);                 // 0.75x
+                    GameUpscaler.modeDefault(this, GameUpscaler.MODE_DEFAULT); // SGSR 1
+                    Prefs.fpsCap(this, 60);
+                    refreshSettings();
+                    d.dismiss();
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
 
     /** Game resolution: the window size the host gives the game (DM_WINDOW_SIZE), from the next start */
     private void gameRes() {
