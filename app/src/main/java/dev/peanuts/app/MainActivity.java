@@ -393,6 +393,8 @@ public final class MainActivity extends Activity {
         perf.addView(new Ui.Setting(this, "⚡", "Optimize for TECNO Pova 7 5G", v -> pova7Preset())
                 .value("Apply balanced Mali-G615 settings: 0.75x render scale, SGSR 1 upscaling and 60 FPS target. Per-game overrides stay unchanged.")
                 .chevron(this).view);
+        perf.addView(new Ui.Setting(this, "📊", "Stutter Analyzer", v -> FrameAnalyzer.show(this)).chevron(this)
+                .value("Frame time, GPU time, FPS and stutter samples from the latest game session.").view);
         perf.addView(new Ui.Setting(this, "🌡️", "Thermal monitor", v -> PerformanceMonitor.show(this)).chevron(this)
                 .value("Live battery temperature, Android thermal status, headroom and temperature history. Monitoring only.").view);
         perf.addView(new Ui.Setting(this, "🧠", "Memory Management", v -> MemoryManagement.show(this)).chevron(this)
