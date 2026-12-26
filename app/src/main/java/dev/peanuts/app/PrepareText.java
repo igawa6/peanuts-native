@@ -101,8 +101,10 @@ public final class PrepareText {   // Home and Prepare use the same failure summ
      * the row's, before the version it plays from and a ';'. test_android_preparetext.py checks the tool still prints this text
      */
     static final String GUEST_VULKAN_ONLY = "draws with its own Vulkan shaders, which this app passes to the phone only for";
-    /** what shader_split.py's [RED] line for such a file says after the file's path (damaged(), and empty_block for a compressed block without data) */
+    /** what shader_split.py's [RED] line for such a file says after the file's path (damaged(), and uepak.py empty_block for a compressed block without data) */
     static final String DAMAGED = ": the game file is damaged: ";
+    /** what the split's line for a compressed file says when the program that unpacks it ended by itself instead of refusing the file (uepak.py STOPPED) */
+    static final String UNPACKER_STOPPED = "the decoder itself stopped (";
 
     /** The warning Try anyway shows before it relaxes a check: what may go wrong, plainly */
     static final String ANYWAY_WARNING = "This goes on without the check that stopped it. The game may not start, may crash, or may draw parts wrongly or not at all. "
@@ -185,7 +187,7 @@ public final class PrepareText {   // Home and Prepare use the same failure summ
     }
 
     /**
-     * A finished split that left files out because their compressed blocks are empty in the game file (shader_split.py empty_block): file: the first one's name in its
+     * A finished split that left files out because their compressed blocks are empty in the game file (uepak.py empty_block): file: the first one's name in its
      * "unreadable:" line, n: how many. A retry reads the same file, so the card is the damaged file's (GitHub #2706)
      */
     static Failure blocksEmpty(String step, String file, int n, String detail) {
@@ -193,6 +195,15 @@ public final class PrepareText {   // Home and Prepare use the same failure summ
         String f = in < 0 ? file : file.substring(0, in);
         return coded(ID_DAMAGED, step, 0, f, new Failure(step + " stopped. A game file is damaged: " + shown(f) + " (" + count(n) + (n == 1 ? " of its parts has" : " of its parts have")
                 + " no data). Copy or dump the game again, then import it again.", detail, FIX_NONE, CAUSE_DAMAGED, 0, 0));
+    }
+
+    /**
+     * A finished split that left n compressed files out because the program that unpacks them ended by itself (UNPACKER_STOPPED). That says nothing about the files or
+     * their format: the program may end differently at the next try, and the log has the reason (GitHub #3376: the card named a format the app cannot unpack)
+     */
+    static Failure unpackerStopped(String step, int n, String detail) {
+        return coded(ID_STOPPED, step, 0, "the unpacker stopped", new Failure(step + " stopped: the app's unpacker ended on this phone before it could read " + (n == 1 ? "one" : count(n))
+                + " of the game's compressed files. " + RETRY_SHARE, detail, FIX_RETRY));
     }
 
     /**

@@ -124,9 +124,50 @@ def nso_image(path):
     with open(path, 'rb') as f: m = nso.load(f.read(), path)
     return bytes(m.image), m.segments[1][0], len(m.image)
 
+EMPTY = 'the game file is damaged: a compressed block of '   # after the file's name, the words the app's card looks for (PrepareText.DAMAGED)
+class EmptyBlock(ValueError):
+    """A block of a game file that holds no data (empty_block): the file's fault, whichever decoder was asked"""
+
+def empty_block(comp):
+    """For a compressed block the decoder refused: why, when the block is empty in the file, else ''. A stream that starts with 16 zeros is none of these formats' (the
+    game's Oodle: "first byte is zero"), so the file has a hole there: it was copied or written in part. The words after the file's name are shader_split.py damaged()'s,
+    which the app's card looks for (GitHub #2706: 390 packages of one container were called a format the app cannot unpack)"""
+    z = len(comp) - len(bytes(comp).lstrip(b'\0'))
+    if z < min(16, len(comp)) or not comp: return ''
+    return f'{EMPTY}{len(comp)} bytes has no data (' + ('all of it' if z == len(comp) else f'its first {z} bytes') + ' zeros)'
+
+def process_end(p):
+    """How a decoder's process that gave no right answer ended: 'exit code 3', 'signal 6'. One that still runs (it answered another length than was asked for) is ended here"""
+    import subprocess
+    try: code = p.wait(5)
+    except subprocess.TimeoutExpired: p.kill(); p.wait(); return 'a wrong answer'
+    return f'signal {-code}' if code < 0 else f'exit code {code}'
+
+STOPPED = 'the decoder itself stopped ('   # the app's card looks for these words (PrepareText.UNPACKER_STOPPED)
+NO_DECODER = 'FATAL DM_OODLE_JOB: '   # the host found no decoder in the game's code (hle_oodle.c dec_find, whose messages name the job in both modes): the app's limit at every try, no stop
+def decode_failed(who, comp, n, said, end=''):
+    """The error for a block that was not decoded. Its first line is all that the card and the summary show, so the reason is in it: end = how the decoder's process ended
+    (process_end), '' when it refused the block and goes on; then what it wrote about it (said, its output for this block): Oodle's own error, else the host's or the ooz
+    worker's line, else for one that ended its last line (the linker's or Python's). A crash dump is longer than the part of the output that is kept below (GitHub #2369)"""
+    how = '' if not end else ': the host found no decoder it knows in the game\'s code' if NO_DECODER in said else f': {STOPPED}{end})'
+    lines = [l.strip() for l in said.splitlines() if l.strip()]
+    marks = ('OODLE ERROR', 'unoodle: ', 'DM_OODLE_SERVE: request') + (('FATAL', 'CRASH sig', '[RED]') if end else ())
+    why = next((l for m in marks for l in lines if m in l), lines[-1] if end and lines else '')[:300]
+    return f'{who} failed on a {len(comp)} → {n} byte stream' + how + (f': {why}' if why else '') + '; ---- host output ----\n' + said[-3000:]
+
+def decode_block(decode, d, raw, file, where):
+    """decode(d, raw) for the block <where> of <file>. An error names both and the block's hash, so a log tells a damaged file from a stream the decoder does not take"""
+    try: return decode(d, raw)
+    except EmptyBlock as e: raise EmptyBlock(f'{file}: {e}, {where}') from None
+    except ValueError as e:
+        import hashlib
+        raise ValueError(f'{file}: {where} (sha256 {hashlib.sha256(d).hexdigest()[:16]}): {e}') from None
+
 class OodleHost:
-    """The game's own OodleLZ_Decompress in the Mac host's tool mode (DM_OODLE_SERVE, engine/host/hle_oodle.c: served before the SDK starts, so no boot), called as decode(compressed, raw length).
+    """The game's own OodleLZ_Decompress in the app's host's tool mode (DM_OODLE_SERVE, engine/host/hle_oodle.c: served before the SDK starts, so no boot), called as decode(compressed, raw length).
     host = the Mac host built for the game, modules = its rewritten modules, env = the host's environment (default: this process's)"""
+    who = 'the game\'s own decoder (run by the app\'s host)'   # as errors name it
+    at = 0   # where in its output (err) the current block's part starts: the first one's has the start-up in it
     def __init__(self, host, modules, env=None):
         import subprocess, tempfile
         self.err = tempfile.TemporaryFile()
@@ -138,9 +179,11 @@ class OodleHost:
             got = struct.unpack('<Q', self.p.stdout.read(8))[0]
         except (BrokenPipeError, struct.error): got = None
         if got != n:
-            self.err.seek(0)
-            raise ValueError(f'the game\'s Oodle in the Mac host failed on a {len(comp)} → {n} byte stream; ---- host output ----\n' + self.err.read().decode(errors='replace')[-3000:])
-        self.n += 1
+            end = '' if got == 0 else process_end(self.p)   # 0: it refused the block and goes on
+            self.err.seek(self.at); said = self.err.read().decode(errors='replace'); self.at = self.err.tell()
+            if why := empty_block(comp): raise EmptyBlock(why)
+            raise ValueError(decode_failed(self.who, comp, n, said, end))
+        self.n += 1; self.at = os.fstat(self.err.fileno()).st_size
         return self.p.stdout.read(n)
     def close(self):
         if self.p.poll() is None:
@@ -406,6 +449,7 @@ class Pak:
         elif e['method'] == 'LZ4': import lz4.block; decode = lambda b, k: lz4.block.decompress(b, uncompressed_size=lz4_raw(b, k, path)); bad = (lz4.block.LZ4BlockError,)
         elif e['method'].lower() == 'zstd': decode = zstd_block; bad = (zstd_mod().ZstdError,)
         elif not decode: raise ValueError(f'{path} is {e["method"]}-compressed in the pak')
+        else: given = decode; decode = lambda b, k: decode_block(given, b, k, self.path, f'a block of {path}')
         out, left = [], e['raw']
         for i, (s, n) in enumerate(e['blocks']):
             k = min(left, e['block_size'])
@@ -633,7 +677,7 @@ class Toc:
             if not meth: out.append(d[:raw])
             elif meth == 'Oodle':
                 if not decode: raise ValueError(f'{self.path}: chunk {i} is Oodle-compressed and no decoder was given')
-                out.append(decode(d, raw))
+                out.append(decode_block(decode, d, raw, self.path, f'chunk {i}, block {k}'))
             elif meth == 'Zlib': import zlib; out.append(zlib.decompress(d))
             elif meth == 'LZ4': import lz4.block; out.append(lz4.block.decompress(d, uncompressed_size=raw))
             else: raise ValueError(f'{self.path}: compression method {meth} is not read')
@@ -712,7 +756,7 @@ def write_io_archive(dest, toc, i, decode, chunk=None):
     for g, owner, raw, stored, spans in resolved:
         d = owner[0].read(owner[1], decode)
         if len(d) != stored: raise ValueError(f'{toc.path}: shader group {g} is {len(d)} bytes, its entry says {stored}')
-        if stored < raw: d = decode(d, raw)
+        if stored < raw: d = decode_block(decode, d, raw, owner[0].path, f'chunk {owner[1]}, shader group {g}')
         if len(d) < raw: raise ValueError(f'{toc.path}: shader group {g} decoded to {len(d)} bytes, its entry says {raw}')
         for at, nxt, s in spans:
             target = code_base + offsets[s]
