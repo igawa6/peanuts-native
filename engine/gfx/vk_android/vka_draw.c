@@ -1264,6 +1264,7 @@ static void rt_peek(const char *what, int i, const tex_t *t, const vka_img *im, 
          im ? (unsigned long long)im->serial : 0ULL, im ? (const void *)im->mem : NULL, im ? im->w : 0, im ? im->h : 0, im ? im->layers : 0, im ? im->levels : 0);
 }
 uint64_t nvn_sparse_run(uint64_t addr, uint64_t len, uint64_t *physical);
+uint64_t nvn_buf_span(uint64_t addr);   // nvn_pool.c: the bytes from addr to the end of the smallest live NVN buffer object over it (0: none)
 // DM_VK_SB_UNBOUNDED (default 1, every game; 0: the declared size, as before): a storage buffer is bound with its whole placed run (up to the device's range)
 // whatever size the game declares, as a size of 0 is. The Switch does not bounds-check a shader's global memory, so a game can declare a size smaller than what its
 // shader reads and writes; Vulkan's range drops those stores and reads zeros. INAZUMA ELEVEN: Victory Road binds its luminance chain's buffers with size 4 and averages
@@ -1724,7 +1725,16 @@ static int csa_find(uint16_t binding, uint16_t elem, VkImageView *v, VkFormat *f
     for (int k = 0; k < g_csa_n; k++) if (g_csa[k].binding == binding && g_csa[k].elem == elem) { *v = g_csa[k].view; *fmt = g_csa[k].fmt; return 1; }
     return 0;
 }
-
+// An unsized storage buffer's stores (r[i].size == 0: its address read from a uniform buffer, SBUF_UBO): the first few distinct addresses with the bytes tracked
+// over them, the bound range and what nvn_buf_span found (0: no NVN buffer object holds the address, the whole bound range is tracked)
+static void sb_unsized_note(uint64_t addr, uint64_t tracked, uint64_t bound, uint64_t span) {
+    static struct { uint64_t addr, tracked; } seen[8]; static int ns;
+    for (int i = 0; i < ns; i++) if (seen[i].addr == addr && seen[i].tracked == tracked) return;
+    if (ns >= 8) return;
+    seen[ns].addr = addr; seen[ns].tracked = tracked; ns++;
+    VLOG("unsized storage buffer write at %#llx: %llu bytes tracked of %llu bound (nvn_buf_span %llu)", (unsigned long long)addr,
+         (unsigned long long)tracked, (unsigned long long)bound, (unsigned long long)span);
+}
 static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const vka_res *r, int n, int pool, c0_at *c0) {
     int tbuf_gw = vka_tex_gw_tbuf_pending(0, UINT64_MAX);
     for (int i = 0; i < n; i++) {
@@ -1752,9 +1762,15 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
                     // on per game (Hyrule Warriors: Age of Calamity, Fire Emblem: Three Houses); it no longer changes anything. DM_VK_SB_GW=0 turns it off (diagnostic)
                     // DM_VK_SB_UNBOUNDED widens the Vulkan descriptor to the whole placed run for shader access; track writes over the declared size
                     // (clamped to bi->range) so unrelated CPU-backed textures later in the pool are not re-uploaded every frame (igawa6#2614, #2703, #2715, #2808).
-                    // An unsized buffer (r[i].size == 0) still tracks the full bound range as an opaque write.
-                    uint64_t gw_bytes = r[i].size && r[i].size < bi->range ? r[i].size : bi->range;
+                    // An unsized buffer (r[i].size == 0) that is an NVN buffer object (nvn_buf_span: its address read from a uniform buffer, SBUF_UBO, or made by
+                    // nvnBufferInitialize) tracks only the bytes from the bind to the end of that buffer: Wolfenstein II: The New Colossus stored through such a
+                    // pointer into a 32 MiB placed chunk, the 31.7 MiB rest of the chunk counted as written, and the CPU-backed textures inside
+                    // it (219 MB, 25 images) were re-uploaded after every submission (262,144+ in minutes, texture prepare 24-30 ms, 22-27 fps, GPU idle). No buffer
+                    // object over the address: the bound range, as before (an unsized buffer of unknown extent).
+                    uint64_t want = r[i].size ? r[i].size : nvn_buf_span(r[i].addr);
+                    uint64_t gw_bytes = want && want < bi->range ? want : bi->range;
                     if (vka_tbuf_sb_tb(r[i].size, VKA_ENV("DM_VK_SB_GW", 1))) vka_tex_gw_tbuf(r[i].addr, gw_bytes); else vka_tex_gw_opaque(r[i].addr, gw_bytes);
+                    if (!r[i].size) sb_unsized_note(r[i].addr, gw_bytes, bi->range, want);
                 }
                 if (ok && storage) sb_peek_note(sh->key, st, &r[i]);
                 if (ok && !storage) ub_peek_note(sh->key, st, &r[i]);
