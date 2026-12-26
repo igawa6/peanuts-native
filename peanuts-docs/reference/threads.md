@@ -136,6 +136,14 @@ Guest threads, their synchronization and how the host schedules them. Each entry
 - **Fix:** `crash.c` lets only the first crashing thread print (`crash_gate`); the others stop in `pause()`, and a 15 s alarm ends the process if the dump itself stalls.
 - **Found on:** Unity titles in general.
 
+### A crash or abort report names no guest function
+
+- **Symptom:** a report whose frames are all `sdk+…` and `main+…`: a stop inside the SDK (`[diag] abort at :  (:0)` with an empty message, `game called nn::diag abort`, `FATAL game aborted`, then `CRASH sig=6`) does not say which SDK function the game was in. Only someone with that game's `sdk` file could tell.
+- **Cause:** `crash.c` printed a guest address as its module and offset only, although the loader keeps every module's dynamic symbols (name, place and size), and the `sdk` exports the API functions that games call.
+- **Fix:** a line after `[dm] bt:`, `[dm] bt names: sdk+0x1f44=_ZN2nn2os9LockMutexEPNS0_9MutexTypeE+0x24 …` (`crash_names.h`): the function that holds `pc`, `lr` and each frame, where the module has a symbol for it. The names are mangled (`c++filt` reads them), the first 12 are printed, and a function that several names share shows one of them. For a return address the call in front of it is looked up: an abort never returns, so its call can be the last instruction of its function. An address in a function the module does not export (most of a game's `main`), in the patch area or in data gets no name, and without any name there is no line. The table is read once for all addresses, through the kernel, so a damaged one gives no names instead of a second fault. Only the crash report prints it, and an `nn::diag` abort ends in one; a probe's backtrace and the game's own `svcBreak` keep `bt:` alone. The log digest shows the names under `bt:`.
+- **Check:** `tests/test_crash_names.py`.
+- **Found on:** Hades II ([#1544](https://github.com/igawa6/peanuts-native/issues/1544), [#2108](https://github.com/igawa6/peanuts-native/issues/2108)): an abort under `sdk+0x9ac64`, `sdk+0x59d12c` and `sdk+0x556a6c`, called from `main+0x1fddc4`. Why the SDK aborts there is open until a log with the names comes in.
+
 ### A crash in host or driver code names no game code
 
 - **Symptom:** the `CRASH` line's `pc` and `lr` are in `libnxhost.so` or a GPU driver, and the thread dump after it does not say which guest thread crashed. Nothing names the game code that led there.

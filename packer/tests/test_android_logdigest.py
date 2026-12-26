@@ -89,6 +89,9 @@ class LauncherDigest(unittest.TestCase):
         self.assertEqual(v[2], DOCS + 'peanuts-docs/agents/05-debugging.md#reading-a-crash-report')
         self.assertEqual(v[3], 'The game crashed reading or writing memory it should not (SIGSEGV).')   # the notice's line under its own sentence
         self.assertIn('  first game frame: main+0x8109d8', py['-- crash'])
+        names = [f'sdk+0x{i:x}=_ZN2nn1f{i}Ev+0x4' for i in range(9)]   # the host's line after bt: (crash_names.h)
+        py, _ = self.same(start() + frames(2) + CRASH[:5] + ['[dm] bt names: ' + ' '.join(names)] + CRASH[5:], RUN + 'state=native\nsig=11\n', CRASH_NATIVE, 11)
+        self.assertIn('  names: ' + ' '.join(names[:8]), py['-- crash'])
 
     def test_host_fatal(self):
         _, v = self.same(start()[:20] + ['[dm] FATAL the game files /storage/emulated/0/Switch2/Game/romfs (rom:) are missing: neither a folder nor a RomFS image',

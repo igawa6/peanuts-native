@@ -161,6 +161,8 @@ final class LogDigest {
     /** The host's crash thread line (crash.c): the guest thread that crashed, its last SVC and the guest code that made it (log_digest.py's GUEST_RX) */
     static final String CRASH_THREAD = "[dm] crash thread: ";
     private static final Pattern GUEST_RX = Pattern.compile("^thread \\S+ '(.*)', last svc (\\S+) from (\\S+), last svcs", FLAGS);
+    /** The guest functions of pc, lr and the backtrace, address=name+offset each (crash.c bt_names) */
+    static final String CRASH_NAMES = "[dm] bt names:";
     private static final Pattern GAME_MOD = Pattern.compile("^(main|sdk|subsdk\\d*|rtld)\\+0x[0-9a-f]+$", FLAGS);
     private static final Pattern JAVA_CRASH_RX = Pattern.compile("\\[RED\\] crash: uncaught exception on thread (.+?), the game process ends", FLAGS);
 
@@ -192,6 +194,7 @@ final class LogDigest {
         final Map<String, String[]> fields = new HashMap<>();   // addr, pc, lr, sp: {as printed, the stripped library's lib+offset or null}
         String fault = "-", access = "-";
         final List<Object[]> before = new ArrayList<>();   // {Integer line, String text}
+        final List<String> names = new ArrayList<>();   // address=name+offset of the guest functions
         List<String> bt = new ArrayList<>(), stackScan = new ArrayList<>();
         String guest;   // the host's crash thread line after "[dm] crash thread: ", or null
     }
@@ -338,6 +341,8 @@ final class LogDigest {
         if (line.startsWith(CRASH_THREAD) && c.guest == null) c.guest = line.substring(CRASH_THREAD.length());
         if (line.startsWith("[dm] bt:") && c.bt.isEmpty()) {
             for (String s : line.substring(8).trim().split("\\s+")) if (!s.isEmpty() && c.bt.size() < 8) c.bt.add(s);
+        } else if (line.startsWith(CRASH_NAMES) && c.names.isEmpty()) {
+            for (String s : line.substring(CRASH_NAMES.length()).trim().split("\\s+")) if (!s.isEmpty() && c.names.size() < 8) c.names.add(s);
         } else if (line.startsWith("[dm] stack scan") && c.stackScan.isEmpty()) {
             Matcher m = STACK_SCAN.matcher(line);
             while (m.find() && c.stackScan.size() < 6) c.stackScan.add(m.group(1));
@@ -566,6 +571,7 @@ final class LogDigest {
                 if (game != null) o.append("  first game frame: ").append(game).append('\n');
                 if (c.guest != null) o.append("  guest: ").append(redact(c.guest)).append('\n');
                 if (!c.bt.isEmpty()) o.append("  bt: ").append(String.join(" ", c.bt)).append('\n');
+                if (!c.names.isEmpty()) o.append("  names: ").append(String.join(" ", c.names)).append('\n');
                 if (!c.stackScan.isEmpty()) o.append("  stack scan: ").append(String.join(" ", c.stackScan)).append('\n');
             }
             if (java != null) {
