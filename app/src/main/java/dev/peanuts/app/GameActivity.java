@@ -448,6 +448,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private void warmTick() {
         if (rootView == null) return;
         int n = stopped || paused ? 0 : Native.warmStatus();
+        if (!stopped && !paused && n >= 0) ShaderCacheStatus.record(this, getIntent().getStringExtra("name"), n);
         if (dev.peanuts.ui.WarmNotice.shown(n) && dev.peanuts.smooth.Smooth.hides(this, dev.peanuts.smooth.SmoothItems.WARM)) {   // Smooth Experience: the log only, once
             if (!warmQuiet) Native.note("preparing graphics: " + n + " pipelines waiting; the notice is off (Smooth Experience)");
             warmQuiet = true;
