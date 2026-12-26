@@ -50,7 +50,7 @@ public final class MainActivity extends Activity {
     private LinearLayout gameBox;   // the game cards (refresh)
     private PeanutBackgroundView bananas;   // the drifting bananas behind the screen
     private TextView poppedText;   // Settings › About: "Bananas Popped: n" (null when Settings is not shown)
-    private Ui.Setting overlayRow, resRow, capRow, upsRow, sharpRow, drsRow, lsfgRow, fgOptionsRow, gpuRow, updateRow, timeRow;
+    private Ui.Setting overlayRow, resRow, capRow, pacingRow, upsRow, sharpRow, drsRow, lsfgRow, fgOptionsRow, gpuRow, updateRow, timeRow;
     private boolean resumed, settingsPage;
     private boolean advancedOpen;   // the Advanced page (AdvancedPage) is open over Settings or a game's page
     private String advancedTitleId, advancedName;   // its game (null: Settings' page for every game)
@@ -387,6 +387,9 @@ public final class MainActivity extends Activity {
         if (!Profile.anyResolution()) resRow.view.setVisibility(View.GONE);   // no game of this APK has a window_fn or graphics_scale lever: the default would do nothing
         capRow = new Ui.Setting(this, "⏱️", "Stable FPS · global default", v -> fpsCap()).chevron(this);
         perf.addView(capRow.view);
+        pacingRow = new Ui.Setting(this, "〰️", "Frame pacing target", v -> framePacing()).chevron(this);
+        pacingRow.value(pacingLabel(Prefs.fpsCap(this)));
+        perf.addView(pacingRow.view);
         perf.addView(new Ui.Setting(this, "📊", "Performance monitor", v -> PerformanceMonitor.show(this)).chevron(this)
                 .value("Live snapshot on demand: device RAM, app memory and Android thermal status. Monitoring only.").view);
         boolean povaMode = "1".equals(AdvancedSettings.own(this, "DM_VK_PSO_SLOTS", null));
@@ -539,6 +542,7 @@ public final class MainActivity extends Activity {
         overlayRow.value(dev.peanuts.overlay.HudSettings.LEVELS[level] + (level == dev.peanuts.overlay.HudSettings.CUSTOM ? ", " + dev.peanuts.overlay.HudSettings.count(this) + " lines" : ""));
         resRow.value(resLabel());
         capRow.value(capLabel(Prefs.fpsCap(this)));
+        if (pacingRow != null) pacingRow.value(pacingLabel(Prefs.fpsCap(this)));
         upsRow.value(GameUpscaler.MODES[GameUpscaler.mode(this)]);
         sharpRow.value(GameUpscaler.sharpName(GameUpscaler.sharp(this)));
         sharpRow.view.setVisibility(GameUpscaler.mode(this) == GameUpscaler.MODE_FSR ? View.VISIBLE : View.GONE);
@@ -1801,6 +1805,27 @@ public final class MainActivity extends Activity {
         new dev.peanuts.ui.Sheet(this).setTitle("Frame rate cap")
                 .setSingleChoiceItems(labels, checked, (d, w) -> { Prefs.fpsCap(this, w == 0 ? -1 : Prefs.FPS_CAPS[w - 1]); refreshSettings(); d.dismiss(); })
                 .setNegativeButton("Cancel", null).show();
+    }
+
+    /** Frame pacing uses the host's existing frame-rate limiter; this is a global default, not frame interpolation or a per-game override. */
+    private static String pacingLabel(int fps) {
+        if (fps < 0 || fps == 0) return "Game default";
+        return fps + " FPS target";
+    }
+
+    private void framePacing() {
+        int[] rates = {0, 60, 30, 20, 15};
+        String[] labels = {"Game default", "Smooth · 60 FPS", "Balanced · 30 FPS", "Low load · 20 FPS", "Power saving · 15 FPS"};
+        int current = Prefs.fpsCap(this);
+        int checked = 0;
+        for (int i = 0; i < rates.length; i++) if (rates[i] == current) checked = i;
+        new dev.peanuts.ui.Sheet(this).setTitle("Frame pacing target")
+                .setMessage("Sets the global frame-rate target used by the host limiter at the next game start. Choose a rate the Dimensity 7300 can sustain steadily. A game-specific setting can override this. This does not add frame interpolation.")
+                .setSingleChoiceItems(labels, checked, (d, w) -> {
+                    Prefs.fpsCap(this, rates[w]);
+                    refreshSettings();
+                    d.dismiss();
+                }).setNegativeButton("Cancel", null).show();
     }
 
     /** Frame generation's options for every game (Lsfg.optionRows: target, multiplier, LSFG's motion estimation), what the chosen generator needs, and the Lossless.dll found
