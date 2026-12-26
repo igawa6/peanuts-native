@@ -306,7 +306,20 @@ final class Readiness {
         s.append(", driver ID ").append(f.getOrDefault("driver.id", "?")).append(", version ").append(f.getOrDefault("driver.version", "?"));
         String custom = f.getOrDefault("driver.custom", "");
         s.append(custom.isEmpty() ? ", the system's driver" : ", custom driver " + custom);
+        if (notLoaded(f) != null) s.append(" (custom driver ").append(notLoaded(f)).append(" did not load)");
         return s.toString();
+    }
+
+    /** The custom driver that was asked for and did not load, so the phone's own driver answered this check (vka_driver.c vka_driver_check); null: it runs, or none was asked for */
+    static String notLoaded(Map<String, String> f) {
+        String asked = f.getOrDefault("driver.requested", "");
+        return !asked.isEmpty() && f.containsKey("gpu.name") && f.getOrDefault("driver.custom", "").isEmpty() ? asked : null;
+    }
+
+    /** The start-up notice's words after "Missing: ..." for such a driver (its name); placed: placed memory maps are among what is missing, so nothing is drawn */
+    static String notLoadedNote(String driver, boolean placed) {
+        return ".\n\nThe picked GPU driver (" + driver + ") did not load, so the phone's own driver ran" + (placed ? ", and it has no placed memory maps: the screen stays black while the game runs."
+                : ". The game may stop or draw wrongly.") + " A driver built for a newer Android than this phone's cannot load. Pick another one in Settings › GPU driver, or in this game's Game settings.";
     }
 
     /** The log's one line ("[readiness] ..."): every player's log says what the device has and what the check decided */

@@ -168,6 +168,8 @@ extern vka_dev V;
 // system libvulkan.so. vka_driver_open returns the libvulkan handle (NULL = use the system one); vka_driver_tag is a file-name-safe name of the custom driver in use, NULL for the system's
 void *vka_driver_open(void);
 const char *vka_driver_tag(void);
+const char *vka_driver_asked(void);   // the driver DM_VK_DRIVER names, loaded or not; NULL for the system's
+void vka_driver_check(void);   // once an instance has listed its devices: vka_driver_tag is NULL from here when the picked driver did not load and the system's answers
 int vka_init(void);   // 1 = the device is up (idempotent, any thread); 0 = no Vulkan: every op logs and does nothing
 #include "vka_fpenv.h"
 // The host's FPCR (0) on this thread (vka_fpenv.h): who names a thread the host made, logged the first few times one started with the game's FPCR (NULL: not logged);

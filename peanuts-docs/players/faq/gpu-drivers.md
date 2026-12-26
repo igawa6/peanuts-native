@@ -156,7 +156,7 @@ The check before a game starts tells you which case you are in (**Not ready for 
 Its button **Start anyway (black screen)** starts the game anyway.
 
 After you install a PanVK build, open Settings › Help › **Readiness check**. The line **GPU and driver** must end in
-"custom driver" and the driver's name. If it ends in "the system's driver", the build did not load on this device.
+"custom driver" and the driver's name. If it ends in "did not load)", the build did not load on this device.
 
 Mali devices are not among the devices the app is tested on, so a report helps: the Readiness check's **Copy report**
 and the game's log.
@@ -210,7 +210,8 @@ This removes the driver from the whole app, also when you do it on a game's page
   Both show the driver that was picked.
 - The Readiness check: Settings › Help › **Readiness check**, section **GPU**. The line **GPU and driver** names the
   GPU, its Vulkan version and the driver that loaded, and ends in "the system's driver" or "custom driver" and its
-  name. **GPU driver picked** shows the driver picked in Settings. This screen checks that driver only: a game with a
+  name; "(custom driver … did not load)" after it means the phone's own driver ran instead of the picked one.
+  **GPU driver picked** shows the driver picked in Settings. This screen checks that driver only: a game with a
   driver of its own has a line **Its own GPU driver**, which says when the game's driver is not the one checked.
 - The game's log, from **Share log** ([what the log is](../troubleshooting/README.md)): near its start, a line
   `GPU driver: system`, or `GPU driver:` with the driver's name and version, followed by `(picked in the launcher; …)`.
@@ -220,19 +221,21 @@ This removes the driver from the whole app, also when you do it on a game's page
 ### Why does the phone's own driver run when a custom driver is picked?
 
 A custom driver is picked, yet the game says **Not ready for this game**, or it starts and looks as it does on
-**System**, while the overlay and the **GPU driver** rows still name the picked driver. The driver that really
-answered shows in two places ([where they are](#how-do-i-check-which-driver-a-game-really-used)):
+**System**, while the overlay and the **GPU driver** rows still name the picked driver. The app says that the picked
+driver did not load ([where these lines are](#how-do-i-check-which-driver-a-game-really-used)):
 
-- The line **GPU and driver** in Settings › Help › **Readiness check**, and the GPU line in the **Details** of **Not
-  ready for this game**: they still end in "custom driver" and the picked driver's name, but the Vulkan version and
-  the driver before that are the phone's own. In the two reports below they read "Vulkan 1.1.128; driver ?" and
-  "Vulkan 1.3.128; driver Qualcomm Technologies Inc. Adreno Vulkan Driver". When T30 or T31 loaded, they named PurpleVK.
-- When the game runs, the log's line that starts with `[vk] driver:` names Qualcomm's driver, though it ends in
-  `custom (DM_VK_DRIVER)`.
+- **Not ready for this game** reads "The picked GPU driver (its name) did not load, so the phone's own driver ran".
+- The line **GPU and driver** in Settings › Help › **Readiness check**, and the GPU line in the notice's **Details**,
+  end in "the system's driver (custom driver … did not load)".
+- The game's log has a line that starts with `[RED] vk: DM_VK_DRIVER` and ends in `the system driver is used`.
+
+App versions up to 0.2.3 do not notice it: these lines end in "custom driver" and the picked driver's name, and only
+the Vulkan version and the driver before that show the phone's own. In the two reports below they read
+"Vulkan 1.1.128; driver ?" and "Vulkan 1.3.128; driver Qualcomm Technologies Inc. Adreno Vulkan Driver". When T30 or
+T31 loaded, they named PurpleVK.
 
 The cause found so far: a driver package that needs a newer Android than the phone runs. Android cannot load it, and
-the part of the app that loads custom drivers then opens the phone's own driver instead without telling the app. So
-no message shows, and the log has no line that ends in `the system driver is used`.
+the part of the app that loads custom drivers then opens the phone's own driver instead.
 
 Known so far: T29 and T31v1 from **Mr. Purple Turnip**, which need Android 16. On Android 15 and older, pick T31
 instead of T31v1, and T30 instead of T29, then check the line again.

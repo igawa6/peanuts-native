@@ -142,6 +142,7 @@ static VkResult create(const VkInstanceCreateInfo *in, const VkAllocationCallbac
     uint32_t eapi = ci.pApplicationInfo ? ci.pApplicationInfo->apiVersion : 0;
     VLOG("guest vkCreateInstance: %d (guest api %u.%u, instance api %u.%u)", r,
          VK_API_VERSION_MAJOR(gapi), VK_API_VERSION_MINOR(gapi), VK_API_VERSION_MAJOR(eapi), VK_API_VERSION_MINOR(eapi));
+    if (r == VK_SUCCESS) vka_driver_check();   // the loader has its driver now
     return r;
 }
 
