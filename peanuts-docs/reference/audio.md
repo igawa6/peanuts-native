@@ -330,6 +330,14 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Fix:** `hle_audio.c` gained the 4-argument hook, which opens through the same `au_open_at` and leaves the release event NULL (`au_open_at(g, NULL, name, param, __builtin_return_address(0))`), so the output polls its released buffers. The log then reads `OpenAudioOut … , no release event (the game polls)`.
 - **Found on:** [Well Dweller](../../games/0100217023F6C000/README.md) (SDK 22.2.0); the game's first `AudioOut` is the "DeviceOut" form, the second its 48 kHz music output.
 
+### A slow output stream with a short burst (Android)
+
+- **Symptom:** (Android) the sound crackles all the time at a steady frame rate, on one phone and not on others. The log has `not low latency` with a burst under 480 frames (`AAudio stream: 48000 Hz, 2 channels, burst 384 frames, … not low latency`), and `device callbacks` lines with underruns in most of the callbacks (`2.1 blocks queued on average …, 1482 underruns, 2962.0 ms zero-padded` in 2,000 callbacks, about 10 s).
+- **Cause:** the system's mixer empties a stream that is not low latency once every 20 to 24 ms (AudioFlinger's normal sink buffer), so its callbacks come several in a row. A game that keeps two or three 5 ms blocks queued has less than that ready. The feeder ring (`aa_feeder`, `hle_audio.c`), made for this case, was turned on by the burst alone, at 480 frames and more. A phone that reports 384 frames for such a stream got none.
+- **Fix:** every stream that is not low latency gets the ring (`aa_feed_target`). With a burst under 480 frames it holds 24 ms and 5 ms more. Streams with a longer burst, low-latency streams and the audio renderer's own output are as before. `DM_AUDIO_FEED=0` (restart) turns the ring off.
+- **Found on:** [DRAGON BALL: Sparking! ZERO](../../games/010035F022078000/README.md) 2.0.76, from a player's log of an iQOO Neo 9 (#1546). Not run on a phone.
+- **Check:** `t_audio_feed.c` (960 frames every 20 ms, in callbacks of 384): underruns in every period without the ring, none with it.
+
 ### SDK 21's OutputStream on a virtual output device
 
 - **Symptom:** `[RED] sf: the game connects to service auddmg:u itself, which the host does not serve`, then `game called nn::diag abort: Result 0xa99` under `nn::audio::GetDefaultVirtualOutputDevice` (`sdk+0x221520`, `audio::detail::GetVirtualOutputDeviceProperties`).
