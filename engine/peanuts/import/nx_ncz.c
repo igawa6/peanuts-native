@@ -15,6 +15,7 @@
 #endif
 #include "nximport.h"
 #include "nx_internal.h"
+#include "nx_behind.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -346,6 +347,7 @@ static int unpack(NxNcz *z, const char *tmp_dir, uint8_t sha[32], void (*tick)(v
     if (pthread_create(&th, NULL, un_hasher, u)) ZFAIL("cannot create a thread: %s", strerror(errno));
     up = 1;
     uint64_t src = z->at + z->data, src_end = z->at + z->size, body = z->nca - NCZ_HEAD, done = 0; size_t last = 1;
+    NxBehind behind; nx_behind_start(&behind, fd, 0);
     ZSTD_inBuffer ib = { in, 0, 0 };
     while (done < body) {
         if (stopped()) goto fail;
@@ -377,6 +379,7 @@ static int unpack(NxNcz *z, const char *tmp_dir, uint8_t sha[32], void (*tick)(v
             w += (size_t)k;
         }
         done += ob.pos;
+        if (nx_behind(&behind, done, z->fd)) ZFAIL("unpacking %s: cannot write into %s: %s", z->src, tmp_dir, strerror(errno));
         pthread_mutex_lock(&u->mu); u->put++; pthread_cond_broadcast(&u->cv); pthread_mutex_unlock(&u->mu);
         if (tick) tick(user, ob.pos);
     }

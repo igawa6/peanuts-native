@@ -341,6 +341,14 @@
 - **Fix:** general: the copies take only the modification time (`copy_time`), never the permission bits or flags, and where the storage refuses it (EPERM, EACCES, ENOTSUP, ENOSYS) the copy is kept without it, with a line in `pack.log`; any other error still stops the pack. On such storage the next pack copies the library again, since its time differs from the cache's. Tests: `test_pack_android_copy_time.py` (a simulated card: `copy_counted` and `pack_shaders` finish and copy again; another error still stops). Not yet run on a phone with a card.
 - **Found on:** [Hogwarts Legacy](../../games/0100F7E00C70E000/README.md#found-on-this-game) (issue #495, 0.1.7 and 0.1.8, its build folder on a microSD card); applies to every game prepared into a build folder on a microSD card or a USB drive.
 
+### Android ends the app during a large import, with most of the memory free (Android)
+
+- **Symptom:** a large game's build ends at "Importing the game files", at 3 to 63 %, and starts again from 0 (`the last run of … ended with the app's process in its import step (low_memory, status 0)`), on phones with 8 to 16 GB. The app holds about 0.5 GB. Android's log says `critical pressure and device is low on memory`, and other apps are ended in the same second.
+- **Cause:** the import writes faster than the storage takes it, and the kernel keeps the rest in the page cache. On a 16 GB AYN Thor, Batman: Arkham Knight's 27 GB left 11.3 GB cached, up to 1.6 GB of it not yet written, and 60 to 120 MB free. Pages that wait to be written cannot be given back at once, so a process that needs memory waits for the storage, and Android's low-memory killer acts on that wait.
+- **Fix:** every 64 MB the import waits until what it wrote is on the storage (`fdatasync`) and says that those pages, and the ones it read, are not needed again (`posix_fadvise`, `POSIX_FADV_DONTNEED`): `nx_behind.h`, for the `.nup` and for an `.nsz` unpacked on the way. The wait is in the thread that writes; the ones that decrypt go on until 64 chunks or the memory budget are full.
+- **Check:** `behind_test` (the calls and their errors) and `ncz_behind_test` (whole imports with the calls at nearly every write), importer ctest. Not measured on a phone: `Dirty` in `/proc/meminfo` should stay under about 200 MB during an import.
+- **Found on:** Batman: Arkham Knight (#979) and [Mario Kart 8 Deluxe](../../games/0100152000022000/README.md) (#124), from the players' logs and the first one's `/proc/meminfo`.
+
 ### Prepare stays at 1 % while it rewrites the code
 
 - **Symptom:** Prepare's bar sits at 1 % under "Rewriting the game code" for minutes, with no count, and looks stalled; players reported it on 0.2.1.
