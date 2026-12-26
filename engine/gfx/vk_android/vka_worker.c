@@ -20,6 +20,7 @@
 #include "vka.h"
 #include "vka_qsched.h"
 #include "vka_cmdhandle.h"
+#include "vka_copysnap.h"
 #include "../nvn/nvn_gpu.h"
 #include <stdlib.h>
 #include <string.h>
@@ -395,6 +396,28 @@ static void fence_syncs(const uint8_t *p, uint64_t fence, int depth, job_t *j, i
     }
 }
 
+// ---------- DM_VK_COPY_SNAP: the sources of a submission's buffer -> texture copies, read when the game submits (vka_copysnap.h) ----------
+static vka_cps g_cps = VKA_CPS_INIT; static _Atomic uint64_t g_cps_ns;
+static void copysnap_sub(const job_t *j) {   // on the game's thread, before the submission is queued
+    static int on, left;
+    if (!VKA_ENV("DM_VK_COPY_SNAP", 0)) {   // turned off live: what is kept goes as its submissions are done
+        if (on) { on = 0; left = 1; }
+        if (left) { vka_cps_prune(&g_cps, vka_done()); left = g_cps.subs != NULL; }
+        return;
+    }
+    if (!on) { on = 1; g_cps.nw = 0; g_cps.opaque = j->fence - 1; }   // turned on: what the submissions before this one write is not known
+    uint64_t t0 = wns(); vka_cps_walk(&g_cps, j->h, j->nh, j->fence, vka_done(), vka_cpu_read_gpu);
+    atomic_fetch_add_explicit(&g_cps_ns, wns() - t0, memory_order_relaxed);
+}
+const uint8_t *vka_copysnap_get(const void *rec, uint64_t fence, uint64_t src, uint64_t *len) { return vka_cps_get(&g_cps, rec, fence, src, len); }
+void vka_copysnap_stats(char *b, size_t n, double frames) {   // since the last call; nothing while no copy came with the switch on
+    static uint64_t k0, b0, l0, t0; uint64_t k = g_cps.n_kept, by = g_cps.n_bytes, gp = g_cps.n_gpu, op = g_cps.n_opaque, fu = g_cps.n_full, le = g_cps.n_len, l = gp + op + fu + le, t = atomic_load(&g_cps_ns);
+    b[0] = 0; if (k == k0 && l == l0) return;
+    snprintf(b, n, "copy sources kept at the submit (DM_VK_COPY_SNAP): %llu copies, %.1f MB, %.3f ms a frame on the game's thread; %llu left to the memory (all so far: %llu written by the GPU, %llu maybe, %llu over the limit, %llu not readable)",
+             (unsigned long long)(k - k0), (by - b0) / 1e6, (t - t0) / 1e6 / (frames > 0 ? frames : 1), (unsigned long long)(l - l0), (unsigned long long)gp, (unsigned long long)op, (unsigned long long)fu, (unsigned long long)le);
+    k0 = k; b0 = by; l0 = l; t0 = t;
+}
+
 // ---------- The gpb_* calls of the host's submit (nvn_present.c nvnQueueSubmitCommands) and present ----------
 // Replayed inline (DM_VK_WORKER=0, or no worker thread), on the game's thread: with the host's FPCR (vka_fpenv.h) for the recording and what the driver compiles
 // meanwhile, and the game's put back before the call returns to it
@@ -424,6 +447,7 @@ uint64_t gpb_sub_commit(void) {
         int cap = 0;
         for (int i = 0; i < j.nh; i++) fence_syncs(j.h[i], j.fence, 0, &j, &cap);
     }
+    copysnap_sub(&j);
     push(&j);
     return j.fence;
 }

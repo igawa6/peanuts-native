@@ -474,6 +474,8 @@ int vka_rp_is_open(void);                            // a render pass is open in
 void vka_tex_writeback(VkCommandBuffer cb);   // gpb_sub_commit, after the last pass
 // a buffer -> texture copy's bytes into the texture's block-linear storage, in queue order (vka_tex_sync.c; LEGO CITY UNDERCOVER's GPU defragmenter copies that storage); DM_VK_B2T_MIRROR
 int vka_tex_b2t_mirror(VkCommandBuffer cb, const vka_img *im, const tex_t *t, unsigned level, unsigned layer, const NVNcopyRegion *r, VkBuffer sbuf, VkDeviceSize soff, size_t row, size_t span);
+const uint8_t *vka_copysnap_get(const void *rec, uint64_t fence, uint64_t src, uint64_t *len);   // the source of a buffer -> texture copy as it was at the game's submit (vka_worker.c, vka_copysnap.h); NULL: read the memory
+void vka_copysnap_stats(char *b, size_t n, double frames);
 // Texture pool reads (vka_tex_desc.c, DM_VK_POOL_FB): the texture IDs shaders read through the pool, reported by the GPU, so their images are made and kept while read
 // The bitmap, a storage buffer of 2^20 bits, in a set of its own after the pool's: on Qualcomm's driver a storage buffer in the pool's set, after its 2^20 sampled images,
 // is never written (peanuts-docs/reference/rendering.md "Texture pool reads report nothing on Qualcomm's driver")
