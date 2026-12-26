@@ -3139,12 +3139,29 @@ def _ue3_block_decode(blk, u):
         pass
     return oodle(blk, u)
 
+def ue3_whole_package(d, label):
+    """Whether a file of compressed chunks from its first byte is a package compressed whole: its first block decodes to a package summary (the tag and a positive file
+    version), as BioShock Infinite's Startup.xxx does. An Unreal Engine 3 texture file cache (.tfc) can start with a compressed chunk too, of texture mips that need not run
+    chunk after chunk to the end of the file, and it holds no shaders: Batman: Arkham Asylum's Textures.tfc (update 65536), read as a package, stopped a whole split at 0x61b3,
+    where its first chunk ends and no chunk follows (GitHub issue #3110). Only that one block is decoded"""
+    bs, cs, us = struct.unpack_from('<III', d, 4)
+    if not bs or not us: return True   # ue3_body says what is wrong with it
+    nb = (us + bs - 1) // bs
+    if 16 + 8 * nb > len(d): return True
+    c, u = struct.unpack_from('<II', d, 16)
+    blk = span(d, 16 + 8 * nb, c, f'{label} chunk at 0x0 block 0')
+    head = (blk if c == u else _ue3_block_decode(blk, u))[:8]
+    return head[:4] == UE3_TAG and len(head) >= 8 and 0 < struct.unpack_from('<H', head, 4)[0] < 0x8000
+
 def ue3_body(d, label):
     """An Unreal Engine 3 package with its compressed chunks decoded: the summary, then chunks, each {tag, u32 block size, u32 compressed and raw size of the chunk, then per block a u32
     compressed and raw size} and the blocks (Batman: Arkham Knight: blocks of 0x20000 bytes, Oodle Mermaid, 8C 0A; BioShock Infinite: LZ4 blocks, including whole-file compressed packages
     whose first chunk sits at offset 0 and 32 KB zero-padded tails; a block stored whole has its two sizes equal). Zlib and LZ4 blocks are decoded here,
-    the others go to the game's own decoder (oodle). A package without chunks is returned as it is"""
+    the others go to the game's own decoder (oodle). A package without chunks is returned as it is, and chunks from the first byte that are no package (ue3_whole_package) as nothing"""
     whole = len(d) >= 16 and d[:4] == UE3_TAG and struct.unpack_from('<I', d, 4)[0] in (0x10000, 0x20000, 0x40000)
+    if whole and not ue3_whole_package(d, label):
+        print(f'{label}: compressed chunks from its first byte, but its first block is no package summary (a texture file cache): no shaders in it', flush=True)
+        return b''
     i = 0 if whole else d.find(UE3_TAG, 4)
     if i < 0: return d
     out = [] if whole else [d[:i]]

@@ -88,6 +88,26 @@ class Ue3CacheTests(unittest.TestCase):
         body = shader_split.UE3_TAG + struct.pack('<HH', 0x2dc, 0) + b'STARTUP_PKG_' * 200
         self.assertEqual(shader_split.ue3_body(lz4_chunk(body) + bytes(0x4000), 'Startup.xxx'), body)
 
+    def test_texture_file_cache_is_no_package(self):
+        # An Unreal Engine 3 texture file cache (Batman: Arkham Asylum's Textures.tfc, GitHub issue #3110): compressed chunks from its first byte, as a package compressed whole
+        # has, but of texture mips, with bytes between them that are no chunk, and no package summary in its first block. It holds no shaders: read as nothing, not as damage
+        mips = bytes(range(256)) * 64
+        d = lz4_chunk(mips) + b'a mip stored as it is, no chunk' * 8 + lz4_chunk(mips[::-1])
+        self.assertTrue(shader_split.ue3_package(d[:16]))
+        self.assertEqual(shader_split.ue3_body(d, '/BmGame/CookedSwitch/Textures.tfc'), b'')
+        self.assertEqual(shader_split.ue3_shaders(shader_split.ue3_body(d, '/BmGame/CookedSwitch/Textures.tfc'), '/BmGame/CookedSwitch/Textures.tfc'), [])
+        # Oodle blocks (the game's own decoder, as Batman's): only the first block is decoded to tell it
+        blk = b'\x8c\x0a' + mips   # one block of a 0x20000-byte chunk
+        chunk = shader_split.UE3_TAG + struct.pack('<IIIII', 0x20000, len(blk), len(mips), len(blk), len(mips)) + blk
+        self.calls.clear()
+        self.assertEqual(shader_split.ue3_body(chunk + b'stored' * 40 + chunk, 'Textures.tfc'), b'')
+        self.assertEqual(len(self.calls), 1)
+        # a package compressed whole is still read whole, damage in it still said
+        pkg = shader_split.UE3_TAG + struct.pack('<HH', 0x2dc, 0) + b'STARTUP_PKG_' * 200
+        self.assertEqual(shader_split.ue3_body(lz4_chunk(pkg) + lz4_chunk(pkg), 'Startup.xxx'), pkg + pkg)
+        with self.assertRaisesRegex(SystemExit, 'no compressed chunk'):
+            shader_split.ue3_body(lz4_chunk(pkg) + b'trailing', 'Startup.xxx')
+
     def test_dnbc_blocks_lz4_raw_and_direct(self):
         import lz4.block
         (vc, vk), (pc, pk) = shader(1), shader(2)
