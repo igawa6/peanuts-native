@@ -163,6 +163,7 @@ public final class FrontendLaunch extends Activity {
         }
         if (notBuilt[0]) { home(new java.io.File(g.gameDir)); return; }
 
+        UserSaves.starting(g.titleId);   // the save tidy leaves this game's save alone now (UserSaves.tidyAll)
         Intent play = new Intent(this, GameActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("title_id", g.titleId).putExtra("name", g.name).putExtra("game", g.gameDir).putExtra("pack", pack).putExtra("frontend", true);   // pack, not g.packDir
         dev.peanuts.screens.Screens.startGame(this, play);   // Swap screens falls back to the current display if Android refuses the other one (#131)

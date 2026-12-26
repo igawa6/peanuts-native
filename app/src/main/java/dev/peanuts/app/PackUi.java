@@ -35,7 +35,7 @@ final class PackUi {
     private static boolean ready(MainActivity a, Game g) {
         if (a.needAccess()) return false;
         if (busy(g.titleId)) { a.error("An export or import of " + g.name + "'s pack is still working."); return false; }
-        if (SaveUi.gameRunning(a, g)) { a.error(g.name + " is running: stop it first (its in-game panel › Stop the game)."); return false; }
+        if (SaveUi.gameRunning(a, g)) { a.error(g.name + " has its save in use. If the game is running, stop it (its in-game panel › Stop the game). If the app is tidying the working copies beside it, try again in a moment."); return false; }
         return true;
     }
 
