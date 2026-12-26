@@ -31,6 +31,7 @@
 #include "vka_raw32.h"   // profile image_raw32 (id_view)
 #include "vka_cubeview.h"   // a cube view's layers, NVN cubes as Vulkan faces (view_of, storage_subres)
 #include "vka_relist.h"   // a sampled view in a format the image's list lacks: the image remade with it (img_relist; engine/host/tests/t_android_relist.c)
+#include "vka_auto.h"   // vka_rgba8ui_ubwc_bad (engine/host/tests/t_android_auto.c)
 #include "vka_sparse_plain.h"   // profile sparse_plain_all, on by default (storage_mode, mirror_mip_storage, vka_tex_mirror_mip)
 #include "../nvn/nvn_tex.h"
 #include "vka_imgfam.h"   // image families: live resolution variants share one allocation (DM_VK_IMG_FAMILY)

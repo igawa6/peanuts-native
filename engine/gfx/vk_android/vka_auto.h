@@ -20,6 +20,11 @@ enum { VKA_DRV_QCOM = 8, VKA_DRV_TURNIP = 18 };   // VK_DRIVER_ID_QUALCOMM_PROPR
 static inline int vka_qcom_old(int driver_id, unsigned driver_version) {
     return driver_id == VKA_DRV_QCOM && (driver_version >> 22) == 512 && (driver_version >> 12 & 0x3ff) < 800;
 }
+// Turnip on an Adreno 735 or 750 reads wrong 16x4 blocks from an R8G8B8A8_UINT image it made with UBWC (Trails in the Sky 1st Chapter's G-buffer: white blocks on the
+// ground, measured on the 750; players report the same on the 735). device is VkPhysicalDeviceProperties.deviceName. The images are made without it: vka_tex.c img_create_
+static inline int vka_rgba8ui_ubwc_bad(int driver_id, const char *device) {
+    return driver_id == VKA_DRV_TURNIP && (strstr(device, "Adreno (TM) 735") || strstr(device, "Adreno (TM) 750"));
+}
 // The same version as Qualcomm writes it (512.676.53), for the log
 static inline void vka_qcom_version(unsigned driver_version, char *b, size_t n) {
     snprintf(b, n, "%u.%u.%u", driver_version >> 22, driver_version >> 12 & 0x3ff, driver_version & 0xfff);
@@ -29,6 +34,7 @@ static inline void vka_qcom_version(unsigned driver_version, char *b, size_t n) 
 typedef struct {
     int driver_id;          // VkPhysicalDeviceDriverProperties.driverID
     int qcom_old;           // Qualcomm's own driver before 512.800 (V.qcom_old)
+    int rgba8ui_ubwc_bad;   // vka_rgba8ui_ubwc_bad: Turnip on an Adreno 735 or 750
     int mesh_ext;           // the device lists VK_EXT_mesh_shader
     int memu;               // NVN2 mesh draws through compute (V.memu)
     int vin_dyn_ext;        // the device has vertex input dynamic state (before DM_VK_VIN_DYN)
@@ -57,6 +63,7 @@ static inline int vka_auto_rules(const vka_auto_in *in, vka_auto_rule *o, int ma
     VKA_AUTO_ADD(t, "DM_VK_SHUFFLE_LDS", 1, NULL);                                                           // vka_shader.c shuffle_plan
     VKA_AUTO_ADD(t, "DM_VK_QUAD_SHFL", 1, NULL);                                                             // vka_shader.c quad shuffles
     VKA_AUTO_ADD(t, "DM_VK_CS_WARM", 1, NULL);                                                               // vka_pso.c cw_start
+    VKA_AUTO_ADD(t && in->rgba8ui_ubwc_bad, "DM_VK_RGBA8UI_PLAIN", 1, "Adreno 735 or 750");                 // vka_tex.c img_create_
     VKA_AUTO_ADD(t || q, "DM_VK_PUSH_DELTA", 1, NULL);                                                    // vka_draw.c partial pushes (#503)
     VKA_AUTO_ADD(q && in->prof_one_lane, "DM_VK_ONE_LANE", 1, "the profile's subgroup_one_lane");            // vka_shader.c one_lane_env
     VKA_AUTO_ADD(q, "DM_VK_GS_FILL", 1, NULL);                                                               // vka_shader.c gs_fill
