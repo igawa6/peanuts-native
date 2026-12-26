@@ -5,7 +5,8 @@
 //   - the pace q: game time / real time over the last 0.5 s;
 //   - the lead e: sound consumed by the renderer minus game time, summed while the pace is the game's (a load, a pause, no frame for 250 ms or a pace outside
 //     0.45-1.05 is not, and sets e back to 0: the game shows no timeline then).
-// The tempo T = q - e / 1.5 s, within 0.5-1.03, moving at most 30 % a second; outside the game's pace it goes back to 1.
+// The tempo T = q - e / 2 s, within 0.5-1.03, moving at most 30 % a second; outside the game's pace it goes back to 1. The automatic mode keeps it within 0.99-1,
+// the resampler's part, where the tempo is the pitch: there it moves at most 0.2 % a second (SLEW_PITCH_PER_S).
 // Playing at T: the pitch part p = T within 0.99-1 goes to a 16-tap windowed-sinc resampler, the rest w = T / p to a WSOLA time-stretch (30 ms sequences,
 // 8 ms cross-fades, the best of 10 ms of offsets by normalized cross-correlation). At w = 1 the stretch takes the continuing offset, so its output is its input
 // 40 ms later, sample for sample; at p = 1 the resampler passes frames untouched until it first stretches. Each renderer has its own stretch and resampler.
@@ -36,7 +37,12 @@ enum { WS_S = 1440, WS_O = 384, WS_W = 480, WS_IN = 8192, WS_OUT = 8192 };
 #define P_LO 0.99                // the resampler's share of the tempo (pitch)
 #define TAU_S 2.0                // the lead is taken back over this long
 #define LEAD_RESET_NS 400000000.0   // a lead this large is not drift: start over
-#define SLEW_PER_S 0.30
+#define SLEW_PER_S 0.30          // following in full: the stretch keeps the pitch
+// The automatic mode: the tempo is the pitch, and 1 % is 17 cents. The pace counts whole frames over 0.5 s, so it jumps by a frame (3.3 % at 60 fps, 6.7 % at 30)
+// with every late frame and even at a steady rate, and the lead is a saw tooth one frame high. At 30 % a second the pitch crossed its 1 % in 33 ms, over and over, and
+// music sounded out of tune (Fire Emblem: Three Houses at 60 fps, #2185). At 0.2 % (3.5 cents) a second it settles at the mean, so the sound still keeps the game's
+// pace. A whole 1 % takes 5 s, in which the sound gets up to 30 ms further ahead
+#define SLEW_PITCH_PER_S 0.002
 
 static _Atomic uint64_t g_game_ns, g_last_frame_ns;   // present thread → render threads
 static _Atomic int g_on = -1;    // PN_AUDIO_FOLLOW: 0 off, 1 automatic, 2 always (cfg stores it last, after the taps)
@@ -127,20 +133,20 @@ static void tempo_step(uint64_t now, double consumed_ns, int master) {
         g_q = dr ? (double)dg / (double)dr : 1.0;
         pace = g_q >= Q_LO && g_q <= Q_HI;
     } else g_q = 1.0;
-    int coupled = g_on == 2;   // #600: automatic keeps to the inaudible part, whatever the game shows
-    if (coupled != was_coupled) { was_coupled = coupled; g_e = 0; }   // the lead built up while only the inaudible part followed is the game's to resync, not ours to take back
+    int coupled = g_on == 2;   // #600: automatic keeps within 1 %, whatever the game shows
+    if (coupled != was_coupled) { was_coupled = coupled; g_e = 0; }   // the lead built up while the sound followed within 1 % is the game's to resync, not ours to take back
     if (master) {
         if (pace) { g_e += consumed_ns - (double)(game - g_prev_game); if (fabs(g_e) > LEAD_RESET_NS) g_e = 0; }
         else g_e = 0;
         g_prev_game = game;
     }
     if (pace) target = clampd(g_q - clampd(g_e / (TAU_S * 1e9), -0.05, 0.05), T_LO, T_HI);   // the lead is taken back at most 5 % off the game's pace
-    if (!coupled) target = clampd(target, P_LO, 1.0);   // not (yet) a game that keeps its sound in step: the inaudible part only, the resampler alone
+    if (!coupled) target = clampd(target, P_LO, 1.0);   // the resampler alone
     if (g_force > 0) target = g_force;
     double dt = (now - g_last_step) / 1e9; g_last_step = now;
     if (dt > 0.1) dt = 0.1;
     if (master) { g_qs += ((pace ? g_q : 1.0) - g_qs) * (dt / 2.0); uint64_t qb; memcpy(&qb, &g_qs, 8); atomic_store_explicit(&g_qs_bits, qb, memory_order_relaxed); }
-    double step = g_force > 0 ? 1 : SLEW_PER_S * dt;
+    double step = g_force > 0 ? 1 : (coupled ? SLEW_PER_S : SLEW_PITCH_PER_S) * dt;
     g_t = g_t < target ? (g_t + step > target ? target : g_t + step) : (g_t - step < target ? target : g_t - step);
     uint64_t bits; memcpy(&bits, &g_t, 8); atomic_store_explicit(&g_t_bits, bits, memory_order_relaxed);
     if (master && now - g_last_log >= 5000000000ull && (fabs(g_t - 1) > 0.001 || fabs(g_e) > 20e6)) {
@@ -272,7 +278,7 @@ void pn_as_resync(uint64_t now_ns) {
     cfg();
     if (g_on != 1 || atomic_load(&g_told)) return;
     uint64_t qb = atomic_load_explicit(&g_qs_bits, memory_order_relaxed); double q; memcpy(&q, &qb, 8);
-    if (!qb || !(q < 0.98)) return;   // the game ran at 98 % of its pace or more over the last 2 s: the inaudible part keeps up, a resync then has another reason
+    if (!qb || !(q < 0.98)) return;   // the game ran at 98 % of its pace or more over the last 2 s: the sound keeps up within its 1 %, a resync then has another reason
     uint64_t last = atomic_exchange(&g_rs_t, now_ns);
     if (!last || now_ns - last > 60000000000ull) return;
     atomic_store(&g_told, 1);   // #600: only said, not acted on; the sound keeps its speed (a frame rate cap below the game's rate is the usual reason)
