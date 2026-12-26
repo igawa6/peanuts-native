@@ -32,7 +32,7 @@
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 // Suspend (gpb_drain, the app going to the background): the prewarm and optimizer threads stop between pipelines until the game submits again (vka_pso_pause(0) at the next
-// submission), so a backgrounded app does not keep compiling on the CPU for minutes
+// submission), so a backgrounded app does not keep compiling on the CPU for minutes. Only after the drain: the replay may wait for a pipeline one of them holds (gpb_drain)
 static _Atomic int g_pso_paused;
 void vka_pso_pause(int on) { atomic_store(&g_pso_paused, on != 0); }
 static void pause_point(void) { while (atomic_load_explicit(&g_pso_paused, memory_order_relaxed)) usleep(100000); }
