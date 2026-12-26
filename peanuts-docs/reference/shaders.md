@@ -2192,6 +2192,14 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Check:** `tests/test_runtime_shader_map.py` (`test_static_repair_leaves_out_other_versions_rows`; `test_shipped_multi_version_profiles_built_from_their_package_version`: 1185 and 451 before, 0 after). Not run on a device.
 - **Found on:** [The Legend of Zelda: Breath of the Wild](../../games/01007EF00011E000/README.md) 1.9.0, 1,185 rows of 1.6.0 (GitHub issue #658), and [DRAGON BALL: Sparking! ZERO](../../games/010035F022078000/README.md) 2.0.76, 451 rows of 1.0.0 (#1819). The profiles of EA SPORTS FC 27 (8 rows) and Trails in the Sky 1st Chapter (3) have such rows too.
 
+### Prepare refuses a listed version whose shaders sit at other places (Android)
+
+- **Symptom:** Prepare of a version that `game.tsv` lists in `shader_versions` stops at the shaders step: "The shaders in your game files are not the ones this app knows for …", and `split.log` ends with "shader_map.tsv differs". The split found every shader of the profile and no other.
+- **Cause:** the phone's check (`PackService.splitMatchesProfile`) took the split's `shader_map.tsv` only when it was the profile's line for line, or lacked only optional keys or other versions' keys. A version whose files hold the same shaders at other offsets writes other sources (`main#GLSLC@0x3778c50` for the profile's `main#GLSLC@0x3778c10`), so its map differs on every such row. `shader_split.py`'s targeted scan already compares a listed version's map by row without the package index and source (`version_map_rows`), and `scripts/pack_android.py` compares the keys.
+- **Fix:** `ShaderLibs.sameShadersElsewhere` takes a dump of one of two or more listed versions whose map has the profile's rows but for each row's package index and source, the rule of `version_map_rows`. The shaders step finds each shader in the split's package by key, as it does for any dump. A profile with one version, or a version it does not list, is compared line for line, as before.
+- **Check:** `packer/tests/test_android_shader_delta.py` (`test_same_shaders_elsewhere`). The profile of Pokémon Mystery Dungeon: Rescue Team DX with `shader_versions v0 v131072` and a PC split of 1.0.2 give `true`; with `v0` alone, `false`.
+- **Found on:** [Pokémon Mystery Dungeon: Rescue Team DX](../../games/01003D200BAA2000/README.md) 1.0.2 on an AYN Thor: it has 1.0.0's 9,817 shaders, the 180 in its `main` each 0x40 later.
+
 ### A library with failed shaders passed as finished (Android)
 
 - **Symptom:** the phone's card says Ready, and the game draws black where shaders are missing (`[RED] vk: shader … is not in the shader library`); the shaders step's log lists failed shaders, but the step did not fail.

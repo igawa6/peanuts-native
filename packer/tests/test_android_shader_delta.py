@@ -623,6 +623,32 @@ class Launcher(unittest.TestCase):
         (d / 'game.tsv').write_text('shader_versions\tv100 v2000\n')   # v200 is not v2000
         self.assertEqual(self.java('versions', d, split, 100), 'none | v2000 |  | none')
 
+    def test_same_shaders_elsewhere(self):   # a dump of a listed version whose shaders are the profile's at other places (Pokemon Mystery Dungeon: Rescue Team DX 1.0.2)
+        d = self.tmp / 'elsewhere'; d.mkdir(exist_ok=True)
+        head = '# kind: evidence\npackage\tindex\tstage\tdm_ctl_sha16\tsource\n'
+        A, B, C, D = ('00000000000000' + k for k in ('aa', 'bb', 'cc', 'dd'))
+        rows = lambda *r: head + ''.join(f'{p}\t{i}\tvertex\t{k}\t{src}\n' for i, (p, k, src) in enumerate(r))
+        a, b, c = ('vs_0.bin', A, '/Data/a.ab:CAB-1'), ('vs_main.bin', B, 'main#GLSLC@0x3778c10'), ('vs_main.bin', C, 'main#GLSLC@0x37d0078')
+        b2, c2 = ('vs_main.bin', B, 'main#GLSLC@0x3778c50'), ('vs_main.bin', C, 'main#GLSLC@0x37d00b8')   # 1.0.2: main's shaders 0x40 later
+        (d / 'shader_map.tsv').write_text(rows(a, b, c))
+        (d / 'game.tsv').write_text('# a profile\ntitle_id\t0100000000000000\nshader_versions\tv0 v131072\n')
+        split = self.tmp / 'elsewhere_split.tsv'
+        split.write_text(rows(a, b2, c2))
+        self.assertEqual(self.java('elsewhere', d, split, 131072), 'true', 'the same shaders, main\'s 0x40 later')
+        self.assertEqual(self.java('elsewhere', d, split, 0), 'true', 'either listed version')
+        self.assertEqual(self.java('elsewhere', d, split, 196608), 'false', 'a version the tables were not made from')
+        split.write_text(rows(a, c2, b2))
+        self.assertEqual(self.java('elsewhere', d, split, 131072), 'true', 'in another order')
+        split.write_text(rows(a, b2))
+        self.assertEqual(self.java('elsewhere', d, split, 131072), 'false', 'a shader missing')
+        split.write_text(rows(a, b2, ('ps_main.bin', C, 'main#GLSLC@0x37d00b8')))
+        self.assertEqual(self.java('elsewhere', d, split, 131072), 'false', 'a shader in another package')
+        split.write_text(rows(a, b2, c2, ('vs_main.bin', D, 'main#GLSLC@0x1')))
+        self.assertEqual(self.java('elsewhere', d, split, 131072), 'false', 'a shader the profile does not have')
+        (d / 'game.tsv').write_text('shader_versions\tv0\n')   # one version: the byte comparison decides, as before
+        split.write_text(rows(a, b2, c2))
+        self.assertEqual(self.java('elsewhere', d, split, 0), 'false')
+
     def test_mario_kart_8_deluxe_is_two_versions(self):   # the profile as it is: 135 rows are 4.0.1's own, which a dump of 4.0.0 alone may lack
         tables.need('0100152000022000')
         prof = tables.profile_copy('0100152000022000', self.tmp / 'mk8' / '0100152000022000')   # the app reads the folder: one with the tables in it

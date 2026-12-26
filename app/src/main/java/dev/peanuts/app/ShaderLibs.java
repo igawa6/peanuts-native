@@ -406,6 +406,32 @@ final class ShaderLibs {
         return !absent.isEmpty() && optional.containsAll(absent) ? new ArrayList<>(absent) : null;
     }
 
+    // a dump of one of the listed versions that has the profile's shaders at other places in its files. shader_split.py's targeted scan compares such
+    // a dump's map row by row without each row's package index and source (version_map_rows), and the shaders step finds each shader in the split's package by key;
+    // this check asked for the profile's map byte for byte and refused the dump. Pokemon Mystery Dungeon: Rescue Team DX 1.0.2 has 1.0.0's 9,817 shaders, the 180
+    // of its main each 0x40 later (main#GLSLC@0x3778c50, 1.0.0's at 0x3778c10). scripts/pack_android.py takes such a dump too (it compares the keys)
+    /** Whether a split's map has the profile's rows but for each row's package index and source, for a dump of one of the two or more versions game.tsv's shader_versions lists */
+    static boolean sameShadersElsewhere(File profile, File splitMap, long version) throws IOException {
+        List<String> listed = shaderVersions(profile);
+        if (listed.size() < 2 || !listed.contains("v" + version)) return false;
+        return versionRows(new File(profile, "shader_map.tsv")).equals(versionRows(splitMap));
+    }
+
+    /** A map's rows less the comment lines, each shader row without its package index and source, sorted (shader_split.py version_map_rows) */
+    static List<String> versionRows(File map) throws IOException {
+        List<String> rows = new ArrayList<>();
+        for (String l : Files.readAllLines(map.toPath(), StandardCharsets.UTF_8)) {
+            if (l.startsWith("#")) continue;
+            String[] c = l.split("\t", -1);
+            if (c.length <= 4 || !c[0].endsWith(".bin")) { rows.add(l); continue; }
+            StringBuilder r = new StringBuilder(c[0]).append('\t').append(c[2]).append('\t').append(c[3]);
+            for (int i = 5; i < c.length; i++) r.append('\t').append(c[i]);
+            rows.add(r.toString());
+        }
+        java.util.Collections.sort(rows);
+        return rows;
+    }
+
     // the three rules of scripts/pack_android.py that the phone's Prepare keeps too (PackService): may_lack, lacking_shaders' one case that names
     // add-on content, and no_nvn_shaders
     /** The keys a dump of this version may lack with no failure: shader_optional.tsv's, and those only another listed version has (pack_android.py may_lack) */

@@ -1633,6 +1633,7 @@ public final class PackService extends Service {
             }
             if (ShaderLibs.sameMapRows(want, have)) return null;
             if (ShaderLibs.absentOptional(want.getParentFile(), have, j.version()) != null) return null;   // a registered build that lacks only the profile's optional shaders (the shaders step leaves them out); j.version(): or only what another listed version of the game has, checked before any message below
+            if (ShaderLibs.sameShadersElsewhere(want.getParentFile(), have, j.version())) return null;   // a listed version with the profile's shaders at other places in its files
             if (dev.peanuts.build.RuntimeShaderMap.missingRuntime(want, have) != null) return null;   // boot-generated shaders are completed by Build, not missing DLC
         } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
             // the app's own list is missing (work() refuses a game this APK does not include, so this is an app built without the profile's tables) or the split's
