@@ -498,7 +498,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (started && resumedNow && !stopped && !paused) runningDisplayMode.update(this, Native.fpsCapStatus(), Native.frameGenEnabled(), Lsfg.target(this), Lsfg.multiplier(this));
         else runningDisplayMode.clear(this);
         if (stopped || paused) { ui.postDelayed(this::fpsTick, 2000); return; }   // nothing to show: no readings (thermal, battery, the host's counters) while suspended
-        if (started && resumedNow) presentationDeadlineUpdate();   // reuse the active 500 ms tick, after the mode request
+        if (started && resumedNow) {
+            presentationDeadlineUpdate();   // reuse the active 500 ms tick, after the mode request
+            float[] sample = new float[6];
+            if (Native.fps(sample)) FrameAnalyzer.sample(this, sample);
+        }
         boolean on = overlayOn() && !dev.peanuts.ui.GameScreen.hidesOverlay(this);   // && !GameScreen.hidesOverlay (the second screen's stats page is up)
         CharSequence t = on ? stats.tick() : null, g = on && dev.peanuts.overlay.Hud.tagOn(this) ? tag.getText() : null;   // Hud.tagOn (off by default under the pill)
         dev.peanuts.ui.GameScreen.buildTag(tag.getText());   // the stats page always names the build (whatever the overlay's own tag switch says)
@@ -1259,6 +1263,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (sceneNote != null) Native.note(sceneNote);
             input = Native.hasInput();
             started = true;
+            FrameAnalyzer.begin(name);
             hostSetup();
             overlay.setText(name + ": starting. Log: " + log);
             ui.postDelayed(this::tail, 500);
@@ -1400,6 +1405,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      * The game itself is left as it is: onStop has suspended it
      */
     @Override protected void onDestroy() {
+        if (isFinishing()) FrameAnalyzer.finish(this);
         dev.peanuts.ui.GameControls.clear(controlsHost);   // no game, no controls on the stats page (unless a newer screen of the game set its own)
         dev.peanuts.ctl.GameLink.unregister(this, peanutsCtl);
         peanutsCtl = null;
