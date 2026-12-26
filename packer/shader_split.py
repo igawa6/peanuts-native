@@ -4023,6 +4023,30 @@ def nndx_shader(d, label):
     if st != 'cs' and sph_stage(code) != st: red(f'{label}: NNDXDHSC stage differs from the graphics header')
     return (f'{label}#NNDX', st, ctl, code)
 
+# Level-5 HBH1 shader files (Yo-kai Watch 4, Yo-kai Gakuen Y): one NVN stage in an NXGL block. The block's offsets are relative to its own header.
+# Ported from nxnative's hbh1_shader (peanuts-docs/reference/shaders.md, "Level-5 HBH1 shader files").
+HBH1 = b'HBH1'
+
+def hbh1_shader(d, label):
+    """A Level-5 stage in an HBH1 file. The NXGL block's offsets are relative to its own header."""
+    where = f'{label} HBH1'
+    start, size = field(d, '<2I', 0x24, where)
+    if start < 0x40 or size < 0x20 or start + size > len(d):
+        red(f'{where}: invalid NXGL block range')
+    magic, version, code_at, code_size, ctl_at, ctl_size = field(d, '<4s5I', start, where)
+    if magic != b'NXGL' or version != 1:
+        red(f'{where}: expected NXGL version 1')
+    if not (code_size and ctl_size >= 0x760 and code_at >= 0x20 and code_at + code_size <= ctl_at <= size - ctl_size):
+        red(f'{where}: invalid NXGL code or control range')
+    code = d[start + code_at:start + code_at + code_size]
+    ctl = d[start + ctl_at:start + ctl_at + ctl_size]
+    stage = glslc_stage(ctl, code)
+    if not stage: red(f'{where}: unknown shader stage')
+    if stage != 'cs' and code_size < 0x80: red(f'{where}: truncated graphics code header')
+    why = check(where, stage, ctl, code)
+    if why: red(f'{where}: {why}')
+    return f'{label}#HBH1@{start:#x}', stage, ctl, code
+
 NEST = 16   # archives in archives scan_blob opens (SARC, PlatinumGames' DAT): real files nest a few. A damaged or crafted one could nest one per header's length, or have every
             # member point at the same inner archive, its work doubling with each level. Two budgets of NEST times the file bound the work: left[0], the members a file's archives open,
             # each counted by what it takes up in its archive, and left[1], what its Yaz0 members expand to. Counting a Yaz0 member by what it expands to in the first budget paid twice
@@ -4032,6 +4056,7 @@ def scan_blob(d, label, out, depth=0, left=None):
     if depth > NEST: red(f'{label}: archives nested more than {NEST} deep')
     had = len(out)   # the shaders found before this blob: bigant_shaders reads it only when no reader below found one in it (the standalone SLCT scan included)
     if d[:8] == b'NNDXDHSC': out.append(nndx_shader(d, label)); return   # PEANUTS(upstream-candidate): a Level-5 single-stage object
+    if d[:4] == HBH1: out.append(hbh1_shader(d, label)); return   # Level-5 single-stage object, loose or inside a decoded CPK entry
     if d[:4] == b'SHN!': out.extend(shn_shaders(d, label)); return
     if d[:8] == SUMO_MUX:
         members = list(sumo_members(d, label))

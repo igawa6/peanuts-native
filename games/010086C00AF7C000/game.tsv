@@ -1,0 +1,53 @@
+# Game profile of Yo-kai Watch 4++ (Switch, update 2.2.0 = v917504)
+# Format: see games/README.md
+# LEVEL5's engine on Nintendo SDK 7.3.2, NVN and CRIWARE. Modules main and sdk (the sdk build is shared with Super Mario Odyssey and DRAGON QUEST XI S).
+# The update carries the whole game; the base game and the 15 add-ons are needed to build the package.
+# Shaders are Level-5 HBH1 files (one NVN stage each) in data/nx/shader/shader.cpk and 16 loose files beside it, read by packer/shader_split.py (formats/ssr_hbh1.py).
+# Status: runs on an AYN Thor (8 GB, Android 13) at 30 fps with both the system driver and Turnip Gen8 patched V41: title 4++ / New Game / street
+# exploration (30,889 frames), a supplied save loaded into a battle with the area after it (11,689 frames), solo Blasters checked by the user,
+# and the save reloaded on the system driver for about 20 minutes (36,887 frames); no CRASH or [RED] line. Shadows are wrong on the system
+# driver and correct on Turnip. The native packer rebuilt the pack on the device from the .nup, byte-identical to the PC pack. A longer
+# story/DLC route and importing the raw 17 NSPs on the device remain open.
+
+# ---- Identity ----
+title_id	010086C00AF7C000
+program_id	010086C00AF7C000
+
+# ---- App ----
+name	Yo-kai Watch 4++
+ipa	YoKaiWatch4PlusPlus.ipa
+app_category	public.app-category.role-playing-games
+
+# ---- Versions ----
+build	v917504	2.2.0	main=c7dab27f22acd2edfa334aeec30e5786	sdk=fcf93a41b08c5193a1410d262602dc62
+package	v917504
+shader_versions	v917504
+
+# ---- Files ----
+# every module main imports from
+modules	main sdk
+romfs_marker	data/nx/shader/shader.cpk
+zip_store	.awb:.cpk:.usm
+
+# ---- Memory ----
+# main sets a heap of at most the pool − 64 MB: a 3328 MB heap region; on the Thor the game asked for a 3.09 GB heap inside the 3.25 GB heap region
+mem_reserve	0x100000000
+# survey values, exercised in the 17-minute Turnip run and the 20-minute system-driver run without a memory failure
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false
+sys_resource	0x0
+# the rewritten modules are 0x7a00000 bytes: the game sizes its heap as the pool less the used memory GetInfo reports. With the default 64 MB it asked for
+# 0xc9400000, which with 0x7a00000 of modules no longer fits the 0xcd500000 pool (first Thor run, SetHeapSize returned LimitReached)
+mem_used	0x7a00000
+# the NPDM declares a 39-bit address space: the Switch's 64 GB alias region, reserved without commit
+address_space	39
+# default-gate epoch checked on Android (Turnip and the system driver; 30 fps, footprints 2.72-2.90 GiB and 1.60-1.98 GiB)
+baseline	3
+
+# ---- Shaders ----
+shader_groups	/data/=data
+shader_note	Yo-kai Watch 4++ shaders
+# the game sets an upper-left window origin and near = 0 depth mode
+depth_mode	zero
