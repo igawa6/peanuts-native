@@ -3966,7 +3966,7 @@ def unity_pass_pairs(o, programs):
                 pairs.update((v, f) for v in stages['vs'] for f in cover)
     return pairs
 
-def _unity_shaders_iter(sers, label, out, trees):
+def _unity_shaders_iter(sers, label, out, trees, stats=None):
     import unityfs
     if COMMON is None: red(f'{label}: a Unity asset, but main has no Unity common string table')
     pairs = set(); empty = []   # PEANUTS(upstream-candidate): empty = the subprograms without code (below)
@@ -3989,13 +3989,17 @@ def _unity_shaders_iter(sers, label, out, trees):
         out.extend(unity_compute(x, f'{label}{":" + node if node else ""}', trees))
         out.extend(unity_text_glslc(x, f'{label}{":" + node if node else ""}'))
     if empty: print(f'unity shaders: {len(empty)} subprogram(s) without code left out (first: {empty[0]})', flush=True)   # PEANUTS(upstream-candidate): counted, not silent
+    if stats and (u := stats.get('unsupported')):
+        print(f'[RED] {label}: {sum(u.values())} of {stats.get("nodes", 0)} bundle node(s) skipped: serialized format version(s) '
+              + ', '.join(f'{v} x{n}' for v, n in sorted(u.items())) + f' not supported (17..23 are); {stats.get("serialized", 0)} read, {stats.get("resource", 0)} not serialized', flush=True)
     return pairs
 
 def unity_shaders(d, label, out, trees):
     """Shaders and compute shaders in a UnityFS bundle or serialized file → out and legacy pass pairs; raises NoTree when no type tree is available"""
     import unityfs
-    sers = unityfs.iter_bundle_files(io.BytesIO(d), only_serialized=True) if d[:8] == b'UnityFS\0' else [('', d)]
-    return _unity_shaders_iter(sers, label, out, trees)
+    stats = {}
+    sers = unityfs.iter_bundle_files(io.BytesIO(d), only_serialized=True, stats=stats) if d[:8] == b'UnityFS\0' else [('', d)]
+    return _unity_shaders_iter(sers, label, out, trees, stats)
 
 def unity_text_glslc(x, base):
     """Whole GLSLC outputs that a game keeps in a TextAsset of a serialized file → [(where, stage, control, code)]. FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition (Unity 2018.4.2f1)
@@ -4667,7 +4671,8 @@ def scan_whole(path, rel, head, found, trees):   # scan_file_in for a file no ar
         import unityfs
         try:
             with open(path, 'rb') as f:
-                pairs = _unity_shaders_iter(unityfs.iter_bundle_files(f, only_serialized=True), '/' + rel, found, trees if not TREES else dict(TREES))
+                stats = {}
+                pairs = _unity_shaders_iter(unityfs.iter_bundle_files(f, only_serialized=True, stats=stats), '/' + rel, found, trees if not TREES else dict(TREES), stats)
         except unityfs.NoTree: return rel, {}, set(), 'defer'
         return rel, uniq_keys(found), var_pairs(found) | {(a, b, 'prog') for a, b in pairs}, trees
     d, kind = plain_blob(path, rel, head)   # PEANUTS: on-device split support — plain_blob factored out below for direct_file's reuse (see file header)
