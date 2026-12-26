@@ -492,13 +492,19 @@ public final class ControllersActivity extends Activity implements InputManager.
         LinearLayout all = PUi.add(right, PUi.listCard(this), 12);
         PUi.Setting r = new PUi.Setting(this, "", "Rumble in games", null);
         r.view.removeViewAt(0);
-        r.toggle(this, ControllersBridge.rumble(this), (b, on) -> { ControllersBridge.rumble(this, on); Feel.toggled(b, on); }).value("For every controller, and the phone without one. A game can turn it off for itself.");
+        r.toggle(this, ControllersBridge.rumble(this), (b, on) -> { ControllersBridge.rumble(this, on); Feel.toggled(b, on); }).value(rumbleLine(ControllersBridge.rumbleControllerOnly(this)));
         all.addView(r.view);
+        PUi.Setting only = setting("Rumble on the controller only", "The phone stays still when no controller is connected, or yours cannot rumble", null);
+        only.toggle(this, ControllersBridge.rumbleControllerOnly(this), (b, on) -> { ControllersBridge.rumbleControllerOnly(this, on); r.value(rumbleLine(on)); Feel.toggled(b, on); });
+        all.addView(only.view);
         // the mapping every game starts from (DM_PAD_MAP), under each controller's own buttons: one saved before stays visible and can be reset
         all.addView(item("Button mapping for every game", ControllersBridge.ownPadMap(this) ? "Custom. Each controller's own buttons go over it" : "Default. Each controller's own buttons go over it",
                 v -> ControllersBridge.editPadMap(this, this::render)));
         second(c -> testHalf(c, d, d == null ? "No controller. Connect one, then press any button on it." : "Press anything to test it. What you press lights up."));
     }
+
+    /** What Rumble in games moves; controllerOnly: Rumble on the controller only is on */
+    private static String rumbleLine(boolean controllerOnly) { return "For every controller" + (controllerOnly ? "" : ", and the phone without one") + ". A game can turn it off for itself."; }
 
     /** Tabs 1 to 8, a bar under each player that has a controller; L and R move between them */
     private View tabs(boolean compact) {

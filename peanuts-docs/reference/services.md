@@ -630,6 +630,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** `AmiiboBin` knows a decrypted dump by the tag's fixed bytes at 4 and 0x28 and reads its UID (0x1D4), ID (0x1DC) and area (access ID at 0xB6, 0xD8 bytes at 0xDC, when bit 5 of 0x2C says there is one); the import keeps it as `area-<access ID>.bin`, which the stand hands to a game that opens that access ID. An encrypted dump still gives only ID and UID, and the import's line and the amiibo's page say its game data stays behind. No keys are read; nothing is written back to the file ([peanuts-docs/players/AMIIBO.md](../players/AMIIBO.md)). Tests: `AmiiboJvmTest` (`tests/test_amiibo.py`).
 - **Found on:** [The Legend of Zelda: Breath of the Wild](../../games/01007EF00011E000/README.md) 1.6.0, a Wolf Link figure with hearts from Twilight Princess HD, on 0.1.11 (issue #2014, Poco F6). Applies to every game that reads data a figure carries.
 
+### Rumble could not be kept off the phone
+
+- **Symptom:** (Android) a player wants the game's rumble on the controller but not on the phone when no controller is connected, and finds one switch for both: **Rumble** off stops the controller too ([GitHub issue #1834](https://github.com/igawa6/peanuts-native/issues/1834)).
+- **Cause:** `Rumble` gives player 1 the phone's motor whenever player 1 has no controller with a motor of its own: from the start until one connects, after it goes, and with a controller that cannot rumble.
+- **Fix:** **Rumble on the controller only** on the Controllers page, for every game, off by default (`Prefs.rumbleControllerOnly`, read at each route, so a change counts when the game is back on the screen). With it on, a motor that does nothing stands in for the phone's (`Rumble.STILL`). The host still has a motor for player 1, so the game finds the same vibration devices as before, and one that looks for them only once still rumbles on a controller that connects later. A handheld's own controls (`PadKind.HANDHELD`) keep the device's motor, which is theirs. The log says `rumble: on the controller only`. Test: `tests/test_rumble_controller_only.py`.
+- **Limit:** a handheld whose own controls say they are an external controller of another make (the AYN Odin 2 Portal's: an "Xbox Wireless Controller" on USB) cannot be told from a controller without a motor, and does not rumble with the setting on.
+- **Found on:** no game: asked for in the issue. Not yet run on a device.
+
 ### Vibration values flushed by the SDK's vibration graph
 
 - **Symptom:** abort in `nn::sm::Initialize` under `nn::hid::VibrationNode::Update`.
