@@ -127,6 +127,32 @@ class DumpLayouts(unittest.TestCase):
                         self.assertTrue(str(exe).endswith(f'{own}/exefs'), exe)
                         self.assertTrue(str(rom).endswith(f'{base if name == "code-in-update" else own}/romfs'), rom)
 
+    def test_no_data(self):
+        """A program with no data (issue #977, ANIMAL WELL): a .nup whose base has an empty romfs directory packs from it, also under an update with none of its own; a .nup
+        with no romfs directory at all is one whose data is missing"""
+        sys.path[:0] = [str(REPO / 'packer'), str(REPO / 'scripts')]
+        import pack_dump
+        tid = int(FIX2, 16)
+        npdm = bytearray(0x100); npdm[:4] = b'META'; npdm[0x70] = 0x80; npdm[0x74] = 0x20; npdm[0x80:0x84] = b'ACI0'; npdm[0x90:0x98] = tid.to_bytes(8, 'little')
+        with tempfile.TemporaryDirectory() as t:
+            for update in (False, True):
+                for empty in (True, False):
+                    with self.subTest(update=update, empty=empty):
+                        folder = Path(t) / f'game{update:d}{empty:d}'
+                        for sub in ('base', 'updates/65537')[:1 + update]:
+                            (folder / sub / 'exefs').mkdir(parents=True)
+                            (folder / sub / 'exefs/main').write_bytes(b'NSO0' + bytes(0x200)); (folder / sub / 'exefs/main.npdm').write_bytes(bytes(npdm))
+                        if empty: (folder / 'base/romfs').mkdir()
+                        nup = folder.with_suffix('.nup')
+                        r = subprocess.run([sys.executable, '-I', str(REPO / 'packer/nup_pack.py'), str(folder), str(nup), '--raw'], capture_output=True, text=True)
+                        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                        if not empty:
+                            with self.assertRaisesRegex(pack_dump.Error, 'no RomFS in the base or an update'): pack_dump.scan(nup)
+                            continue
+                        app, vers, _ = pack_dump.scan(nup)
+                        rom = pack_dump.version_part(nup, vers, max(vers, default=0), 'romfs')
+                        self.assertEqual((app, sorted(vers), str(rom), rom.is_dir(), list(rom.iterdir())), (tid, [65537] if update else [], f'{nup}:base/romfs', True, []))
+
 
 
 class ProfileRows(unittest.TestCase):

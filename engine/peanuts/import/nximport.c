@@ -106,6 +106,7 @@ fail:
 // ---------------------------------------------------------------- .nup writer
 typedef struct Pkg {
     int kind; uint64_t tid; uint32_t ver; int flags; NxNode *root; char sel[40];
+    int no_romfs;                                  // base and update: the program NCA has no RomFS section (nx_nca_no_romfs)
     const NxTitle *t;                              // the title it was made from (its control data: pkg_meta)
     uint8_t *meta; size_t meta_n, meta_cap; uint64_t meta_off;   // its meta block (pkg_meta) and where write_nup put it
 } Pkg;
@@ -677,6 +678,7 @@ int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inpu
         int rom_tree = base_rom >= 0 && !base_prog->sec[base_rom].sparse;
         NxNode *romfs = rom_tree ? nx_romfs_tree(base_prog, base_rom) : NULL; if (rom_tree && !romfs) { nx_node_free(exefs); goto out; }
         if (add_pkg(j, base, 0, base->title_id + (uint64_t)nx_program, base->version, exefs, romfs)) goto out;   // program N: the application's title ID + N
+        j->pk[j->npk - 1].no_romfs = nx_nca_no_romfs(base_prog);
         j->base_rom = base_prog; j->base_rom_sec = base_rom;
     }
 
@@ -700,7 +702,7 @@ int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inpu
             NxNode *exefs = ex >= 0 ? nx_pfs0_tree(pn, ex) : NULL; if (ex >= 0 && !exefs) goto out;
             NxNode *romfs = ro >= 0 ? nx_romfs_tree(pn, ro) : NULL; if (ro >= 0 && !romfs) { nx_node_free(exefs); goto out; }
             if (add_pkg(j, t, 1, t->title_id + (uint64_t)nx_program, t->version, exefs, romfs)) goto out;   // program N
-            j->pk[j->npk - 1].flags = base ? 0 : 1;
+            j->pk[j->npk - 1].flags = base ? 0 : 1; j->pk[j->npk - 1].no_romfs = nx_nca_no_romfs(pn);
         } else {
             int dup = 0; for (int p = 0; p < j->npk; p++) if (j->pk[p].kind == 2 && j->pk[p].tid == t->title_id) dup = 1; if (dup) continue;
             if (!t->data[0]) NX_FAIL("add-on %016llx has no data NCA", (unsigned long long)t->title_id);
@@ -722,6 +724,7 @@ int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inpu
             int rom_tree = pr >= 0 && !pp->sec[pr].sparse;
             NxNode *romfs = rom_tree ? nx_romfs_tree(pp, pr) : NULL; if (rom_tree && !romfs) { nx_node_free(exefs); goto out; }
             if (add_pkg(j, pb, 0, base_tid + (uint64_t)q, pb->version, exefs, romfs)) goto out;
+            j->pk[j->npk - 1].no_romfs = nx_nca_no_romfs(pp);
         }
         for (int i = 0; i < n_inputs; i++) { Src *s = &psrc[(q - 1) * n_inputs + i]; for (int k = 0; k < s->n; k++) {
             const NxTitle *t = &s->ts[k];
@@ -739,7 +742,7 @@ int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inpu
             NxNode *exefs = ex >= 0 ? nx_pfs0_tree(pn, ex) : NULL; if (ex >= 0 && !exefs) goto out;
             NxNode *romfs = ro >= 0 ? nx_romfs_tree(pn, ro) : NULL; if (ro >= 0 && !romfs) { nx_node_free(exefs); goto out; }
             if (add_pkg(j, t, 1, t->title_id + (uint64_t)q, t->version, exefs, romfs)) goto out;
-            j->pk[j->npk - 1].flags = pb ? 0 : 1;
+            j->pk[j->npk - 1].flags = pb ? 0 : 1; j->pk[j->npk - 1].no_romfs = nx_nca_no_romfs(pn);
         } }
     }
     { int ups = 0; for (int p = 0; p < j->npk; p++) ups += j->pk[p].kind == 1;
@@ -747,6 +750,18 @@ int nximport_write_nup_take(const char *out_nup, const char **inputs, int n_inpu
       // a sparse base (above) has no data of its own to start from
       if (take && !take->update && base_prog && base_rom >= 0 && base_prog->sec[base_rom].sparse) NX_FAIL("the base game of %s holds only a part of its data: it needs its update", base_title_id); }
     if (!j->npk) NX_FAIL("nothing for %s in the inputs (no base, update or add-on with that application id)", base_title_id);
+    // A program with no RomFS section in its base's NCA nor in an update's (ANIMAL WELL: all its data is in main) has an empty RomFS, and its base package says so with
+    // an empty romfs directory: a package with none (0xFFFFFFFF) is one whose data is not here. A base alone whose update the player left out stays such a package: the
+    // update may be what brings the data (Batman: Arkham Knight's 7 MB base)
+    { int left = 0;
+      if (take && !take->update) for (int i = 0; i < n_inputs; i++) for (int k = 0; k < src[i].n; k++) left |= src[i].ts[k].kind == 1 && src[i].ts[k].app_id == base_tid;
+      for (int b = 0; b < j->npk && !left; b++) {
+          if (j->pk[b].kind) continue;
+          int none = 1; for (int p = 0; p < j->npk; p++) if (j->pk[p].kind < 2 && (j->pk[p].tid & 0xF) == (j->pk[b].tid & 0xF)) none &= j->pk[p].no_romfs;
+          if (!none) continue;
+          NxNode *e = nx_node_new("romfs", 5, 1); if (!e) NX_FAIL("out of memory");
+          if (!nx_node_add(j->pk[b].root, e)) { nx_node_free(e); goto out; }
+      } }
     // leave the base package out when the newest update carries the whole game (nximport_set_keep_base). Its dump stays open: the update's
     // BKTR RomFS reads through it, and with no base package write_nup has no base files to share, so every update file is written from the patched image
     if (!nx_keep_base) for (int q = 0; q <= nprog; q++) {   // for each program on its own
