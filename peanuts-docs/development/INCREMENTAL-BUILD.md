@@ -270,7 +270,7 @@ The stem rule ("a file's reader opens nothing beside it but files whose name sta
 runs for a plain file job, `scan_file_in` and what it calls (the readers `shader_readers.py` lists, one `packer/formats/ssr_<name>.py` each), and `direct_file` for the
 direct scan:
 
-- They read the file alone: VFS3 (`vfs3_members`), Koei Tecmo's IDRK / PDRK (`idrk_shaders`; a large container goes through a temporary file), DRPF
+- They read the file alone: VFS3 (`vfs3_members`, `falcom_members`), Koei Tecmo's IDRK / PDRK (`idrk_shaders`; a large container goes through a temporary file), DRPF
   (`drp.py`), Criterion's Bundle 2, Alchemy's igArchive, Heaps' PAK, Three Houses' SPKG and chunked zlib (`kt_shaders`), Unreal Engine 3, Retro Studios'
   RFRM, Snowdrop, MT Framework, the Bezel Engine, Game Freak's archives, VBF (`vbf.py`), and a file no archive reader takes (`scan_whole`, `plain_blob`:
   zstd with the RomFS's dictionaries, which are in the common part, gzip, Gust's zlib, Monolith, Phyre, LZ4 and zstd frames, Yaz0; then XNB, Unity with
