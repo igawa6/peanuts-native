@@ -166,6 +166,14 @@ To enroll a cut for any game's own module:
 - **Check:** `packer/tests/test_jump_copies.py` exercises both comparison widths, unrelated checks, overwritten indices and a bounds check on the copied source with real AArch64 instructions.
 - **Open:** as in the existing 32-bit form, this recognizer assumes the comparison has an effective unsigned bounds guard; it does not prove guard/flag validity or that every incoming path passes the check. This game's actual dispatch has `b.hi` with unchanged flags. Validating those branches remains separate from this fix.
 
+### ADR-relative jump tables with a distant guard on a copied index
+
+- **Symptom:** `jump table <addr>` assertion on an `adr`-relative dispatch whose bounds check is separated from its `b.hi` by flag-free instructions, and whose index is copied after the guard.
+- **Cause:** `cmp w21, #3`, then 23 instructions that set no flags, then `b.hi; mov w16, w21; adrp x17 + add x17; adr x18, #L; ldrsw x0, [x17, x16, lsl #2]; add x18, x18, x0; br x18`. The earlier `adr` resolver (`jump_adr_offsets`) expects the comparison immediately before the branch, so it finds no check for the load's index `x16`; the check is on `w21`, its source, 23 instructions earlier.
+- **Fix:** `jump_scheduled_offsets` tries an `adr`-relative form (`adr=True`) only where the table-relative form is not found. It follows the `adr` plus `add` to the signed entries, the `adrp` plus immediate `add` to the read-only table, and the reaching register and flag definitions back from `br x18` through the flag-free block to the comparison. The 32-bit copy made after the `b.hi` (`mov w16, w21`) is followed to its source, whose full-width comparison bounds the table. Intervening control flow, direct branches and resolved tables that would bypass the setup, and targets that do not decode inside the unwind function are still refused.
+- **Found on:** Yakuza Kiwami (`0100C9801FEE6000`) 1.01: `main+0x91b24c` (four targets).
+- **Check:** `packer/tests/test_jump_copies.py` exercises the copied-index form and refuses a 64-bit copy, which cannot prove the upper half of the index is zero.
+
 ### Byte tables indexed by x30 (capstone register names)
 
 - **Symptom:** `jump table <addr>` assertion on a byte table indexed by x30 (`adr x18, #L; ldrb w30, [x14, x12]; add x18, x18, x30, lsl #2; br x18`).
