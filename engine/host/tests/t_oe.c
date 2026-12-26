@@ -87,6 +87,11 @@ static int pop_child(const char *val, size_t cap, const void *want, size_t want_
 }
 int main(void) {
     unsetenv("DM_OE_SCRIPT"); reset();
+    g_opmode = -1;
+    CHECK(dm_opmode_cached() == -1 && g_opmode == -1, "a background read leaves operation mode uninitialized");
+    setenv("DM_OPMODE", "1", 1);
+    CHECK(dm_opmode() == 1 && dm_opmode_cached() == 1, "the regular read initializes the cached mode");
+    unsetenv("DM_OPMODE");
     CHECK(h_oe_InactivityMode() == 0 && !h_oe_InactivityExtQ(), "inactivity extension starts disabled");
     h_oe_InactivityExtSafe(1);
     CHECK(h_oe_InactivityMode() == 1 && h_oe_InactivityExtQ(), "normal inactivity extension is mode 1");
