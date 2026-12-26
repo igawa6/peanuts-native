@@ -102,7 +102,8 @@ static inline void vkfb_drop(int fd, uint64_t off, uint8_t *t, uint64_t a, uint6
 // Anonymous [lo, lo + n) to the file's [off, off + n): runs: the readable runs of the range (the caller's protection read). *copied: bytes written into the file.
 // 0 = the range is the file's now; else -errno and the range holds its bytes (anonymous, its old pages unless *lost_map)
 // The copies go to flash and out of RAM every VKFB_DROP bytes of the range (vkfb_drop): held until the move, they doubled the pool's RAM for the length of the copy, and a
-// 2.9 GB shader-code pool (Kirby and the Forgotten Land - Nintendo Switch 2 Edition) took the process from 5.7 GB to 7.4 GB, where Android's low-memory killer stopped it
+// 2.9 GB shader-code pool (Kirby and the Forgotten Land - Nintendo Switch 2 Edition) took the process from 5.7 GB to 7.4 GB, where Android's low-memory killer stopped it.
+// A range smaller than that is not waited for: it is in RAM twice for a few milliseconds only, and the wait for flash was most of a small move's time
 static inline int vkfb_to_file(int fd, uint64_t off, uintptr_t lo, size_t n, const vkfb_run *runs, int nruns, int pm, uint64_t *copied, int *lost_map) {
     *copied = 0; *lost_map = 0;
     uint8_t *t = vkfb_mmap(NULL, n, MAP_SHARED, fd, off);
@@ -119,7 +120,7 @@ static inline int vkfb_to_file(int fd, uint64_t off, uintptr_t lo, size_t n, con
             if (held >= VKFB_DROP) { vkfb_drop(fd, off, t, from, at); from = at; held = 0; }
         }
     }
-    if (held) vkfb_drop(fd, off, t, from, at);
+    if (held && n >= VKFB_DROP) vkfb_drop(fd, off, t, from, at);
     return vkfb_move(t, lo, n, lost_map);
 }
 // The file's [off, off + n), mapped at [lo, lo + n), back to anonymous pages: the data extents' pages that are readable and not all zero. *copied: bytes copied.
@@ -128,6 +129,7 @@ static inline int vkfb_to_anon(int fd, uint64_t off, uintptr_t lo, size_t n, con
     *copied = 0; *lost_map = 0;
     uint8_t *t = vkfb_mmap(NULL, n, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (t == MAP_FAILED) return -errno;
+    sync_file_range(fd, (off64_t)off, (off64_t)n, SYNC_FILE_RANGE_WAIT_BEFORE);   // (writes under way end first, those a move just started: SEEK_DATA could miss a page whose block is being given)
     for (uint64_t o = off; o < off + n;) {
         off_t d = lseek(fd, (off_t)o, SEEK_DATA);
         if (d < 0 || (uint64_t)d >= off + n) break;   // (ENXIO: no data past o)
@@ -148,8 +150,10 @@ static inline int64_t vkfb_disk(int fd) { struct stat s; return fstat(fd, &s) ? 
 typedef struct { uintptr_t lo, hi; uint64_t off; } vkfb_piece;
 typedef struct { vkfb_piece *p; int n, cap; } vkfb_tab;
 static inline int vkfb_tab_add(vkfb_tab *t, uintptr_t lo, uintptr_t hi, uint64_t off) {
+    int i = t->n; while (i > 0 && t->p[i - 1].lo > lo) i--;
+    if (i > 0 && t->p[i - 1].hi == lo && t->p[i - 1].off + (lo - t->p[i - 1].lo) == off) { t->p[i - 1].hi = hi; return 1; }   // (the next slice of a pool: one piece with those before it)
     if (t->n == t->cap) { int c = t->cap ? 2 * t->cap : 16; void *q = realloc(t->p, (size_t)c * sizeof *t->p); if (!q) return 0; t->p = q; t->cap = c; }
-    int i = t->n; while (i > 0 && t->p[i - 1].lo > lo) { t->p[i] = t->p[i - 1]; i--; }
+    memmove(&t->p[i + 1], &t->p[i], (size_t)(t->n - i) * sizeof *t->p);
     t->p[i] = (vkfb_piece){lo, hi, off}; t->n++; return 1;
 }
 static inline int vkfb_cut(vkfb_tab *t, uintptr_t lo, uintptr_t hi, vkfb_piece *out, int max) {
