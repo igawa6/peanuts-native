@@ -10,7 +10,10 @@
 //   7. two runs whose clocks sit at other points within the second: no user clock change (two readings came out a second apart, which the game also warns about);
 //   8. the phone's clock corrected back (or forward) while the game runs: no negative span, no user clock change (the follow-up of PR #336: the real-time clock
 //      is read once a run and advanced by the boot-time clock, which counts sleep and never goes back), nor against the next run, which starts on the corrected clock;
-//   9. the first reads of the user clock from eight threads at once all carry the custom time's offset.
+//   9. the first reads of the user clock from eight threads at once all carry the custom time's offset;
+//  10. time zone rules (GitHub issue #2621) on phones in India, Brazil and London: a rule loaded by a name of UTC converts in UTC both ways, also when copied; the
+//      device's own name, another zone's and a rule never loaded convert in the phone's zone; London's "GMT" is the phone's zone, summer time included, once
+//      GetDeviceLocationName gave that name to the game.
 // make GAME=<id> peanuts-time (part of peanuts-host). No game files.
 #include "../hle.h"
 #undef HLE_FORCE_BIG
@@ -48,6 +51,70 @@ static void run(int64_t rt, int64_t mono, const char *env, uint8_t *out) {
 }
 static void *first_read(void *out) { *(int64_t *)out = user_now(); return NULL; }
 static int64_t span_s(const uint8_t *a, const uint8_t *b, int *ok) { int64_t ns = 0x5a5a; *ok = h_time_SpanBetween(&ns, a, b); return ns / 1000000000; }
+
+// 10. Time zone rules. A run of the game on a phone in time zone tz (POSIX strings: no tz database needed); its checks count here
+static void phone_in(const char *tz, void (*body)(void)) {
+    int *n = mmap(NULL, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    fflush(stdout);
+    pid_t p = fork();
+    if (!p) { setenv("TZ", tz, 1); tzset(); checks = failed = 0; body(); n[0] = checks; n[1] = failed; fflush(stdout); _exit(0); }
+    int st = 0; waitpid(p, &st, 0);
+    CHECK(WIFEXITED(st) && !WEXITSTATUS(st) && n[0], "the run with TZ=%s went through", tz);
+    checks += n[0]; failed += n[1];
+}
+#define SUMMER 1782907200ll   // Wed 2026-07-01 12:00:00 UTC, day 181 of its year
+#define WINTER 1768478400ll   // Thu 2026-01-15 12:00:00 UTC
+typedef struct { uint8_t b[0x4000]; } rule_t;   // Horizon's TimeZoneRule
+static rule_t g_rule, g_rule2;
+static void load(rule_t *r, const char *name) { char n[0x24] = {0}; strlcpy(n, name, sizeof n); CHECK(h_time_LoadRule(r, n) == RES_OK, "rule %s loaded", name); }
+// t converted with rule r comes out off seconds from UTC, with the zone's abbreviation, and back to t
+static void converts(const rule_t *r, int64_t t, int off, int dst, const char *zone, const char *what) {
+    CalendarTime ct; CalendarAdditionalInfo ai; int64_t back = -1; int n = -1;
+    memset(&ct, 0x55, sizeof ct); memset(&ai, 0x55, sizeof ai);
+    time_t local = (time_t)(t + off); struct tm want; gmtime_r(&local, &want);
+    Result a = h_time_ToCalendarTimeRule(&ct, &ai, &t, r), b = h_time_ToPosixTimeRule(&n, &back, 1, &ct, r);
+    CHECK(a == RES_OK && ct.year == want.tm_year + 1900 && ct.month == want.tm_mon + 1 && ct.day == want.tm_mday && ct.hour == want.tm_hour && ct.minute == want.tm_min && ct.second == want.tm_sec,
+          "%s: %lld is %02d:%02d (was %02d:%02d)", what, (long long)t, want.tm_hour, want.tm_min, ct.hour, ct.minute);
+    CHECK((int)ai.wday == want.tm_wday && (int)ai.yday == want.tm_yday && ai.offset == off && (int)ai.dst == dst && !strcmp(ai.tzname, zone),
+          "%s: zone %s, offset %d, daylight saving %d (was %.8s, %d, %u)", what, zone, off, dst, ai.tzname, ai.offset, ai.dst);
+    CHECK(b == RES_OK && n == 1 && back == t, "%s: and back to the same second (was %+lld s off)", what, (long long)(back - t));
+}
+static void names_utc(int off, const char *zone) {   // a phone off seconds from UTC all year, abbreviation zone
+    char dev[0x24];
+    converts(&g_rule, SUMMER, off, 0, zone, "a rule never loaded");
+    memset(&g_rule, 0xff, sizeof g_rule); converts(&g_rule, SUMMER, off, 0, zone, "a rule never loaded, not zeroed");
+    load(&g_rule, "GMT"); converts(&g_rule, SUMMER, 0, 0, "GMT", "GMT");
+    g_rule2 = g_rule; load(&g_rule, "Asia/Tokyo");
+    converts(&g_rule2, SUMMER, 0, 0, "GMT", "a copy of the GMT rule, the first one loaded again");
+    converts(&g_rule, SUMMER, off, 0, zone, "a zone the host has no rule for: the phone's");
+    load(&g_rule, "GMT"); converts(&g_rule, WINTER, 0, 0, "GMT", "the same buffer with GMT again");
+    CHECK(h_time_LocName(dev) == RES_OK && !strcmp(dev, zone), "the device's location name is %s", dev);
+    load(&g_rule, dev); converts(&g_rule, SUMMER, off, 0, zone, "the same buffer with the device's name");
+    load(&g_rule, "GMT"); converts(&g_rule, SUMMER, 0, 0, "GMT", "GMT after the device's name was asked for");
+    static const char *const gmt[] = {"GMT0", "GMT+0", "GMT-0", "Greenwich", "Etc/GMT", "Etc/GMT0", "Etc/GMT+0", "Etc/GMT-0", "Etc/Greenwich"},
+                      *const utc[] = {"UTC", "UCT", "Universal", "Zulu", "Etc/UTC", "Etc/UCT", "Etc/Universal", "Etc/Zulu"};
+    for (unsigned i = 0; i < sizeof gmt / sizeof *gmt; i++) { load(&g_rule, gmt[i]); converts(&g_rule, SUMMER, 0, 0, "GMT", gmt[i]); }
+    for (unsigned i = 0; i < sizeof utc / sizeof *utc; i++) { load(&g_rule, utc[i]); converts(&g_rule, SUMMER, 0, 0, "UTC", utc[i]); }
+    load(&g_rule, "Etc/GMT+3"); converts(&g_rule, SUMMER, off, 0, zone, "Etc/GMT+3 is no name of UTC");
+    // the count and the output of ToPosixTime, as without a rule
+    CalendarTime ct = {2026, 7, 1, 12, 0, 0, 0}; int n = -1; int64_t out = 0x1234; load(&g_rule, "GMT");
+    CHECK(h_time_ToPosixTimeRule(&n, &out, 0, &ct, &g_rule) == RES_OK && n == 0 && out == 0x1234, "room for no result: count 0, nothing written");
+    CHECK(h_time_ToPosixTimeRule(NULL, &out, 1, &ct, &g_rule) == RES_OK && out == SUMMER, "no count wanted");
+    // the phone's local calendar read back as GMT: the local time in seconds, not UTC's (Pokémon Scarlet calls these two equally often)
+    int64_t t = SUMMER; h_time_ToCalendarTime(&ct, NULL, &t); h_time_ToPosixTimeRule(&n, &out, 1, &ct, &g_rule);
+    CHECK(out == SUMMER + off, "the local calendar read as GMT is off %+d s from UTC (was %+lld)", off, (long long)(out - SUMMER));
+}
+static void india(void) { names_utc(19800, "IST"); }
+static void brazil(void) { names_utc(-10800, "-03"); }
+static void london(void) {
+    char dev[0x24]; uint8_t snap[0xd0];
+    h_time_Snapshot(snap); CHECK(!strcmp((char *)snap + 0xa8, "GMT"), "a clock snapshot's location name is %s", (char *)snap + 0xa8);
+    load(&g_rule, "GMT"); converts(&g_rule, SUMMER, 0, 0, "GMT", "London, the game names GMT, summer");
+    CHECK(h_time_LocName(dev) == RES_OK && !strcmp(dev, "GMT"), "London's location name is %s", dev);
+    load(&g_rule2, dev); converts(&g_rule2, SUMMER, 3600, 1, "BST", "London, the device's name, summer"); converts(&g_rule2, WINTER, 0, 0, "GMT", "London, the device's name, winter");
+    converts(&g_rule, SUMMER, 0, 0, "GMT", "London, the GMT rule loaded before that");
+    load(&g_rule, "Etc/GMT"); converts(&g_rule, SUMMER, 0, 0, "GMT", "London, Etc/GMT, a name the host never gave");
+}
 
 int main(void) {
     setenv("TZ", "UTC", 1); tzset();
@@ -174,6 +241,11 @@ int main(void) {
         int st = 0; waitpid(p, &st, 0);
         CHECK(WIFEXITED(st) && !WEXITSTATUS(st), "eight threads' first reads all carry DM_TIME_OFFSET");
     }
+
+    // 10. Time zone rules (above)
+    phone_in("IST-5:30", india);
+    phone_in("<-03>3", brazil);
+    phone_in("GMT0BST,M3.5.0/1,M10.5.0", london);
 
     printf("peanuts time: %d checks, %d failed\n", checks, failed);
     return failed != 0;
