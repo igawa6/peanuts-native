@@ -170,6 +170,8 @@ extern int g_ntd;
 extern uint8_t *g_tdflag;
 extern int *g_tdirty;
 unsigned redirty_ids(vka_img *im);
+void vka_ids_collect(void);
+void vka_ids_redirty(const vka_img *im);
 extern int g_nsreg;
 extern samp_par *g_sreg;
 extern int g_nsd;
