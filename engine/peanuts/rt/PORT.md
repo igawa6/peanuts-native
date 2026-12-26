@@ -81,6 +81,20 @@ is replaced by the replay's (`engine/gfx/vk_android/vka_readback.inc`, `shim/shi
   the unknown bit with INVALID, so a module that asks for it keeps its fallback there. Used once a session by FINAL
   FANTASY VI's world map (an 800x800 BC3 sprite;
   [the entry](../../../peanuts-docs/reference/rendering.md#a-block-compressed-texture-is-read-back-decoded-on-request)).
+  What a copy holds: the texture as of the present that took the request (recorded in that present's
+  command buffer, after every batch handed to the queue before its submission; so the frame being
+  presented, one frame either way), never an older completed copy: each request gets its own copy
+  and its own staging buffer. Measured on the phone with FINAL FANTASY VI's minimap (1024x1024, 80
+  texels a second): a copy's shift against the first copy equals the camera's move between requests
+  to within 1 texel, on Turnip (a cut at the texture's centre; a cut around the drawn box steps by
+  tiles, see the second entry linked below)
+  ([the entry](../../../peanuts-docs/reference/rendering.md#a-readback-copy-is-the-texture-as-of-the-present-that-took-it)).
+  `generation` counts the replay's writes to the image (what the extension says: equal generations,
+  equal contents); it is not a frame number, and the result has no field for one.
+  Rows are the image's own, first row first, as the extension promises (top down in memory): the host
+  does not turn them. A Unity render texture is stored bottom-up (its projection is flipped so that
+  v = 0 is the picture's bottom), so a module that shows one the right way up flips the rows itself
+  (FINAL FANTASY VI's minimap, `0100AA001415E000`: checked on the phone against the game's own minimap).
 - `gpu_composite` is ignored: the CPU raster draws the page.
 - `aoc:` is the lowest index of `DM_AOC_DIR` (a folder, a `.nup` or a dump; a RomFS image is not
   read, and then nothing is served). `sysfont:` serves the firmware fonts the app imported
@@ -96,7 +110,7 @@ is replaced by the replay's (`engine/gfx/vk_android/vka_readback.inc`, `shim/shi
 
 ## Edited lifted files (2026-12-19; every hunk carries a `PNRT` marker)
 
-One line per hunk. "Hunk" is a hunk of `diff -U0` against the v1.4.0 file. `mod_actions.cpp` (3), `mod_msbt.cpp` (6), `mod_package_io.h` (2) and `mod_ui_image.cpp` (3) are edited too: the table of limits below describes their hunks. Total: 130 hunks in 25 files (`check_pnrt_marks.py --list`).
+One line per hunk. "Hunk" is a hunk of `diff -U0` against the v1.4.0 file. `mod_actions.cpp` (3 of its 6), `mod_msbt.cpp` (6), `mod_package_io.h` (2) and `mod_ui_image.cpp` (3) are edited too: the table of limits below describes their hunks. Total: 136 hunks in 25 files (`check_pnrt_marks.py --list`).
 
 | File | Hunks | What each changes and why |
 |---|---|---|
@@ -110,14 +124,15 @@ One line per hunk. "Hunk" is a hunk of `diff -U0` against the v1.4.0 file. `mod_
 | `mods/mod_texture_readback.cpp` | 1 | a `static_assert` that `EDEN_DSMOD_TEXTURE_DECODE_BLOCKS` (added to `dsmod_module_extensions.h`, one flag with its comment) is the shim header's `ReadbackDecodeBlocks` |
 | `mods/mod_redraw.cpp` | 8 | (1, 2) a publish that `LockMapStateUnlessRaster` refused for a busy map is counted for the snapshot log line, at `PublishUi`'s two lock sites. (3) Eden Duo 57a1365da2 (runtime 27), taken early: a dispatched redraw clears `canvas_page`, so a page transition never reuses a stale canvas as its "from" frame. The fade step and the publish gate are Eden Duo's |
 | `mods/mod_pages.cpp` | 2 | Eden Duo a58fadaa8a (runtime 27), taken early: a page transition reuses the canvas as its "from" frame only when the canvas has the target size. (1) its comment and the PNRT line, (2) the condition. Its other hunk (`ReloadManifest` forgets the canvas switch debounce) is not taken: here nothing calls `ReloadManifest` (the console is not lifted) |
-| `mods/dsmod_module_extensions.h` | 1 | `EDEN_DSMOD_TEXTURE_DECODE_BLOCKS`, the Peanuts readback flag, with its comment |
+| `mods/dsmod_module_extensions.h` | 2 | (1) `EDEN_DSMOD_TEXTURE_DECODE_BLOCKS` (see `mods/mod_texture_readback.cpp`). (2) `EDEN_DSMOD_TEXTURE_MAX_PER_SECOND` = 8 (Eden's is 2), with its comment: the replay's copy rides in the present's own command buffer (one image-to-buffer copy, no extra submission, no wait), so a module that mirrors a minimap can refresh it several times a second. The host's broker enforces it (`TextureReadbackBroker::Request`); a companion built against 2 asks for at most 2 a second and still works. Open tickets stay at 2 |
 | `mods/engine_mercury.cpp` | 8 | (1) a gzip stream stops at 64 MiB. (2) a DFvN in the last bytes is refused. (3) a block's data must lie past its start and inside the file. (4) GOB heights 1 to 32. (5) a texture over 16384 a side is refused. (6) the player hit move is reset with its node. (7) a negative `pos_offset` cannot wrap past the check |
 | `mods/engine_ichigo.cpp` | 5 | (1) the decompressor's reserve is bounded by its input. (2) a DFvN in the last bytes is refused. (3) a block's data must lie past its start and inside the file. (4) GOB heights 1 to 32. (5) a texture over 16384 a side is refused |
 | `mods/mod_nx_assets.cpp` | 11 | (1) `Fits(size, at, n)`, a bounds check without `at + n`. (2 to 8) the BNTX readers use it. (9) a glyph code range ending at 0xFFFFFFFF ends its loop. (10) glyph sheets: at most 4096 and 2^28 pixels |
-| `mods/mod_state.cpp` | 1 | `ApplyGuestStores`: when the game's threads cannot be stopped nothing is written and the action is refused (Eden Duo applies the stores anyway, safe only there) |
+| `mods/mod_state.cpp` | 2 | (1) `ApplyGuestStores`: when the game's threads cannot be stopped nothing is written and the action is refused (Eden Duo applies the stores anyway, safe only there). (2) `ApplyEnforceRules` passes `from_enforce` to `RunAction` (see `mod_actions.cpp`) |
 | `shim/video_core/dsmod/texture_readback.h` | 6 | `ReadbackDecodeBlocks` (the flag above): (1) the constant, (2) a known flag, (3) only with RGBA8, (4, 5) `ReadbackFormatMatches` takes `decode_blocks` and then accepts BC1 to BC5, (6) `PickReadbackImage` passes the request's flag |
 | `mods/mod_runtime.cpp` | 4 | (1, 2, 3) the manifest's `gpu_composite` flag does not turn the composite path on (this host has no compositor; the page would show no map) and the log says which path runs. (4) the snapshot log line gains the module's gates and the map counters (`ui_frames`, `map_base_rasters`, `base_ms`, `map_composites`, `incremental`, `composite_ms`, `publish_skipped`, `fade_steps`, `pulse_memo_hits`) |
-| `mods/mod_runtime.h` | 4 | (1) `friend struct PnRtAccess` for the C API. (2, 3) `MaskUnvisited` takes an optional pixel rectangle. (4) the per-area memo of the last map composite (`MapCompositeMemo`) and the map counters |
+| `mods/mod_actions.cpp` | 3 | Beside its 3 limit hunks below. An action an `enforce` rule runs and its `enabled_bind` refuses (the idle state of FINAL FANTASY RESONANCE's `bc.press.*`) is logged once when it enters the refusal, not every tick: `RunAction` takes `from_enforce`, `ApplyEnforceRules` (`mod_state.cpp`) passes it, `enforce_refusal_logged` (in `mod_runtime.h`) holds the actions refused last time. Taps and page binds still log every refusal |
+| `mods/mod_runtime.h` | 5 | (1) `friend struct PnRtAccess` for the C API. (2, 3) `MaskUnvisited` takes an optional pixel rectangle. (4) the per-area memo of the last map composite (`MapCompositeMemo`) and the map counters. (5) `from_enforce` and `enforce_refusal_logged` (see `mod_actions.cpp`) |
 | `mods/map_overview.h` | 3 | (1) `<array>`. (2, 3) `CompositeMapOverview` takes an optional pixel rectangle and limits its pass to it |
 | `mods/mod_map.cpp` | 20 | The incremental map composite of 2026-11-14 (Metroid Dread's map on the CPU path: a whole rebuild per fade step took seconds on a handheld). (1) `<chrono>`. (2, 3, 4) `MaskUnvisited` works on the given rectangle only. (5) the pulse image is taken from the area's newest composite instead of being stamped again: the memo is looked up by the area's name and its `size_key` must equal the size asked for (until R8 the lookup used the name with the size, which is never a key, so it never hit). (6, 7) the base raster is timed and counted. (8, 9) the composite is timed; the copy of the pre-fog image moves into the non-incremental branch. (10) the incremental build: a reveal-only change copies the last composite and recomputes the pixel box of the cells that changed or are still fading. (11) `MaskUnvisited` is called with that box. (12, 13) breakable tiles and (14, 15) the magnet overlay are clipped to the box. (16, 17) the pulse image's key is kept for the memo. (18) the overview composite is limited to the box. (19) the finished composite is stored in the memo, counted and timed. `MapRasterStamp`'s fade term is Eden Duo's (a step every fourth tick) |
 | `shim/video_core/dsmod/aux_routing.h` | 10 | Eden Duo's header with the `UiSink` hooks: (1) head comment, (2) the `UiSink` struct, (3) `SetUiSink`, `UiSerial` and the member, (4, 5) `PublishUi` keeps its tile diff's changed box (the whole page on a resize or with the diff off) in a variable declared before the branch, (6, 7, 9, 10) a forward to the host's callbacks at the end of `PublishUi` (only that changed box, through `publish_ui_partial` when the host has it), `PublishUiWith`, `PublishUiPartialRects` and `ClearUi`, (8) `PublishUiPartialRects` sets the accumulated dirty box aside for the length of the call, so the sink is handed the box of that publish (nothing consumes the accumulated box on this host, which made every partial publish cover the whole page) and `TakeUi` still gets the union |
@@ -355,7 +370,7 @@ marker" stopped being true on 2026-11-14 (made true again in R8).*
 | Eden header | shim provides |
 |---|---|
 | common/common_types.h | u8..u64, s8..s64, f32/f64, u128, VAddr |
-| common/logging.h | LOG_* macros -> `Common::Log::FmtLogMessage` over `std::vformat`; one sink function pointer (`SetSink`, default stderr + `__android_log_print` on Android); `Level`/`Class` enums; enum formatter |
+| common/logging.h | LOG_* macros -> `Common::Log::FmtLogMessage` over `std::vformat`; one sink function pointer (`SetSink`, default stderr + `__android_log_print` on Android; the host's sink, `rt_log` in `engine/peanuts/peanuts.c`, writes each line to logcat and to the game log as `[rt] <INFO|WARNING|ERROR> ...`, Error and Critical with `[RED] `, because Android drops app logcat lines below Error on user builds); `Level`/`Class` enums; enum formatter |
 | fmt/format.h | `fmt::format` = `std::format` (only `fmt::format` is used: 40 sites, literal format strings) |
 | common/settings.h | `Settings::values.disabled_addons` (empty map), `IsNceEnabled()` = true (so the runtime disables the BRK guest bridge exactly as under Eden NCE) |
 | common/hex_util.h | HexToString / HexStringToVector |
@@ -372,7 +387,7 @@ marker" stopped being true on 2026-11-14 (made true again in R8).*
 | core/loader/loader.h | `AppLoader::ReadIcon` (host-supplied JPEG bytes, empty = none) |
 | video_core/dsmod/aux_routing.h, video_core/gpu.h | **the UI sink**: `AuxRouting` keeps the latest frame (PublishUi / PublishUiWith / PublishUiPartial / ClearUi / TakeUi) and forwards to an optional `UiSink` of host callbacks; touch mailbox (SetTouch/GetTouch); `PublishAuxTexture`/`PublishMapFadeTextures(Tiles)`/`PublishComposite`/`ClearComposite` accepted and dropped (GPU composite path off); `TileMask`, `DiffTiles`, `UiDiffEnabled()` = false; `Quad`; haptic sink |
 | input_common/drivers/virtual_gamepad.h | `VirtualGamepad` (same VirtualButton enum) forwarding to a `PadSink` of function pointers; `InputSubsystem::GetVirtualGamepad()` |
-| hid_core/frontend/emulated_controller.h | `HIDCore::GetEmulatedController` -> nullptr (PadIsPushed() = false) |
+| hid_core/frontend/emulated_controller.h | `HIDCore::GetEmulatedController` -> player 1's pad through `PnRtPad::read` / `pn_rt_pad_state` (current; controller focus mode and `PadIsPushed` work, checked on a Retroid Pocket Duo with Final Fantasy VI) |
 | core/hle/service/ns/language.h, core/hle/service/set/settings_types.h | (R1b) `ApplicationLanguage`, `LanguageCode`, `available_language_codes`, `ConvertToApplicationLanguage` as Eden; priority lists reduced to {self, AmericanEnglish, Japanese} |
 | core/file_sys/control_metadata.h, patch_manager.h | (R1b) `NACP::GetSupportedLanguages()`; `PatchManager::GetMetadataFromBaseOrUpdate` -> no metadata (0 = all languages) |
 | common/settings.h (`language_index`) | (R1b) `Settings::Language` + `CanonicalizeEnum`; set from `PnRtConfig::language` (default American English) |
@@ -394,7 +409,7 @@ marker" stopped being true on 2026-11-14 (made true again in R8).*
 | openssl/sha.h | `SHA256()` + `SHA256_DIGEST_LENGTH` over an own FIPS 180-4 implementation (shim_r5.cpp): mod_module.cpp includes `<openssl/sha.h>` unchanged |
 | common/atomic_ops.h, swap.h, scope_exit.h, uuid.h (empty) | `AtomicCompareAndSwap` (__atomic builtins), `swap32`, `SCOPE_EXIT` |
 | core/hle/service/ns/platform_service_manager.h | `SHARED_FONTS` table + `DecryptSharedFontToTTF` (reproduced: XOR key from word 0, byte-swap, drop 2 header words) |
-| hid_core/hid_types.h, hid_util.h, hid_core.h, frontend/emulated_controller.h | `NpadIdType`, `NpadButton` bits (mod_nav chords), `AnalogStickState`, `NpadIdTypeToIndex`; `EmulatedController::IsConnected()` = false and `GetEmulatedController` = nullptr (controller focus mode compiles, never engages) |
+| hid_core/hid_types.h, hid_util.h, hid_core.h, frontend/emulated_controller.h | `NpadIdType`, `NpadButton` bits (mod_nav chords), `AnalogStickState`, `NpadIdTypeToIndex`; `IsConnected()` / buttons / sticks come from the host's pad (`PnShim::Pad*`; current: focus mode engages) |
 | input_common/main.h | includes the virtual gamepad shim |
 | core/file_sys/vfs/vfs.h | + `Resize/IsWritable/IsReadable/Write/Rename` virtuals (lifted VfsFile subclasses override them), `VfsDirectory::GetFullPath()` |
 | core/file_sys/vfs/vfs_vector.h, vfs_real.h | `VectorVfsFile` (mod_nx_runtime.cpp), `RealVfsFilesystem::OpenDirectory` (the "user:" folder) |
@@ -663,9 +678,7 @@ arguments stay page ids), so a module package can be run against a game RomFS.
 
 *Still current after R8 except where "What a companion loses on this host" above says otherwise.*
 
-- Controller focus mode (mod_nav.cpp) and `PadIsPushed` compile but never engage: the HID shim
-  has no connected controller. The pad gate (`DSModPadGate`) is set/reset by the runtime but
-  nothing on this host applies it to a real pad.
+- (served: controller focus mode and `PadIsPushed` read the host's pad (`PnRtPad::read`, dm_pad_raw) and the pad gate is applied in hle_hid.c `fill`; a Minus+ZR chord from the Retroid's own controller device turned focus on in Final Fantasy VI.)
 - (since served: `@perf.*`, `@device.*`, "aoc:", "sysfont:", texture readback, manifest patches: see "What a companion loses on this host") `@perf.*` was never published (PerfStats totals stayed 0); `@device.*` read "no battery";
   `@game.seconds` is the wall clock since pn_rt_create.
 - "aoc:" source always unavailable; "base:" = the same romfs dir as "romfs:"; "sysfont:" only
