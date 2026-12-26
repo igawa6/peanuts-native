@@ -1,0 +1,50 @@
+# The Outer Worlds: update v327680 with the two story add-ons (Peril on Gorgon, Murder on Eridanos), Obsidian's Unreal Engine 4 on NVN, SDK 8.3.3. Provisional: written by
+# scripts/build_ipa_from_nsp.py from the survey (games/profile_guess.py) on a PC, so the memory keys are the survey's guess (no heap check); see README.md.
+
+# ---- Identity ----
+title_id	0100626011656000
+program_id	0100626011656000
+
+# ---- App ----
+name	The Outer Worlds
+ipa	TheOuterWorlds.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v327680	1.0.5	main=761cd556ab357c874d140963278ba6f8	subsdk0=87a23da43d5578d6bbfe9051522bc961	sdk=b540b7722bf411f8d8a41e6c1457b73a
+package	v327680
+shader_versions	v327680
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	Indiana/Content/Paks/pakchunk1-Switch.pak
+zip_store	.mp4:.pak:.png:.questbundle
+
+# ---- Memory ----
+# guess: Unreal: nninitStartup reserves a 62 GB address region and its FMallocBinned3 takes 37 GB of it; the rewriter cuts the allocator in any Unreal 4 / 5 main (packer/ue_malloc.py) and gives the region what the alias region has room for (packer/ue_region.py) (peanuts-docs/reference/memory.md)
+mem_reserve	0x1028000000
+# guess
+mem_alias	0x1000000000
+# the NPDM declares 64 MB of system resource
+sys_resource	0x4000000
+# the NPDM declares a 39-bit address space: the Switch's 64 GB alias region, reserved without commit
+address_space	39
+
+# ---- Shader split ----
+# the version 1 shader code archives: the engine's global shaders, the game's material shaders and each add-on's (README.md, Shaders)
+shader_groups	ShaderArchive-Global-=global ShaderArchive-=game
+shader_note	The Outer Worlds shaders (Unreal Engine 4 version 1 shader code archives of the game and its two add-ons)
+
+# ---- Frame rate ----
+# Unreal Engine: the shared Unreal rule writes rhi.SyncInterval (and t.MaxFPS) for this target; 30 is the Switch rate. Caps 60, 30, 20 and 15 hold,
+# 40 and 45 only with the engine fix that writes a t.MaxFPS of 0 (without it the game runs at its own interval 1, about 60 fps): README.md, Frame rate
+fps_target	30
+
+# ---- Graphics ----
+# PEANUTS: Qualcomm's own driver 676.53 crashed in the driver at the first level's load, and with push descriptors off still draws faces and foliage wrong without the engine fix named in README.md; the launcher suggests Turnip there
+recommend	driver.id=8	driver=18
+# Qualcomm's driver before 512.800 (676.53, Adreno 740): with push descriptors on (descriptor writes one thread at a time, DM_VK_DESC_LOCK, on) a SIGSEGV
+# in vulkan.adreno.so+0x1ed124, a read at 0xa8, at the first level's load; with them off (DM_VK_PUSH_DESC=0) the level loaded and played 10 minutes with no
+# crash (README.md). Turnip and newer Qualcomm drivers keep push descriptors. DM_VK_PUSH_DESC still overrides it
+push_desc_qcom_old	off
