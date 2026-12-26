@@ -61,6 +61,16 @@ public final class FrontendJvmTest {
         eq(-1, Frontend.card(cards, "/storage/emulated/0/Games/A.nup"), "case matters");
         eq(true, Frontend.same("/sdcard/x", "/storage/self/primary/x"), "two aliases");
         eq(false, Frontend.same(null, "/x"), "null");
+        // direct NSP/XCI cards (#3759)
+        List<String> db = Arrays.asList("/storage/emulated/0/Games/a.xci", "/storage/emulated/0/Games/b.NSP", null);
+        List<String> du = Arrays.asList("/storage/emulated/0/Games/a_upd.nsp", null, "/storage/emulated/0/Games/c_upd.nsp");
+        eq(0, Frontend.directCard(db, du, "/sdcard/Games/a.xci"), "direct xci base by alias");
+        eq(1, Frontend.directCard(db, du, "/storage/self/primary/Games/b.NSP"), "direct uppercase NSP base");
+        eq(0, Frontend.directCard(db, du, "/sdcard/Games/a_upd.nsp"), "direct update fallback");
+        eq(2, Frontend.directCard(db, du, "/storage/emulated/0/Games/c_upd.nsp"), "null base, update match");
+        eq(-1, Frontend.directCard(db, du, "/storage/emulated/0/Games/other.xci"), "unbuilt xci");
+        eq(1, Frontend.directCard(Arrays.asList("/storage/emulated/0/Games/a.xci", "/storage/emulated/0/Games/shared.nsp"),
+                Arrays.asList("/storage/emulated/0/Games/shared.nsp", null), "/sdcard/Games/shared.nsp"), "base beats earlier update");
         // title IDs
         eq("040074A01BF12000", Frontend.titleId("040074a01bf12000"), "lower case");
         eq("040074A01BF12000", Frontend.titleId(" 0x040074A01BF12000 "), "0x and spaces");

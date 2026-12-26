@@ -109,6 +109,16 @@ final class Frontend {
         return -1;
     }
 
+    /** The first direct-mode card whose base path (or, if none, update path) names path (by normal), or -1 (#3759) */
+    static int directCard(List<String> bases, List<String> updates, String path) {
+        int upd = -1;
+        for (int i = 0; i < bases.size(); i++) {
+            if (same(bases.get(i), path)) return i;
+            if (upd < 0 && i < updates.size() && same(updates.get(i), path)) upd = i;
+        }
+        return upd;
+    }
+
     /** A title ID as the cards keep it (16 hex digits, upper case), or null */
     static String titleId(String s) {
         if (s == null) return null;

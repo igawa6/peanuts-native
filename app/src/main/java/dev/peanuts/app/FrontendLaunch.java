@@ -44,9 +44,11 @@ public final class FrontendLaunch extends Activity {
             return;
         }
         File game = new File(Frontend.normal(path));
-        if (Nup.wrongCase(game)) { fail(game.getName() + ": rename it so that its name ends in \".nup\" or \".nsp\" (lower case); the game and the tools read only that name."); return; }
         if (!game.exists()) { fail(game + " is not there (the frontend sent " + path + ")."); return; }
         if (!game.canRead()) { fail(game + " cannot be read. Check that All files access is on."); return; }
+        Game dg = directGame(game);
+        if (dg != null) { byGame(dg); return; }
+        if (Nup.wrongCase(game)) { fail(game.getName() + ": rename it so that its name ends in \".nup\" or \".nsp\" (lower case); the game and the tools read only that name."); return; }
         new Thread(() -> {
             String id = null, err = null;
             try { id = Pack.playableIdOf(game); } catch (IOException e) { err = e.getMessage(); }   // a .nup's TOC is hashed: off the main thread
@@ -75,6 +77,25 @@ public final class FrontendLaunch extends Activity {
         File f = new File(Frontend.normal(p));
         if (Environment.isExternalStorageManager() && f.canRead()) return null;   // a path the app reads: as any game
         return PickedNup.byName(this, f.getName());
+    }
+
+    /** A built direct NSP/XCI card on Home whose nsp-direct.tsv names this file as its base (or update), else null (#3759) */
+    private Game directGame(File game) {
+        if (!game.isFile()) return null;
+        List<Game> cards = new java.util.ArrayList<>();
+        List<String> bases = new java.util.ArrayList<>(), updates = new java.util.ArrayList<>();
+        for (Game g : Game.load(this)) {
+            File dir = new File(g.gameDir);
+            if (!DumpLayout.Direct.is(dir)) continue;
+            try {
+                DumpLayout.Direct.Manifest m = DumpLayout.Direct.read(dir);
+                cards.add(g);
+                bases.add(m.base == null ? null : m.base.getPath());
+                updates.add(m.update == null ? null : m.update.getPath());
+            } catch (IOException | RuntimeException ignored) {}
+        }
+        int at = Frontend.directCard(bases, updates, game.getPath());
+        return at >= 0 ? cards.get(at) : null;
     }
 
     /** Whether the game of this title ID on the list lies in app storage (Copy into the app) */

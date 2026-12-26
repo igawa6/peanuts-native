@@ -64,5 +64,21 @@ class FrontendPlayableShaders(unittest.TestCase):
         self.assertIn('Pack.libraryProblem(mp, g.titleId) != null', play)
 
 
+class FrontendDirectNspXci(unittest.TestCase):
+    """#3759: a frontend sending a built direct NSP/XCI file launches its direct-mode card before Nup.wrongCase or Pack.playableIdOf"""
+
+    def test_frontend_launch_matches_direct_card(self):
+        src = (SRC / 'FrontendLaunch.java').read_text(encoding='utf-8')
+        on_create = src[src.index('protected void onCreate('):src.index('private Game pickedGame(')]
+        self.assertIn('Game dg = directGame(game);', on_create)
+        self.assertIn('if (dg != null) { byGame(dg); return; }', on_create)
+        self.assertLess(on_create.index('directGame(game)'), on_create.index('Nup.wrongCase(game)'),
+                        'direct NSP/XCI check must run before Nup.wrongCase so uppercase .NSP direct files still launch')
+        direct = src[src.index('private Game directGame('):src.index('private boolean copiedGame(')]
+        self.assertIn('DumpLayout.Direct.is(dir)', direct)
+        self.assertIn('DumpLayout.Direct.read(dir)', direct)
+        self.assertIn('Frontend.directCard(bases, updates, game.getPath())', direct)
+
+
 if __name__ == '__main__':
     unittest.main()
