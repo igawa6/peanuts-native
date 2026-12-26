@@ -2332,6 +2332,14 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Check:** NBA 2K26's 54 compute shaders with these arrays: 0 rewritten before, 54 after, all 54 pass `spirv-val`. On an AYN Thor (Adreno 740, Turnip 27.0.0-R2) the players are black before and lit after, with the rewrite's log line.
 - **Found on:** NBA 2K26 (`0100CBF022E18000`, update 1.03; GitHub issue #2581).
 
+### An update's own shaders are missing in a build made with Try anyway (Android)
+
+- **Symptom:** the game was built with Try anyway from an update the profile does not list. Some things do not draw, and the log has `[RED] vk: shader … (program stage N) is not in the shader library` for keys that are not in the profile's `shader_map.tsv`. `split.log` counts more shaders than `shaders.log` builds (23,209 found and 23,016 built in one player's build).
+- **Cause:** for a main build the profile does not know, the split scans every file and keeps every shader it finds, but the shaders step made only the keys of the profile's `shader_map.tsv`. A shader the update changed was in the package and nobody asked for it.
+- **Fix:** after the game's library, the shaders step of such a build runs `engine/peanuts/reuse/own_shaders.py`, which translates the split's other keys into `dmsh_vk_own.lib` beside it; the host opens that file by itself and searches it first ([Shaders of a version the profile does not know](../development/android/SHADERS.md#shaders-of-a-version-the-profile-does-not-know)). The game's library, its inputs digest and the shader versions do not change, and a build of a listed version makes no second library.
+- **Check:** `own-shaders.log` ends with `own shaders: <n> of the <m> shaders only this game version has are in dmsh_vk_own.lib`, and a start logs `shader library …/dmsh_vk_own.lib: <n> shaders of this game version`. A key still reported missing was not in the split: that is another cause. A build from before this change gets the library when its shaders are made again, not when only its code is.
+- **Found on:** the logs of issues #3924, #3846 and #1151; a general mechanism, for every NVN game. Not run on a phone. `tests/test_own_shaders.py` covers the tool, the pack step and the host's lookup with made-up shaders.
+
 ### The models a files mod brings draw incompletely (Android)
 
 - **Symptom:** with a files mod on (a mod of RomFS files, laid over the game's), parts of its own models are missing while the game's own draw; `[RED] vk: shader … (program stage N) is not in the shader library` for keys none of which are in the profile's `shader_map.tsv`, the same keys every run of the same place.

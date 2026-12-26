@@ -69,6 +69,12 @@ final class ShaderLibs {
         return r;
     }
 
+    /**
+     * Beside a library: the shaders only the installed game version has, of a build made with Try anyway from a version the profile does not know
+     * (engine/peanuts/reuse/own_shaders.py; the host opens it by itself, vka_shlib.h VKA_OWN_LIB_FILE)
+     */
+    static final String OWN = "dmsh_vk_own.lib";
+
     /** The v-&lt;V&gt; folders of a pack folder that hold a library */
     private static File[] libraries(File packDir) {
         File[] l = new File(packDir, "shaders").listFiles(f -> f.getName().startsWith("v-") && new File(f, "dmsh_vk.lib").isFile());
@@ -190,6 +196,9 @@ final class ShaderLibs {
                     if (!c[2].equals(copyStamped(lib, new File(tmp, "dmsh_vk.lib"), current, abi))) { deleteTree(tmp); continue; }
                     File in = new File(from, "inputs.tsv");
                     if (in.isFile()) Files.copy(in.toPath(), new File(tmp, "inputs.tsv").toPath());
+                    File own = new File(from, OWN);   // the installed version's own shaders go along while the host reads their library as this version's (its ABI)
+                    Header oh = header(own);
+                    if (oh != null && abi.equals(oh.abi)) Files.copy(own.toPath(), new File(tmp, OWN).toPath());
                     if (want.isDirectory()) want.delete();   // an empty folder of this version (a stopped job's): only an empty one goes
                     if (!tmp.renameTo(want)) { deleteTree(tmp); continue; }
                     return c[0];
