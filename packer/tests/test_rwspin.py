@@ -24,9 +24,9 @@ SRC = (TOOLS / 'patch_nso.py').read_text(encoding='utf-8')
 C = TOOLS / 'rwspin_native' / 'rwspin.c'
 tree = ast.parse(SRC)
 FUNCS = {'spin_ins', 'spin_norm', 'spin_rw', 'spin_kind', 'spin_rmw', 'spin_lock', 'spin_store', 'spin_quick', 'spin_region', 'spin_region1',
-         'spin_bt', 'spin_cached', 'spin_word_make', 'spin_word', 'spin_rw_at', 'spin_word_lite', 'spin_rn', 'spin_quick_class',
+         'spin_bt', 'spin_cached', 'spin_word_make', 'spin_word', 'spin_rw_at', 'spin_word_lite', 'spin_rn', 'spin_quick_class', 'spin_bare',
          'spin_native_lib', 'spin_native_reg', 'spin_native_mask', 'spin_native_ask', 'spin_native', 'spin_native_free', 'spin_heads_with_region'}
-CONSTS = {'SPIN_PATHS', 'SPIN_STEPS', 'SPIN_STORES', 'SPIN_LSE', 'SPIN_BAD', 'SPIN_STOP', 'SPIN_LOCK0', 'SPIN_STR', 'SPIN_MEM', 'spin_rns', 'SPIN_QK', 'spin_wix',
+CONSTS = {'SPIN_PATHS', 'SPIN_STEPS', 'SPIN_STORES', 'SPIN_LSE', 'SPIN_BAD', 'SPIN_STOP', 'SPIN_LOCK0', 'SPIN_STR', 'SPIN_MEM', 'spin_rns', 'SPIN_QK', 'SPIN_DMB', 'spin_wix',
           'spin_wtab', 'RWSPIN_SHA', 'RWSPIN_C', 'spin_nat', 'SPIN_NREG'}
 body = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in FUNCS) or (isinstance(n, ast.ClassDef) and n.name == 'SpinNo')
         or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Tuple) and any(getattr(e, 'id', None) in CONSTS for e in t.elts) or getattr(t, 'id', None) in CONSTS for t in n.targets))]
@@ -132,6 +132,32 @@ def loops(n, seed):
     return out
 
 
+def short_polls(n, seed):
+    """polls that take and give back a lock of the short form (spin_bare: ldxr, cbnz, stxr, cbnz; dmb, str wzr) with loads, stores and exits around it, each part now and then wrong,
+    missing or somewhere else"""
+    rnd = random.Random(seed); out = []
+    cb = lambda nz, rt, d: (0x35000000 if nz else 0x34000000) | ((d & 0x7FFFF) << 5) | rt
+    body = [0x394262AE, 0xB94096AE, 0xB94096B9, 0x710001DF, 0x1A9F17EE, 0xD503201F, 0xB901028B, 0xB900029F, 0xD5033ABF, 0x11000529, 0xF9400269, 0xAA0903E8, 0xB900011F, 0x885FFD2E, 0xF900013F]
+    good = [0xD5033BBF, 0xB900013F]   # dmb ish; str wzr, [x9]
+    other = [[0xD5033FBF, 0xB900013F], [0xB900013F], [0x889FFD3F], [0xD5033BBF, 0xB940012E, 0xB900013F], [0xD5033BBF, 0xD503201F, 0xB900013F], [0xD5033ABF, 0xB900013F], [],
+             [0xD5033BBF, 0xB900053F], [0xD5033BBF, 0x3900013F], [0xD5033F5F, 0x885F7D2F, 0x710005FF, 0x54FFFFA1, 0x880FFD3F, 0x35FFFF8F]]
+    def some(k):
+        for _ in range(k):
+            c = rnd.random()
+            yield (cb(rnd.random() < 0.5, rnd.choice([14, 14, 20, 25]), rnd.choice([2, 2, 3, 4, 5, 6, 9])) if c < 0.3 else cb(1, 14, -rnd.randrange(5)) if c < 0.35
+                   else 0x14000000 | rnd.randrange(1, 6) if c < 0.4 else rnd.choice(body))
+    while len(out) < n:
+        store = rnd.choice([0x880E7C00, 0x880FFC00]) | (9 << 5) | rnd.choice([10, 10, 10, 10, 14, 9, 31])
+        lock = [rnd.choice([0x885F7D2E, 0x885FFD2E]), cb(1, 14, -1), store, cb(1, store >> 16 & 31, -3)]
+        if rnd.random() < 0.1: lock[rnd.randrange(4)] ^= 1 << rnd.randrange(32)
+        parts = [list(some(rnd.randrange(3))), lock, list(some(rnd.randrange(6))), good if rnd.random() < 0.4 else rnd.choice(other), list(some(rnd.randrange(3)))]
+        if rnd.random() < 0.15: parts += [lock, list(some(1)), good]
+        if rnd.random() < 0.1: rnd.shuffle(parts)
+        loop = sum(parts, []); d = rnd.choice([0, 0, 0, 0, 1, 2]) - len(loop)
+        out += loop + [rnd.choice([0x14000000 | (d & 0x3FFFFFF), cb(0, 14, d), cb(1, 14, d)])] + [0xD65F03C0] * rnd.randrange(2)
+    return out
+
+
 def candidates(img):
     """the scan's spin wait candidates (patch_nso.py scan_piece): {head: [backward branches]}"""
     cand = {}
@@ -198,9 +224,19 @@ class NativeSameAsPython(unittest.TestCase):
             if len(ns['spin_dec']) > 4096: ns['spin_dec'].clear()
         self.assertGreater(found[0], 10); self.assertGreater(found[1], 1000)
 
+    def test_spin_bare(self):
+        ws = short_polls(20000, 5)
+        ns = scope(struct.pack('<%dI' % len(ws), *ws) + bytes(64), self.lib)
+        L = ns['spin_nat']['lib']; L.rws_bare.argtypes = [ctypes.c_void_p, ctypes.c_int64, ctypes.POINTER(ctypes.c_int64)]
+        out = (ctypes.c_int64 * 4)(); found = 0
+        for a in range(-16, 4 * len(ws) + 64, 4):
+            t = ns['spin_bare'](a); found += t is not None
+            self.assertEqual(tuple(NAMES[r] for r in out) if L.rws_bare(ns['spin_nat']['st'], a, out) else None, t, hex(a))
+        self.assertGreater(found, 500)
+
     def test_the_same_heads_have_a_region(self):
-        for seed in (1, 2):
-            ws = loops(30000, seed) + lock_words(6000, seed)
+        for seed, short in ((1, False), (2, False), (3, True), (4, True)):
+            ws = short_polls(12000, seed) if short else loops(30000, seed) + lock_words(6000, seed)
             img = struct.pack('<%dI' % len(ws), *ws) + bytes(64)
             cand = candidates(img); heads = sorted(cand)
             got = {}
