@@ -5,8 +5,8 @@
 // streams for about 100 ms each time the sound is about 100 ms ahead (the intro: every few seconds at 58-59 fps; Bonneton's first scene at 47.5 fps: every 0.5 s).
 // The host plays the game's sound at the game's pace instead: it measures game time (presented frames / the game's frame rate) against real time, and how far
 // the sound ran ahead of the game, and sets the tempo so both stay together (0.5x to 1.03x). The pitch stays: a time-stretch (WSOLA) changes the tempo, a
-// resampler takes only the last 1 % (inaudible). Loads, pauses and menus (no frames, or a pace far from the game's rate) play in real time.
-// Which games: by default (PN_AUDIO_FOLLOW=1) every game's output follows its pace within 1 % only (the resampler, inaudible), and keeps its speed otherwise.
+// resampler takes only the last 1 % (at most 17 cents). Loads, pauses and menus (no frames, or a pace far from the game's rate) play in real time.
+// Which games: by default (PN_AUDIO_FOLLOW=1) every game's output follows its pace within 1 % only (the resampler, moving slowly), and keeps its speed otherwise.
 // 0.1.8 followed in full once a game paused and restarted a group of voices within 300 ms twice within 60 s while it ran slow (peanuts_audiovoice.c), and on
 // later starts (<DM_TEMP>/audio_follow); with a frame rate cap below the game's own rate that slowed and stretched the sound (#600), so since 0.1.9 the finding
 // is only logged and an old audio_follow file is ignored. PN_AUDIO_FOLLOW=0 turns it off, 2 follows fully from the start (WSOLA time-stretch, pitch kept).
