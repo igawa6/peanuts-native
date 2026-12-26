@@ -2346,11 +2346,13 @@ int prog_ps(const prog_t *p, vka_progsh *ps) {   // the lookup alone, also for v
     if (sr) { m->serial = sr; m->ps = *ps; }
     return 1;
 }
+// What a draw or dispatch with a bad shader is counted under: only one the driver refused is the driver's fault, and only one missing from the library is the build's
+static int bad_cause(unsigned bad) { return bad & VKA_BAD_UNREAD ? VKS_UNREAD : bad & VKA_BAD_MISSING ? VKS_MISSING : VKS_SHADER; }
 static int resolve(const prog_t *p, int st, vka_shader **out, unsigned *bad) {
     *out = NULL; if (!p) return 1;
     vka_progsh ps;
     if (!prog_ps(p, &ps)) return 0;   // (the lookup moved to prog_ps)
-    if (ps.bad & (1u << st | VKA_BAD_MISSING)) { *bad |= 1u << st; return 1; }
+    if (ps.bad & (1u << st | VKA_BAD_MISSING)) { *bad |= 1u << st | (ps.bad & (VKA_BAD_MISSING | VKA_BAD_UNREAD)); return 1; }
     *out = ps.sh[st]; return 1;
 }
 // Vertex input: an attribute per input location the vertex shader reads (Location = NVN attribute index), each from its stream; an input no attribute feeds reads the default attribute
@@ -2997,7 +2999,7 @@ DRAW_STEP int draw_shaders(draw_st *c) {
         const prog_t *mp = d->bst[7];
         { vka_shader *m = NULL; unsigned b2 = 0; if (d->bst[1] && d->bst[1] != mp && resolve(d->bst[1], 7, &m, &b2) && (m || (b2 & 1u << 7))) mp = d->bst[1]; }
         if (!resolve(mp, 6, &sh[6], &bad) || !resolve(mp, 7, &sh[7], &bad) || !resolve(d->bst[1], 1, &sh[1], &bad)) SKIP("mesh draw skipped: no shader library");
-        if (bad) { g_skipped++; g_skip_dev[VKS_SHADER]++; return 0; }   // a refused or missing shader (logged when it was made)
+        if (bad) { g_skipped++; g_skip_dev[bad_cause(bad)]++; return 0; }   // a refused or missing shader (logged when it was made)
         if (!sh[7]) SKIP("mesh draw with no mesh shader bound: skipped");
         if (vegetation_cut(d, sh)) return 0;
         // Diagnostics: DM_VK_MESH_LOG=1 logs each (task, mesh, pixel) shader triple once with its first draw's workgroups; DM_VK_DRAW_SKIP_KEY=<mesh key>,... skips the mesh
@@ -3037,7 +3039,7 @@ DRAW_STEP int draw_shaders(draw_st *c) {
         }
     } else {
         for (int st = 0; st < 5; st++) if (!resolve(d->bst[st], st, &sh[st], &bad)) SKIP("draw skipped: no shader library");
-        if (bad) { g_skipped++; g_skip_dev[VKS_SHADER]++; return 0; }   // a refused or missing shader (logged when it was made)
+        if (bad) { g_skipped++; g_skip_dev[bad_cause(bad)]++; return 0; }   // a refused or missing shader (logged when it was made)
         if (!sh[0]) SKIP("draw with no vertex shader bound: skipped");
         if (sh[1] && (sh[1]->e->flags & DMSH_VK_F_MESH_PRIM)) SKIP("pixel shader %016llx reads per-primitive mesh outputs and is drawn with a vertex shader: skipped", (unsigned long long)sh[1]->key);
         // transform feedback is captured where it can be (vka_tf.c): the draw then takes the vertex shader's capture variant. Where it cannot (the reason is
@@ -3934,7 +3936,7 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
     vka_rp_end();
     vka_shader *sh[VKA_NSTAGE] = {0}; unsigned bad = 0;
     if (!resolve(d->cprog, 5, &sh[5], &bad)) SKIP("dispatch skipped: no shader library");
-    if (bad) { g_skipped++; g_skip_dev[VKS_SHADER]++; return; }
+    if (bad) { g_skipped++; g_skip_dev[bad_cause(bad)]++; return; }
     if (!sh[5]) SKIP("dispatch with no compute shader bound: skipped");
     vka_layout lay; if (!vka_layout_of(sh, 1, &lay)) SKIP("dispatch skipped: no pipeline layout");
     int may_skip = !vkps_single_buffer_writer(sh[5]->e, sh[5]->b, dp->x, dp->y, dp->z, dp->ind);

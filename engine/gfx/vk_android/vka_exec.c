@@ -121,8 +121,11 @@ static void skipwarn_frame(uint64_t f) {
     uint64_t dev[VKS_N], work, other; vka_draw_skips(dev, &work, &other);
     if (!vkskip_step(&g_skipw, f, work, dev, other, th)) return;
     int mesh = !strncmp(g_skipw.causes, vks_name[VKS_MESH], strlen(vks_name[VKS_MESH]));   // (the largest cause: this device has no mesh shading, which no driver choice here changes)
+    int none = !strncmp(g_skipw.causes, vks_name[VKS_MISSING], strlen(vks_name[VKS_MISSING]));   // (shaders the library does not have: nor does it change that)
+    int unread = !strncmp(g_skipw.causes, vks_name[VKS_UNREAD], strlen(vks_name[VKS_UNREAD]));   // (programs the host could not read: nor that, and the build is not why)
     VRED("%d %% of draws skipped over the last %d frames (causes: %s): %s", g_skipw.pct, VKS_WINDOW, g_skipw.causes,
-         mesh ? "this GPU has no mesh shading, so some models are missing" : "the GPU driver may not suit this game");
+         mesh ? "this GPU has no mesh shading, so some models are missing" : none ? "this build has no shaders for them, which no GPU driver changes" :
+         unread ? "their shaders could not be read, which no GPU driver changes" : "the GPU driver may not suit this game");
     atomic_store_explicit(&g_skipw_pct, g_skipw.pct, memory_order_release);
 }
 // The launcher's notice (Native.skipStatus): "<percent> <causes>" once the warning fired, "" before; the buffer ends with a NUL

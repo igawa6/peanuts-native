@@ -1,6 +1,9 @@
 // The skipped-work warning (DM_VK_SKIP_WARN; app/README.md "In-game notices"): when the replay skips a large share of a game's draws and dispatches for causes that
 // point to the GPU or its driver, the player is told once per run that another driver may draw the picture. Pure counters and arithmetic, free of Android and Vulkan so the
 // Mac's unit test (engine/host/tests/t_android_skipwarn.c) can check them. Only causes of the device count: a pipeline or module the driver refused, a feature the device lacks.
+// VKS_MISSING, a shader the build's library does not have, is counted here too, since that much is missing from the picture, but no driver changes it: when it is the
+// largest cause the player is told that instead (GitHub #1151: a game version the shaders were not made for was blamed on the driver). VKS_UNREAD, a program whose shaders
+// the host could not read (vka.h VKA_BAD_UNREAD), is neither the driver's fault nor the build's, and is told as that.
 // Skips the game or a profile asks for (render conditions, empty draws, cuts) and ones of the replay's own state never do.
 #ifndef VKA_SKIPWARN_H
 #define VKA_SKIPWARN_H
@@ -8,8 +11,8 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { VKS_MESH, VKS_SHADER, VKS_PIPELINE, VKS_FEATURE, VKS_N };
-static const char *const vks_name[VKS_N] = {"mesh draws without VK_EXT_mesh_shader", "shaders refused", "pipelines not made", "features the device lacks"};
+enum { VKS_MESH, VKS_SHADER, VKS_PIPELINE, VKS_FEATURE, VKS_MISSING, VKS_UNREAD, VKS_N };
+static const char *const vks_name[VKS_N] = {"mesh draws without VK_EXT_mesh_shader", "shaders refused", "pipelines not made", "features the device lacks", "shaders missing", "shaders unreadable"};   // (SkipNotice.java reads the first and the last two)
 enum { VKS_WINDOW = 300, VKS_FIRST = 900, VKS_MIN_WORK = 200, VKS_DEFAULT_PCT = 5 };   // frames in a window; no verdict before this frame; fewer draws in a window say nothing
 
 typedef struct {
