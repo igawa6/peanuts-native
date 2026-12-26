@@ -66,11 +66,14 @@ public final class Companion {
     public static final String STATE = "dev.peanuts.COMPANION_STATE";
 
     private static void tell(android.content.Context c, String state) {
-        if (c == null) return;
         Display d = c instanceof Activity ? ((Activity) c).getDisplay() : null;
+        tell(c, state, d == null ? Display.INVALID_DISPLAY : d.getDisplayId());
+    }
+
+    private static void tell(android.content.Context c, String state, int gameDisplay) {
+        if (c == null) return;
         try {
-            c.sendBroadcast(new android.content.Intent(STATE).setPackage(c.getPackageName()).putExtra("state", state)
-                    .putExtra("game_display", d == null ? Display.INVALID_DISPLAY : d.getDisplayId()));
+            c.sendBroadcast(new android.content.Intent(STATE).setPackage(c.getPackageName()).putExtra("state", state).putExtra("game_display", gameDisplay));
         } catch (RuntimeException ignored) {}
     }
 
@@ -118,7 +121,7 @@ public final class Companion {
         if (hidden || wanted < 0 || listenerDm == null) return;
         Display d = secondDisplay(game, listenerDm);
         // The built-in display only accepts an activity, which opens when the companion is ready.
-        if (d == null || d.getDisplayId() == Display.DEFAULT_DISPLAY) return;
+        if (d == null || d.getDisplayId() == Display.DEFAULT_DISPLAY || gameGoesTo(d)) return;
         RuntimeException no = GameScreen.open(game, d, titleId(game), decidingGameName, wanted);
         if (no == null) { turn.done(); return; }
         if (turn.first()) Log.w(TAG, "game screen not shown on display " + d.getDisplayId() + ": " + no);
@@ -198,6 +201,7 @@ public final class Companion {
         DisplayManager dm = listenerDm;
         if (dm == null || stopped || away || game.isFinishing() || game.isDestroyed()) return;
         int g = displayOf(game);
+        if (swapScreen == SCREEN_GONE && g == home && g != Display.DEFAULT_DISPLAY) swapScreen = g;   // it got to the screen that came back (screenBack)
         if (home != Display.INVALID_DISPLAY) { Display h = dm.getDisplay(home); if (h == null || !h.isValid()) home = Display.INVALID_DISPLAY; }
         boolean tried = false;
         if (movedHomeAt != 0) {   // the game was sent home: it got there, it is still on its way (wait for the check below), or Android refused
@@ -212,6 +216,7 @@ public final class Companion {
                 movedHomeAt = SystemClock.uptimeMillis();
                 if (moveHome(game, home)) {
                     Log.i(TAG, "the game came to the front on display " + g + ", not on display " + home + " where it was started: it goes back there");
+                    tell(game, "none", home);   // Home, in sight again on the display the game leaves, keeps its bottom-screen page off the game's
                     ui.postDelayed(() -> { if (decidingGame == game) place(game); }, MOVE_HOME_MS + 100);   // a move Android ignored: the companion follows then
                     return;
                 }
@@ -220,7 +225,9 @@ public final class Companion {
                 Log.i(TAG, "the game stays on display " + g + " (display " + home + " refused it or is gone, or the game shares Home's task): the companion takes the other display");
                 home = Display.INVALID_DISPLAY;
                 movedHomeAt = 0;
+                swapScreen = Display.INVALID_DISPLAY;   // not asked again when the screen next comes back
                 if (allowed) { closeWindows(); show(game, decidingGameName, dm); }
+                else { openPage(game); tellPage(game, "none"); }   // the page had left the display to the game (gameGoesTo)
                 return;
             case ScreenPlace.RESHOW:
                 Log.i(TAG, "the companion was on the game's display " + g + ": it moves to the other one");
@@ -251,6 +258,26 @@ public final class Companion {
             return true;
         } catch (RuntimeException e) { Log.w(TAG, "the game could not go back to display " + id + ": " + e); return false; }
     }
+
+    /**
+     * Swap screens: the screen this run's game was started on went away and the device has it again. A clip-on screen goes in sleep, when Android moves the game to
+     * the built-in one, and comes back seconds after the wake as a new display. It is the game's home again, and {@link #place} sends the game there, at once or
+     * when it is in front again. Before, the game stayed on the built-in screen and its companion took the one that came back, until the next start (#1568).
+     * → whether the game has to go there
+     */
+    private static boolean screenBack(Activity game) {
+        if (swapScreen != SCREEN_GONE || displayOf(game) != Display.DEFAULT_DISPLAY) return false;
+        Display d = Screens.deviceScreen(game, listenerDm, Display.DEFAULT_DISPLAY);
+        if (d == null) return false;
+        home = d.getDisplayId();
+        movedHomeAt = 0;
+        GameReturn.startedOn(game, home);   // the app's icon brings it back there
+        Log.i(TAG, "the screen the game was started on (Swap screens) is back as display " + home);
+        return true;
+    }
+
+    /** The game is about to go to d, the screen that came back ({@link #screenBack}): nothing of Peanuts' opens there, it would be over the game */
+    private static boolean gameGoesTo(Display d) { return swapScreen == SCREEN_GONE && d.getDisplayId() == home; }
 
     /** The companion's windows closed, to be shown again on another display */
     private static void closeWindows() {
@@ -323,6 +350,7 @@ public final class Companion {
         if (!moveHome(game, id)) return;
         Log.i(TAG, "a TV or monitor came: the game moves there (" + Screens.describe(game, d) + ")");
         tvRun = true;
+        swapScreen = Display.INVALID_DISPLAY;   // the TV has it now: Swap screens' other screen does not take it from there
         home = id;
         movedHomeAt = SystemClock.uptimeMillis();
         GameReturn.startedOn(game, id);   // the app's icon brings it back there
@@ -330,6 +358,13 @@ public final class Companion {
     }
     /** The display the game was started on (ScreenPlace), INVALID_DISPLAY once it is gone or refused the game */
     private static int home = Display.INVALID_DISPLAY;
+    /**
+     * The other screen of the device that Swap screens started this run's game on: its display, SCREEN_GONE from when it went away until the game is on it again,
+     * INVALID_DISPLAY when the game was started elsewhere, went to a TV, or Android refused to take it back. {@link #stop} keeps it: Android can make the game's
+     * screen again as it moves the game to another display, and a process runs one game
+     */
+    private static int swapScreen = Display.INVALID_DISPLAY;
+    private static final int SCREEN_GONE = -2;
     /** When the game was last sent home (uptime), 0: not in this round */
     private static long movedHomeAt;
     /** How long the game may take to get home after it was sent there: still elsewhere then, Android refused the move */
@@ -473,10 +508,13 @@ public final class Companion {
         perDisplay = perDisplayFocus();
         Screens.log(game, "the game starts on display " + home);
         DisplayManager dm = (DisplayManager) game.getSystemService(Activity.DISPLAY_SERVICE);
+        if (home != Display.DEFAULT_DISPLAY && PeanutsPrefs.swapScreens(game) && Screens.ownScreen(game, game.getDisplay())) swapScreen = home;
+        else if (swapScreen >= 0 && dm.getDisplay(swapScreen) == null) swapScreen = SCREEN_GONE;   // this screen of the game was made before the listener below heard of it
         listener = new DisplayManager.DisplayListener() {
             @Override public void onDisplayAdded(int id) {
                 Screens.log(game, "display " + id + " came");
                 toTv(game, id);
+                if (screenBack(game)) place(game);
                 Display d = dm.getDisplay(id);
                 if (allowed && shown != null && companionOnTv(game) && d != null && Screens.role(game, d) == ScreenRole.TV && !Screens.onTv(game)) {
                     Log.i(TAG, "a TV or monitor came: the companion moves there (Companion on a TV)");
@@ -488,6 +526,7 @@ public final class Companion {
             @Override public void onDisplayRemoved(int id) {
                 Log.i(TAG, "display " + id + " went away");
                 if (id == home && screenUp) { screenUp = false; CompanionScreen.close(); Log.i(TAG, "the game's display went away: the built-in screen is cleared before Android moves the game there"); }   // the black screen, or the page (shown again where it belongs, below)
+                if (id == swapScreen) swapScreen = SCREEN_GONE;
                 if (id == home) home = Display.INVALID_DISPLAY;   // the clip-on screen or the TV came off: the game stays where Android puts it (the built-in display)
                 if (allowed && shown != null && shown.getDisplay().getDisplayId() == id) { shown = null; show(game, gameName, dm); }
                 if (!allowed) { GameScreen.close(); if (!away) openPage(game); }
@@ -499,11 +538,13 @@ public final class Companion {
         dm.registerDisplayListener(listener, null);
         listenerDm = dm;
         decidingGame = game; decidingGameName = gameName;
+        boolean goes = screenBack(game);   // it came back before this screen of the game was made
         wanted = firstPage(game);
         openPage(game);
         tellPage(game, "free");
         if (wanted == GameScreen.LOADING) ui.postDelayed(loadingLimit, LOADING_MAX_MS);
         decide(dm);
+        if (goes) place(game);
         cover(game);   // Play on the TV: the built-in screen black while the game is there
         // A TV that is there already: Android makes the game's screen again when it moves between displays, and a TV that came meanwhile reached no listener
         // (seen on the AYN Thor, 2026-11-23: one simulated TV taken off and another put on at once left the game on the built-in screen)
@@ -561,6 +602,7 @@ public final class Companion {
         if (shown != null || screenUp && screenPage || away || hidden || game.isFinishing() || game.isDestroyed()) return;   // away: shown again by back(); hidden: by toggleScreen
         Display d = companionDisplay(game, dm);
         if (d == null) { Log.i(TAG, "no second display: companion not shown"); tell(game, "none"); return; }
+        if (gameGoesTo(d)) return;   // shown on the display the game leaves, once it is there (place)
         if (d.getDisplayId() == Display.DEFAULT_DISPLAY) {   // Swap screens or the TV: Android takes no Presentation there, the page gets an activity (CompanionScreen)
             try {
                 boolean wasBlack = screenUp;
