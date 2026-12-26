@@ -548,7 +548,9 @@ static void drs_auto(ucontext_t *uc) {
 }
 static _Atomic int g_drs_clamp_on;
 static void drs_hit(ucontext_t *uc) { if (!atomic_load(&g_drs_params)) { atomic_store(&g_drs_params, PLAT_UC_X(uc, 10)); drs_apply(); } }
+int dm_ue_drs_install(void); int dm_ue_drs_set(int min_pct, int max_pct);   // hle_uecvar.c: Unreal's own r.DynamicRes.* (the profile's all-zero drs_ctl row)
 __attribute__((visibility("default"))) void nxhost_drs_set(int min_pct, int max_pct) {
+    if (dm_ue_drs_set(min_pct, max_pct)) return;   // Unreal native DRS (hle_uecvar.c ue_drs_tick applies it on the present thread)
     if (min_pct < 10) min_pct = 0; if (max_pct > 100) max_pct = 100; if (min_pct > max_pct) min_pct = max_pct;
     atomic_store(&g_drs_want, min_pct > 0 ? (uint32_t)min_pct << 16 | (uint32_t)max_pct : 0); drs_apply();
     if (g_drs_mod && !atomic_exchange(&g_drs_clamp_on, 1)) {
@@ -568,6 +570,14 @@ static void drs_install(void) {
 #else
     static const struct { const char *build; uint64_t params, pick, budget, preset; } rows[] = DM_GAME_DRS_CTL;
 #endif
+    int ue = 0;   // an all-zero drs_ctl row marks Unreal's native r.DynamicRes.* path: cvars found by name in main's fixups (ue_cvar.py), for every main build
+    for (int k = 0; m && k < (int)DM_GAME_NDRS_CTL; k++) if (!rows[k].params && !rows[k].pick && !rows[k].budget && !rows[k].preset) ue = 1;
+    if (ue) {
+        if (!dm_ue_drs_install()) return;   // logs the missing variables (the pack's main was not rewritten with the current ue_cvar.py)
+        const char *e = getenv("DM_DRS"); int lo = 0, hi = 0; if (e) sscanf(e, "%d,%d", &lo, &hi);
+        nxhost_drs_set(lo, hi);
+        return;
+    }
     int r = -1; for (int k = 0; m && k < (int)DM_GAME_NDRS_CTL; k++) if (!strcmp(rows[k].build, m->build_id)) r = k;
     if (r < 0) return;   // no drs_ctl row for this main: the game keeps its own range
     if (*(uint32_t *)(m->base + rows[r].params) != 0xf942e948u) { LOG("[RED] dynamic resolution: main+%#llx (drs_ctl) is not ldr x8, [x10, #0x5d0]: the game keeps its own range", (unsigned long long)rows[r].params); return; }
