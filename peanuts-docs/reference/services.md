@@ -328,6 +328,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** DOOM Eternal (`0100B1A00D8CE000`), on an Adreno 840 phone: the autosave file held the profile save's first 135,643 bytes, both written from one buffer by two save jobs at once. With the name held, one run: the two jobs ran one after the other and each file held its own bytes; more save cycles not yet checked.
 - **Check:** `t_fs` section 9: a second save mount of a held name fails with `0x7802`, the name mounts again after `Unmount` and is held again, with one user and with two.
 
+### A save mounted read-only stayed so for the whole run
+
+- **Symptom:** the storage is full when a game first mounts its save: `[RED] save transaction: cloning the work directory failed` with `errno=28`, then `(read-only)` in the `fs mount` line. The player frees space and plays on, but no save is written until the game is started again: every later write logs `fs write to a read-only mount`.
+- **Cause:** a save whose work folder cannot be made (or, when one is left from the last run, brought up to date) is mounted read-only on its committed folder. With one user `Unmount` keeps the save's mount entry ([A save mount name is held until `Unmount`](#a-save-mount-name-is-held-until-unmount)), and the next mount of the name was answered with that entry as it was, so the work folder was tried only once a run. With more than one user `Unmount` frees the name, and each mount already tried again.
+- **Fix:** every game. `mount_rom_ex` (`hle_fs.c`) sets such an entry up again at the next mount after an `Unmount` (`mount_t.ro_err`), by the same steps as a first mount; if another name has the save open by then, it joins that transaction. An attempt that fails leaves the committed save as it is and is logged only when its errno changes. A game that never unmounts its save gets no new attempt. A save left read-only by a commit's unfinished journal (`.pend1` / `.pend2`) also stays so until the next start: finishing the journal in the middle of a run would put a newer save under a game that has read the older one, and its next `Commit` would write over the newer one.
+- **Check:** `tests/test_save_mount_retry.py` compiles `hle_fs.c` whole with the save copy and journal code of `plat_android.c`, and mounts, writes, commits and unmounts on a storage with a set amount of room: one user and two, two names over one save, writes not yet committed, a file left open, an unfinished journal.
+- **Found on:** reading the code; no game run on a phone yet.
+
 <!-- Import save from an emulator's save folder (#375) -->
 ### A save imported from an emulator's folder: the game starts with no save
 
