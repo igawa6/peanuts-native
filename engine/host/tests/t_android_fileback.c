@@ -118,6 +118,9 @@ int main(void) {
     CHECK(u.n == 2 && u.p[0].hi == 0x18000 && u.p[1].lo == 0x34000 && u.p[1].off == 0x104000, "their rests");
     CHECK(vkfb_cut(&u, 0x12000, 0x13000, o, 4) == 1 && u.n == 3 && u.p[1].lo == 0x13000 && u.p[1].off == 0x3000, "a middle cut splits: n %d", u.n);
     CHECK(vkfb_cut(&u, 0, 0x100000, o, 4) == 3 && u.n == 0, "everything");
+    // slices end to end in memory and in the file are one piece; end to end in memory only, two
+    vkfb_tab_add(&u, 0x10000, 0x20000, 0x5000); vkfb_tab_add(&u, 0x20000, 0x28000, 0x15000); vkfb_tab_add(&u, 0x28000, 0x30000, 0x50000);
+    CHECK(u.n == 2 && u.p[0].hi == 0x28000 && u.p[0].off == 0x5000 && u.p[1].lo == 0x28000 && u.p[1].off == 0x50000, "slices: %d pieces", u.n);
     free(u.p); free(tab.p);
     close(fd); if (pm >= 0) close(pm);
     printf("t_android_fileback: %s (%d failures)\n", fails ? "FAIL" : "ok", fails);
