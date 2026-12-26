@@ -23,7 +23,8 @@ NXHOST_API bool nxhost_input_axis(int device, int axis, float value);
 NXHOST_API bool nxhost_input_axes(int device, const int *axes, const float *values, int n);
 NXHOST_API void nxhost_input_deadzone(float dz);   // radial stick dead zone, 0..0.9 (default 0.1, or DM_PAD_DEADZONE)
 // One controller's own setup (the launcher's Controllers page), before or after it connects, at once while it plays: its button map (as DM_PAD_MAP; NULL or "": DM_PAD_MAP's),
-// each stick's dead zone (0..0.9, < 0: the default) and range (0.5..1.5, <= 0: 1), and the right stick's inverted axes (NXIN_INVERT_RX 1 | NXIN_INVERT_RY 2). Forgotten when the device goes
+// each stick's dead zone (0..0.9, < 0: the default) and range (0.5..1.5, <= 0: 1), the right stick's inverted axes (NXIN_INVERT_RX 1 | NXIN_INVERT_RY 2) and,
+// in the same number, the left stick and the D-pad swapped (NXIN_SWAP_LEFT 4). Forgotten when the device goes
 NXHOST_API void nxhost_input_device_setup(int device, const char *map, float dz_left, float dz_right, float range_left, float range_right, int invert_right);
 // A gamepad's own motion sensors (the launcher reads them with InputDevice.getSensorManager, PadMotion.java): one sample of the device's accelerometer (m/s², Android's specific force)
 // and gyroscope (rad/s) in the controller's frame, as player n's six-axis sensor (dm_motion_set), a rest offset taken off the gyro (pad_motion.h). DM_MOTION_AXES maps the controller's
