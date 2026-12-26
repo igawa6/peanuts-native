@@ -51,6 +51,9 @@ static void redo_forget_locked(vka_img *im);
 static void tf_mark_mode0(uint64_t s) { (void)s; }   // (texture follow: vka_tex.c, outside the functions under test)
 static void tf_img_mode0(vka_img *im) { if (im->par) im = im->par; im->tf = 0; }
 static void tf_img_untracked(vka_img *im) { im->tf = im->tf_key = 0; }
+static vka_img *vka_img_replaced(const tex_t *t, const vka_img *own, unsigned level, unsigned layer0, const NVNcopyRegion *r) {   // (test_vka_write_replaces.py)
+    (void)t; (void)own; (void)level; (void)layer0; (void)r; return NULL;
+}
 static smap_ent *map_get(uint64_t s) {
     for (int i = 0; i < g_nsmap; i++) if (g_smap[i].serial == s) return &g_smap[i];
     return NULL;

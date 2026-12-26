@@ -528,6 +528,14 @@ Games read this count as a position in their own command memory and size their h
 - **Found on:** [Metroid Dread](../../games/010093801237C000/README.md).
 - **Check:** `t_nvn` checks 15 regions in RGBA8, BC1 and a two-layer RGBA16F array, from 1×1 to the whole level, byte for byte against the old whole-level path.
 
+### A texture written whole over storage the GPU drew into (Vulkan replay)
+
+- **Symptom:** Android: a character's sprite, or one arm or cape of it, shows another character's for a moment, more often after the camera turns. Nothing in the log.
+- **Cause:** the game makes a texture over memory it drew into before, fills it with `WriteTexels`, and copies it on. The texture had no image yet, so `gpb_tex_write_region` only noted that the CPU wrote it, and `vka_tex_get` then handed it the image the GPU had drawn there for the earlier texture (`same_shape`, also a lingering image), content and all. The note is read only when a new image is made, so the texels written were never uploaded.
+- **Fix:** every game (`vka_tex.c` `vka_img_replaced`). A `WriteTexels` that covers all of a block-linear 2D texture of one level and layer replaces its storage, so an image the GPU drew over the same storage in the same layout is the CPU's from then on, and is uploaded from the storage at the next submission. A later draw into it makes it the GPU's again. A write of a part changes nothing: the rest of the picture is only in the image. Open: a linear texture, and one of several levels or layers, still gets the old image.
+- **Found on:** [FINAL FANTASY TACTICS - The Ivalice Chronicles](../../games/010038B015560000/README.md) ([#2708](https://github.com/igawa6/peanuts-native/issues/2708)), by reading the code: upstream found the same fault of its Metal host in this game's 64×64 sprites ([nxnative#3876](https://github.com/seedds/nxnative/issues/3876)). Not yet run on a phone.
+- **Check:** `packer/tests/test_vka_write_replaces.py` (the two functions as they are, ASan + UBSan).
+
 ### `WriteTexels` subregion updates on the Vulkan replay
 
 - **Symptom:** severe frame rate drops (down to 5–11 FPS, `texture prepare` taking 80–165 ms) in scenes where background threads update lighting or bake tiles with `nvnTextureWriteTexels` (e.g. `bake::ModuleMgr` in Splatoon Raiders).

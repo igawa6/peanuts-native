@@ -513,6 +513,7 @@ void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const
     pthread_mutex_lock(&g_tmu);
     smap_ent *e = map_get(t->serial);
     vka_img *im = e ? e->im : NULL;
+    for (vka_img *o; (o = vka_img_replaced(t, im, level, layer0, r)); ) rw_fallback_whole_locked(o);   // (each is found once: it is no longer GPU content)
     if (!im) {
         cpuw_take(t->serial, 1); tf_mark_mode0(t->serial);
         pthread_mutex_unlock(&g_tmu);

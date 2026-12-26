@@ -586,6 +586,29 @@ int gpu_image_over(const uint8_t *mem) {   // caller holds g_tmu; images of fina
     int k; for (vka_img *im = mem ? live_first(mem, &k) : NULL; im; im = live_next(im, mem, &k)) if (im->mem == mem && im->gpu_owned && !img_pool_dead(im)) return 1;
     return 0;
 }
+// WriteTexels wrote region r of t, whose image is own (NULL: none yet). When the region is all of t's storage, an image the GPU drew over the same storage for another
+// texture object no longer holds what the storage does: a game that makes a texture over memory it drew into before and fills it with WriteTexels was handed the old
+// picture (vka_tex_get's same_shape scan takes a GPU-drawn image over with its content, also a lingering one), and the texels written were never uploaded (FINAL FANTASY
+// TACTICS' sprites, issue #2708). Returns such an image, now the CPU's (its bytes are in the storage: the caller has it uploaded whole), or NULL when there is none (left).
+// A later draw into it makes it the GPU's again. Not for a write of a part: what lies around it is only in the image. Caller holds g_tmu
+vka_img *vka_img_replaced(const tex_t *t, const vka_img *own, unsigned level, unsigned layer0, const NVNcopyRegion *r) {
+    const nvn_texdesc *d = &t->d;
+    if (!t->mem || level || layer0 || r->xoffset || r->yoffset || r->zoffset || r->depth > 1 || (uint32_t)r->width != d->width || (uint32_t)r->height != d->height ||
+        d->depth > 1 || d->levels > 1 || d->samples > 1) return NULL;
+    enum { LINEAR = NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET };
+    int k; for (vka_img *o = live_first(t->mem, &k); o; o = live_next(o, t->mem, &k)) {
+        const nvn_texdesc *a = &o->d;
+        if (!o->gpu_owned || o == own || (own && o == own->par) || o->par || o->nkids || o->base || o->rs || o->vpool || o->is_video || o->gl_ahb || o->wb_pending) continue;
+        if (a->target != d->target || a->width != d->width || a->height != d->height || a->depth > 1 || a->levels > 1 || a->samples > 1 || (a->flags & LINEAR)) continue;
+        if (o->f.kind >= 3 || o->L.size != t->L.size || o->L.bpb != t->L.bpb || o->L.tileH != t->L.tileH) continue;   // (the same bytes in the same places)
+        o->gpu_owned = 0; o->track = 0; o->mode = ST_FILL; o->from_mem = 1; o->wt = 1; o->sb_ok = 0; o->tf = o->tf_key = 0;   // as an image WriteTexels fills (gpb_tex_write_region)
+        static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8)
+            VLOG("texture serial %llu %ux%u format %#x: written whole by WriteTexels over a GPU-drawn image (serial %llu%s): that image is uploaded from the storage", (unsigned long long)t->serial,
+                 d->width, d->height, d->format, (unsigned long long)o->serial, o->linger ? ", lingering" : "");
+        return o;
+    }
+    return NULL;
+}
 // Texture follow (vka_texfollow.h): an image the GPU wrote is in g_tfgw with its storage range (added at its first GPU write while the rule is on: tf_gpu_wrote_locked);
 // tf_gpu_over is the newest GPU-write epoch of those over [mem, mem + n), self and its level parent / children left out, and images of finalized pools not counted
 static uint64_t tf_epoch_cb(const void *owner, void *ctx) {   // caller holds g_tmu

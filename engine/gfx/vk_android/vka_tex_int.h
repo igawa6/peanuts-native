@@ -98,6 +98,7 @@ void sub_range(const nvn_texdesc *d, const nvn_texlayout *L, uint32_t lv, uint32
 vka_img *img_create(const tex_t *t, const vka_fmt *f, uint32_t base);
 extern _Thread_local int g_first_sampled;
 int gpu_image_over(const uint8_t *mem);
+vka_img *vka_img_replaced(const tex_t *t, const vka_img *own, unsigned level, unsigned layer0, const NVNcopyRegion *r);
 uint64_t tf_gpu_over(const uint8_t *mem, uint64_t n, vka_img *self);
 int tf_skip_locked(vka_img *im);
 int img_pool_dead(vka_img *im);
