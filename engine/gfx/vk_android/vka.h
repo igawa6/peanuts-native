@@ -592,6 +592,7 @@ typedef struct vka_shader {
     struct vka_vinmod *fout;            // pixel modules with float outputs retyped for integer targets, by masks (vka_shader_fout_module)
     vka_span c1; VkDeviceSize c1_len;   // the c1 bytes in static memory (none when c1_len is 0)
     int bad;                            // refused: no module, an unknown binding, an NV-only capability (logged once with its key)
+    int held;                           // programs being prepared that use its modules now (vka_shader_hold): not dropped
     int gs_fx;                          // a geometry shader's memory writes (vka_spv_gs_claim): above 0, its draws bind a claim buffer at VKA_GS_CLAIM_BINDING
     VkShaderModule gs_claim;            // its module with those writes under the per-primitive claim, made when a pipeline first asks
     VkShaderModule frz[2]; int frz_none;   // a task / mesh module with its specialization constants folded, by GL depth (vka_shader_spec_module); frz_none: it needs none
@@ -621,7 +622,9 @@ void vka_pso_prefetch(const uint8_t md[6][8], unsigned n);   // a program's shad
 int vka_shaders_by_keys(const uint8_t md[6][8], unsigned n, vka_shader *sh[VKA_NSTAGE]);   // (vka_shader.c)
 void vka_pso_prefetch_line(char *out, size_t n);
 void vka_tex_bindless_ready(void);   // (vka_tex_desc.c) before a pipeline layout is made
-size_t vka_shader_drop_modules(void);   // (vka_shader.c) the end of the preparing step
+void vka_shader_hold(vka_shader *const sh[VKA_NSTAGE], int on);   // (vka_shader.c) the preparing step's threads: a program's modules in use
+size_t vka_shader_drop_modules(void);   // the preparing step, while it runs and at its end
+size_t vka_shader_module_bytes(void);   // the SPIR-V made into library modules since the last drop
 void vka_prog_put(uint64_t serial, const vka_progsh *ps);   // a program made by the host itself (the selftest), by serial
 vka_shader *vka_shader_make(const vka_shlib *L, uint64_t key);
 const char *vka_shader_lib_path(void);   // the library file loaded ("" before or without one): this version's, or an older one of the same ABI or of a compatible older one (vka_abi_compat.h)
