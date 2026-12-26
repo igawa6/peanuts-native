@@ -215,34 +215,55 @@ HLE_FORCE("_ZN2nn6fontll18ScalableFontEngine8LoadFontEPcPKvjj", "shared font BFT
 //   and nro0+0xaef8a8 crashed on a null pointer (nxnative b6dbb851). An engine gets at least FONT_WORK_MIN of host memory then; the game's buffer stays unused, and
 //   GetPointerToWorkBuffer still gives it back, which is what the game frees. Android's stand-in (Roboto) is much smaller; whether it alone fits 50 KB was not checked
 #define FONT_WORK_MIN 0x80000   // what the same game's first engine gets, in which that font loads
-#define FONT_ENGINES 16
-static struct { void *self, *game, *host; } font_work[FONT_ENGINES];
+// One row for each engine address that was ever given host memory, however many a game makes (Kirby and the Forgotten Land uses more than 64 engines). Once an engine is finalized, or
+//   initialized again with a large enough buffer of the game's, its memory goes to the next engine that needs some. It is not unmapped, as the game's buffer is not on a console, where the
+//   game's heap takes it back. The row stays after Finalize: the SDK's object may still hold the host's pointer, and the game may ask for its own buffer only then.
+//   An engine destroyed without Finalize keeps its memory until its address is initialized again (the destructor is not taken over)
+typedef struct font_work { struct font_work *next; void *self, *game, *host; enum { FONT_WORK_USED, FONT_WORK_IDLE, FONT_WORK_GIVEN } state; } font_work_t;   // GIVEN: host is another engine's now
+static font_work_t *font_work;   // font_mu
+static font_work_t *font_work_row(void *self) { font_work_t *w = font_work; while (w && w->self != self) w = w->next; return w; }   // holding font_mu
+static void *font_work_take(void *self, void *game) {
+    pthread_mutex_lock(&font_mu);
+    font_work_t *w = font_work_row(self), *idle = font_work;
+    if (!w) {
+        if (!(w = malloc(sizeof *w))) die("font engine work memory");
+        *w = (font_work_t){.next = font_work, .self = self, .state = FONT_WORK_GIVEN}; font_work = w;
+    }
+    if (w->state == FONT_WORK_GIVEN) {
+        while (idle && idle->state != FONT_WORK_IDLE) idle = idle->next;
+        static unsigned n;
+        if (idle) { w->host = idle->host; idle->state = FONT_WORK_GIVEN; }
+        else if (!(w->host = malloc(FONT_WORK_MIN))) die("font engine work memory");
+        else if (++n >= 16 && !(n & (n - 1))) LOG("font engines: work memory of the host for %u, %u KB each", n, FONT_WORK_MIN >> 10);
+    }
+    w->state = FONT_WORK_USED; w->game = game;
+    void *host = w->host;
+    pthread_mutex_unlock(&font_mu);
+    return host;
+}
+static void font_work_idle(void *self) {
+    pthread_mutex_lock(&font_mu);
+    font_work_t *w = font_work_row(self); if (w && w->state == FONT_WORK_USED) w->state = FONT_WORK_IDLE;
+    pthread_mutex_unlock(&font_mu);
+}
+void (*dm_fontll_finalized)(void *engine) = font_work_idle;   // called by hle_fontll.c's Finalize
 HLE_FORCE("_ZN2nn6fontll18ScalableFontEngine10InitializeEPvj", "a work buffer the stand-in font fits in; the engine itself stays in the SDK", void, h_font_Initialize, void *self, void *buf, unsigned size) {
     static void (*init)(void *, void *, unsigned);
     if (!init && !(init = guest_sym("_ZN2nn6fontll18ScalableFontEngine10InitializeEPvj"))) die("ScalableFontEngine::Initialize not found in the guest");
-    if (size < FONT_WORK_MIN) {
-        pthread_mutex_lock(&font_mu);
-        int i = 0;
-        while (i < FONT_ENGINES && font_work[i].self && font_work[i].self != self) i++;
-        if (i < FONT_ENGINES) {
-            if (!font_work[i].host && !(font_work[i].host = malloc(FONT_WORK_MIN))) die("font engine work memory");
-            font_work[i].self = self; font_work[i].game = buf;
-            buf = font_work[i].host; size = FONT_WORK_MIN;
-        } else LOG("[RED] more than %d font engines with a small work buffer: this one keeps the game's", FONT_ENGINES);
-        pthread_mutex_unlock(&font_mu);
-    }
-    void *fe = dm_fontll_enter ? dm_fontll_enter(self, "Initialize") : NULL;   // one thread at a time in an engine (hle_fontll.c)
-    init(self, buf, size);
+    void *fe = dm_fontll_enter ? dm_fontll_enter(self, "Initialize") : NULL;   // one thread at a time in an engine (hle_fontll.c), and in its row: another thread's Finalize ends before it
+    if (size < FONT_WORK_MIN) init(self, font_work_take(self, buf), FONT_WORK_MIN);
+    else { init(self, buf, size); font_work_idle(self); }   // the game's own is large enough: host memory of an engine that was here before is free
     if (fe) dm_fontll_leave(fe);
 }
 HLE_FORCE("_ZN2nn6fontll18ScalableFontEngine22GetPointerToWorkBufferEv", "the game's own buffer, also when the engine runs on host memory", void *, h_font_WorkBuffer, void *self) {
     static void *(*get)(void *);
     if (!get && !(get = guest_sym("_ZN2nn6fontll18ScalableFontEngine22GetPointerToWorkBufferEv"))) die("ScalableFontEngine::GetPointerToWorkBuffer not found in the guest");
-    void *game = NULL;
+    void *p = get(self);
     pthread_mutex_lock(&font_mu);
-    for (int i = 0; i < FONT_ENGINES && font_work[i].self; i++) if (font_work[i].self == self) game = font_work[i].game;
+    font_work_t *w = font_work_row(self);   // no longer USED: finalized, and the SDK's object may still have the host's pointer, or an engine on the game's own buffer
+    if (w && (w->state == FONT_WORK_USED || (uintptr_t)p - (uintptr_t)w->host < FONT_WORK_MIN)) p = w->game;
     pthread_mutex_unlock(&font_mu);
-    return game ? game : get(self);
+    return p;
 }
 // Shared font mappings (type_f) and oversized font-engine work buffers (font_work) that the host allocates outside the guest address space;
 // companions (e.g. Echoes of Wisdom's font reader) read the game's font list and TTF bytes through rt_mem_read (read-only).
@@ -255,8 +276,8 @@ int dm_shared_font_contains(uintptr_t addr, size_t len) {
         uintptr_t b = (uintptr_t)type_f[i].p;
         if (b && addr >= b && last - b < type_f[i].n) ok = 1;
     }
-    for (int i = 0; i < FONT_ENGINES && !ok; i++) {
-        uintptr_t b = (uintptr_t)font_work[i].host;
+    for (font_work_t *w = font_work; w && !ok; w = w->next) {   // whatever the row's state: the memory is never freed, and a GIVEN row's is another row's
+        uintptr_t b = (uintptr_t)w->host;
         if (b && addr >= b && last - b < FONT_WORK_MIN) ok = 1;
     }
     pthread_mutex_unlock(&font_mu);

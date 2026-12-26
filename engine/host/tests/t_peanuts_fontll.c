@@ -10,7 +10,11 @@
 //   4. a lower-priority thread waits until the owner blocks: its call ends after the owner's SVC, not before;
 //   5. a thread pinned to another core, and one whose mask has three cores, wait only for the call in progress, not for the owner's SVC;
 //   6. a native HLE wait gives the engine back (a waiter goes on before the owner leaves it), and so does the owner's exit;
-//   7. Finalize frees the engine's slot; an engine at the same address takes one anew.
+//   7. Finalize frees the engine's record; an engine at the same address takes one anew;
+//   8. any number of engines: 200 at once, and the last one's calls are kept apart like the first one's; the records of finalized engines are used again; without memory
+//      for a record the call still runs;
+//   9. Finalize with another thread waiting: hle_sdk16.c hears of it before that thread comes in; the record goes once the thread is through, or stays when the thread
+//      initialized the engine again.
 // Build and run: make GAME=<id> peanuts-fontll (engine/host/tests/Makefile, part of peanuts-host); ./t_peanuts_fontll
 #define _GNU_SOURCE
 #include "../dm.h"
@@ -41,7 +45,11 @@ static __uint128_t g_no_v[32];
 #undef dm_slot_get
 #define dm_slot_get(s) ((void *)0)
 #include "../hle_thread.c"
+static int g_no_memory;   // case 8: hle_fontll.c gets no memory for a record
+static void *record_malloc(size_t n) { return g_no_memory ? NULL : malloc(n); }
+#define malloc record_malloc
 #include "../hle_fontll.c"
+#undef malloc
 
 // ---- the host services hle_thread.c and hle_fontll.c take from other files ----
 struct dm_flags g_flag;
@@ -78,6 +86,8 @@ size_t plat_page_size(void) { return 4096; }
 module_t *module_of(const void *p) { (void)p; return NULL; }
 void *(*dm_fontll_enter)(void *engine, const char *what);   // hle_sdk16.c's (its Initialize and LoadFont take-overs are not part of this test)
 void (*dm_fontll_leave)(void *slot);
+static void on_finalized(void *engine);
+void (*dm_fontll_finalized)(void *engine) = on_finalized;
 
 // ---- the fake engine ----
 typedef struct { _Atomic(const char *) font; _Atomic int inside; } fake_eng_t;
@@ -100,7 +110,13 @@ static uint64_t fake_GetAdvance(void *self, uint64_t a1, uint64_t a2, uint64_t a
     atomic_fetch_sub(&e->inside, 1); return (uint64_t)(uintptr_t)f;
 }
 static uint64_t fake_Finalize(void *self, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7) {
-    (void)self; (void)a1; (void)a2; (void)a3; (void)a4; (void)a5; (void)a6; (void)a7; return 0;
+    (void)a1; (void)a2; (void)a3; (void)a4; (void)a5; (void)a6; (void)a7;
+    fake_eng_t *e = self; enter_fake(e); spin_ns(atomic_load(&g_long_ms) * 1000000ull); atomic_fetch_sub(&e->inside, 1); return 0;
+}
+static _Atomic int g_finalized, g_early;   // calls of dm_fontll_finalized; those that saw another thread in the engine
+static void on_finalized(void *engine) {
+    fake_eng_t *e = engine; atomic_fetch_add(&g_finalized, 1);
+    for (uint64_t end = now_ns() + atomic_load(&g_long_ms) * 100000ull; now_ns() < end;) if (atomic_load(&e->inside)) { atomic_fetch_add(&g_early, 1); break; }
 }
 void *guest_sym(const char *name) {
     if (!strcmp(name, "_ZN2nn6fontll18ScalableFontEngine7SetFontEPc")) return (void *)fake_SetFont;
@@ -162,6 +178,26 @@ static void t_one(uint64_t arg) {
     job_t *j = (job_t *)arg;
     advance(j->e); atomic_store(&j->t_done, now_ns());
     while (!atomic_load(&j->quit)) g_svc_sleep(1000000);
+}
+
+// Case 9: Initialize, as hle_sdk16.c's take-over brackets it
+static void t_init(uint64_t arg) {
+    job_t *j = (job_t *)arg;
+    void *r = dm_fontll_enter(j->e, "Initialize"); enter_fake(j->e); atomic_fetch_sub(&j->e->inside, 1); dm_fontll_leave(r);
+    atomic_store(&j->t_done, now_ns());
+    while (!atomic_load(&j->quit)) g_svc_sleep(1000000);
+}
+static void t_fin(uint64_t arg) {
+    job_t *j = (job_t *)arg;
+    h_fontll_Finalize(j->e, 0, 0, 0, 0, 0, 0, 0); atomic_store(&j->t_done, now_ns());
+    while (!atomic_load(&j->quit)) g_svc_sleep(1000000);
+}
+// hle_fontll.c's records: whether an engine has one; how many there are, free ones too
+static int known(void *self) { font_eng_t *e = *font_chain(self); while (e && e->self != self) e = e->next; return e != NULL; }
+static int records(void) {
+    int n = 0; for (font_eng_t *e = font_free; e; e = e->next) n++;
+    for (size_t i = 0; i < sizeof font_eng / sizeof *font_eng; i++) for (font_eng_t *e = font_eng[i]; e; e = e->next) n++;
+    return n;
 }
 
 static int g_fail;
@@ -252,17 +288,44 @@ int main(void) {
         atomic_store(&ex.phase, 1); until_set(&lo2.t_done); atomic_store(&lo2.quit, 1);
         check(!early, "6 ... and the owner's exit does: the waiter went on only after it");
     }
-    // 7: Finalize frees the slot
+    // 7: Finalize frees the record
     {
         static fake_eng_t e;
-        h_fontll_GetAdvance(&e, 0, 0, 0, 0, 0, 0, 0);
-        int had = 0, has = 0;
-        for (int i = 0; i < font_eng_n; i++) had |= font_eng[i].self == &e;
-        h_fontll_Finalize(&e, 0, 0, 0, 0, 0, 0, 0);
-        for (int i = 0; i < font_eng_n; i++) has |= font_eng[i].self == &e;
-        h_fontll_GetAdvance(&e, 0, 0, 0, 0, 0, 0, 0);
-        int again = 0; for (int i = 0; i < font_eng_n; i++) again |= font_eng[i].self == &e;
-        check(had && !has && again, "7 Finalize frees the engine's slot, and the engine takes one again on its next call");
+        advance(&e); int had = known(&e);
+        h_fontll_Finalize(&e, 0, 0, 0, 0, 0, 0, 0); int has = known(&e);
+        advance(&e);
+        check(had && !has && known(&e), "7 Finalize frees the engine's record, and the engine takes one again on its next call");
+    }
+    // 8: Kirby and the Forgotten Land uses more than 64 engines
+    {
+        enum { N = 200 }; static fake_eng_t e[N], later[N];
+        int all = 1; for (int i = 0; i < N; i++) advance(&e[i]);
+        for (int i = 0; i < N; i++) all &= known(&e[i]);
+        check(all, "8 each of 200 engines has a record");
+        reset(); static job_t lo = {.e = &e[N - 1], .font = FONT_A}, hi = {.e = &e[N - 1], .font = FONT_B};
+        start(t_seq, &lo, 44, 0, 0); start(t_seq, &hi, 22, 0, 0); usleep(200000);
+        atomic_store(&lo.quit, 1); atomic_store(&hi.quit, 1); usleep(20000);
+        printf("     the last one: %u + %u sequences, %d calls beside another, %d torn, %u measured with the other's font\n",
+               atomic_load(&lo.seq), atomic_load(&hi.seq), atomic_load(&g_beside), atomic_load(&g_torn), atomic_load(&hi.wrong));
+        check(!atomic_load(&g_beside) && !atomic_load(&g_torn) && !atomic_load(&hi.wrong) && atomic_load(&lo.seq) && atomic_load(&hi.seq), "8 ... and the last one's calls are kept apart as in case 2");
+        int before = records(), left = 0;
+        for (int i = 0; i < N; i++) { h_fontll_Finalize(&e[i], 0, 0, 0, 0, 0, 0, 0); left += known(&e[i]); }
+        for (int i = 0; i < N; i++) advance(&later[i]);
+        check(!left && records() == before, "8 the records of 200 finalized engines go to the next 200");
+        static fake_eng_t none; g_no_memory = 1; set_font(&none, FONT_A); const char *f = advance(&none); g_no_memory = 0;
+        check(f == FONT_A && !known(&none), "8 without memory for a record the call runs, as it is");
+        advance(&none); check(known(&none), "8 ... and the engine gets one when there is memory again");
+    }
+    // 9: a Finalize of 50 ms on core 0; a thread of core 1 waits for it with GetAdvance, then one with Initialize
+    for (int pass = 0; pass < 2; pass++) {
+        static fake_eng_t e9[2]; static job_t f9[2], w9[2]; fake_eng_t *e = &e9[pass]; job_t *fin = &f9[pass], *w = &w9[pass]; fin->e = w->e = e;
+        reset(); atomic_store(&g_finalized, 0); atomic_store(&g_early, 0); atomic_store(&g_long_ms, 50);
+        start(t_fin, fin, 22, 0, 0); while (!atomic_load(&e->inside)) usleep(100);
+        start(pass ? t_init : t_one, w, 44, 1, 0); until_set(&fin->t_done); until_set(&w->t_done);
+        atomic_store(&g_long_ms, 0); atomic_store(&fin->quit, 1); atomic_store(&w->quit, 1);
+        check(atomic_load(&g_finalized) == 1 && !atomic_load(&g_early) && !atomic_load(&g_beside), pass ? "9 the same with a thread that waits to initialize the engine again"
+              : "9 hle_sdk16.c hears of a Finalize before the thread that waits for it comes in");
+        check(known(e) == pass, pass ? "9 ... and the engine, in use again, keeps its record" : "9 ... and the record goes once that thread is through");
     }
     printf("%s\n", g_fail ? "FAILED" : "all passed");
     return g_fail != 0;

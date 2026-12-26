@@ -30,6 +30,7 @@ int dm_thread_core_excl_wait(uint64_t owner); // whether the caller leaves such 
 void dm_thread_describe(uint64_t id, char *buf, size_t n);   // "'name' (priority, core, mask)" of guest thread id, for a log line
 extern void *(*dm_fontll_enter)(void *engine, const char *what);   // hle_sdk16.c's take-overs of ScalableFontEngine::Initialize and LoadFont: set by hle_fontll.c
 extern void (*dm_fontll_leave)(void *slot);
+extern void (*dm_fontll_finalized)(void *engine);   // the other way: hle_fontll.c's take-over of Finalize tells hle_sdk16.c that the engine no longer uses its work memory
 
 void dm_thread_service_connect(void);   // an HLE call that stands for connecting to a service on Horizon: threads started so far get to run (hle_thread.c)
 void dm_thread_service_request(void);   // an HLE call that is a blocking service request on Horizon: the caller gives up its core (hle_thread.c)
