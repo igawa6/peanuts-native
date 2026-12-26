@@ -1431,19 +1431,26 @@ void vka_samp_peek(int id, char *out, size_t n) {
     else snprintf(out, n, "sampler ID %d not registered (default clamp sampler)", id);
     pthread_mutex_unlock(&g_tmu);
 }
-// DM_VK_IMG_DUMP=<w>x<h>[,<VkFormat number>] (live, with a ctl `screenshot`): level 0 of every live image of that size (and format) is copied to a host buffer outside a render pass
+// DM_VK_IMG_DUMP=<w>x<h>[,<VkFormat number>] or serial:<n>[:<n>...] (live, with a ctl `screenshot`): level 0 of every live image of that size (and format), or of those
+// serials (the ctl texlist prints them), is copied to a host buffer outside a render pass
 // (vka_tex_dump_record, on the present's command buffer, as the screenshot's copy) and written by vka_tex_dump_done as imgdump-<serial>-<w>x<h>-vk<format>.bin beside the screenshot: the raw
 // blocks (compressed formats) or texels, rows top to bottom, no padding. At most 24 images and 64 MiB
 static struct { int n; struct { uint64_t serial; uint32_t w, h; int vkf; VkDeviceSize off, len; } e[24]; VkBuffer buf; VkDeviceMemory mem; uint8_t *map; } g_idump;
 void vka_tex_dump_record(VkCommandBuffer cb, const char *spec) {
-    unsigned W = 0, H = 0; int F = 0;
-    if (g_idump.n || !spec || sscanf(spec, "%ux%u,%d", &W, &H, &F) < 2) return;
+    unsigned W = 0, H = 0; int F = 0, ns = 0; uint64_t S[24];
+    if (g_idump.n || !spec) return;
+    if (!strncmp(spec, "serial:", 7)) {
+        for (const char *q = spec + 7; *q && ns < 24;) { char *e; uint64_t v = strtoull(q, &e, 10); if (e == q) break; S[ns++] = v; q = *e == ':' ? e + 1 : e; }
+        if (!ns) return;
+    } else if (sscanf(spec, "%ux%u,%d", &W, &H, &F) < 2) return;
     vka_img *ims[24]; int n = 0; VkDeviceSize tot = 0;
     pthread_mutex_lock(&g_tmu);
     for (int id = 0; id < g_ntreg && n < 24; id++) {
         const treg_ent *te = treg_at(id); if (!te->t.serial) continue;
         smap_ent *m = map_get(te->t.serial); vka_img *im = m ? m->im : NULL;
-        if (!im || !im->img || !im->inited || im->w != W || im->h != H || im->samples != 1 || im->aspect != VK_IMAGE_ASPECT_COLOR_BIT || !im->f.bpb || (F && (int)im->f.vk != F)) continue;
+        if (!im || !im->img || !im->inited || im->samples != 1 || im->aspect != VK_IMAGE_ASPECT_COLOR_BIT || !im->f.bpb) continue;
+        if (ns) { int hit = 0; for (int j = 0; j < ns; j++) hit |= S[j] == im->serial || S[j] == te->t.serial; if (!hit) continue; }
+        else if (im->w != W || im->h != H || (F && (int)im->f.vk != F)) continue;
         int dup = 0; for (int i = 0; i < n; i++) dup |= ims[i] == im;
         if (dup) continue;
         VkDeviceSize len = (VkDeviceSize)((im->w + im->f.bw - 1) / im->f.bw) * ((im->h + im->f.bh - 1) / im->f.bh) * im->f.bpb;
@@ -1451,7 +1458,7 @@ void vka_tex_dump_record(VkCommandBuffer cb, const char *spec) {
         ims[n] = im; g_idump.e[n].serial = im->serial; g_idump.e[n].w = im->w; g_idump.e[n].h = im->h; g_idump.e[n].vkf = (int)im->f.vk; g_idump.e[n].off = tot; g_idump.e[n].len = len; tot += len; n++;
     }
     pthread_mutex_unlock(&g_tmu);
-    if (!n) { VLOG("ctl: img dump: no live image %ux%u%s", W, H, F ? " of that format" : ""); return; }
+    if (!n) { if (ns) VLOG("ctl: img dump: no live colour image of serial%s %s", ns > 1 ? "s" : "", spec + 7); else VLOG("ctl: img dump: no live image %ux%u%s", W, H, F ? " of that format" : ""); return; }
     VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = tot, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
     VkMemoryRequirements mr; void *map = NULL;
     if (vk.vkCreateBuffer(V.dev, &bi, NULL, &g_idump.buf)) { VLOG("ctl: img dump: no buffer of %llu bytes", (unsigned long long)tot); return; }

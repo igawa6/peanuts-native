@@ -470,6 +470,7 @@ void vka_tex_soft_copy(vka_img *im, int dst_level, VkCommandBuffer cb);
 void vka_tex_soft_stats(char *b, size_t n);          // soft textures now: how many, the storage bytes their finest levels take, and how many went whole
 void vka_tex_big_stats(char *b, size_t n);           // the largest images the GPU has not written, with what sampled them and what lies over their storage (DM_VK_BIGIMG_MB)
 void vka_tex_kind_log(void);                          // log lines: the live images by content and by why the cache keeps them, and the largest (the ctl stats)
+void vka_tex_list_log(const char *spec);              // log lines: every live image matching spec (all, storage, <w>x<h>, an NVN format 0x..), with its storage and layout (the ctl texlist)
 int vka_rp_is_open(void);                            // a render pass is open in the replay's command buffer (vka_draw.c)
 void vka_tex_writeback(VkCommandBuffer cb);   // gpb_sub_commit, after the last pass
 // a buffer -> texture copy's bytes into the texture's block-linear storage, in queue order (vka_tex_sync.c; LEGO CITY UNDERCOVER's GPU defragmenter copies that storage); DM_VK_B2T_MIRROR

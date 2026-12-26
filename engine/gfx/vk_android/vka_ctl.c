@@ -144,6 +144,7 @@ enum { NREC = 128 };
 typedef struct { uint64_t frame, t, draws, skipped, disp, rp, bar, ops, subs, rec_ns; } frec;   // counters at the start of frame
 static frec g_rec[NREC];
 static _Atomic long g_capture; static uint64_t g_cap_from, g_cap_to; static _Atomic int g_stats;
+static _Atomic int g_texlist; static char g_texlist_spec[64];   // the ctl texlist: its filter, written before g_texlist is set
 static void snap(frec *r, uint64_t f) {
     r->frame = f; r->t = now_ns(); uint64_t pipes; vka_draw_stats(&r->draws, &r->skipped, &r->disp, &pipes);
     r->rp = vka_n_rp; r->bar = vka_n_bar + vka_n_sbar; vka_exec_counts(&r->ops, &r->subs, &r->rec_ns);   // total barriers
@@ -189,6 +190,7 @@ void vka_ctl_frame(uint64_t f) {   // gpb_set_frame: frame f begins
         if (f - 9 + 1 >= g_cap_to) { VLOG("ctl: capture done"); g_cap_from = g_cap_to = 0; }
     }
     if (atomic_exchange_explicit(&g_stats, 0, memory_order_relaxed)) stats_line(f);
+    if (atomic_exchange_explicit(&g_texlist, 0, memory_order_acquire)) vka_tex_list_log(g_texlist_spec);
 }
 
 // ---------- Screenshot ----------
@@ -343,5 +345,10 @@ int dm_gfx_ctl(const char *line) {   // the control thread (hle_hid.c ctl_main):
         dm_gfx_shot_at(1, p); VLOG("ctl: screenshot of the next frame queued%s%s", *p ? " → " : "", p); return 1;
     }
     if (!strcmp(line, "stats")) { atomic_store(&g_stats, 1); return 1; }
+    if (!strncmp(line, "texlist", 7) && (!line[7] || line[7] == ' ')) {   // the live images, one line each, at the next frame (vka_tex_list_log)
+        const char *p = line + 7; while (*p == ' ') p++;
+        if (atomic_load(&g_texlist)) { VLOG("ctl: texlist: one is queued"); return 1; }
+        snprintf(g_texlist_spec, sizeof g_texlist_spec, "%s", p); atomic_store_explicit(&g_texlist, 1, memory_order_release); return 1;
+    }
     return 0;
 }
