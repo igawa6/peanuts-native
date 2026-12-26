@@ -758,7 +758,8 @@ public final class GameSheet {
         String kind = b == null ? "" : b.isDirect() ? "Reads your original NSP/XCI files" : b.isDump() || b.plainNsp ? "Used as it is" : b.isNup() ? "Made from your game files before"
                 : directNew ? "NSP or XCI, read directly" : (dev.peanuts.build.Compressed.kind(b.file).isEmpty() ? "NSP or XCI" : dev.peanuts.build.Compressed.kind(b.file)) + ", imported first";
         String baseLine = b == null ? "" : baseGone ? (directMissing.isEmpty() ? "No longer where it was found" : dev.peanuts.build.NspDirect.missingSummary(directMissing) + " missing") : kind;
-        View base = fileCard(wide, "game", b != null && (b.isDump() || b.isNup()) && b.version > 0 ? "Base " + versionText(b.version) : "Base", wide ? baseValue : (b == null ? "None found" : baseLine),
+        long baseVersion = b == null || !b.isDump() && !b.isNup() ? 0 : b.isDirect() ? LibraryScanner.baseVersion(title) : b.version;   // direct: not its update's (#3879)
+        View base = fileCard(wide, "game", baseVersion > 0 ? "Base " + versionText(baseVersion) : "Base", wide ? baseValue : (b == null ? "None found" : baseLine),
                 wide ? baseLine : null, baseGone ? R.color.pn_danger : 0, baseName, baseMark, null);
         place(row, list, base, 0);
         explain(base, () -> show(start("base", "game", "Base", b == null ? "No base game found. Only an update or DLC is in the folder."
@@ -925,7 +926,7 @@ public final class GameSheet {
             if (chosenUpdate != null && chosenUpdate.version == u.version) at = i;
         }
         long base = LibraryScanner.baseVersion(title);
-        labels[ups.size()] = "No update" + "\nThe base game, " + versionWords(base) + stateWord(base);
+        labels[ups.size()] = "No update" + "\nThe base game, " + (base < 0 ? "version not known" : versionWords(base) + stateWord(base));
         new Sheet(a).setTitle("Update").setSingleChoiceItems(labels, at, (d, w) -> {
             d.dismiss();
             Haptics.play(a.getWindow().getDecorView(), Haptics.Word.TICK);
@@ -1436,7 +1437,7 @@ public final class GameSheet {
      */
     private LibraryScanner.VersionState chosenVersionState() {
         if (title == null || title.supportedBuilds.isEmpty()) return LibraryScanner.VersionState.UNKNOWN;
-        long have = chosenUpdate != null ? chosenUpdate.version : LibraryScanner.baseVersion(title);
+        long have = chosenUpdate != null ? chosenUpdate.version : LibraryScanner.versionWithoutUpdate(a, title);
         if (have < 0) return LibraryScanner.VersionState.UNKNOWN;
         if (!title.supportedBuilds.containsKey(have)) return LibraryScanner.VersionState.UNSUPPORTED;
         return have == title.recommendedVersion ? LibraryScanner.VersionState.RECOMMENDED : LibraryScanner.VersionState.SUPPORTED_OTHER;
@@ -1527,7 +1528,7 @@ public final class GameSheet {
     private void startBuild() {
         if (title == null || probing != null || probingDlc > 0) return;   // probing: the picked update or DLC is still being read
         if (chosenVersionState() == LibraryScanner.VersionState.UNSUPPORTED) {
-            PUi.confirmDanger(a, "Build anyway?", "Version " + versionText(chosenUpdate != null ? chosenUpdate.version : LibraryScanner.baseVersion(title))
+            PUi.confirmDanger(a, "Build anyway?", "Version " + versionText(chosenUpdate != null ? chosenUpdate.version : LibraryScanner.versionWithoutUpdate(a, title))
                             + " is untested. This app version supports " + supportedShortText() + ". The build goes on without that check, so the game may not start, "
                             + "may crash or may draw parts wrongly, and its first build is slower because it looks at every shader. Your game files and saves do not change.",
                     "Build anyway", () -> doStartBuild(true));
@@ -1730,7 +1731,7 @@ public final class GameSheet {
     static boolean wouldAsk(Activity a, LibraryScanner.Title t) {
         if (t.supportedBuilds.isEmpty()) return false;
         LibraryScanner.Source chosen = storedUpdate(a, t);
-        long have = chosen != null ? chosen.version : LibraryScanner.baseVersion(t);
+        long have = chosen != null ? chosen.version : LibraryScanner.versionWithoutUpdate(a, t);
         return have >= 0 && !t.supportedBuilds.containsKey(have);   // a version not read: UNKNOWN there, so no question here
     }
 
