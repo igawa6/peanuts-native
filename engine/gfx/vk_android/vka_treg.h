@@ -16,8 +16,21 @@ static const treg_ent *treg_lookup(int id) {
     unsigned p = (unsigned)id / TREG_PAGE;
     return p < TREG_PAGES && g_tpage[p] ? &g_tpage[p][(unsigned)id % TREG_PAGE] : &empty;
 }
-static int treg_id(int i) { return (int)g_torigin[i / TREG_PAGE] + i % TREG_PAGE; }
+static inline int treg_id(int i) { return (int)g_torigin[i / TREG_PAGE] + i % TREG_PAGE; }
 static treg_ent *treg_at(int i) { return &g_tpage[g_torigin[i / TREG_PAGE] / TREG_PAGE][i % TREG_PAGE]; }
+// Only IDs below TREG_GPU can name Vulkan pool slots. Pages are aligned and
+// in insertion order, so skip a direct-bind page but keep looking after it.
+_Static_assert(TREG_GPU % TREG_PAGE == 0, "Vulkan slots must end at a page boundary");
+static inline const treg_ent *treg_gpu_page(int *cursor, int *base) {
+    while (*cursor < g_ntreg / TREG_PAGE) {
+        int id = (int)g_torigin[(*cursor)++];
+        if (id < TREG_GPU) {
+            *base = id;
+            return g_tpage[id / TREG_PAGE];
+        }
+    }
+    return NULL;
+}
 static treg_ent *treg_add(int id) {
     unsigned p = (unsigned)id / TREG_PAGE;
     if (id <= 0 || p >= TREG_PAGES) return NULL;

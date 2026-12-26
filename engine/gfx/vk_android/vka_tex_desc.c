@@ -26,11 +26,15 @@ int *g_tdirty, g_ntd, g_tdcap; uint8_t *g_tdflag;
 static int g_gpu_end;   // highest representable Vulkan pool slot registered, plus one
 unsigned redirty_ids(vka_img *im) {   // the texture IDs registered with im's texture, written again at this submission (caller holds g_tmu)
     unsigned nid = 0;
-    for (int i = 0; i < g_ntreg; i++) {
-        const treg_ent *t = treg_at(i); int id = treg_id(i);
-        if (!t->t.serial || id >= TREG_GPU) continue;
-        smap_ent *e = map_get(t->t.serial);
-        if (e && e->im == im) { dirty(&g_tdirty, &g_ntd, &g_tdcap, &g_tdflag, TREG_GPU, id); nid++; }
+    int cursor = 0, base;
+    const treg_ent *page;
+    while ((page = treg_gpu_page(&cursor, &base))) {
+        for (int j = 0; j < TREG_PAGE; j++) {
+            const treg_ent *t = &page[j]; int id = base + j;
+            if (!t->t.serial) continue;
+            smap_ent *e = map_get(t->t.serial);
+            if (e && e->im == im) { dirty(&g_tdirty, &g_ntd, &g_tdcap, &g_tdflag, TREG_GPU, id); nid++; }
+        }
     }
     return nid;
 }
@@ -1125,20 +1129,25 @@ void rewrite_pool_slots_now(vka_img *im) {
     if (!g_set || !im) return;
     struct { int id; treg_ent e; } st[64], *list = st; int n = 0, cap = 64;
     pthread_mutex_lock(&g_tmu);
-    for (int i = 0; i < g_ntreg; i++) {
-        const treg_ent *t = treg_at(i); int id = treg_id(i);
-        if (id <= 0 || id >= TREG_GPU || !t->t.serial) continue;
-        smap_ent *se = map_get(t->t.serial);
-        if (!se || se->im != im) continue;
-        if (n == cap) {
-            int nc = cap * 2;
-            void *p = list == st ? malloc((size_t)nc * sizeof *list) : realloc(list, (size_t)nc * sizeof *list);
-            if (!p) break;
-            if (list == st) memcpy(p, st, (size_t)n * sizeof *list);
-            list = p; cap = nc;
+    int cursor = 0, base;
+    const treg_ent *page;
+    while ((page = treg_gpu_page(&cursor, &base))) {
+        for (int j = 0; j < TREG_PAGE; j++) {
+            const treg_ent *t = &page[j]; int id = base + j;
+            if (id <= 0 || !t->t.serial) continue;
+            smap_ent *se = map_get(t->t.serial);
+            if (!se || se->im != im) continue;
+            if (n == cap) {
+                int nc = cap * 2;
+                void *p = list == st ? malloc((size_t)nc * sizeof *list) : realloc(list, (size_t)nc * sizeof *list);
+                if (!p) goto collected;
+                if (list == st) memcpy(p, st, (size_t)n * sizeof *list);
+                list = p; cap = nc;
+            }
+            list[n].id = id; list[n].e = *t; n++;
         }
-        list[n].id = id; list[n].e = *t; n++;
     }
+collected:
     pthread_mutex_unlock(&g_tmu);
     if (!n) return;
     enum { BATCH = 64 }; VkWriteDescriptorSet w[BATCH]; VkDescriptorImageInfo ii[BATCH]; int nw = 0;
