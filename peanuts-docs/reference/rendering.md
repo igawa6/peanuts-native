@@ -2413,3 +2413,27 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Cause:** A recording can switch guest blocks with AddCommandMemory. Its handle stays in the first block. Treating all bytes from that handle through the last jump as one range makes an unrelated grant in the gap release the live host segment. Two command lists then jump to the same segment and the later one overwrites the first list's tail.
 - **Fix:** In hostseg_take limit the origin to the current recording within the latest guest grant. The byte count resets on a guest grant. Chained host segments inherit the original range. The t_nvn regression checks that a grant in the gap preserves the report and a grant covering the actual jump releases the tail.
 - **Found on:** Borderlands 3 Ultimate Edition 1.0.3, AYN Odin3, Android 15, Turnip Gen8 V41. The Spendopticon reproduced this on a 0.2.0 build.
+
+### Cube-compatible `2D_ARRAY` and `CUBEMAP` target sharing (Android)
+
+- **Symptom:** environment reflections and image-based lighting render pitch black (uniforms, helmets, gear, and player faces dark) when the game renders cubemap faces through a `2D_ARRAY` render target and samples the same pool storage through a `CUBEMAP` texture.
+- **Cause:** `same_shape()` in `engine/gfx/vk_android/vka_tex.c` required exact `o->d.target == t->d.target`, so a `CUBEMAP` / `CUBEMAP_ARRAY` texture over a `2D_ARRAY` render target's pool storage created a separate zero-filled image instead of sharing the live `VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT` image.
+- **Fix:** allow `2D_ARRAY` and `CUBEMAP` / `CUBEMAP_ARRAY` targets to match in `same_shape()` (`target_cube_compat()`) when the live image carries `VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT`.
+- **Switch:** `DM_VK_CUBE_SHARE` (live, default 1, a default gate at epoch 4: a game whose `baseline` is below it keeps 0, the targets-must-be-equal rule of before).
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).
+
+### Block-compressed alias sync across differing mip counts (Android)
+
+- **Symptom:** GPU-encoded `BC1`/`BC3`/`BC7` textures (such as dynamically composited player face textures) render black or stale when a compute shader writes a 1-mip raw `RGBA32UI`/`RG32UI` alias over pool storage sampled as a multi-mip compressed texture, or when more than 64 compressed aliases are composited in a single frame.
+- **Cause:** `bc_alias_match()` in `engine/gfx/vk_android/vka_tex.c` required `src->levels == dst->levels`, rejecting 1-mip compute aliases writing mip 0 of a multi-mip BC image, and `BC_SYNC_MAX` capped queued alias copies at 64 per frame.
+- **Fix:** allow `src->levels <= dst->levels` in `bc_alias_match()` (copying only the levels present in `src`), and raise `BC_SYNC_MAX` from 64 to 256.
+- **Switch:** `DM_VK_BC_ALIAS_LEVELS` (live, default 1, a default gate at epoch 4): `0` keeps the equal-level-count rule and the 64-image queue of before.
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).
+
+### `nvnTextureReadTexels` on a fresh texture object aliasing GPU-written storage (Android)
+
+- **Symptom:** CPU readback via `nvnTextureReadTexels` returns all zeros even though the texture's pool storage was just written on the GPU (causing CPU-sampled shader constants such as Create-a-Player skin tone `fp_c3[1]` to stay `(0, 0, 0, 0)` and faces to render pitch black).
+- **Cause:** `gpb_read_texels()` in `engine/gfx/vk_android/vka_tex_sync.c` looked up the live Vulkan image only by `t->serial` (`vka_tex_acquire`). When the game creates a fresh `NVNtexture` object over pool storage already written on the GPU through an earlier texture object and calls `nvnTextureReadTexels` before ever binding the new object to the replay, `map_get(t->serial)` returns `NULL` and falls back to reading untouched guest RAM.
+- **Fix:** `vka_tex_acquire_for()` in `engine/gfx/vk_android/vka_tex.c` (called by `gpb_read_texels()` in `vka_tex_sync.c`) checks `map_get(t->serial)` first and falls back to `live_first(t->mem)` for a live `gpu_owned` image matching `same_shape(o, t, &f, 0)` (the sharing predicate `vka_tex_get_` uses, with `learn` 0: a CPU read never records a view-format pair or logs).
+- **Switch:** `DM_VK_READTEXELS_ALIAS` (live, default 1, a default gate at epoch 4): `0` looks the image up by serial only, as before.
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).

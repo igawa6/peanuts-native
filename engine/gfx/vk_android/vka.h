@@ -445,6 +445,7 @@ void vka_tex_join_mem(uint64_t *avail, uint64_t *reserve, int *pressed);   // Me
 void vka_tex_cache_stats(char *b, size_t n);        // the texture cache's limit, images, working set, MemAvailable, PSI and reserve, and the images it made and evicted (vka_texlimit.h)
 vka_img *vka_tex_acquire_tex(const tex_t *t);       // the present's pin: NULL when the serial has an image, else the image over the same storage and shape
 vka_img *vka_tex_acquire(uint64_t serial);          // a reference that keeps the image alive (the present thread), dropped with vka_tex_drop
+vka_img *vka_tex_acquire_for(const tex_t *t);       // as vka_tex_acquire by the texture's serial, else the live GPU-written image of the same shape over its storage (nvnTextureReadTexels, DM_VK_READTEXELS_ALIAS)
 void vka_tex_drop(vka_img *im);
 int vka_tex_live_refs(vka_img **out, int max);       // references to every live image (the replayer's --dump-gpu), each dropped with vka_tex_drop
 vka_img *vka_tex_ref(vka_img *im);                  // one more reference to im (dropped with vka_tex_drop)
