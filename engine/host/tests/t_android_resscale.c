@@ -9,10 +9,10 @@
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
-static const uint32_t QS[] = {2, 3, 4, 5, 6, 8};
+static const uint32_t QS[] = {1, 2, 3, 4, 5, 6, 7, 8};
 
 static void t_parse(void) {
-    static const struct { const char *s; uint32_t q; } c[] = {{NULL, 4}, {"", 4}, {"1", 4}, {"1.0", 4}, {"0.5", 2}, {".5", 2}, {"0.75", 3}, {"1.25", 5}, {"1.5", 6}, {"2", 8}, {"2.0", 8},
+    static const struct { const char *s; uint32_t q; } c[] = {{NULL, 4}, {"", 4}, {"1", 4}, {"1.0", 4}, {"0.25", 1}, {"0.5", 2}, {".5", 2}, {"0.75", 3}, {"1.25", 5}, {"1.5", 6}, {"1.75", 7}, {"2", 8}, {"2.0", 8},
                                                              {"3", 4}, {"0", 4}, {"-1.5", 4}, {"abc", 4}, {"1.4", 4}, {"0.6", 4}, {"1e9", 4}, {"nan", 4}, {"1.5x", 6}};
     for (size_t i = 0; i < sizeof c / sizeof *c; i++) CHECK(vkrs_parse(c[i].s) == c[i].q, "parse(%s) = %u, want %u", c[i].s ? c[i].s : "NULL", vkrs_parse(c[i].s), c[i].q);
 }
@@ -21,14 +21,14 @@ static void t_dim(void) {
     CHECK(vkrs_dim(1280, 6) == 1920 && vkrs_dim(720, 6) == 1080, "1.5x of 1280x720 is the 1080p panel");
     CHECK(vkrs_dim(1920, 3) == 1440 && vkrs_dim(1080, 3) == 810, "0.75x of 1920x1080");
     CHECK(vkrs_dim(1600, 5) == 2000 && vkrs_dim(900, 5) == 1125, "1.25x of 1600x900");
-    CHECK(vkrs_dim(1, 2) == 1 && vkrs_dim(1, 3) == 1 && vkrs_dim(0, 8) == 1, "a side is at least 1");
+    CHECK(vkrs_dim(1, 1) == 1 && vkrs_dim(1, 2) == 1 && vkrs_dim(1, 3) == 1 && vkrs_dim(0, 8) == 1, "a side is at least 1");
     CHECK(vkrs_dim(16384, 8) == 32768, "no overflow at the largest sides");
-    for (size_t k = 0; k < 6; k++) for (uint32_t v = 1; v < 5000; v++) {
+    for (size_t k = 0; k < sizeof QS / sizeof *QS; k++) for (uint32_t v = 1; v < 5000; v++) {
         uint32_t d = vkrs_dim(v, QS[k]);
         CHECK(d >= 1 && d == (v * QS[k] / 4 ? v * QS[k] / 4 : 1), "dim(%u, %u) = %u", v, QS[k], d);
         if (QS[k] == 4) CHECK(d == v, "1x changes nothing: %u -> %u", v, d);
     }
-    CHECK(vkrs_bytes(1000, 6) == 2250 && vkrs_bytes(1000, 8) == 4000 && vkrs_bytes(1000, 2) == 250 && vkrs_bytes(1000, 4) == 1000, "bytes by the factor squared");
+    CHECK(vkrs_bytes(1000, 7) == 3062 && vkrs_bytes(1000, 6) == 2250 && vkrs_bytes(1000, 8) == 4000 && vkrs_bytes(1000, 2) == 250 && vkrs_bytes(1000, 4) == 1000, "bytes by the factor squared");
 }
 static void t_px(void) {
     CHECK(vkrs_px(0, 6) == 0 && vkrs_px(1, 6) == 1 && vkrs_px(2, 6) == 3 && vkrs_px(3, 6) == 4, "floor at 1.5x");
