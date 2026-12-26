@@ -8,12 +8,13 @@
 #   an adb-over-network address or a personal e-mail. Vendored third-party code (third_party) keeps its own copyright lines.
 #
 # <since-ref> defaults to the merge base with upstream/android (Banana Native's history before it is upstream's, published as the single import commit of the
-# public history, see CONTRIBUTING.md "Publishing"). A contributor's clone, whose upstream is Peanuts Native itself (its main branch, no android),
-# takes the merge base with upstream/main: their own commits. scripts/install-hooks.sh runs this before every push.
+# public history, see CONTRIBUTING.md "Publishing"). A contributor's clone, whose upstream is Peanuts Native itself (no android), takes the merge base with
+# upstream/dev, the branch pull requests are made against: their own commits. upstream/main comes last: it can be far behind dev (after the repository
+# move, every file dev moved), and its merge base would then hold dev's own changes. scripts/install-hooks.sh runs this before every push.
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
-since="${1:-$(git merge-base HEAD upstream/android 2>/dev/null || git merge-base HEAD upstream/main 2>/dev/null)}"
-[ -n "$since" ] || { echo "check-publish: no <since-ref>, and neither upstream/android nor upstream/main to take the merge base from"; exit 1; }
+since="${1:-$(git merge-base HEAD upstream/android 2>/dev/null || git merge-base HEAD upstream/dev 2>/dev/null || git merge-base HEAD upstream/main 2>/dev/null)}"
+[ -n "$since" ] || { echo "check-publish: no <since-ref>, and none of upstream/android, upstream/dev or upstream/main to take the merge base from"; exit 1; }
 # a <since-ref> git does not know would make every step below find nothing and the check pass
 git rev-parse -q --verify "$since^{commit}" >/dev/null || { echo "check-publish: $since is not a commit"; exit 1; }
 fail=0

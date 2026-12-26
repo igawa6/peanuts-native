@@ -1,4 +1,4 @@
-"""check-publish.sh's base: upstream/android (the maintainer's clone), else upstream/main (a contributor's), else a message."""
+"""check-publish.sh's base: upstream/android (the maintainer's clone), else upstream/dev, else upstream/main (a contributor's), else a message."""
 import os
 import shutil
 import subprocess
@@ -50,10 +50,29 @@ class Base(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn(self.base, r.stdout)
 
+    def test_upstream_dev_before_main(self):
+        # main behind dev: dev's own commit (here a line the private-data rule matches) is not the contributor's, so it is not checked
+        self.git('update-ref', 'refs/remotes/upstream/main', self.base)
+        self.git('checkout', '-q', self.base)
+        self.commit('dev.txt', '/mnt/' + 'sdcard')   # spelled apart: this file stays clean for check-publish
+        dev = self.git('rev-parse', 'HEAD')
+        self.git('update-ref', 'refs/remotes/upstream/dev', dev)
+        self.commit('mine2.txt', 'a contributor')
+        r = self.check()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(dev, r.stdout)
+
+    def test_upstream_android_before_dev(self):
+        self.git('update-ref', 'refs/remotes/upstream/dev', 'HEAD')
+        self.git('update-ref', 'refs/remotes/upstream/android', self.base)
+        r = self.check()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(self.base, r.stdout)
+
     def test_neither(self):
         r = self.check()
         self.assertEqual(r.returncode, 1)
-        self.assertIn('neither upstream/android nor upstream/main', r.stdout)
+        self.assertIn('none of upstream/android, upstream/dev or upstream/main', r.stdout)
 
 
 if __name__ == '__main__':
