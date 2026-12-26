@@ -127,6 +127,7 @@ On Linux and macOS (x86-64 or arm64) the builder does that step itself for the g
 | FINAL FANTASY RESONANCE (`0100606026F12000`) | decodes its Unreal shader libraries (Oodle Mermaid) with `unoodle` | 73,496 of 73,496 keys on x86-64 Linux and on arm64 macOS; the shader package is the phone's byte for byte (Linux) |
 | OCTOPATH TRAVELER 0 (`01005270232F2000`) | the same | its 10,596 streams and 10,324 keys; a build from its game files was not run on a PC yet |
 | SHIN MEGAMI TENSEI V: Vengeance (`010069C01AB82000`) | reads inline Unreal pak shaders with `unoodle` | 19,746 of 19,746 keys on 1.0.3 (x86-64 Linux, 2026-11-30) |
+| DRAGON QUEST I & II HD-2D Remake (`0100D7C01F254000`) | reads its Unreal shader archives (LZ4, no Oodle) | [69,924 of 69,924 keys on 1.0.2, Windows](../../games/0100D7C01F254000/README.md#files-and-shaders) |
 | DRAGON QUEST III HD-2D Remake (`01003E601E324000`) | reads its Unreal shader archives (LZ4, no Oodle) | 47,298 of 47,298 keys |
 | Minecraft Dungeons II (`0100A7C01B792000`) | decodes its IoStore shader libraries (Oodle Leviathan) with `unoodle` | 15,826 of 15,826 keys on 1.1.3.0, arm64 macOS; needs the worker built with `-fno-strict-overflow` ([Leviathan on arm64](../../third_party/ooz/README.md#leviathan-on-arm64-macos)) |
 | LEGO 2K Drive (`0100739018020000`) | reads its Unreal shader archives (LZ4, no Oodle) | 15,885 of 15,885 keys on 1.17 with 14 DLC, arm64 macOS |
