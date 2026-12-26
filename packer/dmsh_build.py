@@ -38,7 +38,7 @@ def vertex_ab(key, code, ctl):
     # after its instructions. Keep A's constants when joining the programs.
     page = 0x100
     has_a_c1 = (c1_start == ((a_end + page - 1) & -page)
-                and b_start == c1_start + page
+                and b_start - c1_start in (page, 2 * page)   # a two-page bank too (12 of Portal Knights' 24 two-part vertex shaders; the other 12 have one page)
                 and code_end == len(code) == ((b_end + page - 1) & -page)
                 and not any(code[a_end:c1_start])
                 and not any(code[b_start:b_sph])
