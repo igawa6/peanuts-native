@@ -87,6 +87,9 @@ public final class Library {
     private static List<LibraryScanner.Title> lastTitles = new ArrayList<>();
     /** The newest scan's titles (Settings › Library › Free up space reads them) */
     static List<LibraryScanner.Title> titlesNow() { return lastTitles; }
+    private static List<LibraryWalk.Unplaced> lastUnplaced = new ArrayList<>();
+    /** The newest scan's game files without a game, and why, in a sentence or more (Home's empty library, Settings › Library › Rescan); "" when there is none */
+    static String unplacedNow() { return LibraryWalk.Unplaced.text(lastUnplaced); }
     /** Each scan for Peanuts Local's rooms (dev.peanuts.local.ScannedGames): Home shows the games the scan finds, and many of them are in no
      *  other list. Title ID upper case, the name (the title ID when the scan has none), the pack folder where there is one */
     private static void handToRooms(List<LibraryScanner.Title> titles) {
@@ -614,7 +617,8 @@ public final class Library {
         scanning = true;
         render();
         new Thread(() -> { try {
-            List<LibraryScanner.Title> t = new LibraryScanner(a).scan();
+            LibraryScanner scanner = new LibraryScanner(a);
+            List<LibraryScanner.Title> t = scanner.scan();
             // a scanned game that is ready and not in upstream's list goes into it: its card is then Banana's own
             List<Upstream.Entry> list = Upstream.games(a);
             staleGames(list, a);
@@ -626,6 +630,7 @@ public final class Library {
             // the games show as soon as the folders are read; the companion catalog (network: a slow or failing GitHub held the whole library empty for a minute)
             // follows in its own post, and only its badges wait for it
             UI.post(() -> {
+                lastUnplaced = scanner.unplaced;
                 lastTitles = t; everScanned = true;
                 handToRooms(t);
                 dev.peanuts.ctl.Ctl.libraryChanged();
@@ -1578,8 +1583,8 @@ public final class Library {
             note = PUi.add(box, PUi.small(a, "Looking in " + n + (n == 1 ? " folder…" : " folders…")), 8);
         } else if (rows.isEmpty() && pc == null) {
             List<String> dirs = PeanutsPrefs.gameDirs(a);
-            note = PUi.add(box, PUi.small(a, (dirs.size() == 1 ? "No games found in " + dirs.get(0) + ". Put NSP, NSZ, XCI, XCZ, .nup files or dump folders there"
-                    : "No games found in your " + dirs.size() + " game folders. Put NSP, NSZ, XCI, XCZ, .nup files or dump folders in one of them") + ", then Rescan (Settings › Library)."), 8);
+            String none = "No games found in " + (dirs.size() == 1 ? dirs.get(0) : "your " + dirs.size() + " game folders") + ". ", there = unplacedNow();   // files are there: why they show no game, not "put files there" (#3922)
+            note = PUi.add(box, PUi.small(a, none + (!there.isEmpty() ? there : "Put NSP, NSZ, XCI, XCZ, .nup files or dump folders " + (dirs.size() == 1 ? "there" : "in one of them") + ", then Rescan (Settings › Library).")), 8);
         }
         if (note != null && !hadNote) Motion.fadeIn(note);
         hadNote = note != null;

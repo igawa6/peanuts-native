@@ -7,6 +7,7 @@ import android.util.Log;
 
 import dev.peanuts.app.DumpLayout;
 import dev.peanuts.PeanutsPrefs;
+import dev.peanuts.ui.LibraryWalk.Unplaced;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -27,8 +28,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * The library: every game in the roots (the game folder, then the update and DLC folders; each walked two levels deep) as *.nsp, *.xci, *.nsz, *.xcz, *.nup or a dump folder
@@ -36,7 +35,7 @@ import java.util.regex.Pattern;
  * <p>
  * An NSP/XCI's titles come from the importer's probe (ImporterPort.probe: title id, application id, kind, version, name), kept in files/library-cache.json by
  * path+size+mtime+cache version so a scan reads each file once; without the importer the title ID is taken from a [16 hex digits] in the file name (common dump naming) and the kind
- * from its low bits (…000 base, …800 update, else DLC). A .nup's packages come from upstream's Nup reader, a dump's title ID from its main.npdm (Pack.titleIdOf), its
+ * from its low bits (…000 base, …800 update, else DLC; an XCI is always a base: LibraryWalk.titleIdIn). A .nup's packages come from upstream's Nup reader, a dump's title ID from its main.npdm (Pack.titleIdOf), its
  * updates from updates/&lt;version&gt;. Updates and DLC are listed under the base they name (the probe's application id; for an update without one, the title ID with
  * bit 11 cleared; for a DLC, the title ID minus 0x1000 with its low 12 bits cleared).
  * <p>
@@ -61,7 +60,6 @@ final class LibraryScanner {
      *  UNKNOWN: no profile, or the reflective read of its builds failed (never blocks Build; the sheet just has nothing extra to say) */
     enum VersionState { NOT_IN_APP, FILE_GONE, UNSUPPORTED, SUPPORTED_OTHER, RECOMMENDED, UNKNOWN }
     private static final String PROBE_CACHE_VER = "|v2";   // bump when probe output changes so older cached entries re-probe once after an update
-    private static final Pattern HEX16 = Pattern.compile("(?<![0-9A-Fa-f])([0-9A-Fa-f]{16})(?![0-9A-Fa-f])");
     private static final Set<String> EXT = new HashSet<>(Arrays.asList(".nsp", ".xci", ".nsz", ".xcz", ".nup"));   // .nsz / .xcz: compressed with nsz (issue #149)
 
     /** One title inside a file or folder: a base, an update or a DLC */
@@ -132,6 +130,11 @@ final class LibraryScanner {
     // Upstream's Add game has already identified these plaintext NSPs as usable in place.
     private final Set<String> directNsps = new HashSet<>();
 
+    /** The game files of the last scan that have no game, and why (issue #3922) */
+    List<Unplaced> unplaced = Collections.emptyList();
+    private final Map<File, List<String>> found = new LinkedHashMap<>();   // the walk's game files, each with its titles' games (application IDs)
+    private final Map<File, Unplaced> unread = new HashMap<>();   // the files probe could not read
+
     LibraryScanner(Context c) { ctx = c.getApplicationContext(); }
 
     /** The whole library, titles sorted by name (reads files and the network for names: off the main thread) */
@@ -140,7 +143,7 @@ final class LibraryScanner {
         List<Source> sources = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();   // a folder inside another of the lists (Switch and Switch/Updates): each file once
         List<Upstream.Entry> list = Upstream.games(ctx);
-        directNsps.clear();
+        directNsps.clear(); found.clear(); unread.clear();
         for (Upstream.Entry entry : list) {
             File game = new File(entry.gameDir);
             if (DumpLayout.plainNsp(game)) directNsps.add(canonical(game.getPath()));
@@ -154,6 +157,8 @@ final class LibraryScanner {
         }
         saveCache();
         Map<String, Title> titles = group(sources);
+        unplaced = Unplaced.of(found, titles.keySet(), unread);
+        for (Unplaced u : unplaced) Log.i("peanuts", "scan: no game for " + u);
         for (Title t : titles.values()) {   // a plaintext NSP builds with its own game version (BuildService.stepImport): only what it holds itself
             if (t.base == null || !t.base.plainNsp) continue;
             t.updates.removeIf(x -> !samePath(x.file.getPath(), t.base.file.getPath()));
@@ -379,7 +384,12 @@ final class LibraryScanner {
                 if (!seen.add(f.getAbsolutePath())) return;
                 String l = f.getName().toLowerCase(Locale.ROOT);
                 int dot = l.lastIndexOf('.');
-                if (dot > 0 && EXT.contains(l.substring(dot))) out.addAll(probe(f));
+                if (dot <= 0 || !EXT.contains(l.substring(dot))) return;
+                List<Source> titles = probe(f);
+                List<String> games = new ArrayList<>();
+                for (Source s : titles) games.add(s.appId);
+                found.put(f, games);
+                out.addAll(titles);
             }
         });
     }
@@ -470,7 +480,13 @@ final class LibraryScanner {
             String json = importer.probe(f.getPath());
             if (json != null) {
                 try { a = new JSONArray(json); cache.put(key, a); cacheDirty = true; } catch (org.json.JSONException e) { Log.w("peanuts", "probe " + f + ": " + e); }
-            } else Log.w("peanuts", "probe " + f + ": " + importer.lastError());
+            } else {
+                String why = importer.lastError();
+                Log.w("peanuts", "probe " + f + ": " + why);
+                unread.put(f, new Unplaced(f, Unplaced.Why.NOT_READ, why));
+            }
+        } else if (a == null) {
+            unread.put(f, importer.available() ? new Unplaced(f, Unplaced.Why.NO_KEYS, "") : new Unplaced(f, Unplaced.Why.NOT_READ, importer.lastError()));
         }
         List<Source> out = new ArrayList<>();
         if (a != null) {
@@ -487,9 +503,8 @@ final class LibraryScanner {
             }
         }
         if (out.isEmpty()) {   // no importer (or a file it could not read): the name's [title ID], its kind by the low bits
-            Matcher m = HEX16.matcher(f.getName());
-            if (m.find()) {
-                String id = m.group(1).toUpperCase(Locale.ROOT);
+            String id = LibraryWalk.titleIdIn(f.getName());
+            if (id != null) {
                 int kind = id.endsWith("000") ? BASE : id.endsWith("800") ? UPDATE : DLC;
                 out.add(new Source(f, kind, id, baseOf(id, kind), 0, "", ""));
             }

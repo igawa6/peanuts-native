@@ -1,10 +1,17 @@
 package dev.peanuts.ui;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The library's walk over one root (LibraryScanner.scan): the dump folders and the files it finds, each root walked two levels deep. A dump folder holds the
@@ -76,6 +83,24 @@ final class LibraryWalk {
         return verDir;
     }
 
+    // ---- A game file's title from its name ----
+
+    private static final Pattern HEX16 = Pattern.compile("(?<![0-9A-Fa-f])([0-9A-Fa-f]{16})(?![0-9A-Fa-f])");
+
+    /**
+     * The title ID in a game file's name ([16 hex digits], common dump naming), for a file whose own titles were not read; null without one. A game card
+     * (.xci, .xcz) always holds the game itself, so its name gives the application's ID, also when it carries its update's or a DLC's (GitHub issue #3922:
+     * "… [01007EF00011E800][v0].xci", which was taken for an update, and the game was missing with its update and DLC). Applications' IDs are 0x2000 apart:
+     * the update's is 0x800 above, the DLC's start 0x1000 above
+     */
+    static String titleIdIn(String fileName) {
+        Matcher m = HEX16.matcher(fileName);
+        if (!m.find()) return null;
+        String l = fileName.toLowerCase(Locale.ROOT);
+        long id = Long.parseUnsignedLong(m.group(1), 16);
+        return String.format(Locale.ROOT, "%016X", l.endsWith(".xci") || l.endsWith(".xcz") ? id & ~0x1FFFL : id);
+    }
+
     // ---- A dump folder's version from its code (GitHub issue #370) ----
 
     /**
@@ -111,5 +136,67 @@ final class LibraryWalk {
             if (m != null && m.length() >= 32 && mainId.startsWith(m.toLowerCase(Locale.ROOT))) return b.getKey();
         }
         return -1;
+    }
+
+    // ---- A game file the scan has no game for ----
+
+    /**
+     * A game file the library's scan found and could not give a game (LibraryScanner.scan), with what the scan knows of why: Home's empty library and Settings ›
+     * Library › Rescan say it (GitHub issue #3922). Before, such a file was left out without a word, and Home asked for the files that were there. Plain Java
+     * (no android.*) so tests/test_library_unplaced.py runs it on the JVM.
+     */
+    static final class Unplaced {
+        enum Why {
+            /** The player's keys are not loaded (none in the app, or refused), so the importer did not read the file, and by its name it has no game either */
+            NO_KEYS,
+            /** The importer, or the .nup reader, refused the file ({@link #error}: the importer's message) or found no title in it */
+            NOT_READ,
+            /** An update or DLC that was read, and no base game of it */
+            NO_BASE
+        }
+
+        final File file;
+        final Why why;
+        /** The importer's message without the file's path, "" when there is none */
+        final String error;
+
+        Unplaced(File file, Why why, String error) {
+            String e = error == null ? "" : error.replace(file.getPath(), file.getName());
+            this.file = file; this.why = why; this.error = e.startsWith(file.getName() + ": ") ? e.substring(file.getName().length() + 2) : e;
+        }
+
+        /**
+         * The files that belong to no game the scan lists. found: each file with the games (application title IDs) of the titles in it; games: the title IDs listed;
+         * unread: the files whose titles were not read, with the reason. A file that was not read can still have its game, by the title ID in its name
+         */
+        static List<Unplaced> of(Map<File, ? extends Collection<String>> found, Collection<String> games, Map<File, Unplaced> unread) {
+            List<Unplaced> out = new ArrayList<>();
+            for (Map.Entry<File, ? extends Collection<String>> f : found.entrySet()) {
+                if (!Collections.disjoint(f.getValue(), games)) continue;
+                Unplaced u = unread.get(f.getKey());
+                out.add(u != null ? u : new Unplaced(f.getKey(), f.getValue().isEmpty() ? Why.NOT_READ : Why.NO_BASE, ""));
+            }
+            return out;
+        }
+
+        /** One sentence for each reason, with the first file's name and how many more there are; "" when every file has its game */
+        static String text(List<Unplaced> all) {
+            List<String> out = new ArrayList<>();
+            for (Why w : Why.values()) {
+                Unplaced first = null;
+                int more = -1;
+                for (Unplaced u : all) if (u.why == w) { if (first == null) first = u; more++; }
+                if (first == null) continue;
+                String files = first.file.getName() + (first.error.isEmpty() ? "" : " (" + first.error + ")") + (more == 0 ? "" : " and " + more + (more == 1 ? " more file" : " more files"));
+                switch (w) {
+                    case NO_KEYS: out.add("Your keys are not loaded, so the app cannot read " + files + ". Pick your keys in Settings › Console › Keys."); break;
+                    case NOT_READ: out.add("The app cannot read " + files + "."); break;
+                    default: out.add("No base game in your folders for " + files + ".");
+                }
+            }
+            return String.join(" ", out);
+        }
+
+        @Override public String toString() { return file + ": " + why + (error.isEmpty() ? "" : ", " + error); }
     }
 }
