@@ -393,6 +393,8 @@ public final class MainActivity extends Activity {
         perf.addView(new Ui.Setting(this, "⚡", "Optimize for TECNO Pova 7 5G", v -> pova7Preset())
                 .value("Apply balanced Mali-G615 settings: 0.75x render scale, SGSR 1 upscaling and 60 FPS target. Per-game overrides stay unchanged.")
                 .chevron(this).view);
+        perf.addView(new Ui.Setting(this, "🎚️", "Performance profiles", v -> performanceProfiles()).chevron(this)
+                .value("Quick global presets for lower GPU load, balanced play or native-resolution quality.").view);
         perf.addView(new Ui.Setting(this, "📊", "Stutter Analyzer", v -> FrameAnalyzer.show(this)).chevron(this)
                 .value("Frame time, GPU time, FPS and stutter samples from the latest game session.").view);
         perf.addView(new Ui.Setting(this, "🌡️", "Thermal monitor", v -> PerformanceMonitor.show(this)).chevron(this)
@@ -1796,6 +1798,28 @@ public final class MainActivity extends Activity {
                     d.dismiss();
                 })
                 .setNegativeButton("Cancel", null).show();
+    }
+
+    /** Applies a global profile; per-game overrides remain untouched. */
+    private void performanceProfiles() {
+        String[] labels = {"Performance · 0.5x · SGSR 1 · 60 FPS", "Balanced · 0.75x · SGSR 1 · 60 FPS", "Quality · 1x · Native · 60 FPS"};
+        new dev.peanuts.ui.Sheet(this).setTitle("Performance profiles")
+                .setMessage("Choose a global starting profile for games without their own overrides. Render scale takes effect the next time a game starts. These are targets, not guaranteed frame rates.")
+                .setSingleChoiceItems(labels, -1, (d, w) -> {
+                    if (w == 0) {
+                        ResScale.global(this, 2); // 0.5x
+                        GameUpscaler.modeDefault(this, GameUpscaler.MODE_DEFAULT); // SGSR 1
+                    } else if (w == 1) {
+                        ResScale.global(this, 3); // 0.75x
+                        GameUpscaler.modeDefault(this, GameUpscaler.MODE_DEFAULT); // SGSR 1
+                    } else {
+                        ResScale.global(this, 4); // 1x
+                        GameUpscaler.modeDefault(this, GameUpscaler.MODE_NATIVE);
+                    }
+                    Prefs.fpsCap(this, 60);
+                    refreshSettings();
+                    d.dismiss();
+                }).setNegativeButton("Cancel", null).show();
     }
 
     /** Game resolution: the window size the host gives the game (DM_WINDOW_SIZE), from the next start */
