@@ -284,6 +284,7 @@ uint64_t vks_bytes_nolock(void);
 int vka_addr(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off, VkDeviceAddress *bda);   // 1 = [addr, addr + len) lies in one placed segment
 int vka_mem_release(uintptr_t lo, uintptr_t hi);    // the host gives [lo, hi) back: segments there stay with the range noted as holes (vka_holes.h) until their pools are finalized, after any give-back already running there ends; 0 = the host releases the range itself
 uint64_t vka_addr_run(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off);   // bytes from addr (at most len) in the segment that holds addr, 0 = none
+int vka_pool_need_nowait(const void *addr, uint64_t len, const char *why);   // nvn_gpu.h gpb_pool_need while a submission is recorded: never waits for a give-back; 0 = not now, ask again
 // GPU-only lookups also resolve NVN virtual pools; their virtual addresses are still inaccessible to the CPU.
 uint64_t vka_gpu_addr_run(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off);
 int vka_gpu_addr(uint64_t addr, uint64_t len, VkBuffer *buf, VkDeviceSize *off);
@@ -342,6 +343,7 @@ typedef struct vka_img {
     // stamp = the dirty-page generation taken before the last upload, span = the tracked pool range that holds the storage
     int track, wb_pending; uint64_t stamp; const void *span;
     uint32_t tiled_wb_levels;   // render-written mips pending block-linear write-back
+    uint8_t wb_asked, wb_later;   // their storage was asked to be placed memory; it cannot be placed now, so they wait for the next submission (vka_tex_sync.c tiled_wb_place_locked)
     uint64_t wb_fence;       // the fence of the submission that holds the last copy of its GPU content back into its storage (vka_tex_writeback; 0: none): vka_wbfollow.h
     int wbf_waiting;         // the prepare's last scan found it waiting for that copy-back; a scan that only runs for waiting images visits just these (wbf_visit)
     int wt;                  // the game writes it through WriteTexels (vka_tex_sync.c gpb_tex_write_region): never tracked again

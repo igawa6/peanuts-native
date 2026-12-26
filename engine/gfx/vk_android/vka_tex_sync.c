@@ -226,12 +226,35 @@ int vka_tex_b2t_mirror(VkCommandBuffer cb, const vka_img *im, const tex_t *t, un
                                    im->d.format, level, layer, (void *)t->mem, (unsigned long long)base, (unsigned long long)bytes);
     return 1;
 }
+// The storage of the block-linear textures queued here becomes placed memory, where it is not yet. A pool is placed when the GPU is given an address in it (vka_mem.c "Pools"),
+// and a pass into a block-linear texture gives none: it draws into the host's image, and the storage is only what the write-back writes. In a pool with nothing else for the GPU
+// it was never placed, and the CPU read what it held before the pass (Tomodachi Life makes a pool for each texture: its face paint was saved as a black square, issue #286).
+// Asked for here and not when the texture is made: only an image that is tracked and was drawn into needs it, so the pools of all other render targets stay as they are.
+// Once an image, so that a storage that cannot be placed is not tried at each submission. Caller holds g_tmu, let go around the ask (placing may take it: vka_mem.c join_cap);
+// an image dropped meanwhile has left g_wb (wb_cancel_locked), whatever its references were (vka_tex_drop_pool)
+static void tiled_wb_place_locked(void) {
+    for (int i = 0; i < g_nwb; i++) {
+        vka_img *im = g_wb[i];
+        if (!im || !im->tiled_wb_levels) continue;
+        im->wb_later = 0;
+        if (im->wb_asked || !tiled_wb_kind(im) || !tiled_wb_pipeline() || im->L.size > V.props.limits.maxStorageBufferRange
+            || vka_addr((uintptr_t)im->mem, im->L.size, NULL, NULL, NULL)) continue;
+        const uint8_t *mem = im->mem; uint64_t size = im->L.size;
+        im->wb_asked = 1;
+        pthread_mutex_unlock(&g_tmu);
+        int done = vka_pool_need_nowait(mem, size, "the storage of a rendered block-linear texture");
+        pthread_mutex_lock(&g_tmu);
+        if (!done && g_wb[i] == im) { im->wb_asked = 0; im->wb_later = 1; }
+    }
+}
 void vka_tex_writeback(VkCommandBuffer cb) {
     pthread_mutex_lock(&g_tmu);
-    int any = 0;
+    int any = 0, later = 0;
+    tiled_wb_place_locked();
     for (int i = 0; i < g_nwb; i++) {
         vka_img *im = g_wb[i];
         if (!im) continue;   // cancelled (wb_cancel_locked); block-linear mips are packed by tiled_wb_record
+        if (im->tiled_wb_levels && im->wb_later) { g_wb[later++] = im; continue; }   // its storage cannot be placed now: written back with the next submission
         im->wb_pending = 0;
         if (im->tiled_wb_levels) {
             if (tiled_wb_record(cb, im, im->tiled_wb_levels)) any = 0;   // its compute pass wrote guest storage: a later linear copy-back takes its own barrier
@@ -266,7 +289,7 @@ void vka_tex_writeback(VkCommandBuffer cb) {
         static _Atomic int n; if (atomic_fetch_add(&n, 1) < 4) VLOG("linear texture serial %llu %ux%u format %#x: the GPU's content copied back into its storage", (unsigned long long)im->serial, im->w, h, im->d.format);
         unref_locked(im);
     }
-    g_nwb = 0;
+    g_nwb = later;
     pthread_mutex_unlock(&g_tmu);
 }
 // Texture follow's counters (vka_texfollow.h VKA_TF_*), cumulative: the frame table's @tf_* columns (nvn_present.c) and the line below
