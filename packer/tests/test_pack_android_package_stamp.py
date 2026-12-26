@@ -63,6 +63,8 @@ class PackageStamp(unittest.TestCase):
 
     def test_an_unstamped_library_with_a_newer_package_file_is_not(self):
         write(self.pkg / 'pkg' / 'b.bin', b'shader b')   # written now, after the library
+        # and dated after it: Linux stamps a file's time from a clock that moves once a tick (a few ms), so two writes in a row usually get the same time
+        after = (self.lib / pack_android.VK_LIB).stat().st_mtime_ns + 1_000_000_000; os.utime(self.pkg / 'pkg' / 'b.bin', ns=(after, after))
         self.assertFalse(pack_android.package_current(self.lib, self.pkg))
         self.assertFalse(pack_android.package_stamp(self.lib).exists())
 
