@@ -83,6 +83,8 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_nvn_shpcache
 # #807, empty-pool command memory grants
 	$(B)/t_nvn_cmdarena
+# command memory added at the last list's END keeps it
+	$(B)/t_nvn_endkeep
 # program keys by serial
 	$(B)/t_nvn_progkeys
 # A BindProgram record's own copy of the program and its keys (nvn_progsnap.h)
@@ -616,6 +618,10 @@ run: $(B)/t_nvn_shpcache
 $(B)/t_nvn_cmdarena: t_nvn_cmdarena.c ../../gfx/nvn/nvn_cmdarena.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_nvn_cmdarena.c
 run: $(B)/t_nvn_cmdarena
+# command memory added at the END of the last list starts after it (nvn_endkeep.h; nvn_cmdmem.c cmd_end_kept, Pokémon Mystery Dungeon: Rescue Team DX's hail)
+$(B)/t_nvn_endkeep: t_nvn_endkeep.c ../../gfx/nvn/nvn_endkeep.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_nvn_endkeep.c
+run: $(B)/t_nvn_endkeep
 # a program's stage keys found by its serial, so a copy of the program object finds them (nvn_progkeys.h; nvn_program.c "Programs")
 $(B)/t_nvn_progkeys: t_nvn_progkeys.c ../../gfx/nvn/nvn_progkeys.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_nvn_progkeys.c
