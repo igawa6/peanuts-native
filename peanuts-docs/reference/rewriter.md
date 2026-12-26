@@ -337,6 +337,14 @@ To enroll a cut for any game's own module:
 - **Found on:** [FINAL FANTASY RESONANCE](../../games/0100606026F12000/README.md) 1.0.1 `main`; also [Octopath Traveler 0](../../games/01005270232F2000/README.md), [DRAGON QUEST XI S: Echoes of an Elusive Age – Definitive Edition](../../games/01006C300E9F0000/README.md), [DRAGON QUEST VII Reimagined](../../games/0100A9D01C446000/README.md).
 - **Check:** DRAGON QUEST VII Reimagined's `main` came out byte-identical to its rewrite by the previous `patch_nso.py`. FINAL FANTASY RESONANCE's came out the same as with `b` counted up to 1 MB (3 and 136 pieces), and DRAGON QUEST XI S's (292 pieces) and Octopath Traveler 0's the same as with 1 MB pieces and `b` within 256 KB (75 pieces for DQ XI S), so the analysis does not depend on where the cuts fall.
 
+### A long stretch with no place to cut ended a rewrite worker (Android)
+
+- **Symptom:** the build stops at the rewrite of `main`, the same on every Retry and with gigabytes of memory free: "a rewrite worker failed: a rewrite worker ended without its results (0 bytes)". The phone's crash log has `Scudo ERROR: internal map failure (error desc=Out of memory)` under `cs_disasm`, or a null pointer in `AArch64_get_insn_id`.
+- **Cause:** `pieces` cuts only after a `ret` / `br` / `b` that no branch crosses. Ghost Trick's `main` has 2.87 MB without such a place (`main+0x100aa38` to `+0x12c8ac8`), and `disasm_fn` decoded all its 718,884 instructions in one call with details, a block of 1.9 KB for each. Android's allocator failed after about 647,430 of them, at the same place on two tries and with 10 GB of memory free, so the limit is not the memory (probably the number of mappings a process may have; not measured). Capstone does not check for that, which is the null pointer.
+- **Fix:** `disasm_fn` decodes 16 KB at a time without details and keeps the address, the word, the mnemonic and the operand text (`Insn`); the operands and register lists are asked of capstone for one instruction at a time, where a rule reads them. `in_forks` also says how a worker ended: `killed by signal 6` (the allocator's abort) or `11` (a bad pointer) is a crash, `9` usually Android ending the process for memory.
+- **Found on:** [Ghost Trick: Phantom Detective](../../games/010029B018432000/README.md) 1.0.0 on 0.2.3, from a player's log. Applies to every module with a long stretch of such code.
+- **Check:** `tests/test_rewrite_decode.py`; `tests/test_rewrite_forks.py` for the message. A synthetic module with a compiled function of 643 KB and no cut (997 windows, 47 `br x18` tables) is rewritten byte for byte as before, at a peak of 127 MB instead of 976 MB on a Mac. Not run with the game's files or on a phone.
+
 ### Disassembly goes on after undecodable words
 
 - **Symptom:** `KeyError` at `site_br` for a `br x18` that is an ordinary byte jump table.
