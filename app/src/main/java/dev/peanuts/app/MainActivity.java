@@ -385,8 +385,13 @@ public final class MainActivity extends Activity {
         resRow = new Ui.Setting(this, "🖼️", "Resolution", v -> gameRes()).chevron(this);
         perf.addView(resRow.view);
         if (!Profile.anyResolution()) resRow.view.setVisibility(View.GONE);   // no game of this APK has a window_fn or graphics_scale lever: the default would do nothing
-        capRow = new Ui.Setting(this, "⏱️", "Frame rate cap", v -> fpsCap()).chevron(this);
+        capRow = new Ui.Setting(this, "⏱️", "Stable FPS · global default", v -> fpsCap()).chevron(this);
         perf.addView(capRow.view);
+        boolean povaMode = "1".equals(AdvancedSettings.own(this, "DM_VK_PSO_SLOTS", null));
+        perf.addView(new Ui.Setting(this, "🚀", "Pova 7 Vulkan mode", null)
+                .toggle(this, povaMode, (b, on) -> AdvancedSettings.set(this, "DM_VK_PSO_SLOTS", null, on ? "1" : null))
+                .value("Limits concurrent pipeline compilation; shader warming may take longer. Takes effect on next game start.")
+                .view);
         perf.addView(ScreenMode.defaultRow(this).view);   // Console mode's default for every game
         perf.addView(ResScale.defaultRow(this).view);   // Resolution scale's default for every game
         perf.addView(new Ui.Setting(this, "🚀", "Use fast cores", null).toggle(this, Prefs.pinThreads(this), (b, on) -> Prefs.pinThreadsDefault(this, on))
