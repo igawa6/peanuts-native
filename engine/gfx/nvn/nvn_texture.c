@@ -345,6 +345,23 @@ NVN(nvnTextureGetTarget, NVNtextureTarget, const NVNtexture *t) { return (NVNtex
 NVN(nvnTextureSetDebugLabel, void, NVNtexture *t, const char *s) { (void)t; (void)s; }
 NVN(nvnTextureViewGetLevels, NVNboolean, const NVNtextureView *v, int *base, int *n) { const view_t *w = (const view_t *)v; *base = w->base_level; *n = w->nlevels; return w->set_levels; }
 NVN(nvnTextureViewGetTarget, NVNboolean, const NVNtextureView *v, NVNtextureTarget *t) { const view_t *w = (const view_t *)v; *t = (NVNtextureTarget)w->target; return w->set_target; }
+static unsigned view_swz(const view_t *v, int i) { return v->set_swizzle ? v->swz[i] : 2u + (unsigned)i; }   // the channel mapping: identity R G B A when TextureViewSetSwizzle was not called
+// Two views are the same when every override they carry is the same and their channel mappings match: an unset mapping counts
+// as (R, G, B, A), as nvnTextureCompare counts it (tex_swz). A view names no texture of its own (nvnTextureGetViewOffset takes
+// the texture separately), so only the view's fields are compared. An unset format / target / level / layer means "the texture's"
+// and cannot be known to equal an explicit override here: their set flags must match too. _rsv is padding.
+NVN(nvnTextureViewCompare, NVNboolean, const NVNtextureView *a, const NVNtextureView *b) {
+    const view_t *x = (const view_t *)a, *y = (const view_t *)b;
+    if (x->set_levels != y->set_levels || x->set_layers != y->set_layers || x->set_format != y->set_format
+        || x->set_target != y->set_target || x->set_dsmode != y->set_dsmode) return 0;
+    if (x->set_levels && (x->base_level != y->base_level || x->nlevels != y->nlevels)) return 0;
+    if (x->set_layers && (x->min_layer != y->min_layer || x->nlayers != y->nlayers)) return 0;
+    if (x->set_format && x->format != y->format) return 0;
+    if (x->set_target && x->target != y->target) return 0;
+    if (x->set_dsmode && x->dsmode != y->dsmode) return 0;
+    for (int i = 0; i < 4; i++) if (view_swz(x, i) != view_swz(y, i)) return 0;
+    return 1;
+}
 NVN(nvnTextureViewSetDepthStencilMode, void, NVNtextureView *v, NVNtextureDepthStencilMode m) { VW(v)->set_dsmode = 1; VW(v)->dsmode = (uint8_t)m; }   // STENCIL: the replay binds a stencil-only view (tex_by_id)
 NVN(nvnTextureViewSetSwizzle, void, NVNtextureView *v, NVNtextureSwizzle r, NVNtextureSwizzle g, NVNtextureSwizzle bl, NVNtextureSwizzle a) {
     view_t *w = VW(v); w->set_swizzle = 1; w->swz[0] = (uint8_t)r; w->swz[1] = (uint8_t)g; w->swz[2] = (uint8_t)bl; w->swz[3] = (uint8_t)a;

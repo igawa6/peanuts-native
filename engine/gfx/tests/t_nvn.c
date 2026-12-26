@@ -309,6 +309,43 @@ int main(void) {
         P(nvnTextureFinalize)(&original); P(nvnTextureFinalize)(&replacement);
     }
 
+    // A texture view names no texture of its own: the compare is over its overrides, and an unset
+    // channel mapping counts as identity, as TextureCompare counts it (nvnTextureCompare, tex_swz).
+    {
+        NVNtextureView a = {0}, b = {0};
+        P(nvnTextureViewSetDefaults)(&a); P(nvnTextureViewSetDefaults)(&b);
+        EXPECT("TextureViewCompare defaults", 1, P(nvnTextureViewCompare)(&a, &b));
+        P(nvnTextureViewSetSwizzle)(&b, 2, 3, 4, 5);
+        EXPECT("TextureViewCompare implicit/explicit identity", 1, P(nvnTextureViewCompare)(&a, &b));
+        P(nvnTextureViewSetDefaults)(&a); P(nvnTextureViewSetDefaults)(&b);
+        P(nvnTextureViewSetFormat)(&a, NVN_FORMAT_R8); P(nvnTextureViewSetFormat)(&b, NVN_FORMAT_R8);
+        P(nvnTextureViewSetSwizzle)(&a, 2, 3, 4, 5); P(nvnTextureViewSetSwizzle)(&b, 1, 1, 1, 2);
+        EXPECT("TextureViewCompare A8 channel replacement", 0, P(nvnTextureViewCompare)(&a, &b));
+        EXPECT("TextureViewCompare channel replacement symmetric", 0, P(nvnTextureViewCompare)(&b, &a));
+        P(nvnTextureViewSetDefaults)(&a); P(nvnTextureViewSetDefaults)(&b);
+        P(nvnTextureViewSetLevels)(&a, 0, 1); P(nvnTextureViewSetLevels)(&b, 1, 2);
+        EXPECT("TextureViewCompare different levels", 0, P(nvnTextureViewCompare)(&a, &b));
+        EXPECT("TextureViewCompare different levels symmetric", 0, P(nvnTextureViewCompare)(&b, &a));
+        P(nvnTextureViewSetDefaults)(&a); P(nvnTextureViewSetDefaults)(&b);
+        P(nvnTextureViewSetLayers)(&a, 0, 1); P(nvnTextureViewSetLayers)(&b, 1, 2);
+        EXPECT("TextureViewCompare different layers", 0, P(nvnTextureViewCompare)(&a, &b));
+        P(nvnTextureViewSetDefaults)(&a); P(nvnTextureViewSetDefaults)(&b);
+        P(nvnTextureViewSetFormat)(&a, NVN_FORMAT_R8); P(nvnTextureViewSetFormat)(&b, NVN_FORMAT_RGB10A2);
+        EXPECT("TextureViewCompare different format", 0, P(nvnTextureViewCompare)(&a, &b));
+        P(nvnTextureViewSetDefaults)(&a); P(nvnTextureViewSetDefaults)(&b);
+        P(nvnTextureViewSetTarget)(&a, NVN_TEXTURE_TARGET_2D); P(nvnTextureViewSetTarget)(&b, NVN_TEXTURE_TARGET_2D_ARRAY);
+        EXPECT("TextureViewCompare different target", 0, P(nvnTextureViewCompare)(&a, &b));
+        P(nvnTextureViewSetDefaults)(&a); P(nvnTextureViewSetDefaults)(&b);
+        P(nvnTextureViewSetDepthStencilMode)(&a, NVN_TEXTURE_DEPTH_STENCIL_MODE_DEPTH);
+        P(nvnTextureViewSetDepthStencilMode)(&b, NVN_TEXTURE_DEPTH_STENCIL_MODE_STENCIL);
+        EXPECT("TextureViewCompare different depth-stencil mode", 0, P(nvnTextureViewCompare)(&a, &b));
+        P(nvnTextureViewSetDefaults)(&a); P(nvnTextureViewSetDefaults)(&b);
+        P(nvnTextureViewSetFormat)(&a, NVN_FORMAT_RGB10A2); P(nvnTextureViewSetSwizzle)(&a, 2, 3, 4, 0);
+        P(nvnTextureViewSetFormat)(&b, NVN_FORMAT_RGB10A2); P(nvnTextureViewSetSwizzle)(&b, 2, 3, 4, 1);
+        EXPECT("TextureViewCompare capture alpha zero/one", 0, P(nvnTextureViewCompare)(&a, &b));
+        EXPECT("TextureViewCompare same capture descriptor", 1, P(nvnTextureViewCompare)(&a, &a));
+    }
+
     // Flushed ranges (nvn_flushed): a texture's storage flushed before its first use is filled from memory (tex_init_fill). Spans merge when they overlap or touch, and go with their pool
     {
         P(nvnMemoryPoolFlushMappedRange)(&pool, 0x1000, 0x100);
