@@ -225,6 +225,9 @@ final class Prepare {
             if (pack != null && !Boolean.TRUE.equals(Upstream.get(pack, "simulated")) && id.equals(Upstream.str(Upstream.get(pack, "titleId")))) {
                 String blocking = Upstream.packBlocking(c, pack, dumpR);
                 String shaders = Upstream.packShaders(packDir, id);
+                // ...or when the game file holds an add-on the pack was made without (its .nup was replaced outside the app, so no import marked the pack): the
+                // shaders and the pack are made again, which gives it the add-on's row (#2157)
+                if (shaders == null) shaders = Upstream.packAddons(pack, dumpR);
                 // The code is redone when it cannot be started (blocking) and also when it is another rewriter's: an app update with a changed rewriter or
                 // profile patch (PackCheck.code, the check Home's own Prepare makes: Metroid Dread's 60 fps patch never reached a pack built before it, 2026-11-14)
                 // ...and when main was rewritten before the rewriter kept the file's own bytes of what it changed (main.orig.bin, which a companion package's
@@ -448,6 +451,7 @@ final class Prepare {
         try {
             Object pack = Upstream.packRead(packDir);
             return pack != null && Upstream.packBlocking(c, pack, dump) == null && !Boolean.FALSE.equals(Upstream.packCode(c, pack, dump)) && Upstream.packShaders(packDir, id) == null && !needsShaderRepair(packDir, id)
+                    && Upstream.packAddons(pack, dump) == null   // nor one made without an add-on the .nup has now: the game would not see it
                     && !Kits.asks(Kits.fix(c, id, packDir))   // a newer build kit that changes a step: not current
                     && GenericProfile.fresh(c, id, packDir);   // nor one whose own profile is another app version's: the pack step makes it new
         } catch (ReflectiveOperationException | RuntimeException e) { return true; }   // cannot judge: as before
