@@ -1,0 +1,7 @@
+# Android: fresh save, no presses: the boot through the logos to the title screen. Frames from two runs with a save on an Odin 2 Portal
+# (Turnip 27.0.0-R2 and the system driver 512.676, 2026-12-14): ~830 at 20 s, ~3100 at 59 s; the reach keeps about half of that.
+android_save	new
+android_secs	75
+android_reach	1500@60
+android_window	45	15
+android_shots	30,60
