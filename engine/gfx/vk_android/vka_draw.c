@@ -97,6 +97,7 @@ static void ds_forget(void);   // (below)
 static void drv_memo_reset(void);
 static void rp_miss_reset(void);   // g_miss_n, below: a submission's draws start the render-area miss count again
 static void tbc_reset(void);   // (below)
+static void qm_reset(void); static int g_quad_share;   // quad lists (below)
 static int g_tbs_on; static uint64_t g_tbs_sub = 1;   // static texel buffers (tbuf_static): DM_VK_TBUF_STATIC as this submission read it, and the submissions recorded with it on
 void vka_draw_sub_begin(VkCommandBuffer cb, unsigned slot) {
     g_cb = cb; g_slot = slot % NSLOT; vka_dyn_invalidate();
@@ -107,6 +108,7 @@ void vka_draw_sub_begin(VkCommandBuffer cb, unsigned slot) {
     if ((g_tbs_on = VKA_ENV("DM_VK_TBUF_STATIC", 1) != 0)) g_tbs_sub++;   // static texel buffers look at each range once a submission (tbuf_static); live, from this submission
     g_prof_all = VKA_ENV("DM_VK_PROF", 0) != 0; g_prof = g_prof_all; g_prof_every = VKA_ENV("DM_VK_PACE_LOG", 5000) > 0 ? VKA_ENV("DM_VK_PACE_PROF", 16) : 0; g_dyn_filter = VKA_ENV("DM_VK_DYN_FILTER", !V.qcom_old); g_pass_keep = VKA_ENV("DM_VK_PASS_KEEP", 1); g_vb_filter = VKA_ENV("DM_VK_VB_FILTER", 1); g_inst_on = VKA_ENV("DM_VK_INSTANCE", 0);   // live: from this submission; !V.qcom_old
     g_vin_skip = VKA_ENV("DM_VK_VIN_SKIP", 1);
+    g_quad_share = VKA_ENV("DM_VK_QUAD_SHARE", 1); qm_reset();   // live, from this submission; the last submission's expansions go with its fence
     g_vattr_clear = VKA_ENV("DM_VK_VATTR_CLEAR", 1);
     for (int i = 0; i < g_ndp[g_slot]; i++) vk.vkResetDescriptorPool(V.dev, g_dp[g_slot][i], 0);   // the slot's last submission is done (gpb_sub_begin waited for it)
     g_cur_dp[g_slot] = 0;
@@ -2480,6 +2482,53 @@ static void ib_bind(VkBuffer b, VkDeviceSize o, VkDeviceSize size, VkIndexType t
     else vk.vkCmdBindIndexBuffer2KHR(g_cb, b, o, size, t);
     IB.valid = 1; IB.b = b; IB.o = o; IB.size = size; IB.t = t;
 }
+// Quad lists (and line loops) are drawn with indices made on the host. Each such draw used to write its own copy into the submission's scratch memory, which lives until the
+// submission's fence: Mario Golf: Super Rush's Speed Golf course load records one submission of ~160,000 quad lists of 4,096 indices, 24 KB each, and scratch reached
+// 2.5-2.8 GiB (a device with 8 GB ran out: "scratch block ... not allocated", the load hung). Almost every one of them repeats the same indices. DM_VK_QUAD_SHARE (live,
+// default 1; 0: a copy per draw as before):
+// - a quad list without indices, or with indices v, v + 1, v + 2, ..., reads one index buffer of the pattern made once (quad_ib), with its first vertex as the vertex offset;
+// - an indexed quad list whose indices equal those of a list this submission already expanded binds that expansion again (QM: the slot keeps the source indices, a host
+//   copy, and they are compared in full, never by the hash alone; the scratch copy is not read back, as host-visible memory can be uncached).
+#define QIB_QUADS 262144u   // the shared buffer: 6 MiB; a longer list takes the per-draw path
+static VkBuffer quad_ib(uint32_t quads) {
+    static VkBuffer buf; static VkDeviceMemory mem; static int failed; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    if (quads > QIB_QUADS) return VK_NULL_HANDLE;
+    VkBuffer b = __atomic_load_n(&buf, __ATOMIC_ACQUIRE);
+    if (b || __atomic_load_n(&failed, __ATOMIC_RELAXED)) return b;
+    pthread_mutex_lock(&mu);
+    if (!buf && !failed) {
+        VkDeviceSize n = (VkDeviceSize)QIB_QUADS * 6 * 4; void *p = NULL; b = VK_NULL_HANDLE;
+        VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = n, .usage = VK_BUFFER_USAGE_INDEX_BUFFER_BIT};
+        if (vk.vkCreateBuffer(V.dev, &bi, NULL, &b) == VK_SUCCESS) {
+            VkMemoryRequirements mr; vk.vkGetBufferMemoryRequirements(V.dev, b, &mr);
+            uint32_t t = vka_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 0);
+            VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = t};
+            if (t != UINT32_MAX && vk.vkAllocateMemory(V.dev, &ai, NULL, &mem) == VK_SUCCESS && vk.vkBindBufferMemory(V.dev, b, mem, 0) == VK_SUCCESS
+                && vk.vkMapMemory(V.dev, mem, 0, VK_WHOLE_SIZE, 0, &p) == VK_SUCCESS) {
+                vkdi_quad_fill(p, 0, QIB_QUADS);
+                vk.vkUnmapMemory(V.dev, mem);
+                __atomic_store_n(&buf, b, __ATOMIC_RELEASE);
+                VLOG("quad lists: one shared index buffer of %u quads (%llu KiB) for the lists drawn without indices or with consecutive ones (DM_VK_QUAD_SHARE)", QIB_QUADS, (unsigned long long)(n >> 10));
+            } else { if (mem) vk.vkFreeMemory(V.dev, mem, NULL); mem = VK_NULL_HANDLE; vk.vkDestroyBuffer(V.dev, b, NULL); b = VK_NULL_HANDLE; }
+        }
+        if (!buf) { __atomic_store_n(&failed, 1, __ATOMIC_RELAXED); VRED("quad lists: the shared index buffer was not made; each list's indices go to scratch memory"); }
+    }
+    b = buf;
+    pthread_mutex_unlock(&mu);
+    return b;
+}
+// The indexed quad lists this submission expanded (recording thread; emptied at each submission, whose scratch spans go with its fence): a slot per hash of the indices,
+// holding their host copy (at most QM_N lists, 16 KB for one of 4,096 indices) and their expansion's span
+#define QM_N 4096u
+static struct { uint64_t h; uint32_t count; uint32_t *src; VkBuffer buf; VkDeviceSize off; } QM[QM_N];
+static unsigned g_qm_used; static int g_quad_share = 1;
+static void qm_reset(void) { if (g_qm_used) for (unsigned i = 0; i < QM_N; i++) { free(QM[i].src); QM[i].src = NULL; } g_qm_used = 0; }
+static uint64_t g_quad_n[3];   // lists drawn from the shared buffer, from an earlier expansion, from a new one (the log line at powers of two)
+static void quad_note(int k) {
+    uint64_t t = ++g_quad_n[k] + g_quad_n[(k + 1) % 3] + g_quad_n[(k + 2) % 3];
+    if (t >= 1024 && !(t & (t - 1))) VLOG("quad lists: %llu drawn from the shared indices, %llu from an earlier expansion in their submission, %llu expanded (DM_VK_QUAD_SHARE)",
+                                          (unsigned long long)g_quad_n[0], (unsigned long long)g_quad_n[1], (unsigned long long)g_quad_n[2]);
+}
 static void inst_reset(void);
 static void fbl_pass_begin(void) { DY.fbl = ~0u; }   // feedback loops: emitted again at the pass's first draw
 // Qualcomm's driver (512.676.53, Adreno 740) does not carry the depth / stencil dynamic state into a new render pass (vkCmdBeginRendering):
@@ -3602,6 +3651,25 @@ DRAW_STEP void draw_emit(draw_st *c) {
         uint32_t nout = vkdi_expanded_count(expand, count);   // bounded draw ranges
         if (!nout) { if (expand == 1 && count < 4) return; SKIP("expanded draw of %u elements exceeds the Vulkan index count", count); }
         if (di && !(src = read_indices(di->ibuf, di->itype, count))) SKIP("indices at %#llx are not readable: the draw is skipped", (unsigned long long)di->ibuf);
+        // A quad list from the shared pattern (DM_VK_QUAD_SHARE, above): no indices, or consecutive ones, and a first vertex that fits the vertex offset
+        int64_t qv = !g_quad_share || expand != 1 ? INT64_MIN : !src ? (int64_t)(dw ? dw->first : 0) : vkdi_quad_run(src, count) ? (int64_t)di->base_vertex + src[0] : INT64_MIN;
+        VkBuffer qb = qv >= INT32_MIN && qv <= INT32_MAX ? quad_ib(count / 4) : VK_NULL_HANDLE;
+        uint64_t qh = 0; int qi = -1;
+        if (!qb && g_quad_share && expand == 1 && src && !vka_scr_up) {   // an expansion of the same indices earlier in this submission
+            qh = 1469598103934665603ull ^ count; for (uint32_t i = 0; i < count; i++) { qh ^= src[i]; qh *= 1099511628211ull; }
+            qi = (int)(qh & (QM_N - 1));
+            if (QM[qi].src && QM[qi].h == qh && QM[qi].count == count && !memcmp(QM[qi].src, src, 4 * (size_t)count)) {
+                free(src); quad_note(1);
+                ib_bind(QM[qi].buf, QM[qi].off, 4 * (VkDeviceSize)nout, VK_INDEX_TYPE_UINT32);
+                vk.vkCmdDrawIndexed(g_cb, nout, inst, 0, di->base_vertex, binst);
+                qb = VK_NULL_HANDLE; qi = -2;
+            }
+        }
+        if (qb) {
+            free(src); quad_note(0);
+            ib_bind(qb, 0, 4 * (VkDeviceSize)nout, VK_INDEX_TYPE_UINT32);
+            vk.vkCmdDrawIndexed(g_cb, nout, inst, 0, (int32_t)qv, binst);
+        } else if (qi != -2) {
         vka_span s;   // bounded draw ranges
         if (!vka_scratch(4 * (VkDeviceSize)nout, 4, &s)) { free(src); return; }
         uint32_t *o = (uint32_t *)s.ptr, base = dw ? (uint32_t)dw->first : 0;
@@ -3609,9 +3677,11 @@ DRAW_STEP void draw_emit(draw_st *c) {
         if (expand == 1) for (uint32_t q = 0; q < count / 4; q++) { static const uint8_t t[6] = {0, 1, 2, 0, 2, 3}; for (int j = 0; j < 6; j++) o[6 * q + j] = IX(4 * q + t[j]); }
         else { for (uint32_t i = 0; i < count; i++) o[i] = IX(i); o[count] = IX(0); }
         #undef IX
+        if (qi >= 0) { free(QM[qi].src); QM[qi].src = src; QM[qi].h = qh; QM[qi].count = count; QM[qi].buf = s.buf; QM[qi].off = s.off; g_qm_used = 1; src = NULL; quad_note(2); }
         free(src);
         ib_bind(s.buf, s.off, 4 * (VkDeviceSize)nout, VK_INDEX_TYPE_UINT32);   // bounded draw ranges
         vk.vkCmdDrawIndexed(g_cb, nout, inst, 0, di ? di->base_vertex : 0, binst);
+        }
     } else if (dw) {
         if (ind) { VkBuffer b, cb; VkDeviceSize o, co;
                    VRED_ONCE("indirect draws: outside vertex shaders, the driver segment's base instance (c0 + 0x644) reads the record's, not the GPU's");
