@@ -387,6 +387,14 @@
 - **Check:** `packer/tests/test_android_shader_delta.py` (`KeyList`: reuse, newest library first, a damaged entry passed over, another selection, the check, `phone_keys`); a 26-shader DKB key list on the Mac: kept 26 of 26 from a relabelled older library, byte-identical library; with one key dropped and one added, 23 kept, 1 translated and not checked.
 - **Found on:** [Pokémon Pokopia](../../games/0400A3A01EE4C000/README.md#found-on-this-game); applies to every profile with a selected set.
 
+### A mod's patch of the game's zeroed memory stops the build (Android)
+
+- **Symptom:** a build with a code mod stops within seconds in the rewrite step, on every Retry: `[…]/exefs/2.0.2.pchtxt: record at offset 0x617a8b0 (len 4) reaches 0x617a7b4, past the 0x3f7e430-byte limit`.
+- **Cause:** the row lies after the module's data, where its zeroed memory (bss) is. The console's loader (Atmosphère's `ldr_process_creation.cpp`) maps the module with that memory and patches all of it. `patch_ips.py` patched only the part the file stores, and refused the whole mod for such a row.
+- **Fix:** a row may lie in bss. The image grows up to the last such row, and `write_nso` stores that part with data and takes it off the bss size, so the module's size and every address stay the same. A row past the module's end is still refused, as on the console, and so is one more than 128 MB into bss (`BSS_MAX`): those bytes would go into the module's file.
+- **Found on:** [Pokémon Legends: Z-A](../../games/0100F43008C44000/README.md) 2.0.2 with an ultrawide mod, from a player's build log (#2138). Whether that mod's rows are inside this game's bss needs its size, which the log does not have.
+- **Check:** `packer/tests/test_patch_ips.py` (`PatchInBss`): the patched module, and the rewritten one, which differs from the plain one in the patched bytes only. Not run on a device.
+
 ### Prepare reads every RomFS file to find the shaders
 
 - **Symptom:** Prepare's "Finding the shaders" step takes long on the phone, and its count reads like shaders but is files: The Legend of Zelda: Ocarina of Time showed "Finding the shaders 186,583" for a game with 42,898 shaders.
