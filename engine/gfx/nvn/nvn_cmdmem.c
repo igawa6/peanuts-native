@@ -208,6 +208,12 @@ uint8_t *cmd_alloc_keep(cmd_t *o, uint32_t size, uint32_t keep) {
         if (lend && size + keep <= HOSTSEG_SMALL && cmdarena_reopen(o)) break;   // #807
         if (lend) {
             static int once; if (!once++) LOG("[nvn] command memory: the game's callback did not add enough (cb=%p, need %u bytes), using a host-lent segment", (void *)o->cb, size + keep);
+            // A small overflow inside a recording takes a room of HOSTSEG_SMALL (cmdarena_room, #807) in place of a whole HOSTSEG_SZ
+            // segment, and the room's tail goes back at the END (cmdarena_end). Splatoon 3 records each material's prerecorded list into a 512-byte chunk sized
+            // for real-device commands, and its callback adds nothing: the last record or two did not fit, and each list took a 256 KB segment, kept while its
+            // model stays loaded (the list is live), until HOSTSEG_CAP stopped the game at a level load (4,035 segments at frame 1,152)
+            uint8_t *room = nvn_cmdarena_small_overflow(o->recording, size + keep, HOSTSEG_SMALL) ? cmdarena_room() : NULL;
+            if (room) { if (cs_on()) { pthread_mutex_lock(&g_cs_mu); g_cs.hostseg++; pthread_mutex_unlock(&g_cs_mu); } cmd_new_segment(o, room, HOSTSEG_SMALL); break; }
             size_t sz = hostseg_size(o, 0, size + keep); cmd_new_segment(o, hostseg_take(o, sz), sz); break;
         }
         if (cs_on()) { pthread_mutex_lock(&g_cs_mu); g_cs.cbs++; pthread_mutex_unlock(&g_cs_mu); }

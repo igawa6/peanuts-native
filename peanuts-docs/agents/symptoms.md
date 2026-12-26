@@ -247,6 +247,7 @@ One line per symptom in the [subsystem references](../reference/): what you see 
 - process footprint and Metal allocation grow during stationary gameplay even after readback fences complete; the deferred-release queue and command allocator sizes remain bounded. → [Completion readbacks survive a guest waiter's pool](../reference/memory.md#completion-readbacks-survive-a-guest-waiters-pool)
 - readiness passes, then a black picture with audio; `pool memory ... placed map -5`, missing placed RAM and skipped index-buffer draws. Issue #47's Pokémon Sword 1.3.2 log on Mali-G57/PanVK `58f2c55854` contains 375 placement failures. `-5` is `VK_ERROR_MEMORY_MAP_FAILED`; it does not establish why that driver rejected the map. <!-- guest-memory probe --> → [Advertised placed maps reject guest-buffer remaps (Android)](../reference/memory.md#advertised-placed-maps-reject-guest-buffer-remaps-android)
 - The game aborts when its first worker thread tries to map a stack outside the Android guest reservation. → [Relocate the legacy SDK thread-stack allocator](../reference/memory.md#relocate-the-legacy-sdk-thread-stack-allocator)
+- (Android) the game stops at a level load with `NVN command memory: host-lent segments reached 1024 MB without being reclaimed`. With `DM_NVN_CMDSTAT=1` the host-lent count climbs by thousands while the game's own grants are small and steady. → [Small command-memory overflows inside a recording take a 256 KB segment each](../reference/memory.md#small-command-memory-overflows-inside-a-recording-take-a-256-kb-segment-each)
 
 ## Threads
 

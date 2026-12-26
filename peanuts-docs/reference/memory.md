@@ -795,3 +795,10 @@ The guest address space, heaps, pools, virtual address memory and the allocators
 - **Cause:** SDK 0.12.17 sets fixed stack bounds before the stack-region GetInfo types existed.
 - **Fix:** After Horizon startup, use the host stack reservation only if the exported resource manager lies in writable SDK data and the initialized page bounds and guard match the legacy layout.
 - **Found on:** Minecraft: Story Mode - The Complete Adventure 1.0.0.
+
+### Small command-memory overflows inside a recording take a 256 KB segment each
+
+- **Symptom:** (Android) the game stops at a level load with `NVN command memory: host-lent segments reached 1024 MB without being reclaimed`. With `DM_NVN_CMDSTAT=1` the host-lent count climbs by thousands while the game's own grants are small and steady.
+- **Cause:** a game records each material's prerecorded command list into a fixed chunk sized for real-device commands (Splatoon 3: 512 bytes) and its memory callback adds nothing. The host's records are larger, so the last record or two of a list does not fit, and `cmd_alloc_keep` lent a whole `HOSTSEG_SZ` (256 KB) segment for those few bytes. The list stays live while its model is loaded, so the segment is never reclaimed: 4,035 segments at frame 1,152, then the cap.
+- **Fix:** an overflow inside a recording that fits in `HOSTSEG_SMALL` takes a room from the per-thread command arena (`cmdarena_room`, the rooms of #807) in place of a whole segment, and the room's unused tail goes back at the END (`cmdarena_end`). Larger overflows and those outside a recording still take a segment (`engine/gfx/nvn/nvn_cmdmem.c`).
+- **Found on:** Splatoon 3 12.0.0 (`0100C2500FC20000`), AYN Thor, Android 13, Turnip 26.0.3: the Side Order level load stopped at the cap before; with rooms it loads and plays.
