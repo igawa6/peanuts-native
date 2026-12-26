@@ -21,7 +21,7 @@ A patch's binding is what its correctness is anchored to, from the loosest. A pa
 
 ## Gaps
 
-Every patch bound tighter than it could be: the open gaps, then the blocked, kept and unreviewed ones; in each, those reaching the most games first (the games whose profiles register the builds it touches), then those farthest from their goal. 4 patches have no reviewed goal yet.
+Every patch bound tighter than it could be: the open gaps, then the blocked, kept and unreviewed ones; in each, those reaching the most games first (the games whose profiles register the builds it touches), then those farthest from their goal. 5 patches have no reviewed goal yet.
 
 | Now → goal | Patch | Purpose | Status | Evidence | Games | Where | Why |
 |---|---|---|---|---|---|---|---|
@@ -75,6 +75,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | `build` → `game` | the base clock uses the host frame step | frame rate | blocked: frame-step stubs have no function-matched form yet | judgement | 1 | [Paper Mario: The Origami King](../../games/0100A3900C3E2000/README.md) | the native clock clamps the step to at least two vsyncs |
 | `build` → unreviewed | 60 fps: bypass UEngine::bUseFixedFrameRate (bit 6 of [GEngine+0x9c4]) in engine tick and battle step | frame rate | unreviewed | checked: v0 main (764daf48e0d3500e369c1baffa5159d6): all 11 bit-6 checks on [GEngine+0x9c4] verified on Android (60 fps at 1.00x battle clock speed) | 1 | [DRAGON BALL: Sparking! ZERO](../../games/010035F022078000/README.md) | DefaultEngine.ini enables bUseFixedFrameRate=True with FixedFrameRate=30.0; bypassing all 11 bit-6 checks routes both UpdateTimeAndHandleMaxTickRate and the 60 Hz battle step onto the native 60 fps path |
 | `build` → unreviewed | cutscene frame time from the game clock at a 60 fps target | frame rate | unreviewed | judgement | 1 | [Metroid Dread](../../games/010093801237C000/README.md) | the engine's per-frame function picks the cutscene's audio clock over the game clock by a predicate at a fixed offset |
+| `build` → unreviewed | NUCC upload command buffer lock | race | unreviewed | judgement | 1 | [NARUTO SHIPPUDEN: Ultimate Ninja STORM TRILOGY](../../games/0100EC800800C000/README.md) | missing mutex lock in two of four upload helpers sharing NUCC's singleton NVNcommandBuffer in this build |
 | `build` → unreviewed | NVN device registry lock | race | unreviewed | judgement | 1 | [Ori and the Will of the Wisps](../../games/01008DD013200000/README.md) | the race is in Unity's NVN graphics device of this player build; whether other Unity 2018.4 Switch games call the device from two threads the same way is not known |
 | `build` → unreviewed | rename bUseFixedFrameRate INI lookup key to xUseFixedFrameRate | frame rate | unreviewed | judgement | 1 | [Stray](../../games/010075101EF84000/README.md) | DefaultEngine.ini sets bUseFixedFrameRate=True and FixedFrameRate=30.0, overriding t.MaxFPS; renaming the INI key keeps bUseFixedFrameRate false so hle_fpslock.c unlocks 60 fps |
 
@@ -103,6 +104,7 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 | [Mario Kart 8 Deluxe](#mario-kart-8-deluxe) | 318 | 231 | 0 | 0 | 0 | `build` → `game` |
 | [Metroid Dread](#metroid-dread) | 0 | 0 | 1 | 0 | 0 | `build` → unreviewed |
 | [Monster Hunter Rise](#monster-hunter-rise) | 0 | 0 | 0 | 0 | 1 | `build` → `engine` |
+| [NARUTO SHIPPUDEN: Ultimate Ninja STORM TRILOGY](#naruto-shippuden-ultimate-ninja-storm-trilogy) | 0 | 8 | 0 | 0 | 0 | `build` → unreviewed |
 | [NBA 2K26](#nba-2k26) | 0 | 0 | 0 | 0 | 22 | `build` → `engine` ×2 |
 | [Need For Speed™ Hot Pursuit Remastered](#need-for-speed-hot-pursuit-remastered) | 1 | 0 | 0 | 0 | 5 | `build` → `game`, `build` → `engine` |
 | [NieR:Automata The End of YoRHa Edition (010056B015FE8000)](#nierautomata-the-end-of-yorha-edition-010056b015fe8000) | 16 | 0 | 0 | 0 | 6 | `build` → `game` ×2 |
@@ -1024,6 +1026,22 @@ Every patch bound tighter than it could be: the open gaps, then the blocked, kep
 - **16.0.2 `main`** `c9a3dd77…`
   - profile [game.tsv:38](../../games/0100B04011742000/game.tsv#L38): engine frame limit set to fps_target (profile fps_lock row): RE Engine frame limit
 
+### NARUTO SHIPPUDEN: Ultimate Ninja STORM TRILOGY
+
+[NARUTO SHIPPUDEN: Ultimate Ninja STORM TRILOGY](../../games/0100EC800800C000/README.md), `0100EC800800C000`, [patches.tsv](../../games/0100EC800800C000/patches.tsv).
+
+- **`build` → unreviewed**, race, unreviewed, judgement: NUCC upload command buffer lock. Missing mutex lock in two of four upload helpers sharing NUCC's singleton NVNcommandBuffer in this build
+
+- **1.0.0 `main`** `577efdfd…` ([patches.tsv:4](../../games/0100EC800800C000/patches.tsv#L4))
+  - gate 38 at `+0x147dcd4`: NUCC singleton upload cmdbuf [gfx+0x90c8]: clear-texture upload block entry (mov w9, #0x90c8) takes guest lock 0
+  - gate 294 at `+0x147ded0`: NUCC singleton upload cmdbuf [gfx+0x90c8]: clear-texture upload block exit after SyncWait (mov x0, x20) gives guest lock 0 back
+  - gate 38 at `+0x147edfc`: NUCC singleton upload cmdbuf [gfx+0x90c8]: unlocked CopyBufferToTexture helper B entry (sub sp, sp, #0x50) takes guest lock 0
+  - gate 294 at `+0x147ef8c`: NUCC singleton upload cmdbuf [gfx+0x90c8]: unlocked CopyBufferToTexture helper B exit before ret (add sp, sp, #0x50) gives guest lock 0 back
+  - gate 38 at `+0x147f020`: NUCC singleton upload cmdbuf [gfx+0x90c8]: unlocked Sofdec2 CopyBufferToTexture helper C entry (sub sp, sp, #0x50) takes guest lock 0
+  - gate 294 at `+0x147f1b0`: NUCC singleton upload cmdbuf [gfx+0x90c8]: unlocked Sofdec2 CopyBufferToTexture helper C exit before ret (add sp, sp, #0x50) gives guest lock 0 back
+  - gate 38 at `+0x1482bc4`: NUCC singleton upload cmdbuf [gfx+0x90c8]: streaming texture upload block entry (mov w9, #0x90c8) takes guest lock 0
+  - gate 294 at `+0x1482ea8`: NUCC singleton upload cmdbuf [gfx+0x90c8]: streaming texture upload block exit after UnlockMutex (ldr w9, [sp, #0xb0]) gives guest lock 0 back
+
 ### NBA 2K26
 
 [NBA 2K26](../../games/0100CBF022E18000/README.md), `0100CBF022E18000`.
@@ -1500,7 +1518,7 @@ Each profile row that sets a host switch for its game, and each patch of a profi
 | [The Legend of Zelda: Tears of the Kingdom](../../games/0100F2C0115B6000/README.md) | 60 fps frame step and render scale | enhance | 60 fps and a render scale choice | — |
 | [Xenoblade Chronicles: Definitive Edition](../../games/0100FF500E34A000/README.md) | party follow above 30 fps: arrive speed-cut cap | enhance | party members follow at 60 fps as they do at 30: the console runs it at 30 | — |
 
-### Profile code, the game's own defects: 7 compat
+### Profile code, the game's own defects: 8 compat
 
 Patches of a defect in the game's own code that the console's scheduling or load timing makes rare and another device can lose. No host, translator or rewriter work retires them; their only open work is their binding (a build's offsets to a fingerprint of the game's function). Not repairs: they are not counted toward the repair target.
 
@@ -1513,3 +1531,4 @@ Patches of a defect in the game's own code that the console's scheduling or load
 | [Ori and the Will of the Wisps](../../games/01008DD013200000/README.md) | NVN device registry lock | a race in the game's Unity NVN graphics device: the main thread (core 0) and UnityGfxDeviceWorker (core 1) insert into one sorted registry with no lock; the two cores legally overlap on Horizon, so no scheduling retires it (peanuts-docs/reference/threads.md, 'Two threads of a Unity NVN device'): a SIGSEGV in std::set's copy in 4 of 40 phone runs without the lock, 0 of 40 with it |
 | [DEAD OR ALIVE Xtreme 3 Scarlet](../../games/01009CC00C97C000/README.md) | render thread state set before its done event | the game's render thread signals its done event, then stores the state its frame request checks: a request that reads the earlier state is dropped for good, and the window lies between two guest instructions, which no host scheduling can keep closed (a Unicorn replay of the game's own loop and request leaves state 2 and the flag set, as both reporters' DM_STALL_DUMP dumps of GitHub issue #1547 show; peanuts-docs/reference/threads.md, 'A frame request dropped while the render thread is between its two state stores') |
 | [DOOM Eternal](../../games/0100B1A00D8CE000/README.md) | RenderSubmit handoff: clear job handle and (fn, arg) before signaling/calling | the game's own handoff race: RenderSubmit (main+0x3298ff4) wakes the producer with blr x8 and only then clears the job handle ([x19+0x5b0]) and (fn, arg) ([x20]) that the woken producer may already have rewritten (unlocked stores in the game's code, main+0x3299044 and main+0x32b6c90); the producer runs on another core on Horizon too, so no host scheduling retires it |
+| [NARUTO SHIPPUDEN: Ultimate Ninja STORM TRILOGY](../../games/0100EC800800C000/README.md) | NUCC upload command buffer lock | missing mutex lock in the game's NUCC singleton upload NVNcommandBuffer ([gfx+0x90c8], mutex at +0x2e0): main+0x147dcd4 and main+0x1482bc4 lock [cmd+0x2e0], while main+0x147edfc and Sofdec2 YUV uploader main+0x147f020 do not; switching Storm 1 to Storm 2 overlaps streaming BC1/BC3 uploads with Sofdec2 R8 uploads on the same command buffer (BeginRecording re-entered and overwritten CopyBufferToTexture tex_snap records, corrupting the cutscene), which no host scheduling retires because both threads legally run concurrently on Horizon |

@@ -356,8 +356,12 @@ static VkComponentSwizzle swz1(int n) { return n >= 0 && n <= 5 ? (VkComponentSw
 // levels below (nvn_mtl.m fb_prepare, "Mip-chain pass sampling the level it renders" in peanuts-docs/reference/rendering.md). DKB fills its environment cube's mip chain level by level,
 // each drawn from the one above through a view of the whole chain; sampling the attached level is a feedback loop Vulkan leaves undefined (on Adreno: NaN texels, which bloom
 // spread into white blotches and black speckles over the whole level)
+// Attachments are kept by their shared owner (a level child's parent) and level in that parent's image, as view_of's l0 is in the parent image.
 static vka_img *g_fb_im[9]; static uint32_t g_fb_lv[9]; static int g_nfb;
-void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n) { g_nfb = n > 9 ? 9 : n; for (int i = 0; i < g_nfb; i++) { g_fb_im[i] = ims[i]; g_fb_lv[i] = levels[i]; } }
+void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n) {
+    g_nfb = n > 9 ? 9 : n;
+    for (int i = 0; i < g_nfb; i++) { g_fb_im[i] = ims[i] && ims[i]->par ? ims[i]->par : ims[i]; g_fb_lv[i] = levels[i]; }
+}
 // a mip-chain pass whose sampler pins one level samples that level alone (nxnative's fb_pinned_level, nvn_mtl.m; "Upsample pass reading
 // the level above the one it renders" in peanuts-docs/reference/rendering.md). The cut above assumes the pass downsamples. An upsample pass renders level n and reads level n + 1,
 // chosen by its sampler's LOD clamp (n + 1..n + 1); in the view of the levels below n Vulkan clamps that read to level n - 1, a sharper level, and the chain adds it back up:
@@ -410,7 +414,8 @@ static int cube_view_layers(const view_t *v, const vka_img *im, int tgt, int sha
 static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int storage, VkFormat ovr, int strict, VkFormat *actual) {
     vka_fmt f; const view_t *v = e->has_v ? &e->v : NULL;
     if (!vka_fmt_of(v && v->set_format ? v->format : e->t.d.format, &f)) f = im->f;
-    uint32_t tl = im->base + im->levels - im->lvk, l0 = v && v->set_levels ? v->base_level : 0, nl = v && v->set_levels && v->nlevels ? v->nlevels : tl > l0 ? tl - l0 : 1;
+    uint32_t tl = vka_img_tex_levels(im->par != NULL, im->base, im->levels, im->lvk, im->d.levels);
+    uint32_t l0 = v && v->set_levels ? v->base_level : 0, nl = v && v->set_levels && v->nlevels ? v->nlevels : tl > l0 ? tl - l0 : 1;
     if (im->vtrack && !storage && l0 < im->vmin) { uint32_t cut = im->vmin - l0; nl = nl > cut ? nl - cut : 1; l0 = im->vmin; }   // a sparse texture: from its wholly mapped levels
     vksoft_view(im->base, &l0, &nl);   // texture levels → the image's (a sparse texture's left-out levels, a soft texture's level 0)
     l0 += im->lvk;   // (a level child: from its parent's level lvk)
@@ -421,11 +426,13 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
     uint32_t dmax = img3d ? (im->depth ? im->depth : 1) : im->layers;
     uint32_t a0 = v && v->set_layers ? v->min_layer : 0, na = v && v->set_layers && v->nlayers ? v->nlayers : (a0 < dmax ? dmax - a0 : 1);
     cube_view_layers(v, im, v && v->set_target ? v->target : e->t.d.target, vt_want == VK_IMAGE_VIEW_TYPE_CUBE || vt_want == VK_IMAGE_VIEW_TYPE_CUBE_ARRAY, &a0, &na);   // cubes → faces
-    if (l0 >= im->levels || a0 >= dmax) return VK_NULL_HANDLE;
-    if (l0 + nl > im->levels) nl = im->levels - l0;
+    uint32_t lmax = vka_img_lmax(im->par != NULL, im->lvk, tl, im->levels);
+    if (!vka_level_in(l0, lmax) || a0 >= dmax) return VK_NULL_HANDLE;
+    nl = vka_level_clamp(l0, nl, lmax);
     if (a0 + na > dmax) na = dmax - a0;
     // the pinned level alone, else the levels below (fb_view_levels; upstream cut to the levels below only)
-    if (vt_want >= 0 && !storage) for (int i = 0, pin = -2; i < g_nfb; i++) if (g_fb_im[i] == im) {
+    const vka_img *ow = im->par ? im->par : im;
+    if (vt_want >= 0 && !storage) for (int i = 0, pin = -2; i < g_nfb; i++) if (g_fb_im[i] == ow) {
         uint32_t ol0 = l0, onl = nl;
         if (pin == -2) pin = fb_pin_of(t_view_sid);   // (once a view, and only for a pass's own target)
         int how = fb_view_levels(&l0, &nl, g_fb_lv[i], pin);
@@ -482,9 +489,12 @@ static int img_swap_in(vka_img *im, vka_img *n, VkCommandBuffer cb) {
 }
 // DM_VK_IMG_UPGRADE=0: no image intent from a binding: made and kept without storage use, the binding reads as unbound (as before); live
 // need: the view format the binding asks for (UNDEFINED: the image's own); storage use through it counts (img_create: EXTENDED_USAGE)
+// A level child or, with children, its parent is never remade with storage use (img_storage_upgrade): eligibility includes that so storage_pending agrees.
 static int storage_able(const vka_img *im, VkFormat need) {
-    return !im->no_storage && !im->rs && VKA_ENV("DM_VK_IMG_UPGRADE", 1) && im->aspect == VK_IMAGE_ASPECT_COLOR_BIT &&
-           ((feats(im->f.vk) & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) || (need && (feats(need) & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT)));
+    return vka_img_storage_able(im->no_storage != 0, im->rs != NULL, im->par != NULL, im->nkids != 0,
+                                VKA_ENV("DM_VK_IMG_UPGRADE", 1) != 0, im->aspect == VK_IMAGE_ASPECT_COLOR_BIT,
+                                (feats(im->f.vk) & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) != 0,
+                                need && (feats(need) & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) != 0);
 }
 // A texture made without NVN's IMAGE flag and then bound to a shader image slot (nvn_mtl.m image_prepare: the binding is the image intent; some engines register a texture with
 // RegisterTexture and use its handle in an image slot). Its image was made without storage use (img_create), so the shader's writes went nowhere and what read the texture
@@ -721,7 +731,12 @@ VkImageView vka_tex_id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage
     if (layout) *layout = VK_IMAGE_LAYOUT_GENERAL;
     return id_view(id, cb, dim, storage, NULL, VK_FORMAT_UNDEFINED, NULL, NULL);
 }
-static int in_fb(const vka_img *im) { for (int i = 0; i < g_nfb; i++) if (g_fb_im[i] == im) return 1; return 0; }   // (a view of a pass's own target is cut to its other levels: view_of)
+static int in_fb(const vka_img *im) {   // (any view of the owner of a pass's own target is cut to its other levels: view_of)
+    if (!g_nfb || !im) return 0;
+    const vka_img *ow = im->par ? im->par : im;
+    for (int i = 0; i < g_nfb; i++) if (g_fb_im[i] == ow) return 1;
+    return 0;
+}
 // Texture ID id stands for an image the open pass draws into (any level): 1 = colour attachment, 2 = depth / stencil attachment, 0 = neither. A draw sampling it after a
 // game barrier inside the pass (or sampling depth after SetRenderTargets continued the pass) needs the pass ended first (vka_draw.c). An ID whose image is not made yet is
 // not one (the pass's attachments were made when it opened; make_images ends the pass for a new one anyway)
@@ -946,7 +961,8 @@ static int storage_subres(const treg_ent *e, const vka_img *im, uint8_t dim, uin
     uint32_t na = v && v->set_layers && v->nlayers ? v->nlayers : (a0 < dmax ? dmax - a0 : 1);
     int vt = dim_view_type(dim);
     cube_view_layers(v, im, v && v->set_target ? v->target : e->t.d.target, vt == VK_IMAGE_VIEW_TYPE_CUBE || vt == VK_IMAGE_VIEW_TYPE_CUBE_ARRAY, &a0, &na);   // as view_of
-    if (l0 >= im->levels || a0 >= dmax) return 0;
+    uint32_t lmax = vka_img_lmax(im->par != NULL, im->lvk, im->d.levels ? im->d.levels : 1, im->levels);
+    if (!vka_level_in(l0, lmax) || a0 >= dmax) return 0;
     if (a0 + na > dmax) na = dmax - a0;
     if (vt < 0 || vt == VK_IMAGE_VIEW_TYPE_1D || vt == VK_IMAGE_VIEW_TYPE_1D_ARRAY || vt == VK_IMAGE_VIEW_TYPE_3D) return 0;
     if (vt == VK_IMAGE_VIEW_TYPE_CUBE || vt == VK_IMAGE_VIEW_TYPE_CUBE_ARRAY) {
@@ -1233,6 +1249,28 @@ vka_img *vka_tex_id_img(int id, VkCommandBuffer cb) {   // the image of texture 
     treg_ent e = *te;
     pthread_mutex_unlock(&g_tmu);
     nvn_pool_use(1); vka_img *im = treg_dead(id, &e) ? NULL : vka_tex_get(&e.t, cb); nvn_pool_use(0);
+    return im;
+}
+// The canonical level a storage image view of texture ID id binds in its owner's image (a level child's lvk + view base), or UINT32_MAX if unknown.
+// One registry snapshot serves both the image lookup and the level: a slot re-registered between two locks could otherwise pair one registration's image
+// with another registration's view or level.
+vka_img *vka_tex_id_img_lv(int id, VkCommandBuffer cb, uint32_t *lv) {
+    if (lv) *lv = UINT32_MAX;
+    pthread_mutex_lock(&g_tmu);
+    const treg_ent *te = treg_lookup(id);
+    int ok = id > 0 && te->t.serial;
+    treg_ent e; if (ok) e = *te;
+    pthread_mutex_unlock(&g_tmu);
+    if (!ok) return NULL;
+    nvn_pool_use(1); vka_img *im = treg_dead(id, &e) ? NULL : vka_tex_get(&e.t, cb); nvn_pool_use(0);
+    if (!im || !lv) return im;
+    const view_t *v = e.has_v ? &e.v : NULL;
+    uint32_t tl = vka_img_tex_levels(im->par != NULL, im->base, im->levels, im->lvk, im->d.levels);
+    uint32_t l0 = v && v->set_levels ? v->base_level : 0, nl = v && v->set_levels && v->nlevels ? v->nlevels : tl > l0 ? tl - l0 : 1;
+    uint32_t lmax = vka_img_lmax(im->par != NULL, im->lvk, tl, im->levels);
+    vksoft_view(im->base, &l0, &nl);
+    l0 += im->lvk;
+    if (vka_level_in(l0, lmax)) *lv = l0;
     return im;
 }
 // DM_VK_NANSCAN_DUMP: level 0 of texture ID id as its storage holds it now (deswizzled), written to DM_TEMP as nan-now-<serial>.blk

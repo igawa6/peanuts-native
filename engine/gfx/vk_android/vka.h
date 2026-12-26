@@ -17,6 +17,7 @@
 #include "vka_soft.h"
 #include "vka_csalias.h"   // compute storage image alias copy
 #include "vka_ctlenv.h"   // the switches set live (VKA_ENV_STR's cache)
+#include "vka_level.h"   // level-child bounds for vka_img_lv, view_of and storage_subres (engine/host/tests/t_android_level.c)
 
 #define VLOG(...) LOG("[vk] " __VA_ARGS__)
 #define VRED(...) LOG("[RED] vk: " __VA_ARGS__)
@@ -433,7 +434,7 @@ static inline int vka_rs_rect(const vka_img *im, int32_t *x, int32_t *y, int32_t
 }
 
 // Texture level lv as a level of im (a sparse or soft texture's image starts at level im->base): 0 when the image does not hold it
-static inline int vka_img_lv(const vka_img *im, uint32_t *lv) { if (!vksoft_lv(im->base, im->levels - im->lvk, lv)) return 0; *lv += im->lvk; return 1; }   // (a level child's: + lvk)
+static inline int vka_img_lv(const vka_img *im, uint32_t *lv) { uint32_t n = vka_img_levels(im->par != NULL, im->levels, im->lvk, im->d.levels); if (!vksoft_lv(im->base, n, lv)) return 0; *lv += im->lvk; return 1; }   // (a level child's: + lvk, bounded by its own level count)
 // The layers a render target view of level lv can name: a 3D texture's slices at that level (drawn into through 2D / 2D-array views, VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT), else the array layers
 static inline uint32_t vka_img_slices(const vka_img *im, uint32_t lv) { return im->d.target == NVN_TEXTURE_TARGET_3D ? (im->depth >> lv ? im->depth >> lv : 1) : im->layers; }
 vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb);   // the texture's image, made (and filled from guest memory, or cleared) on first use in cb; NULL = no image
@@ -451,7 +452,7 @@ vka_img *vka_tex_ref(vka_img *im);                  // one more reference to im 
 void vka_tex_drop_pool(const void *pool);            // drop all images belonging to a finalized memory pool
 // The GPU writes im (render target, clear, copy destination, storage image): its content is the GPU's from now on (no re-upload from storage), and a linear texture's level 0
 // is copied back into its storage when the submission ends (vka_tex_writeback), where the CPU reads it as it would on the Switch
-void vka_img_written_at(vka_img *im, int color_level, const char *file, int line);   // color_level, the colour target mip written (-1: any other write)
+void vka_img_written_at(vka_img *im, int color_level, const char *file, int line);   // color_level, the colour target mip in the owner's image (-1: any other write)
 void vka_img_written_rect_at(vka_img *im, int color_level, uint32_t lv, uint32_t l0, uint32_t nl, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const char *file, int line);   // dirty subregion for BC alias sync
 void vka_img_color_written_nobc_at(vka_img *im, int color_level, const char *file, int line);   // render-target write whose BC alias sync rect is queued at vka_rp_end
 void vka_tex_bc_sync_queue_rect(vka_img *im, uint32_t lv, uint32_t l0, uint32_t nl, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
@@ -545,7 +546,7 @@ VkImageView vka_tex_id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage
 void vka_tex_id_desc(int id, char *b, size_t n);   // texture ID id described for a [RED] line
 void vka_tex_id_peek(int id, char *b, size_t n);   // the same with its storage address and its image's (DM_VK_TEX_PEEK)
 uint32_t vka_tex_fb_loop_take(void);   // the attachment aspects (VkImageAspectFlags: colour, depth) the views made since the last call sample at an attached level of the open pass, then cleared (recording thread)
-void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n);   // the open pass's attachments and their levels (n 0: none), for vka_tex_id_view
+void vka_tex_feedback(vka_img *const *ims, const uint32_t *levels, int n);   // the open pass's attachment owners and their parent-image levels (n 0: none), for vka_tex_id_view
 int vka_tex_id_in_pass(int id);   // texture ID id's image is an attachment of the open pass (1 = colour, 2 = depth / stencil, 0 = neither)
 int vka_tex_id_in_pass_rec(int id, uint8_t dim);
 int vka_tex_id_target(int id);                      // the NVN target texture ID id stands for (its view's), -1 = not registered
@@ -777,6 +778,7 @@ int vka_texstats_room(void);   // 1 = a `tex stats:` value line may be logged (c
 int vka_texstats_desc_new(uint64_t fs, int bind, int tid);   // 1 = log this input's description (first time for this value of DM_VK_TEX_STATS)
 int vka_texstats_table_new(int tid);   // 1 = scan this texture (DM_VK_TEX_STATS): not yet scanned this frame
 vka_img *vka_tex_id_img(int id, VkCommandBuffer cb);
+vka_img *vka_tex_id_img_lv(int id, VkCommandBuffer cb, uint32_t *lv);   // image and parent-image level its storage image view binds; lv UINT32_MAX = none
 void vka_tex_id_dump(int id);
 void vka_tex_id_check(int id);                      // DM_VK_NANSCAN: has texture ID id's storage changed since its upload, and does the tracker know
 // GPU writes into guest memory, as recorded (vka_tex_gw.c; gw_t in vka_tex_int.h): textures over them are uploaded with their bytes, or again once they are done

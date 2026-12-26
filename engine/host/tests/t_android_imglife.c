@@ -59,7 +59,7 @@ static void unhold(img *im) { if (im->holds > 0) im->holds--; if (!im->holds && 
 static void linger_drop_at(int i) { img *im = g_linger[i]; g_linger[i] = g_linger[--g_nlinger]; im->linger = 0; unref(im); }
 static void linger_prune(void) { for (int i = 0; i < g_nlinger;) if (g_frame > g_linger[i]->linger + LINGER_FRAMES) linger_drop_at(i); else i++; }
 static int linger_keep(img *im) {
-    if (!im->gpu || im->refs != 1 || im->linger) return 0;
+    if (!im->gpu || im->par || im->refs != 1 || im->linger) return 0;
     linger_prune();
     if (g_nlinger == LINGER_MAX) { int o = 0; for (int i = 1; i < g_nlinger; i++) if (g_linger[i]->linger < g_linger[o]->linger) o = i; linger_drop_at(o); }
     im->linger = g_frame + 1; g_linger[g_nlinger++] = im;
@@ -83,13 +83,17 @@ static void prune(void) {
         if (!held && !pending && im->last_frame && g_frame > im->last_frame && g_frame - im->last_frame >= (uint64_t)(im->gpu ? GPUF : KEEP)) force(im); else i++;
     }
 }
+static void linger_take_model(img *im) {   // vka_tex.c linger_take: the lingering reference becomes the new texture's
+    for (int k = 0; k < g_nlinger; k++) if (g_linger[k] == im) { g_linger[k] = g_linger[--g_nlinger]; break; }
+    im->linger = 0;
+}
 static img *get(int s) {   // vka_tex_get
     if (g_map[s]) { g_map[s]->last_frame = g_frame; g_map[s]->last_fence = g_last; return g_map[s]; }
     img *im = NULL;
     for (int i = 0; i < g_nlive && !im; i++) {
         img *o = g_live[i]; if (o->key != T[s].key || !(pool_alive[o->pool] || o->gpu)) continue;
         im = o; o->pool = T[s].pool;
-        if (o->linger) { for (int k = 0; k < g_nlinger; k++) if (g_linger[k] == o) { g_linger[k] = g_linger[--g_nlinger]; break; } o->linger = 0; } else o->refs++;
+        if (o->linger) linger_take_model(o); else o->refs++;
     }
     if (!im) { linger_prune(); prune(); if (g_nlive == NLIVE) return NULL; im = calloc(1, sizeof *im); im->refs = 1; im->key = T[s].key; im->pool = T[s].pool; g_live[g_nlive++] = im; }
     im->last_frame = g_frame; im->last_fence = g_last; g_map[s] = im;
@@ -133,6 +137,47 @@ static void level_child_pool_drop(void) {
     if (g_nlive) force(g_live[0]);   // the parent, of a finalized pool, evicted (img_pool_dead)
     g_last += 2; complete(g_last);
     if (g_nlive || nA) { fputs("FAIL: a level child's parent outlived its child\n", stderr); exit(1); }
+}
+
+// Ordinary reference lifecycle: a GPU-drawn image lingers after its texture object is released, is taken over by the next texture of the same key without
+// adding a reference, stays alive while a temporary reference and a hold remain, and is destroyed once after both are dropped.
+static void ordinary_reference_lifecycle(void) {
+    T[0].alive = 1; T[0].key = 7; T[0].pool = 0;
+    img *im = get(0);
+    if (!im || im->refs != 1) { fputs("FAIL: ordinary image did not start with one reference\n", stderr); exit(1); }
+    view(im);
+    im->gpu = 1; im->last_frame = g_frame; im->last_fence = g_last;
+    release(0);
+    if (g_map[0] || g_nlinger != 1 || !im->linger || im->refs != 1) { fputs("FAIL: GPU-written image did not linger with one reference\n", stderr); exit(1); }
+    T[0].alive = 1;
+    img *again = get(0);
+    if (again != im || again->refs != 1 || again->linger || g_nlinger != 0) { fputs("FAIL: lingering image was not taken over without another reference\n", stderr); exit(1); }
+    again->refs++; again->holds++;
+    release(0);
+    if (g_map[0] || g_nlinger != 0 || again->refs != 1 || again->holds != 1) { fputs("FAIL: temporary reference or hold was not kept while its texture was released\n", stderr); exit(1); }
+    unhold(again); unref(again);
+    g_last += 2; complete(g_last);
+    if (g_nlive || nA || g_map[0] || g_nlinger) { fputs("FAIL: ordinary image was not destroyed once after its last reference\n", stderr); exit(1); }
+}
+
+// Level-child linger lifecycle: a GPU-written parent lingers, a level child adopts that lingering reference without another reference on the parent,
+// releasing the GPU-written child does not linger it, and its release drops the parent reference and destroys both once image retirement completes.
+static void level_child_linger_lifecycle(void) {
+    g_last += 2; g_done = g_last - 1;   // leave a submission pending so the child and parent retire through vka_after
+    T[0].alive = 1; T[0].key = 9; T[0].pool = 0;
+    img *p = get(0);
+    if (!p || p->refs != 1) { fputs("FAIL: parent did not start with one reference\n", stderr); exit(1); }
+    p->gpu = 1; p->last_frame = g_frame; p->last_fence = g_last;
+    release(0);
+    if (!p->linger || p->refs != 1 || g_nlinger != 1) { fputs("FAIL: GPU-written parent did not linger with one reference\n", stderr); exit(1); }
+    img *c = calloc(1, sizeof *c);
+    c->refs = 1; c->par = p; linger_take_model(p); p->nkids++;
+    if (p->linger || p->refs != 1 || p->nkids != 1 || g_nlinger != 0) { fputs("FAIL: level child did not adopt its lingering parent\n", stderr); exit(1); }
+    T[1].alive = 1; g_map[1] = c; c->gpu = 1; c->last_frame = g_frame; c->last_fence = g_last;
+    release(1);   // linger_keep rejects the child; its release drops the parent reference
+    if (g_map[0] || g_map[1] || g_nlinger != 0 || g_nlive != 0 || p->nkids != 0 || p->refs != 0) { fputs("FAIL: releasing a level child did not drop its parent reference or lingered it\n", stderr); exit(1); }
+    g_last += 2; complete(g_last);
+    if (g_nlive || nA || g_map[0] || g_map[1] || g_nlinger) { fputs("FAIL: level child and parent were not destroyed cleanly\n", stderr); exit(1); }
 }
 
 static void run(unsigned seed, long steps) {
@@ -197,6 +242,8 @@ int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "poolheld")) pool_held = 1;
     if (argc > 1 && !strcmp(argv[1], "kidpool")) kid_pool = 1;   // the pool drop as it was: the sanitizer stops at the child's release of its freed parent
     level_child_pool_drop();   // the pool drop as it was: the sanitizer stops at the present's drop of a freed image
+    ordinary_reference_lifecycle();
+    level_child_linger_lifecycle();
     for (unsigned seed = 1; seed <= 12; seed++) run(seed, 60000);
     printf("t_android_imglife: ok%s\n", fixed && !pool_held && !kid_pool ? "" : " (the old rules: the sanitizer should have stopped this)");
     return 0;

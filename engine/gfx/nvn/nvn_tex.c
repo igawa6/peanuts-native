@@ -214,8 +214,9 @@ static uint64_t level_end(const nvn_texdesc *d, unsigned lv) {   // where level 
     nvn_texlayout L; nvn_tex_layout(d, &L); return L.layer_size;
 }
 int nvn_tex_level_of(const nvn_texdesc *p, const nvn_texdesc *c, uint64_t off, unsigned *k) {
-    if (!off || !level_run(p) || !level_run(c) || p->format != c->format) return 0;
-    unsigned pn = p->levels ? p->levels : 1, cn = c->levels ? c->levels : 1, kk = 1;
+    if (!level_run(p) || !level_run(c) || p->format != c->format) return 0;
+    unsigned pn = p->levels ? p->levels : 1, cn = c->levels ? c->levels : 1, kk = off ? 1 : 0;
+    if (!off && cn >= pn) return 0;   // off == 0 matches a proper mip prefix (0..cn-1 of pn); equal levels belong to same_shape
     while (kk < pn && nvn_tex_level_offset(p, kk) < off) kk++;
     if (kk >= pn || nvn_tex_level_offset(p, kk) != off || kk + cn > pn) return 0;
     for (unsigned j = 0; j < cn; j++) {
