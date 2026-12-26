@@ -760,6 +760,15 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Check:** `python3 packer/tests/test_split_bahs_entries.py`.
 
 
+### RGG Studio PARC archives and SLLZ streams
+
+- **Symptom:** the shader split finds no shaders in a game whose RomFS is thousands of PARC archives and whose `main` holds many SLLZ streams: the GLSLC outputs are inside `data/shader/*.par` and in `main`'s SLLZ streams, which no reader decodes.
+- **Cause:** RGG Studio's engine before the Dragon Engine (Yakuza Kiwami) keeps its compiled shaders as GLSLC outputs in the `.fxo` / `.vso` / `.pso` entries of PARC archives (each entry an SLLZ stream) and in SLLZ streams linked into `main` (the engine's own GSVS / GSPS / GSFX files). A PARC archive is a 32-byte header, 64-byte names, and 32-byte folder and file records; an SLLZ stream is LZ77 with a header holding its decoded and stored lengths.
+- **Fix:** `packer/formats/ssr_parc.py` walks a PARC archive's folders and files, decodes only its shader entries (deduplicated by stored bytes) and hands each decoded output to `glslc_shaders`. `packer/formats/ssr_parc_main.py` finds the SLLZ streams linked into a module by their headers, decodes them, and returns their spans so `raw_shaders` leaves those spans out. Both are registered in `packer/shader_readers.py` (`ssr_parc` in ORDER, `ssr_parc_main` in MAIN); `shader_split.py` passes `main_spans` (the claimed spans) to `raw_shaders`.
+- **Check:** `python3 -m unittest tests/test_shader_readers.py` and `python3 -m unittest packer/tests/test_raw_shaders_adjacent.py`.
+- **Found on:** Yakuza Kiwami (`0100C9801FEE6000`) 1.01: 2,462 shaders from the four `data/shader/*.par` archives and 59 of the 60 SLLZ streams in `main`.
+
+
 ## Control sections and code
 
 ### Code area and control section layout
