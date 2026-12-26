@@ -199,6 +199,9 @@ final class GameSettings {
         }
         { Ui.Setting cm = ScreenMode.row(a, g, again); if (cm != null) picture.add(cm); }   // Console mode (Docked / Handheld)
         { Ui.Setting rs = ResScale.row(a, g, again); if (rs != null) picture.add(rs); }   // Resolution scale (the host's DM_RES_SCALE)
+        picture.add(new Ui.Setting(a, "🎮", "Mali-G615 MC2 preset", v -> MaliGpuPreset.confirm(a, g, again))
+                .value("Balanced phone-GPU profile: 0.75x render scale, SGSR 1, 60 FPS target and background pipeline compilation. Applies to this game only.")
+                .chevron(a));
         if (simple) {   // the Upscaler stays as stored (GameActivity reads the preference); only testers change it for a game with Resolution presets
         } else if (Prefs.dlssGame(id)) {   // a game on the DLSS stand-in (game.tsv dlss_standin): its Upscaler is the stand-in (GSR2's sliders under GSR 2, the sharpness under FSR 1)
             int dm = GameUpscaler.dlssMode(a, id);
