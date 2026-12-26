@@ -201,10 +201,13 @@ static int cmd_cb_call(cmd_t *o, uint32_t need) {   // 1: the callback called a 
 }
 // Get space for one record and keep `keep` bytes after it (OP_RESERVE, 0 for the END); if not enough, call back into the game per the NVN convention to add command memory
 uint8_t *cmd_alloc_keep(cmd_t *o, uint32_t size, uint32_t keep) {
+    static int overflow_host = -1;
+    if (overflow_host < 0) { const char *e = getenv("DM_NVN_CMD_OVERFLOW_HOST"); overflow_host = e && atoi(e) != 0; }
     size = (size + 7) & ~7u;
     for (int tries = 0, declined = 0; !o->cur || o->cur + size + keep > o->end; tries++) {
         // The game's callback cannot supply enough (newer-SDK games hand out small chunks sized for real-device commands, or disable the callback and manage memory themselves): continue recording in a host segment instead of aborting
-        int lend = !o->cb || tries == 2 || declined;
+        // With DM_NVN_CMD_OVERFLOW_HOST=1, a recording that already started in guest memory (o->cur != NULL) overflows straight to a host segment instead of calling the game's callback (Asura engine static slots overflowing into a per-frame ring).
+        int lend = !o->cb || tries == 2 || declined || (overflow_host && o->cur);
         if (lend && size + keep <= HOSTSEG_SMALL && cmdarena_reopen(o)) break;   // #807
         if (lend) {
             static int once; if (!once++) LOG("[nvn] command memory: the game's callback did not add enough (cb=%p, need %u bytes), using a host-lent segment", (void *)o->cb, size + keep);
