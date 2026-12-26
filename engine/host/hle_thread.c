@@ -10,6 +10,7 @@
 // Semantics follow the public Horizon kernel behavior (KConditionVariable / KAddressArbiter / KSynchronization of Atmosphère mesosphère).
 // All waits hang on one global lock G, with one condition variable per thread; correctness first, performance to be measured later.
 #include "dm.h"
+#include "lock_spin_auto.h"
 #include <errno.h>
 #include <sched.h>
 #include <signal.h>
@@ -71,6 +72,7 @@ typedef struct thr {
     _Atomic int *host_work;    // points at the thread's dm_host_work (registered when the thread starts)
     int native_wait;          // nesting depth of a blocking native HLE wait (G held)
     uint64_t spin_skip, spin_skip_ns;   // the lock address whose last spin ended early, and when: the next ArbitrateLock on it soon after waits in the queue (lock_spin)
+    lock_spin_history spin_history;
     _Atomic int preempt_req;   // core lock: a higher-priority thread of its core waits (on_preempt_sig)
     int clk;                   // core lock: the core whose lock this thread holds while it runs guest code (core_lock_take), -1 none
     int host_owned;            // a guest thread the host created itself (dm_guest_thread_spawn): it waits in host code and is not one of the game's threads
@@ -592,8 +594,14 @@ static void lock_acquire_for(thr_t *t, uint64_t addr, uint32_t tag) {
 __attribute__((weak)) uint64_t peanuts_lock_spin_ns(void) {   // (t_lockspin overrides it)
     static _Atomic int us = -1;
     int v = atomic_load_explicit(&us, memory_order_relaxed);
-    if (v < 0) { const char *e = getenv("PN_LOCK_SPIN"); v = e && *e ? atoi(e) : 0; v = v < 0 ? 0 : v > 200 ? 200 : v;
-                 int was = -1; if (atomic_compare_exchange_strong(&us, &was, v) && v) LOG("ArbitrateLock spin: up to %d µs while the owner runs (PN_LOCK_SPIN)", v); }
+    if (v == -1) {
+        v = lock_spin_setting(getenv("PN_LOCK_SPIN"));
+        int was = -1;
+        if (!atomic_compare_exchange_strong(&us, &was, v)) v = was;
+        else if (v == -2) LOG("ArbitrateLock spin: adaptive, up to 50 µs (PN_LOCK_SPIN)");
+        else if (v) LOG("ArbitrateLock spin: up to %d µs while the owner runs (PN_LOCK_SPIN)", v);
+    }
+    if (v == -2) return LOCK_SPIN_AUTO_NS;
     return (uint64_t)v * 1000;
 }
 // How long a spin that ended early sends the thread's next ArbitrateLock on the same lock to the queue (the SDK's retry comes within microseconds; the host never sees
@@ -656,6 +664,8 @@ static int lock_spin(thr_t *t, uint32_t tag, uint64_t addr, uint64_t spin) {
     pthread_mutex_unlock(&G);
     if (!runs) return 0;
     atomic_fetch_add(&g_ls[LS_SPINS], 1);
+    int adaptive = spin == LOCK_SPIN_AUTO_NS;
+    if (adaptive) spin = lock_spin_budget(&t->spin_history);
     // The owner's fields are read only under G (it may unlock, exit and be freed meanwhile); between those checks only the lock word, which is guest memory
     uint64_t t0 = now_ns(), tc = t0, tn = t0; int end = LS_TIMEOUTS;
     for (uint32_t i = 1; ; i++) {
@@ -673,6 +683,8 @@ static int lock_spin(thr_t *t, uint32_t tag, uint64_t addr, uint64_t spin) {
     }
     tn = now_ns();
     atomic_fetch_add(&g_ls[end], 1); atomic_fetch_add(&g_ls[LS_NS], tn - t0);
+    if (adaptive && end != LS_STOPPED)
+        lock_spin_sample(&t->spin_history, end == LS_HITS, tn - t0);
     if (end != LS_HITS) return 0;
     t->spin_skip = addr; t->spin_skip_ns = tn;
     return 1;
