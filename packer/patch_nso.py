@@ -856,9 +856,9 @@ def in_forks(fn, jobs, phase=None):
             with os.fdopen(kid[1], 'rb') as f:
                 kid[1] = None
                 data = f.read()
-            os.waitpid(kid[0], 0); kid[0] = None
+            end = os.waitstatus_to_exitcode(os.waitpid(kid[0], 0)[1]); kid[0] = None   # negative: the signal that ended the child
             try: ok, res = pickle.loads(data)
-            except Exception: ok, res = False, f'a rewrite worker ended without its results ({len(data)} bytes)'
+            except Exception: ok, res = False, f'a rewrite worker ended without its results ({len(data)} bytes, {f"killed by signal {-end}" if end < 0 else f"exit code {end}"})'
             if not ok: bad = bad or res; continue
             for k, v in res: out[k] = v
             if phase: progress(phase, done, n)
@@ -2066,13 +2066,27 @@ def half_count(insl, ld, base):
         tb = ok[0] if len(ok) == 1 else None
     e = entries(tb) if tb is not None else None
     return max(e) + 1 if fits(e) else None
+class Insn:
+    """An instruction as disasm_fn returns it: the address, the word, the mnemonic and the operand text. Anything else (operands, regs_access, writeback, groups, bytes) is asked of
+    capstone's own object, decoded again from the word at each use: capstone's details are 1.9 KB an instruction, and its Python object keeps a copy of them"""
+    __slots__ = ('address', 'word', 'mnemonic', 'op_str')
+    md = None   # the decoder with details, set by disasm_fn: named there, a spawned worker gets one too (rewrite_pool.py needed)
+    def __init__(self, address, word, mnemonic, op_str): self.address, self.word, self.mnemonic, self.op_str = address, word, mnemonic, op_str
+    def __getattr__(self, name): return getattr(next(Insn.md.disasm(struct.pack('<I', self.word), self.address)), name)
+    def reg_name(self, reg): return Insn.md.reg_name(reg)
 def disasm_fn(fa, fb):
-    """A function's instructions. Capstone stops at the first word it cannot decode, so go on after it: Monster Hunter Rise main+0x6b34540 is a trap word (0xe7ffdefe)
-    in the middle of a function, and the br x18 jump table after it (main+0x6b346d0) was never seen"""
+    """A function's instructions (Insn), decoded 16 KB at a time without details, as x18_words does. Capstone stops at the first word it cannot decode, so go on after it: Monster Hunter
+    Rise main+0x6b34540 is a trap word (0xe7ffdefe) in the middle of a function, and the br x18 jump table after it (main+0x6b346d0) was never seen.
+    Decoded in one call with details, a long stretch ended the worker on a phone: Ghost Trick 1.0.0 main+0x100aa38 to +0x12c8ac8 (2.87 MB with no place to cut, see pieces) has 718,884
+    instructions, each with its own 1.9 KB block, and Android's allocator failed after about 647,000 with 10 GB of memory free"""
+    Insn.md = md
     out, a = [], fa
     while a < fb:
-        l = list(md.disasm(bytes(IMG[a:fb]), a))
-        out += l; a = (l[-1].address + 4 if l else a) + 4
+        end = min(fb, a + 0x4000); buf = bytes(IMG[a:end]); last = a - 4
+        words = struct.unpack_from(f'<{len(buf) // 4}I', buf)
+        for at, _, mn, op in md_lite.disasm_lite(buf, a):
+            out.append(Insn(at, words[at - a >> 2], sys.intern(mn), op)); last = at
+        a = end if last + 4 >= end else last + 8   # the chunk is done, or the word after the last decoded one is no instruction
     return out
 # Text with no unwind entry is one function to func_of. FINAL FANTASY RESONANCE 1.0.1 main (Unreal Engine 5.6.1) has 82 MB of it (main+0x6c5008 to +0x59220c0) beside the 6.65 MB before its
 # first FDE: disassembled with details at once, it took 100 GB of memory and the rewrite never finished on a 16 GB Mac. A function longer than BIG_FN is analysed in pieces of about PIECE
