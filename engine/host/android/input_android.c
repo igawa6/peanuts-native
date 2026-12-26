@@ -264,9 +264,9 @@ void nxhost_input_device_setup(int device, const char *map, float dz_left, float
     if (p >= 0) { g_pad[p].map = map_for(owner(device)); publish_pad(p); }   // at once on its player
     int map_on = g_setup[i].map_on;   // read under the lock: another call may reuse the slot once it is let go
     pthread_mutex_unlock(&g_mu);
-    LOG("input: device %d's own setup: %s%s, dead zones %.2f and %.2f, range %.2f and %.2f%s%s", device, map_on ? "button map " : "the default buttons",
+    LOG("input: device %d's own setup: %s%s, dead zones %.2f and %.2f, range %.2f and %.2f%s%s%s", device, map_on ? "button map " : "the default buttons",
         map_on ? map : "", dz_left, dz_right, range_left, range_right,
-        inverted(invert_right), p >= 0 ? ", on its player now" : "");
+        inverted(invert_right), invert_right & NXIN_SWAP_LEFT ? ", left stick and D-pad swapped" : "", p >= 0 ? ", on its player now" : "");
     if (*bad) LOG("[RED] input: device %d's button map: \"%s\" is not <Android button>=<Switch button>: left out", device, bad);
 }
 
