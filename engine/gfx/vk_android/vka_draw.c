@@ -584,6 +584,42 @@ static int rp_keeps_color_store(uint8_t rmask, uint8_t img_mask) {
     return vka_rp_keeps_color_store(R.c_load, R.c_dc, rmask, img_mask);
 }
 
+// DM_VK_DEPTH_ONLY_COLOR: on Qualcomm's own driver before 512.800 a draw that writes no colour gets wrong pixel shader inputs (vka_zonly.h). A pass of a depth target alone has no
+// colour target to write through, so it gets a scratch one, R8, neither loaded nor stored: a depth prepass's cut-out leaves then read their own texture coordinates. Read once:
+// the passes and the pipelines must agree. One sample only (the scratch has one)
+int vka_zcol(int ncolor, int depth, int samples) {
+    static _Atomic int on = -1; int o = atomic_load_explicit(&on, memory_order_relaxed);
+    if (o < 0) atomic_store(&on, o = VKA_ENV("DM_VK_DEPTH_ONLY_COLOR", V.qcom_old) && !vka_classic_rp());
+    return o && !ncolor && depth && samples <= 1;
+}
+// The scratch target for a pass of w x h x layers, made at the sizes' next powers of two and kept (replay thread; no pass is open). Its content means nothing, so passes share it
+static VkImageView zcol_view(uint32_t w, uint32_t h, uint32_t layers) {
+    static struct { uint32_t w, h, l; VkImageView v; } c[32]; static int n;
+    uint32_t pw = 64, ph = 64; while (pw < w) pw <<= 1; while (ph < h) ph <<= 1;
+    for (int i = 0; i < n; i++) if (c[i].w == pw && c[i].h == ph && c[i].l == layers) return c[i].v;
+    if (n == 32) { VRED_ONCE("depth-only passes: more than 32 scratch target sizes"); return VK_NULL_HANDLE; }
+    VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = VK_FORMAT_R8_UNORM, .extent = {pw, ph, 1}, .mipLevels = 1, .arrayLayers = layers,
+                            .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL, .usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT};
+    VkImage img = VK_NULL_HANDLE; VkDeviceMemory mem = VK_NULL_HANDLE; VkImageView v = VK_NULL_HANDLE; VkMemoryRequirements mr = {0};
+    VkResult r = vk.vkCreateImage(V.dev, &ci, NULL, &img); int lazy = 0;
+    if (!r) {
+        vk.vkGetImageMemoryRequirements(V.dev, img, &mr);
+        uint32_t t = vka_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT, 0); lazy = t != UINT32_MAX;
+        if (!lazy) t = vka_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0);
+        VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = t};
+        r = t == UINT32_MAX ? VK_ERROR_OUT_OF_DEVICE_MEMORY : vk.vkAllocateMemory(V.dev, &ai, NULL, &mem);
+        if (!r) r = vk.vkBindImageMemory(V.dev, img, mem, 0);
+        VkImageViewCreateInfo vi = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = img, .viewType = layers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D, .format = VK_FORMAT_R8_UNORM,
+                                    .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, layers}};
+        if (!r) r = vk.vkCreateImageView(V.dev, &vi, NULL, &v);
+    }
+    if (r) { VRED("depth-only passes: no scratch target of %ux%ux%u: %d", pw, ph, layers, r); if (img) vk.vkDestroyImage(V.dev, img, NULL); if (mem) vk.vkFreeMemory(V.dev, mem, NULL); v = VK_NULL_HANDLE; }
+    else { vka_img_barrier(g_cb, img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+           VLOG("depth-only passes: scratch colour target %ux%ux%u, %.1f MB%s (DM_VK_DEPTH_ONLY_COLOR)", pw, ph, layers, (double)mr.size / 1048576, lazy ? ", lazily allocated" : ""); }
+    c[n].w = pw; c[n].h = ph; c[n].l = layers; c[n++].v = v;
+    return v;
+}
+
 // Opens the pass over the bound targets: 0 = it cannot (no target can be an attachment), logged
 static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has_sc, const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], int same_targets) {   // share the draw's target comparison
     uint8_t rmask = 0; int rw_img = walk_has_rw_img();
@@ -730,6 +766,11 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     fbl_pass_begin();   // the feedback loop state set again at the pass's first draw: Turnip takes a pass out of tile memory when the state is set inside it
     VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = R.area, .layerCount = layers, .colorAttachmentCount = (uint32_t)n, .pColorAttachments = ca,
                           .pDepthAttachment = dp, .pStencilAttachment = sp};
+    if (vka_zcol(n, R.df != 0, (int)R.samples)) {   // a depth target alone on Qualcomm's older driver: the scratch colour target
+        ca[0] = (VkRenderingAttachmentInfo){VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = zcol_view(w, h, layers), .imageLayout = VK_IMAGE_LAYOUT_GENERAL,
+                                            .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE};
+        ri.colorAttachmentCount = 1; ri.pColorAttachments = ca;
+    }
     if (vka_gp_active) {   // DM_VK_GPUPROF: what the pass is, for the step it ends
         char b[96]; size_t bn = (size_t)snprintf(b, sizeof b, "%ux%ux%u", w, h, layers);
         for (int i = 0; i < n && bn < sizeof b; i++) if (ca[i].imageView) bn += (size_t)snprintf(b + bn, sizeof b - bn, " c%d:%d%s", i, R.cf[i], ca[i].loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR ? "C" : "");

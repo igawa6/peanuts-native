@@ -30,6 +30,7 @@ int main(void) {
     CHECK(!val(r, n, "DM_VK_MESH") && !val(r, n, "DM_VK_GS_FILL") && !val(r, n, "DM_VK_ONE_LANE") && !val(r, n, "DM_VK_PREWARM") && !val(r, n, "DM_VK_DYN_FILTER") && !val(r, n, "DM_VK_SUBGROUP_PIN"),   // DM_VK_SUBGROUP_PIN
           "Turnip: no Qualcomm rule");
     CHECK(!val(r, n, "DM_VK_DEPTH_ONLY_BLEND"), "Turnip: draws that write no colour drawn as asked");   // DM_VK_DEPTH_ONLY_BLEND
+    CHECK(!val(r, n, "DM_VK_DEPTH_ONLY_COLOR"), "no scratch colour target for depth-only passes");
     CHECK((v = val(r, n, "DM_VK_PUSH_DELTA")) && !strcmp(v, "1"), "Turnip: partial pushes");   // #503
     CHECK(!val(r, n, "DM_VK_PUSH_DESC"), "Turnip: push descriptors stay on with the profile's push_desc_qcom_old off");
     CHECK(!val(r, n, "DM_VK_DESC_LOCK"), "Turnip: descriptor writes not serialized");   // DM_VK_DESC_LOCK
@@ -40,6 +41,7 @@ int main(void) {
     CHECK((v = val(r, n, "DM_VK_MESH")) && !strcmp(v, "0"), "Qualcomm: mesh extension off");
     CHECK((v = val(r, n, "DM_VK_GS_FILL")) && !strcmp(v, "1"), "Qualcomm: GS fill");
     CHECK(!val(r, n, "DM_VK_DEPTH_ONLY_BLEND"), "Qualcomm 512.800 or later: draws that write no colour drawn as asked");   // DM_VK_DEPTH_ONLY_BLEND before 512.800 only
+    CHECK(!val(r, n, "DM_VK_DEPTH_ONLY_COLOR"), "no scratch colour target for depth-only passes");
     CHECK((v = val(r, n, "DM_VK_ONE_LANE")) && !strcmp(v, "1"), "Qualcomm: profile's one-lane shaders");
     CHECK(!val(r, n, "DM_VK_MESH_PREPASS_SKIP"), "Qualcomm through compute: the prepass cut does not apply");
     CHECK(!val(r, n, "DM_VK_PUSH_DESC"), "Qualcomm 512.800+: push descriptors stay on with the profile's push_desc_qcom_old off");
@@ -66,11 +68,11 @@ int main(void) {
     CHECK(!val(r, n, "DM_VK_VIN_DYN"), "old Qualcomm without the extension: nothing to turn off");
     // push descriptors off for layouts only with the profile's push_desc_qcom_old off (#888); a profile without it keeps them on, as before the switch
     CHECK(!val(r, n, "DM_VK_PUSH_DESC"), "old Qualcomm, profile without push_desc_qcom_old: push descriptors stay on");
-    CHECK(n == 9 && (v = val(r, n, "DM_VK_DEPTH_ONLY_BLEND")) && !strcmp(v, "1") && val(r, n, "DM_VK_DESC_LOCK"), "old Qualcomm, empty profile: 9 rules with the depth-only blend and the descriptor lock, got %d", n);   // DM_VK_DEPTH_ONLY_BLEND, DM_VK_DESC_LOCK (prewarm, dynamic filter, depth-only blend, descriptor lock, GS fill, declared image formats off, scaled vertex formats converted, no subgroup pinning, push delta)
+    CHECK(n == 10 && (v = val(r, n, "DM_VK_DEPTH_ONLY_BLEND")) && !strcmp(v, "1") && val(r, n, "DM_VK_DEPTH_ONLY_COLOR") && val(r, n, "DM_VK_DESC_LOCK"), "old Qualcomm, empty profile: 10 rules with the depth-only blend and the descriptor lock, got %d", n);   // DM_VK_DEPTH_ONLY_BLEND, DM_VK_DESC_LOCK (prewarm, dynamic filter, depth-only blend, descriptor lock, GS fill, declared image formats off, scaled vertex formats converted, no subgroup pinning, push delta)
     int n0 = n;
     n = vka_auto_rules(&(vka_auto_in){.driver_id = VKA_DRV_QCOM, .qcom_old = 1, .memu = 1, .prof_push_desc_off = 1}, r, 16);
     CHECK((v = val(r, n, "DM_VK_PUSH_DESC")) && !strcmp(v, "0") && n == n0 + 1, "old Qualcomm, push_desc_qcom_old off: push descriptors off for layouts (%d rules, %d without)", n, n0);
-    CHECK(n == 10 && val(r, n, "DM_VK_DEPTH_ONLY_BLEND") && val(r, n, "DM_VK_DESC_LOCK"), "old Qualcomm, push_desc_qcom_old off: the depth-only blend and the descriptor lock as well, 10 rules, got %d", n);   // DM_VK_DEPTH_ONLY_BLEND does not depend on the key
+    CHECK(n == 11 && val(r, n, "DM_VK_DEPTH_ONLY_BLEND") && val(r, n, "DM_VK_DESC_LOCK"), "old Qualcomm, push_desc_qcom_old off: the depth-only blend and the descriptor lock as well, 11 rules, got %d", n);   // DM_VK_DEPTH_ONLY_BLEND does not depend on the key
     vka_auto_line(b0, sizeof b0, &r[n - 1], VKA_DRV_QCOM, "");
     CHECK(!strcmp(b0, "[auto] DM_VK_PUSH_DESC=0 because driver_id=8 (?), driver version before 512.800, the profile's push_desc_qcom_old off"), "push_desc line: %s", b0);
 
