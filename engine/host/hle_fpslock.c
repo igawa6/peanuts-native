@@ -373,6 +373,13 @@ static int floor_max(const lock_t *L) {
     return mx;
 }
 // Whether a row can hold cap t: its kind's rates (rate_ok), and for a floor no more vsyncs than the controller's own maximum (while that is unknown, the write waits for it)
+// Unreal's rows at a cap that is no whole vsync (40, 45): the frame limit paces the game, so the present interval must be 1 (at the game's 2 it stays at 30, at a former cap's 3 at 20)
+static int ue_row(const lock_t *L) { return L >= ue && L < ue + 3; }
+static int ue_paced(const lock_t *L, int t) {   // L: the present interval of a main whose frame limit holds t instead
+    if (!t || 60 % t == 0 || !ue_row(L) || L->kind != VSYNCS_I32) return 0;
+    for (int r = 0; r < nrow; r++) if (ue_row(rows[r]) && rows[r]->kind == FPS_F32) return 1;
+    return 0;
+}
 static int row_holds(const lock_t *L, int t) {
     if (!rate_ok(L->kind, t)) return 0;
     int mx = L->kind == MIN_VSYNCS_I32 ? floor_max(L) : L->kind == STEPS_I32 ? STEPS_MAX : 0;
@@ -721,6 +728,7 @@ void dm_fps_lock_tick(void) {
     if (fpslocker_tick()) return;   // one engine-FPS method at a time
     dynamic_resolution_tick();   // separate from the FPS cap
     static int state = -2, nlog[NROWS], target, gen = -1, start_cap; static const char *src; static uint8_t over[NROWS];
+    static uint32_t mine[NROWS][2];   // what the host last wrote into an Unreal frame limit
     static uint32_t orig[NROWS][2]; static uint8_t have_orig[NROWS][2];   // what a row held before the host first wrote it: put back when the cap goes to 0 while the game runs
     if (state == -1) return;
     if (state == -2) {
@@ -753,7 +761,7 @@ void dm_fps_lock_tick(void) {
                 }
             }
         }
-        else for (int r = 0; r < nrow; r++) if (!rate_ok(rows[r]->kind, t) && rows[r]->kind != STEPS_I32) LOG("main: %s cannot hold %d fps (whole vsyncs only): left as the game sets it (%s)", rows[r]->what, t, src);
+        else for (int r = 0; r < nrow; r++) if (!rate_ok(rows[r]->kind, t) && rows[r]->kind != STEPS_I32 && !ue_paced(rows[r], t)) LOG("main: %s cannot hold %d fps (whole vsyncs only): left as the game sets it (%s)", rows[r]->what, t, src);
         target = t; start_cap = first && t;
         if (!first) for (int r = 0; r < NROWS; r++) nlog[r] = over[r] = 0;
     }
@@ -779,7 +787,7 @@ void dm_fps_lock_tick(void) {
     }
     if (fb.n) fb_tick(target, src);
     for (int r = 0; r < nrow; r++) {
-        const lock_t *L = rows[r]; if (!rate_ok(L->kind, target) || L->kind == STEPS_I32) continue;   // step counts: steps_tick
+        const lock_t *L = rows[r]; int paced = ue_paced(L, target); if ((!rate_ok(L->kind, target) && !paced) || L->kind == STEPS_I32) continue;   // step counts: steps_tick
         uint64_t obj = row_obj(L); if (!obj) continue;   // not created yet
         if (L->kind == MIN_VSYNCS_I32) { sead_pin(obj + L->field, 0); sead_ctl_tune(obj + L->field, target, src); }
         if (L->kind == FPS_F64) {
@@ -807,7 +815,15 @@ void dm_fps_lock_tick(void) {
             if (!rd(a, &cur, sizeof cur)) break;
             if (L->kind == FPS_F32 || L->kind == MS_F32) {
                 int ms = L->kind == MS_F32; float f, w = ms ? ms_want(target) : (float)target; memcpy(&f, &cur, sizeof f); memcpy(&want, &w, sizeof want);
-                if (cur == want || !(ms ? f >= 8 && f <= 100 : f >= 10 && f <= 120)) continue;   // already set, or not set yet (RE Engine: 6000 at boot; Unreal: 0 = no limit until the config sets it)
+                // Unreal's 0 is no limit: the present interval alone holds a whole-vsync cap, but 40 and 45 need the limit, so there it is written over the 0 (The Outer Worlds' config
+                // sets none), and a whole-vsync cap after that gives the 0 back
+                int ue_lim = !ms && c < 2 && ue_row(L), none = ue_lim && !cur && 60 % target;
+                if (ue_lim && have_orig[r][c]) {
+                    if (cur != mine[r][c] && f >= 10 && f <= 120) orig[r][c] = cur;   // the game set its own since: that is the one to give back
+                    if (!orig[r][c] && 60 % target == 0) want = 0;
+                }
+                if (cur == want || (!none && !(ms ? f >= 8 && f <= 100 : f >= 10 && f <= 120))) continue;   // already set, or not set yet (RE Engine: 6000 at boot)
+                if (ue_lim) mine[r][c] = want;
                 snprintf(was, sizeof was, ms ? "%.3f ms" : "%g", f);
             } else if (L->kind == SECS_F32) {
                 float f, w = 1.0f / (float)target; memcpy(&f, &cur, sizeof f); memcpy(&want, &w, sizeof want);
@@ -831,7 +847,7 @@ void dm_fps_lock_tick(void) {
                 snprintf(was, sizeof was, "%u", cur);
             } else {
                 int fps = L->kind == FPS_I32;
-                want = fps ? (uint32_t)target : 60 / (uint32_t)target;
+                want = fps ? (uint32_t)target : paced ? 1 : 60 / (uint32_t)target;
                 if (cur == want || cur < (fps ? 10u : 1u) || cur > (fps ? 120u : 4u)) continue;
                 if (L->kind == MIN_VSYNCS_I32) {   // never above the controller's own maximum (row_holds)
                     int mx = floor_max(L); if (!mx) continue;   // not set yet
@@ -847,7 +863,7 @@ void dm_fps_lock_tick(void) {
                 else if (L->kind == SECS_F32) snprintf(now, sizeof now, "%.5f s (%d fps)", 1.0 / target, target);
                 else if (L->kind == TICKS_U32) snprintf(now, sizeof now, "%u (%d fps)", want, target);
                 else if (L->kind == MODE_U32) snprintf(now, sizeof now, "1 (%d fps)", target);
-                else snprintf(now, sizeof now, "%u%s", L->kind == FPS_F32 ? (unsigned)target : want, L->kind == FPS_F32 || L->kind == FPS_I32 ? " fps" : " vsyncs");
+                else snprintf(now, sizeof now, "%u%s", L->kind == FPS_F32 ? (want ? (unsigned)target : 0) : want, L->kind == FPS_F32 || L->kind == FPS_I32 ? " fps" : " vsyncs");
                 LOG("main: %s%s %s → %s (%s)", L->what, L->copies > 1 ? (c ? " (render thread)" : " (game thread)") : "", was, now, src); }
         }
     }
