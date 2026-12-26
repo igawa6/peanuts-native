@@ -57,6 +57,10 @@ HLE_FORCE("_ZN2nn3ldn14ConnectPrivateERKNS0_13NetworkConfigERKNS0_14SecurityConf
           Result, h_ldn_ConnectP, const void *a, const void *b, const void *c, const void *d, int v, int o) { LDN_N; int64_t r_ = cn ? (int64_t)coop_ldn_connect_private(cn, a, b, c, d, v, o) : (int64_t)(RES_FAIL); dm_coop_trace(__func__, r_); return r_; }
 
 HLE_FORCE("_ZN2nn3ldn14GetNetworkInfoEPNS0_11NetworkInfoE", "local wireless: the co-op module's, else cut", Result, h_ldn_NetInfo, void *o) { LDN_N; int64_t r_ = cn ? (int64_t)coop_ldn_network_info(cn, o) : (int64_t)(RES_FAIL); dm_coop_trace(__func__, r_); return r_; }
+// with what happened to each node since the last call (GetNetworkInfoAndHistory): unhooked it reaches the SDK's own call, whose service object only the SDK's Initialize
+// makes (hooked above): a null read (DRAGON BALL: Sparking! ZERO, right after it hosted)
+HLE_FORCE("_ZN2nn3ldn14GetNetworkInfoEPNS0_11NetworkInfoEPNS0_16NodeLatestUpdateEi", "local wireless: the co-op module's, else cut", Result, h_ldn_NetInfoUpd, void *o, void *u, int n) {
+    LDN_N; int64_t r_ = cn ? (int64_t)coop_ldn_network_info_update(cn, o, u, n) : (int64_t)(RES_FAIL); dm_coop_trace(__func__, r_); return r_; }
 HLE_FORCE("_ZN2nn3ldn14GetIpv4AddressEPNS0_11Ipv4AddressEPNS0_10SubnetMaskE", "local wireless: the co-op module's, else cut", Result, h_ldn_Ip, uint32_t *a, uint32_t *m) {
     LDN_N; if (cn) return coop_ldn_ipv4(cn, a, m); if (a) *a = 0; if (m) *m = 0; return RES_FAIL; }
 HLE_FORCE("_ZN2nn3ldn20GetSecurityParameterEPNS0_17SecurityParameterE", "local wireless: the co-op module's, else cut", Result, h_ldn_SecPrm, void *o) { LDN_N; int64_t r_ = cn ? (int64_t)coop_ldn_security_parameter(cn, o) : (int64_t)(RES_FAIL); dm_coop_trace(__func__, r_); return r_; }

@@ -1046,6 +1046,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [Super Smash Bros. Ultimate](../../games/01006A800016E000/README.md), local play between an AYN Thor (host) and a Galaxy S26 Ultra (station), 0.1.11 with this hook (2026-12-10).
 - **Check:** `t_net_coop` (`engine/host/tests`); `h_ldn_WlCtl -> 0` in each device's log.
 
+### Local wireless crashes right after the game hosts a room
+
+- **Symptom:** DRAGON BALL: Sparking! ZERO closes when a player opens a local room. The log's last co-op lines are `h_ldn_Create -> 0`, `h_ldn_State -> 0x3` and `h_ldn_Adv -> 0`, then a null read in the SDK (`sdk+0x4e68a4`, called from `main+0x4820978`).
+- **Cause:** `nn::ldn::GetNetworkInfo` has a second form, with an array of 8 `NodeLatestUpdate`, which also says what happened to each node since the last call. Only the first form was hooked. The other ran the SDK's own code, which loads a service object that only the SDK's own `Initialize` makes, as in [the entry above](#local-wireless-crashes-in-setwirelesscontrollerrestriction).
+- **Fix:** hooked (`hle_offline.c`). The co-op module notes for each node whether it connected (1), left (2) or both (3) whenever the network's node list changes, on the host and on a station, and the call hands the notes out and clears them (`cldn_node_updates`, `coop_ldn_network_info_update`). A new network starts with the nodes that are in it as connected. The layout and the values are libnx's and Ryujinx's; what a console says for a node that left and came back between two calls is not verified.
+- **Found on:** [DRAGON BALL: Sparking! ZERO](../../games/010035F022078000/README.md) 2.0.76 (GitHub issue #1923). Not run with the game.
+- **Check:** `t_peanuts_local` (`engine/host/tests`; `tests/test_local_node_updates.py` runs it in CI): a host and a station on 127.0.0.1. In a run log, `h_ldn_NetInfoUpd -> 0`.
+
 ### Local play drops a player in the middle of a race on devices with different panels
 
 - **Symptom:** in Mario Kart 8 Deluxe's local play between two Android devices, the lobby and the race start work, then one player leaves the room in the middle of the race (station: `Close`, then `ldn: state 5 -> 4`, the game's own disconnect reason 1; host: `node 1 left`). Every datagram arrived; nothing in the network failed.

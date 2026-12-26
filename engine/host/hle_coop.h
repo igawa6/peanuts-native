@@ -28,6 +28,7 @@ typedef struct { int32_t fd; int16_t events, revents; } coop_pollfd;
 #define coop_ldn_connect(...) (COOP_LDN_DEVICE_DISABLED)
 #define coop_ldn_disconnect(...) (COOP_LDN_DEVICE_DISABLED)
 #define coop_ldn_network_info(...) (COOP_LDN_DEVICE_DISABLED)
+#define coop_ldn_network_info_update(...) (COOP_LDN_DEVICE_DISABLED)
 #define coop_ldn_ipv4(...) (COOP_LDN_DEVICE_DISABLED)
 #define coop_ldn_network_config(...) (COOP_LDN_DEVICE_DISABLED)
 #define coop_ldn_security_parameter(...) (COOP_LDN_DEVICE_DISABLED)

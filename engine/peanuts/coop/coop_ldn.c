@@ -273,6 +273,16 @@ static void node_info(coop_node *n, uint8_t *nd, int node, const uint8_t *uid, c
     nd[0x2D] = platform;                           // Platform (Switch 2 era)
     put16(nd + 0x2E, lcv);                         // LocalCommunicationVersion
 }
+void cldn_node_updates(coop_node *n, int fresh) {
+    if (fresh) { memset(n->node_was, 0, sizeof n->node_was); memset(n->node_upd, 0, sizeof n->node_upd); }
+    for (int k = 0; k < LDN_NODES; k++) {
+        const uint8_t *nd = n->info + 0x68 + 0x40 * k; uint8_t *was = n->node_was[k];
+        int in = nd[0xB] != 0, other = was[0] && in && memcmp(was + 1, nd + 4, 6);   // another device in the slot: one left and one connected
+        if (in && (!was[0] || other)) n->node_upd[k] |= 1;
+        if (was[0] && (!in || other)) n->node_upd[k] |= 2;
+        was[0] = (uint8_t)in; memcpy(was + 1, nd + 4, 6);
+    }
+}
 void cldn_host_rebuild(coop_node *n) {
     uint8_t *p = n->info, *l = p + 0x50;
     memset(p, 0, LDN_NETINFO);
@@ -299,6 +309,7 @@ void cldn_host_rebuild(coop_node *n) {
     l[0x17] = (uint8_t)count;                      // NodeCount
     put16(l + 0x21A, n->advn); memcpy(l + 0x21C, n->adv, n->advn);   // AdvertiseDataSize, AdvertiseData
     put64(l + 0x428, n->challenge);                // Challenge
+    cldn_node_updates(n, !n->have_info);
     n->have_info = 1; n->info_gen++;
 }
 // A NetworkInfo a host sent: the game parses it as the system's own, so only one inside nn::ldn's limits is handed on. Node slots that are not
@@ -593,11 +604,16 @@ uint32_t coop_ldn_disconnect(coop_node *n) {
     if (n->ls == COOP_LS_STATION_CONNECTED) { cmp_station_leave(n); n->have_info = 0; n->subnet = 0; n->reason = COOP_DR_BY_USER; }
     return move(n, S(STATION_CONNECTED), COOP_LS_STATION);
 }
-uint32_t coop_ldn_network_info(coop_node *n, void *out) {
+uint32_t coop_ldn_network_info(coop_node *n, void *out) { return coop_ldn_network_info_update(n, out, NULL, 0); }
+uint32_t coop_ldn_network_info_update(coop_node *n, void *out, void *updates, int count) {
     cnode_lock(n);
     uint32_t r = COOP_LDN_INVALID_STATE;
     if ((n->ls == COOP_LS_AP_CREATED || n->ls == COOP_LS_STATION_CONNECTED) && n->have_info) {
         memcpy(out, n->info, LDN_NETINFO); r = 0;
+        if (updates && count > 0) {   // asked for only by the overload with the array: GetNetworkInfo alone leaves them for it
+            memset(updates, 0, (size_t)count * 8);
+            for (int k = 0; k < count && k < LDN_NODES; k++) { ((uint8_t *)updates)[8 * k] = n->node_upd[k]; n->node_upd[k] = 0; }
+        }
         if (n->info_seen != n->info_gen) {   // the game polls this every frame (a game may bind no state event): a reader of a new node list is worth a line
             if (n->info[0x67] != n->seen_count) coop_logf(n, "ldn: the game read the NetworkInfo: %u of %u nodes", n->info[0x67], n->info[0x66]);
             n->seen_count = n->info[0x67]; n->info_seen = n->info_gen;
