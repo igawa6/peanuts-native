@@ -26,8 +26,11 @@ public enum PadKind {
      */
     public static boolean aynOwn(String name) { return name != null && name.trim().toLowerCase(Locale.ROOT).startsWith("odin"); }
 
+    /** Retroid's own controls (the Duo Lite Plus's "Retroid Pocket Controller"): a USB device that says it is external, like AYN's, so the name tells it apart */
+    public static boolean retroidOwn(String name) { return name != null && name.trim().toLowerCase(Locale.ROOT).startsWith("retroid"); }
+
     public static PadKind of(int vendor, int product, String name, boolean external) {
-        if (!external || vendor == AYN && aynOwn(name)) return HANDHELD;
+        if (!external || vendor == AYN && aynOwn(name) || retroidOwn(name)) return HANDHELD;
         switch (vendor) {
             case MICROSOFT:
                 if (in(product, 0x028e, 0x028f, 0x0291, 0x0719)) return XBOX_360;
