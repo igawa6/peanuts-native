@@ -950,6 +950,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [Super Mario Galaxy 2](../../games/0100FD8022DAA000/README.md) (one of two causes of the freeze; the other is [Guest clock reads wait while the app is in the background](#guest-clock-reads-wait-while-the-app-is-in-the-background)).
 - **Note:** modes seen: 1 Monster Hunter Rise; 2 Wonder, Breath of the Wild, Tears of the Kingdom, Link's Awakening, Cuphead; 3 Galaxy, Galaxy 2, 3D World, Odyssey.
 
+### Android: a game left before it started ran on behind the home screen
+
+- **Symptom:** the player taps Play and goes to the home screen, or turns the screen off, while "checking this phone's GPU" shows. The game then starts there and runs at full speed, with its sound, and on the return it is not paused though **Pause on return** is on. The log has no `[lifecycle] background` line.
+- **Cause:** the start waits for the readiness check (`GameActivity.readinessHold`, up to 8 s) or for a start's mods (`PlayMode.hold`). `onStop` came meanwhile and did nothing, as no game had started, and only `onStop` tells the host that the game is in the background (`nxhost_lifecycle` 1). The host starts as if it were in front, and neither the lost surface nor the audio focus suspends it.
+- **Fix:** `onStop` records that the screen is stopped before it looks whether a game runs, and `hostSetup()`, at the end of the start, sends 1 when it is. The return is then the one from any trip to the background. A return before the start ends clears the record, so that game starts on the screen, not paused. A build's preparation start (`ShaderCapture`) is left out: it is silent, and it collects its shaders with the screen off as the build goes on.
+- **Check:** `tests/test_start_while_stopped.py` runs the screen's own callbacks and the host's own lifecycle code in the order Android calls them. Not run on a phone.
+- **Found on:** reading the code; it holds for every game.
+
 ### Album calls fail with no album
 
 - **Symptom:** abort in `sm::Initialize` under `capsrv::InitializeForApplication` (`album::Initialize`); calls that reach the album service, found in the imports before they were met.
