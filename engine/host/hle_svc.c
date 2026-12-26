@@ -169,8 +169,11 @@ static uint8_t g_seen[256];
 // and publication; QueryMemory and used-memory queries take the same snapshot.
 // g_map_lock is held over a whole lookup + check + change (and over QueryMemory's reads): map_find's index is only valid under it, since map_del moves the last entry into the freed slot.
 // The lock used to cover only the add and the delete, so two threads unmapping at once (stacks of exiting threads) could delete through a stale index and drop another live mapping
+// Code memory a hook module made of heap pages (svcMapProcessCodeMemory, process_code below) is here too, as it borrows its source the same way. perm: a byte for each 4 KiB page of
+// it, the page's permission, + CODE_WRITTEN once it was made writable; NULL for a stack
 #define MAX_MAP 4096
-static struct { uint64_t base, size, src; uint32_t state; } g_map[MAX_MAP];
+#define CODE_WRITTEN 8
+static struct { uint64_t base, size, src; uint32_t state; uint8_t *perm; } g_map[MAX_MAP];
 static int g_nmap;
 static pthread_mutex_t g_map_lock = PTHREAD_MUTEX_INITIALIZER;
 // A hole-free read / write of guest heap bytes for the cheat VM (hle_cheats.c): under g_map_lock no concurrent SetHeapSize
@@ -197,9 +200,9 @@ static int map_find(uint64_t a, uint64_t n) {       // returns a 1-based index, 
 }
 static void map_add(uint64_t b, uint64_t n, uint64_t src, uint32_t st) {   // caller holds g_map_lock
     if (g_nmap >= MAX_MAP) die("mapping table full");
-    g_map[g_nmap++] = (typeof(g_map[0])){b, n, src, st};
+    g_map[g_nmap++] = (typeof(g_map[0])){b, n, src, st, NULL};
 }
-static void map_del(int i) { g_map[i] = g_map[--g_nmap]; }   // caller holds g_map_lock
+static void map_del(int i) { free(g_map[i].perm); g_map[i] = g_map[--g_nmap]; }   // caller holds g_map_lock
 // writable views of module code the process made of itself (svcMapProcessMemory in a run with a hook module, process_view below: exlaunch's hooks and JIT pools), under
 // g_map_lock. before: the bytes of main's text the view covers (blen of them) as they were, for the hook guard (svc_hook_views_check, unmap); NULL for another module
 #define MAX_PMAP 64
@@ -691,21 +694,92 @@ void svc_hook_views_check(void) {
     }
     pthread_mutex_unlock(&g_map_lock);
 }
+// svcMapProcessCodeMemory / svcUnmapProcessCodeMemory on this process, in a run with a hook module. A Skyline-style hook module keeps its trampolines in a buffer of libnx's jit.c: heap
+// pages, moved to a free address as code memory (this call) and opened r-x there (svcSetProcessMemoryPermission), and moved back each time it adds a hook. Code memory starts with no
+// access, and its source is locked until it is moved back: it counts as borrowed in g_map, as a stack's does, so nothing else can map it or give it back, and QueryMemory says so. As
+// in MapMemory the bytes are copied; the two addresses never share pages, which the module cannot see because only one of them is open at a time
+static uint32_t process_code(int num, uint64_t *regs) {
+    uint64_t dst = regs[1], src = regs[2], size = regs[3], pg = (uint64_t)getpagesize();
+    uint32_t r = 0; char why[160] = "";
+    pthread_mutex_lock(&g_map_lock);
+    if ((dst | src) & 0xfff) r = 0xCC01;   // the kernel's checks, in its order
+    else if (!size || (size & 0xfff)) r = 0xCA01;
+    else if (size > UINT64_MAX - dst || size > UINT64_MAX - src) r = 0xD401;
+    else if ((uint32_t)regs[0] != 0xFFFF8001) r = 0xE401;
+    else if (!memory_contains((uintptr_t)g_as, (uint64_t)(g_alias - g_as), dst, size) && !memory_contains((uintptr_t)g_stack, g_stack_cap, dst, size)) r = 0xDC01;   // outside the heap and alias regions, as a view
+    else if (num == 0x77) {
+        uint8_t *perm = NULL;
+        if (map_find(dst, size) || pmap_find(dst, size) || view_hits_live(dst, size)) { r = 0xD401; snprintf(why, sizeof why, "the destination is mapped already"); }
+        else if (map_source_busy(src, size)) { r = 0xD401; snprintf(why, sizeof why, "the source is mapped elsewhere"); }
+        else if (module_of((void *)(uintptr_t)src) || !map_source_backed(src, size)) { r = 0xD401; snprintf(why, sizeof why, "the source is not heap memory"); }
+        else if ((dst | size) & (pg - 1)) { r = 0xD401; snprintf(why, sizeof why, "host pages are %#llx bytes: hook modules need a 4 KiB-page device", (unsigned long long)pg); }
+        else if (g_nmap == MAX_MAP || !(perm = calloc(size >> 12, 1))) r = 0xCE01;
+        else if (mprotect((void *)(uintptr_t)dst, size, PROT_READ | PROT_WRITE)) { r = 0xCE01; snprintf(why, sizeof why, "mprotect errno %d", errno); free(perm); }
+        else {
+            memcpy((void *)(uintptr_t)dst, (void *)(uintptr_t)src, size);
+            if (mprotect((void *)(uintptr_t)dst, size, PROT_NONE)) die("MapProcessCodeMemory mprotect errno=%d", errno);
+            map_add(dst, size, src, 8 /*AliasCode*/);
+            g_map[g_nmap - 1].perm = perm;
+        }
+    } else {
+        int k = map_find(dst, size);
+        if (!k || !g_map[k - 1].perm || g_map[k - 1].base != dst || g_map[k - 1].size != size || g_map[k - 1].src != src) { r = 0xD401; snprintf(why, sizeof why, "not code memory as it was mapped"); }
+        else {
+            for (uint64_t o = 0; o < size; o += 0x1000) if (g_map[k - 1].perm[o >> 12] & CODE_WRITTEN) {   // the source still holds the bytes of the other pages
+                dm_guest_write_prepare((void *)(uintptr_t)(src + o), 0x1000);
+                memcpy((void *)(uintptr_t)(src + o), (void *)(uintptr_t)(dst + o), 0x1000);
+            }
+            (void)guest_release(dst, dst + size);
+            map_del(k - 1);
+        }
+    }
+    pthread_mutex_unlock(&g_map_lock);
+    const char *what = num == 0x77 ? "MapProcessCodeMemory" : "UnmapProcessCodeMemory";
+    if (r) { static _Atomic int nred; if (atomic_fetch_add(&nred, 1) < 16) LOG("[RED] %s %#llx, %#llx +%#llx refused (%#x)%s%s", what, (unsigned long long)dst, (unsigned long long)src,
+                                                                              (unsigned long long)size, r, *why ? ": " : "", why); }
+    else { static _Atomic int nl; if (g_flag.svc || atomic_fetch_add(&nl, 1) < 16) LOG("%s %#llx, %#llx +%#llx", what, (unsigned long long)dst, (unsigned long long)src, (unsigned long long)size); }
+    return r;
+}
+// QueryMemory at addr in code memory g_map[i]: the run of pages around it with one state and permission (AliasCode, or AliasCodeData once it was made writable)
+static void code_query(int i, uint64_t addr, uint64_t *base, uint64_t *size, uint64_t *state, uint64_t *perm) {
+    const uint8_t *p = g_map[i].perm; uint64_t n = g_map[i].size >> 12, at = (addr - g_map[i].base) >> 12, lo = at, hi = at + 1;
+    while (lo && p[lo - 1] == p[at]) lo--;
+    while (hi < n && p[hi] == p[at]) hi++;
+    *base = g_map[i].base + (lo << 12); *size = (hi - lo) << 12; *state = p[at] & CODE_WRITTEN ? 9 : 8; *perm = p[at] & 7;
+}
 // svcSetProcessMemoryPermission on this process, in a run with a hook module: the hook module's own code memory (exlaunch's JIT pool lives in its subsdk9) made executable or back,
-// only inside that module (module_t.hook, set by the loader) and never writable and executable at once. Main's and the game's other modules are refused: exlaunch writes main only
-// through a view (process_view), where the hook guard sees it
+// only inside that module (module_t.hook, set by the loader) or in code memory it mapped (process_code), and never writable and executable at once. Main's and the game's other modules
+// are refused: exlaunch writes main only through a view (process_view), where the hook guard sees it
 static uint32_t process_perm(uint64_t *regs) {
     uint64_t addr = regs[1], size = regs[2], perm = regs[3], pg = (uint64_t)getpagesize();
     if ((uint32_t)regs[0] != 0xFFFF8001) return 0xE401;
     if (addr & 0xfff) return 0xCC01;
     if (!size || (size & 0xfff)) return 0xCA01;
     if (perm != 1 && perm != 3 && perm != 5) return 0xD801;   // InvalidNewMemoryPermission
+    int prot = PROT_READ | (perm & 2 ? PROT_WRITE : 0) | (perm & 4 ? PROT_EXEC : 0);
+    const char *ps = perm == 5 ? "r-x" : perm == 3 ? "rw-" : "r--";
+    pthread_mutex_lock(&g_map_lock);
+    int k = map_find(addr, size);
+    if (k && g_map[k - 1].perm) {   // code memory (process_code)
+        int bad = !memory_contains(g_map[k - 1].base, g_map[k - 1].size, addr, size) || ((addr | size) & (pg - 1)) || mprotect((void *)(uintptr_t)addr, size, prot);
+        if (!bad) {
+            if (perm & 4) plat_icache_invalidate((void *)(uintptr_t)addr, size);
+            uint8_t *p = g_map[k - 1].perm + ((addr - g_map[k - 1].base) >> 12);
+            for (uint64_t i = 0; i < size >> 12; i++) p[i] = (uint8_t)((p[i] & CODE_WRITTEN) | perm | (perm & 2 ? CODE_WRITTEN : 0));
+        }
+        pthread_mutex_unlock(&g_map_lock);
+        static _Atomic int nl;
+        if (bad) LOG("[RED] SetProcessMemoryPermission code memory %#llx +%#llx %s refused", (unsigned long long)addr, (unsigned long long)size, ps);
+        else if (g_flag.svc || atomic_fetch_add(&nl, 1) < 16) LOG("SetProcessMemoryPermission code memory %#llx +%#llx %s", (unsigned long long)addr, (unsigned long long)size, ps);
+        return bad ? 0xD401 : 0;
+    }
+    pthread_mutex_unlock(&g_map_lock);
     module_t *m = module_of((void *)(uintptr_t)addr);
     if (!m || m->nro || !memory_contains((uintptr_t)m->base, m->size, addr, size) || ((addr | size) & (pg - 1))) return 0xD401;
     if (!m->hook) { static _Atomic int nr; if (atomic_fetch_add(&nr, 1) < 8) LOG("[RED] SetProcessMemoryPermission %s+%#llx refused: only the hook module's own pages change protection", m->name, (unsigned long long)(addr - (uintptr_t)m->base)); return 0xD401; }   // main's text stays as the loader sealed it
-    if (mprotect((void *)(uintptr_t)addr, size, PROT_READ | (perm & 2 ? PROT_WRITE : 0) | (perm & 4 ? PROT_EXEC : 0))) return 0xD401;
+    if (mprotect((void *)(uintptr_t)addr, size, prot)) return 0xD401;
     if (perm & 4) plat_icache_invalidate((void *)(uintptr_t)addr, size);
-    LOG("SetProcessMemoryPermission %s+%#llx +%#llx %s", m->name, (unsigned long long)(addr - (uintptr_t)m->base), (unsigned long long)size, perm == 5 ? "r-x" : perm == 3 ? "rw-" : "r--");
+    LOG("SetProcessMemoryPermission %s+%#llx +%#llx %s", m->name, (unsigned long long)(addr - (uintptr_t)m->base), (unsigned long long)size, ps);
     return 0;
 }
 
@@ -789,7 +863,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         if (result) { regs[0] = result; return 0; }
         pthread_mutex_lock(&g_map_lock);
         int k = map_find(dst, size);
-        if (!k || g_map[k - 1].base != dst || g_map[k - 1].size != size || g_map[k - 1].src != src) {
+        if (!k || g_map[k - 1].perm || g_map[k - 1].base != dst || g_map[k - 1].size != size || g_map[k - 1].src != src) {
             pthread_mutex_unlock(&g_map_lock); LOG("UnmapMemory does not match a mapping %#llx+%#llx", dst, size); regs[0] = 0xD401; return 0; }
         dm_guest_write_prepare((void *)src, size);
         memcpy((void *)src, (void *)dst, size);
@@ -810,7 +884,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         int mapped = 0, in_alias = addr >= ab && addr < ae;
         if (in_alias) alias_query(addr, &rb, &rn, &mapped);
         if (a >= g_heap && a < g_heap + g_heap_cur) { base=(uint64_t)g_heap; size=g_heap_cur; state=5/*Heap*/; perm=3; }
-        else if ((k = map_find(addr, 1))) { base=g_map[k-1].base; size=g_map[k-1].size; state=g_map[k-1].state; perm=3; }
+        else if ((k = map_find(addr, 1))) { base=g_map[k-1].base; size=g_map[k-1].size; state=g_map[k-1].state; perm=3; if (g_map[k-1].perm) code_query(k - 1, addr, &base, &size, &state, &perm); }
         else if ((k = pmap_find(addr, 1))) { base=g_pmap[k-1].dst; size=g_pmap[k-1].size; state=0x0F/*SharedCode*/; perm=3; }   // a view of code
         else if (in_alias && mapped) { base=rb; size=rn; state=5; perm=3; }
         else if (a >= g_as && a < g_as + g_reserve) {   // free: up to the adjacent mapping/heap boundary
@@ -1038,7 +1112,8 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         regs[0] = 0; return 0;
     }
     case 0x73: case 0x74: case 0x75:   // SetProcessMemoryPermission / MapProcessMemory / UnmapProcessMemory: done only in a run with a hook module (process_view)
-        if (g_hook_pack) { regs[0] = num == 0x73 ? process_perm(regs) : process_view(num, regs); return 0; }
+    case 0x77: case 0x78:              // MapProcessCodeMemory / UnmapProcessCodeMemory: the same (process_code)
+        if (g_hook_pack) { regs[0] = num == 0x73 ? process_perm(regs) : num <= 0x75 ? process_view(num, regs) : process_code(num, regs); return 0; }
         __attribute__((fallthrough));
     default:
         if (!g_seen[num & 0xff]) { g_seen[num & 0xff] = 1; LOG("[RED] SVC %#x x0=%#llx x1=%#llx x2=%#llx (placeholder returns success)", num, regs[0], regs[1], regs[2]); }
