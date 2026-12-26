@@ -35,6 +35,29 @@ unsigned redirty_ids(vka_img *im) {   // the texture IDs registered with im's te
     return nid;
 }
 
+// The same for many images that go together, in one walk of the registry. The caller marks them (idl = -1), calls vka_ids_collect, and holds g_tmu until the last of them went or
+// has idl = 0 again: no ID is registered and no serial gets another image in between, so each image's chain is what redirty_ids would find when it goes (vka_ids_redirty).
+// A walk looks up every registered ID: about 0.5 ms with DOOM Eternal's 113,664, and one for each of the 300-700 images of a sweep held a frame for over 100 ms (issue #3845)
+static struct { int id, next; } *g_idl; static int g_idlcap;   // (under g_tmu) an image's chain: from entry idl - 1 through next, up to -1
+void vka_ids_collect(void) {
+    int n = 0;
+    for (int i = g_ntreg - 1; i >= 0; i--) {   // (from the end: a chain is in the registry's order)
+        const treg_ent *t = treg_at(i); int id = treg_id(i);
+        if (!t->t.serial || id >= TREG_GPU) continue;
+        smap_ent *e = map_get(t->t.serial);
+        if (!e || !e->im || !e->im->idl) continue;
+        if (n == g_idlcap) {
+            int cap = n ? n * 2 : 1024; void *p = realloc(g_idl, (size_t)cap * sizeof *g_idl);
+            if (!p) { dirty(&g_tdirty, &g_ntd, &g_tdcap, &g_tdflag, TREG_GPU, id); continue; }   // (no memory to list it: written again whether its image goes or stays)
+            g_idl = p; g_idlcap = cap;
+        }
+        g_idl[n].id = id; g_idl[n].next = e->im->idl; e->im->idl = ++n;
+    }
+}
+void vka_ids_redirty(const vka_img *im) {
+    for (int j = im->idl; j > 0; j = g_idl[j - 1].next) dirty(&g_tdirty, &g_ntd, &g_tdcap, &g_tdflag, TREG_GPU, g_idl[j - 1].id);
+}
+
 // report the format actually bound after format-list fallback; neither the registration nor the shader's requested class is sufficient to choose a sampler.
 static VkImageView image_view(vka_img *im, VkFormat fmt, VkImageViewType type, VkImageAspectFlags asp, uint32_t level, uint32_t nlevels, uint32_t layer, uint32_t nlayers, const VkComponentMapping *swz, int strict, VkFormat *actual) {
     VkComponentMapping id = {0}; if (!swz) swz = &id;

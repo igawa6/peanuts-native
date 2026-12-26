@@ -333,6 +333,7 @@ typedef struct vka_img {
     uint8_t gl_ahb;          // the image of a GL texture's AHardwareBuffer, imported (vka_tex.c img_create_gl, vka_gl.c): GL draws its content
     uint64_t last_frame;
     uint64_t wr_last; uint32_t wr_run;   // the newest frame of a GPU write (0 = none) and its run of close written frames (vktl_gpu_wrote): whether the game draws it again (vktl_gpu_redrawn)
+    int idl;                 // evicted with others: the chain of its texture IDs, -1 = none yet; 0 outside that (vka_tex_desc.c vka_ids_collect)
     uint64_t linger;         // the frame a GPU-drawn image's last texture object was finalized in, kept for one of the same storage and shape (vka_tex.c linger_*); 0 = not lingering
     uint64_t pool_frame;     // the last prune that found a live texture pool slot naming it (vka_tex_prune_locked): shaders may read it through the pool, so it is in use
     uint64_t last_fence;
