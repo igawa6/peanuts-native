@@ -352,6 +352,46 @@ void sparse_bind(vka_img *im, VkCommandBuffer cb, int all) {
 
 // Guest storage → image: every level and layer deswizzled (block-linear) or copied by rows (LINEAR, pitch d.stride) into scratch memory, then one copy per piece
 static void upload_(vka_img *im, const tex_t *t, VkCommandBuffer cb, uint64_t *nbytes);
+// Non-finite texels of a float texture uploaded from guest storage go in as 0 (DM_VK_UPLOAD_FINITE, live; a default gate: a game whose baseline is below 4 keeps them). A texture whose first content is its
+// storage (storage_mode ST_FILL / ST_TRACK, or the first-sample rule) takes the bytes the host's guest memory holds; on the Switch the GPU writes its render targets into
+// that memory, here into Vulkan images, so storage a render target used before keeps older bytes. Splatoon 3's Side Order reflection cube array (128x128, 78 layers,
+// R11G11B10F, uploaded from storage at its first use) came in with NaN texels at a few face edges; the GGX filter's draws keep the other faces through blending
+// (src x (1 - src alpha) + dst), the mip chain spread them, and every glossy surface and the sky that read the cube drew black there. Games store no NaN or
+// infinity in textures, so zeroing them only removes stale bytes. Returns the number of texels changed
+static uint64_t finite_fix(uint32_t fmt, uint8_t *p, size_t n) {
+    uint64_t k = 0;
+    switch (fmt) {
+    case NVN_FORMAT_R11G11B10F:   // R: bits 0-10 (exponent 6-10), G: 11-21 (17-21), B: 22-31 (27-31)
+        for (size_t i = 0; i + 4 <= n; i += 4) {
+            uint32_t v, o; memcpy(&v, p + i, 4); o = v;
+            if (((v >> 6) & 0x1f) == 0x1f) v &= ~0x7ffu;
+            if (((v >> 17) & 0x1f) == 0x1f) v &= ~(0x7ffu << 11);
+            if (((v >> 27) & 0x1f) == 0x1f) v &= ~(0x3ffu << 22);
+            if (v != o) { memcpy(p + i, &v, 4); k++; }
+        }
+        break;
+    case NVN_FORMAT_R16F: case NVN_FORMAT_RG16F: case NVN_FORMAT_RGB16F: case NVN_FORMAT_RGBA16F:
+        for (size_t i = 0; i + 2 <= n; i += 2) { uint16_t h; memcpy(&h, p + i, 2); if ((h & 0x7c00) == 0x7c00) { h = 0; memcpy(p + i, &h, 2); k++; } }
+        break;
+    case NVN_FORMAT_R32F: case NVN_FORMAT_RG32F: case NVN_FORMAT_RGB32F: case NVN_FORMAT_RGBA32F:
+        for (size_t i = 0; i + 4 <= n; i += 4) { uint32_t v; memcpy(&v, p + i, 4); if ((v & 0x7f800000u) == 0x7f800000u) { v = 0; memcpy(p + i, &v, 4); k++; } }
+        break;
+    default: break;
+    }
+    return k;
+}
+static int finite_on(uint32_t fmt) {
+    switch (fmt) {
+    case NVN_FORMAT_R11G11B10F: case NVN_FORMAT_R16F: case NVN_FORMAT_RG16F: case NVN_FORMAT_RGB16F: case NVN_FORMAT_RGBA16F:
+    case NVN_FORMAT_R32F: case NVN_FORMAT_RG32F: case NVN_FORMAT_RGB32F: case NVN_FORMAT_RGBA32F: return VKA_ENV("DM_VK_UPLOAD_FINITE", 1) != 0;
+    default: return 0;
+    }
+}
+static void finite_log(const tex_t *t, uint64_t k) {
+    static _Atomic int n; static _Atomic uint64_t total; uint64_t all = atomic_fetch_add(&total, k) + k;
+    if (atomic_fetch_add(&n, 1) < 16) VLOG("upload of texture serial %llu %ux%u layers %u format %#x from its storage: %llu non-finite texels set to 0 (%llu in all so far; DM_VK_UPLOAD_FINITE=0: as stored)",
+                                           (unsigned long long)t->serial, t->d.width, t->d.height, t->L.layers ? t->L.layers : 1, t->d.format, (unsigned long long)k, (unsigned long long)all);
+}
 // Large block-linear uploads deswizzled on several threads (DM_VK_UPLOAD_MT, live: helper threads, default 3, 0 = on the calling thread only): a texture's pieces (each level
 // and layer) are cut into runs of block rows (nvn_deswizzle_rows, at least ~64 KB each) that the helpers and the calling thread take in turn; the copies are recorded after
 // all of them, in the same order as before. Only uploads of at least DM_VK_UPLOAD_MT_MIN bytes (default 256 KB): the first uploads of a level's textures came in loading
@@ -459,15 +499,17 @@ cut:;
     free(parts);
     // A piece that could not be deswizzled ends the upload there, as on the serial path: the pieces before it are copied, it and those after it are not
     if (fail) VRED_ONCE("texture serial %llu format %#x target %d: no CPU deswizzle", (unsigned long long)t->serial, d->format, d->target);
-    uint64_t bytes = 0;
+    uint64_t bytes = 0, nf = 0; int fin = finite_on(d->format);   // finite_fix
     for (uint32_t i = 0; i < k; i++) {
         piece_t *q = &pc[i];
         if (atomic_load(&q->bad)) break;
+        if (fin) nf += finite_fix(d->format, q->s.ptr, q->pitch * q->by * q->z);
         VkBufferImageCopy c = {q->s.off, q->bx * f->bw, q->by * f->bh, {im->aspect, q->lv, q->ly, 1}, {0, 0, 0}, {q->w, q->h, q->z}};
         vk.vkCmdCopyBufferToImage(cb, q->s.buf, im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
         bytes += q->pitch * q->by * q->z;
     }
     free(pc);
+    if (nf) finite_log(t, nf);
     *nbytes = bytes;
     return 1;
 }
@@ -513,6 +555,7 @@ static void upload_(vka_img *im, const tex_t *t, VkCommandBuffer cb, uint64_t *n
                 }
                 static _Atomic int nz; if (zb && atomic_fetch_add(&nz, 1) < 64) VLOG("NaN scan: upload of serial %llu format %#x level %u layer %u: %llu of %llu blocks all zero (storage %p)", (unsigned long long)t->serial, d->format, lv, ly, (unsigned long long)zb, (unsigned long long)nb, (const void *)t->mem);
             }
+            if (finite_on(d->format)) { uint64_t nf = finite_fix(d->format, s.ptr, piece); if (nf) finite_log(t, nf); }   // finite_fix
             VkBufferImageCopy c = {s.off, bx * f->bw, by * f->bh, {im->aspect, lv, ly, 1}, {0, 0, 0}, {w, h, z}};
             vk.vkCmdCopyBufferToImage(cb, s.buf, im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
             bytes += piece;
