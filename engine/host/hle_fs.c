@@ -68,6 +68,7 @@ typedef struct {
     int save;                        // mounted as save data (a transaction, or its read-only fallback): Unmount frees its name (h_fs_Unmount)
     int held;                        // a save the game has mounted and not unmounted since: another mount of its name fails (mount_rom_ex)
     int journal_reported;            // one warning per blocked save transaction, under its write lock
+    int ro_err;                      // a save that fell back to read-only and is set up again at the next mount of its name: the errno reported for it (mount_rom_ex), else 0
     _Atomic int poison;              // failure state belongs to this backing, not to the process
     _Atomic uint64_t first_write_ns;
 } mount_t;
@@ -360,6 +361,7 @@ static int save_journal_pending(const char *dir) {
 // rom: the game's own RomFS (nn::fs::MountRom, under whatever name the game gives it: "rom", Trinity's "data", ...): the mods' folders (DM_ROMFS_OVERLAY) attach to it
 // rom 2 is the SD card (h_fs_MountSdCard): the mods' SD card folders (DM_SDCARD_OVERLAY) attach to it the same way
 static Result mount_rom_ex(const char *name, const char *dir, int ro, int txn, int soft, int rom, int scratch) {
+    int again = -1;   // the entry of a save to be set up again
     if (!name || !*name) return RES_INVALID_MOUNT_NAME;   // an empty name would match an entry an Unmount freed
     pthread_once(&g_txn_lock_once, txn_locks_init);
     PATH_LOCK(); pthread_mutex_lock(&g_lock);
@@ -377,6 +379,11 @@ static Result mount_rom_ex(const char *name, const char *dir, int ro, int txn, i
             // rely on it: each mounts "savedir", retries every 100 ms while the mount fails, and serializes into one buffer they share; answered with success, an autosave
             // and a profile save ran at once and one file was written with the other's bytes
             if (txn && g_mnt[i].held) { pthread_mutex_unlock(&g_lock); return RES_MOUNT_NAME_EXISTS; }
+            // A save that fell back to read-only and was unmounted since (one user: Unmount leaves the entry) is set up again as at its first mount: the storage may have
+            // room by now. Handed back as it was, no save was written for the rest of the run. The entry has no transaction, so no write of the game's is dropped, and the
+            // committed save is the one the game has read. Not after an unfinished journal (ro_err 0): finishing it here would put a newer save under a game that read the
+            // older one, and the game's next Commit would write over it; the next start finishes it before the game reads anything
+            if (txn && g_mnt[i].ro_err) { again = i; break; }
             // A save mounted under a name that keeps another user's save (one user: Unmount leaves the entry): the name keeps the save it has, which the game then reads
             // as the other user's
             if (txn && g_mnt[i].save && g_mnt[i].commit[0] && strcmp(g_mnt[i].commit, dir)) LOG("[RED] fs mount %s: the name still holds the save %s, not %s (no Unmount before it)", name, g_mnt[i].commit, dir);
@@ -385,7 +392,7 @@ static Result mount_rom_ex(const char *name, const char *dir, int ro, int txn, i
         }
     // take an entry an Unmount freed, unless a mounted entry still shares its transaction (txn_root) or save fds are still open on it:
     // a game that mounts and unmounts its save or add-on content again and again then reuses entries instead of filling the table
-    int s = g_nmnt;
+    int s = again >= 0 ? again : g_nmnt, said = again >= 0 ? g_mnt[again].ro_err : 0;
     for (int f = 0; f < g_nmnt && s == g_nmnt; f++) {
         if (g_mnt[f].name[0]) continue;
         int used = 0; for (int j = 0; j < g_nmnt && !used; j++) used = g_mnt[j].name[0] && g_mnt[j].txn_root == f;
@@ -399,7 +406,7 @@ static Result mount_rom_ex(const char *name, const char *dir, int ro, int txn, i
     if (s == g_nmnt && g_nmnt >= MAX_MOUNT) die("mount table full");
     strlcpy(g_mnt[s].name, name, sizeof g_mnt[0].name);
     g_mnt[s].ro = ro; g_mnt[s].overlay[0] = 0; g_mnt[s].commit[0] = 0;
-    g_mnt[s].txn_root = -1; g_mnt[s].save = txn; g_mnt[s].scratch = scratch; g_mnt[s].held = txn;
+    g_mnt[s].txn_root = -1; g_mnt[s].save = txn; g_mnt[s].scratch = scratch; g_mnt[s].held = txn; g_mnt[s].ro_err = 0;
     g_mnt[s].img_slot = -1; g_mnt[s].mount_refs = txn ? 0 : 1;   // non-save mount refcount and detached image slot
     atomic_store(&g_mnt[s].poison, 0);
     atomic_store(&g_mnt[s].first_write_ns, 0);
@@ -431,8 +438,8 @@ static Result mount_rom_ex(const char *name, const char *dir, int ro, int txn, i
         else if (!access(neu, F_OK) && rm_tree(neu)) why = "cannot clear the .new left over from last time";
         else if (dm_fs_test_fail("mountclone") || plat_clone_tree(dir, work))   // ENOTSUP: HFS+ and exFAT can neither clone nor swap directories (RENAME_SWAP), so no transaction can work on them
             why = errno == ENOTSUP ? "the save folder's filesystem cannot clone directories (save transactions need APFS: set DM_SAVE to a folder on an APFS volume)" : "cloning the work directory failed";
-        if (why) { txn_err = errno ? errno : EIO; g_mnt[s].ro = 1; strlcpy(g_mnt[s].dir, dir, sizeof g_mnt[0].dir);
-            LOG("[RED] save transaction: %s (%s, errno=%d) -- mounting the committed directory %s read-only instead: saves cannot be written this session, the committed version is unchanged", why, work, txn_err, dir); }
+        if (why) { txn_err = errno ? errno : EIO; g_mnt[s].ro = 1; g_mnt[s].ro_err = pend ? 0 : txn_err; strlcpy(g_mnt[s].dir, dir, sizeof g_mnt[0].dir);
+            if (txn_err != said) LOG("[RED] save transaction: %s (%s, errno=%d) -- mounting the committed directory %s read-only instead: saves cannot be written this session%s, the committed version is unchanged", why, work, txn_err, dir, pend ? "" : " unless a later mount of the save can set it up"); }
         else {
             strlcpy(g_mnt[s].commit, dir, sizeof g_mnt[0].commit);
             g_mnt[s].txn_root = s;
@@ -476,6 +483,7 @@ static Result mount_rom_ex(const char *name, const char *dir, int ro, int txn, i
     int reused = s < g_nmnt; if (!reused) g_nmnt++;
     char shown[sizeof g_mnt[0].dir]; strlcpy(shown, txn ? g_mnt[s].dir : dir, sizeof shown); int ov = g_mnt[s].overlay[0] != 0;   // read under the lock: an Unmount and a later mount may take the entry again
     pthread_mutex_unlock(&g_lock);
+    if (txn_err && txn_err == said) return RES_OK;   // still read-only for the reason already reported
     if (txn_err) front_save_failed(txn_err);
     if (!ro && !txn) mkdir(dir, 0755);
     LOG("fs mount %s: → %s%s%s%s", name, shown, ro || txn_err ? " (read-only)" : txn ? " (transactional save: work directory, swapped in atomically on Commit)" : "", ov ? " (overlay first)" : "", reused ? " (an unmounted entry taken again)" : "");
