@@ -561,7 +561,7 @@ public final class MainActivity extends Activity {
     private void fromIntent(Intent i) {
         i = gated(i);
         ProgramSwitchActivity.Handoff switched = ProgramSwitchActivity.take(i);   // oe::ExecuteProgram: the next program, which ProgramSwitchActivity checked, starts as Play starts a game
-        if (switched != null) { startWithDriver(switched.game, switched); return; }
+        if (switched != null) { startWithDriver(switched.game, switched, false); return; }
         if ((settingsPage || settingsGame != null) && (i.hasExtra("game") || i.hasExtra("add_game") || i.hasExtra("ondevice_dump") || i.hasExtra("ondevice_pause"))) page(false);   // these act on Home's cards
         Ondevice.fromIntent(this, i);   // --es ondevice_dump <dump folder> [--ez ondevice_start true] (Ondevice)
         dev.peanuts.ui.BuildsPage.fromIntent(this, i);   // a build's notification opens the Builds page (dev.peanuts.ui.BuildsPage)
@@ -605,7 +605,7 @@ public final class MainActivity extends Activity {
         if (!onHome()) page(false);
         refresh();   // FrontendLaunch may have added its card
         if (needAccess(game)) return;
-        for (Game g : games) if (GameList.samePath(g.gameDir, game.getPath())) { launch(g); return; }
+        for (Game g : games) if (GameList.samePath(g.gameDir, game.getPath())) { launch(g, true); return; }
         gamePicked(game);
     }
 
@@ -1514,7 +1514,9 @@ public final class MainActivity extends Activity {
                 .setNegativeButton("Cancel", null).show();
     }
 
-    void launch(Game card) {
+    void launch(Game card) { launch(card, false); }
+
+    private void launch(Game card, boolean frontend) {
         final Game asked = card;   // the card as asked for, before its edition switch: what Play without mods starts again (modsNotReady)
         dev.peanuts.play.PlayMode.launching(this, card.titleId);   // the device's player ID for Peanuts Local, made in the launcher before any start, and a fresh Nextendo game token (PlayMode)
         if (needAccess(new File(card.gameDir))) return;
@@ -1549,7 +1551,7 @@ public final class MainActivity extends Activity {
                 stale = !plain;
             }
         }
-        if (notBuilt[0] || stale) { modsNotReady(asked, gm, stale); return; }
+        if (notBuilt[0] || stale) { modsNotReady(asked, gm, stale, frontend); return; }
         final Game g = gm;
 
         File saveGone = Folders.goneSave(this, g);
@@ -1610,7 +1612,7 @@ public final class MainActivity extends Activity {
                             if (again.isChecked() && rememberKey != null)
                                 Prefs.of(this).edit().putBoolean(rememberKey, true).apply();
                             playAnyway.add(g.gameDir);
-                            launch(g);
+                            launch(g, frontend);
                         })
                         .setNegativeButton("Cancel", null).show();
                 return;
@@ -1619,22 +1621,22 @@ public final class MainActivity extends Activity {
         }
         // an older app version's shaders that this version's tools upgrade in place (seconds, no game files: dev.peanuts.build.ShaderUpgradeUi)
         // are upgraded first, behind a short wait; then, or when there is nothing to upgrade or the upgrade cannot be made, the launch goes on as before
-        if (dev.peanuts.build.ShaderUpgradeUi.before(this, g.titleId, new File(g.packDir), shaderInputs(g.titleId), true, () -> launchModShaders(g, gd, dump, pickPack))) return;
-        launchModShaders(g, gd, dump, pickPack);
+        if (dev.peanuts.build.ShaderUpgradeUi.before(this, g.titleId, new File(g.packDir), shaderInputs(g.titleId), true, () -> launchModShaders(g, gd, dump, pickPack, frontend))) return;
+        launchModShaders(g, gd, dump, pickPack, frontend);
     }
 
     /** the shaders the game's files mods bring, translated first where a mod has none for this app version yet (dev.peanuts.build.ModShadersUi); then launch's end */
-    private void launchModShaders(Game g, File gd, boolean dump, Runnable pickPack) {
+    private void launchModShaders(Game g, File gd, boolean dump, Runnable pickPack, boolean frontend) {
         if (isFinishing() || isDestroyed()) return;
-        if (dev.peanuts.build.ModShadersUi.before(this, g.titleId, new File(g.packDir), dev.peanuts.build.NspDirect.gameHome(gd), true, () -> launchShaders(g, gd, dump, pickPack))) return;   // the mods' home (beside direct/ for a direct NSP/XCI game)
-        launchShaders(g, gd, dump, pickPack);
+        if (dev.peanuts.build.ModShadersUi.before(this, g.titleId, new File(g.packDir), dev.peanuts.build.NspDirect.gameHome(gd), true, () -> launchShaders(g, gd, dump, pickPack, frontend))) return;   // the mods' home (beside direct/ for a direct NSP/XCI game)
+        launchShaders(g, gd, dump, pickPack, frontend);
     }
 
     /** the profile's shader inputs for the in-place shader upgrade (ShaderUpgradeUi: a library of other shader tables gets none), null without a profile */
     private static String shaderInputs(String titleId) { Profile p = Profile.of(titleId); return p == null ? null : p.shaderInputs; }
 
     /** launch's end, from its shader check on (split off so that it can run after an in-place shader upgrade, ShaderUpgradeUi) */
-    private void launchShaders(Game g, File gd, boolean dump, Runnable pickPack) {
+    private void launchShaders(Game g, File gd, boolean dump, Runnable pickPack, boolean frontend) {
         if (isFinishing() || isDestroyed()) return;   // the launcher went while the shaders were upgraded
 
         // The host loads <pack>/shaders/v-<its DMSH_VK_CHAIN>/dmsh_vk.lib: without it the game runs but draws nothing. Say so, and offer to prepare the shaders
@@ -1642,13 +1644,13 @@ public final class MainActivity extends Activity {
         String lp = Pack.libraryProblem(new File(g.packDir), g.titleId);
         if (lp != null && Pack.playableLibrary(new File(g.packDir), g.titleId) != null) {   // the older library plays while the update makes this version's (vka_shader.c lib_load)
             if (dump) Ondevice.autoUpdate(this, gd, new File(g.packDir), g.titleId);
-            start(g);
+            start(g, frontend);
             return;
         }
         if (lp != null && Pack.legacyLibrary(new File(g.packDir), g.titleId) != null) {   // made before versioned updates: never blocks Play, says so (the host warns in its log too)
             if (dump) Ondevice.autoUpdate(this, gd, new File(g.packDir), g.titleId);
             dev.peanuts.ui.Toasts.makeText(this, ShaderLibs.LEGACY_WARNING, Toast.LENGTH_LONG).show();
-            start(g);
+            start(g, frontend);
             return;
         }
         if (lp != null) {
@@ -1657,11 +1659,11 @@ public final class MainActivity extends Activity {
                             + "\n\n" + lp)
                     .setNeutralButton("Pick pack folder", (d, w) -> pickPack.run()).setNegativeButton("Cancel", null);
             if (dump) b.setPositiveButton("Prepare", (d, w) -> Ondevice.prepare(this, gd, g.titleId, false));
-            else b.setPositiveButton("Start anyway", (d, w) -> start(g));
+            else b.setPositiveButton("Start anyway", (d, w) -> start(g, frontend));
             b.show();
             return;
         }
-        start(g);
+        start(g, frontend);
     }
 
     /** The games Play anyway was chosen for in this process (an untested game version): asked once per launcher start, not at every Play */
@@ -1672,10 +1674,10 @@ public final class MainActivity extends Activity {
     // normal pack once (withoutMods, by game folder: taken by that one start)
     private static final java.util.Set<String> withoutMods = new java.util.HashSet<>();
 
-    private void modsNotReady(Game card, Game g, boolean stale) {
+    private void modsNotReady(Game card, Game g, boolean stale, boolean frontend) {
         dev.peanuts.settings.ModsSection.due(this, g.titleId, g.name, g.gameDir, g.packDir);
         Runnable plain = () -> Ui.confirmDanger(this, "Play without mods?", dev.peanuts.build.ModdedBuild.withoutModsWarning(g.name),
-                "Play without mods", () -> { withoutMods.add(g.gameDir); launch(card); withoutMods.remove(g.gameDir); });   // removed again: a launch that stopped earlier (an access question) leaves no plain start for later
+                "Play without mods", () -> { withoutMods.add(g.gameDir); launch(card, frontend); withoutMods.remove(g.gameDir); });   // removed again: a launch that stopped earlier (an access question) leaves no plain start for later
         if (dev.peanuts.settings.ModsSection.convertAsk(this, g.titleId, g.name, g.gameDir, g.packDir, plain)) return;   // a mod made for another version, which its mod kit converts
         new dev.peanuts.ui.Sheet(this).setTitle("The build with mods is not ready")
                 .setMessage(dev.peanuts.settings.ModsSection.waitText(g.titleId, g.name, stale))
@@ -1696,7 +1698,7 @@ public final class MainActivity extends Activity {
         b.show();
     }
 
-    private void start(Game g) {
+    private void start(Game g, boolean frontend) {
         // recommend Turnip before a system-driver launch, or warn before a known bad driver build's, each with a one-launch bypass.
         if (GpuDriver.launchesSystem(this, g.titleId) && Readiness.customDriversFit(Prefs.facts(this, Recommend.SYSTEM))) {   // only where a custom driver can load: a Mali, Xclipse or PowerVR GPU has its system driver alone
             new dev.peanuts.ui.Sheet(this).setTitle("Turnip recommended")
@@ -1706,7 +1708,7 @@ public final class MainActivity extends Activity {
                         gameSettings(g);
                         dev.peanuts.ui.DriverActivity.openForGame(this, g.titleId, g.name);
                     })
-                    .setNeutralButton("Play anyway", (d, w) -> startWithDriver(g))
+                    .setNeutralButton("Play anyway", (d, w) -> startWithDriver(g, frontend))
                     .setNegativeButton("Cancel", null).show();
             return;
         }
@@ -1719,22 +1721,23 @@ public final class MainActivity extends Activity {
                         gameSettings(g);
                         dev.peanuts.ui.DriverActivity.openForGame(this, g.titleId, g.name);
                     })
-                    .setNeutralButton("Play anyway", (d, w) -> startWithDriver(g))
+                    .setNeutralButton("Play anyway", (d, w) -> startWithDriver(g, frontend))
                     .setNegativeButton("Cancel", null).show();
             return;
         }
-        startWithDriver(g);
+        startWithDriver(g, frontend);
 
     }
 
-    private void startWithDriver(Game g) {   // the existing launch continues after the driver choice
-        startWithDriver(g, null);
+    private void startWithDriver(Game g, boolean frontend) {   // the existing launch continues after the driver choice
+        startWithDriver(g, null, frontend);
     }
 
     /** switched: the start of oe::ExecuteProgram's next program (ProgramSwitchActivity.take), with its launch parameter, its user and the display of the program before */
-    private void startWithDriver(Game g, ProgramSwitchActivity.Handoff switched) {
+    private void startWithDriver(Game g, ProgramSwitchActivity.Handoff switched, boolean frontend) {
         Game.touch(this, g);   // the entry played last is the one kept if the list ever holds this game twice
         Intent intent = new Intent(this, GameActivity.class).putExtra("title_id", g.titleId).putExtra("name", g.name).putExtra("game", g.gameDir).putExtra("pack", g.packDir);
+        if (frontend) intent.putExtra("frontend", true);   // started via FrontendLaunch -> Home: Stop the game returns to the frontend (#903)
         if (getIntent().getBooleanExtra("no_pause", false) || switched != null && switched.noPause) intent.putExtra("no_pause", true);
         if (getIntent().getBooleanExtra("show_when_locked", false) || switched != null && switched.showWhenLocked) intent.putExtra("show_when_locked", true);   // a test run over the lock screen (GameActivity, issue #198)
         if (switched != null) {

@@ -64,5 +64,33 @@ class FrontendPlayableShaders(unittest.TestCase):
         self.assertIn('Pack.libraryProblem(mp, g.titleId) != null', play)
 
 
+class FrontendHomeLaunch(unittest.TestCase):
+    """#903: a frontend launch handed to Home passes the frontend mark along with the start"""
+
+    def test_from_frontend_passes_frontend_extra_through_launch(self):
+        src = (SRC / 'MainActivity.java').read_text(encoding='utf-8')
+        from_fe = src[src.index('private void fromFrontend('):src.index('@Override protected void onResume(')]
+        self.assertIn('launch(g, true);', from_fe)
+        self.assertIn('void launch(Game card) { launch(card, false); }', src)
+
+        chain = src[src.index('private void launch(Game card, boolean frontend)'):src.index('private void overlayItems(')]
+        # Every start path in the launch chain carries the frontend parameter rather than an activity field
+        for expected in (
+            'modsNotReady(asked, gm, stale, frontend);',
+            'launch(g, frontend);',
+            'launchModShaders(g, gd, dump, pickPack, frontend)',
+            'launchShaders(g, gd, dump, pickPack, frontend)',
+            'start(g, frontend);',
+            'start(g, frontend))',
+            'launch(card, frontend);',
+            'startWithDriver(g, frontend)',
+            'startWithDriver(g, null, frontend);',
+            'if (frontend) intent.putExtra("frontend", true);',
+        ):
+            self.assertIn(expected, chain)
+        self.assertNotRegex(chain, r'\bstart\(g\)')
+        self.assertNotRegex(chain, r'\bstartWithDriver\(g\)')
+
+
 if __name__ == '__main__':
     unittest.main()

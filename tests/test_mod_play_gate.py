@@ -86,21 +86,21 @@ class WaitTextTest(unittest.TestCase):
 
 class WiringTest(unittest.TestCase):
     def test_home_play_does_not_start_the_normal_pack_while_code_mods_wait(self):
-        launch = method(MAIN.read_text(), '    void launch(Game card) {')
+        launch = method(MAIN.read_text(), '    private void launch(Game card, boolean frontend) {')
         self.assertNotIn('the game starts without them', launch)
         self.assertNotIn('it starts without its code mods', launch)
-        gate = launch.index('if (notBuilt[0] || stale) { modsNotReady(asked, gm, stale); return; }')
+        gate = launch.index('if (notBuilt[0] || stale) { modsNotReady(asked, gm, stale, frontend); return; }')
         self.assertLess(launch.index('ModsSection.packToPlay('), gate)
         self.assertLess(gate, launch.index('final Game g = gm;'))
         self.assertIn('withoutMods.remove(g0.gameDir)', launch)
 
     def test_play_without_mods_warns_first_and_is_one_start(self):
         src = MAIN.read_text()
-        ask = method(src, '    private void modsNotReady(Game card, Game g, boolean stale) {')
+        ask = method(src, '    private void modsNotReady(Game card, Game g, boolean stale, boolean frontend) {')
         self.assertIn('ModsSection.due(', ask)   # the build starts when it is due, as the game's page starts it
         self.assertIn('ModsSection.waitText(', ask)
         self.assertRegex(ask, r'Ui\.confirmDanger\(this, "Play without mods\?", dev\.peanuts\.build\.ModdedBuild\.withoutModsWarning')
-        self.assertRegex(ask, r'withoutMods\.add\(g\.gameDir\); launch\(card\); withoutMods\.remove\(g\.gameDir\);')
+        self.assertRegex(ask, r'withoutMods\.add\(g\.gameDir\); launch\(card, frontend\); withoutMods\.remove\(g\.gameDir\);')
 
     def test_frontend_and_shortcut_hand_over_to_home(self):
         play = method(FRONTEND.read_text(), '    private void play(Game g) {')

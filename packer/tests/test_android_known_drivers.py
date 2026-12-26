@@ -20,12 +20,12 @@ def read(p):
 class Wiring(unittest.TestCase):
     def test_start_notice(self):
         m = read(SRC / 'MainActivity.java')
-        start = m[m.index('private void start(Game g) {'):m.index('private void startWithDriver(Game g)')]
+        start = m[m.index('private void start(Game g, boolean frontend) {'):m.index('private void startWithDriver(Game g, boolean frontend)')]
         self.assertIn('GpuDriver.problem(this, GpuDriver.selected(this, g.titleId))', start)
         self.assertIn('KnownDrivers.notice(bad)', start)
         self.assertIn('setTitle(KnownDrivers.NOTICE_TITLE)', start)
         self.assertIn('"Change driver"', start)
-        self.assertIn('setNeutralButton("Play anyway", (d, w) -> startWithDriver(g))', start)
+        self.assertIn('setNeutralButton("Play anyway", (d, w) -> startWithDriver(g, frontend))', start)
         self.assertLess(start.index('Turnip recommended'), start.index('KnownDrivers.notice(bad)'), 'the system-driver notice first: a bad build is a custom driver')
 
     def test_log_line(self):
