@@ -1,6 +1,6 @@
 """The on-screen sticks' modes (TouchControls.java, StickFloat.java with app/src/jvmtest's StickFloatJvmTest), each stick its own from the layout: Fixed,
 Floating (a touch near a stick takes it where it lands, the host's own hit test first), Hidden (each stick takes its half of the view) or, for the right stick,
-Swipe (the finger's speed tilts it). The JVM part is skipped without a JDK."""
+Swipe (the finger's movement tilts it). The JVM part is skipped without a JDK."""
 import shutil
 import subprocess
 import tempfile
@@ -19,14 +19,31 @@ class Wiring(unittest.TestCase):
         self.assertIn('smode[right ? 1 : 0] = StickFloat.mode(gm != null ? gm : c.mode);', t)   # a game's own Left / Right stick (its page) over its layout's
         self.assertIn('if (!placed) c.mode = stickMode(getContext(), right);', t)
         self.assertIn('(kind[i] == STICK && smode[stick[i]] != StickFloat.FIXED ? PARK : 0)', t)
-        # Swipe: the movement over the time since the finger last moved, back to the centre once the finger rests
-        self.assertIn('StickFloat.swipe(x - swX[s], y - swY[s], t - swT[s], floatR[s], swipeSens)', t)
-        self.assertIn('postDelayed(rest[s], StickFloat.SWIPE_REST_MS)', t)
+        # Swipe: the movement and its time go to the stick's own StickFloat.Swipe, down and lifted; a tap or a rested thumb leaves by the return before it
+        self.assertIn('if (up) v.lift(x, y, t, floatR[s], swipeSens); else v.move(x, y, t, floatR[s], swipeSens);\n                turn(s);\n                return;', t)
+        self.assertIn('StickFloat.Swipe v = swipe[s];', t)
+        self.assertLess(t.index('if (st == StickFloat.TAP && input) tap(s'), t.index('swipe[s].from(waitX[s], waitY[s], came);'))
         # a MOVE holds every finger, the ones that did not move too: such an event leaves the stick and its rest timer alone (it brought the stick back to its centre)
-        still = t.index('if (!up && x == swX[s] && y == swY[s]) return;')
-        self.assertLess(t.index('if (smode[s] == StickFloat.SWIPE) {'), still)
-        self.assertLess(still, t.index('StickFloat.swipe('))
-        self.assertLess(still, t.index('removeCallbacks(rest[s]);'))
+        still = t.index('if (!up && v.still(x, y)) return;')
+        self.assertLess(t.index('if (smode[s] == StickFloat.SWIPE) {   // the finger'), still)
+        self.assertLess(still, t.index('v.move('))
+
+    def test_a_swipe_never_leaves_its_stick_tilted(self):
+        t = (JAVA / 'TouchControls.java').read_text(encoding='utf-8')
+        # the stick turns on after the finger lifted, so its pointer in the host is its own: not one of Android's ids (to 31), the stick taps' (32, 33) or the timed buttons' (from 40)
+        self.assertIn('SWIPE_ID = 34;', t)
+        self.assertIn('Native.touch2(MotionEvent.ACTION_POINTER_DOWN, 32 + s, x, y, 0);', t)
+        self.assertIn('TIMED_ID = 40;', t)
+        # one way to the host, and the timer that ends the tilt is set before it goes out; the timer looks at no finger
+        self.assertEqual(t.count('SWIPE_ID + s'), 1)
+        self.assertRegex(t, r'private void turn\(int s\) \{\n[^\n]*\n\s*removeCallbacks\(rest\[s\]\);\n\s*if \(v\.hold > 0\) postDelayed\(rest\[s\], v\.hold\);\n\s*int act = v\.tell\(\);')
+        self.assertRegex(t, r'private void restStick\(int s\) \{\n\s*swipe\[s\]\.rest\(\); turn\(s\);')
+        # whatever lets go of the fingers ends the turn first: with the timed buttons for a new layout, the controls hidden or edited, a cancelled gesture and the view gone
+        # (stopTimed: tests/test_touch_controls.py has its callers), the menu, a dialog and the game leaving the screen (releaseTimed), and Pause
+        self.assertIn('void stopSwipe() { for (int s = 0; s < 2; s++) { swipe[s].rest(); turn(s); } }', t)
+        self.assertIn('private void stopTimed() {\n        stopSwipe();', t)
+        self.assertIn('void releaseTimed() {\n        stopSwipe();\n        if (', t)
+        self.assertRegex((JAVA / 'GameActivity.java').read_text(encoding='utf-8'), r'void pause\(\) \{\n[^\n]*return;\n\s*paused = true;\n\s*if \(controls != null\) controls\.stopSwipe\(\);')
 
     def test_floated_stick_drawn_under_the_thumb_at_touch_down(self):
         t = (JAVA / 'TouchControls.java').read_text(encoding='utf-8')
