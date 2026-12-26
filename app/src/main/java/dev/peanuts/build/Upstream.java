@@ -169,6 +169,11 @@ final class Upstream {
         return s == null ? null : s.toString();
     }
 
+    /** BuildCheck.otherVersion(pack, dump, version): whether the pack was made from another build of the game than the job's version of the dump */
+    static boolean packOtherVersion(Object pack, File dump, long version) throws ReflectiveOperationException {
+        return Boolean.TRUE.equals(call(k("BuildCheck"), null, "otherVersion", new Class<?>[] {k("Pack"), File.class, long.class}, pack, dump, version));
+    }
+
     /** PackCheck.code(c, pack, dump): TRUE when the pack's rewritten code is this APK's rewriter's (its tools, the profile's patches.py and build rows), FALSE when it
      *  is out of date, null when it cannot be judged */
     static Boolean packCode(Context c, Object pack, File dump) throws ReflectiveOperationException {

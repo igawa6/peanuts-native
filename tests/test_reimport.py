@@ -327,6 +327,21 @@ class Wiring(unittest.TestCase):
         self.assertIn('note(Upstream.jobPack(j), o);', run, 'a finished build clears the mark and records what it lacks')
         self.assertIn('job.optBoolean("try_anyway") ? job.optJSONArray("addon_missing") : null', src)
 
+    def test_a_pack_of_another_version_keeps_no_shaders(self):
+        # the rule itself runs in GameListJvmTest (otherVersions); Prepare and the older panel both ask it, and redo both steps or none (#2736, #1771, #1569)
+        src = (BUILD / 'Prepare.java').read_text(encoding='utf-8')
+        run = src[src.index('private File run0('):src.index('File runModded(')]
+        asked = run.index('boolean other = (code || sh) && Upstream.packOtherVersion(pack, dumpR, version);')
+        self.assertLess(run.index('sh = shaders != null || stale'), asked)
+        self.assertLess(asked, run.index('if (other) code = sh = true;'))
+        self.assertLess(run.index('if (other) code = sh = true;'), run.index('job = Upstream.jobAdopt(r, packDir, code, sh);'), 'before the job keeps the pack\'s library')
+        self.assertIn('call(k("BuildCheck"), null, "otherVersion", new Class<?>[] {k("Pack"), File.class, long.class}', (BUILD / 'Upstream.java').read_text(encoding='utf-8'))
+        self.assertIn('static boolean otherVersion(Pack p, File game, long version) {', (JAVA / 'main/java/dev/peanuts/app/BuildCheck.java').read_text(encoding='utf-8'))
+        panel = (JAVA / 'ondevice/java/dev/peanuts/app/Ondevice.java').read_text(encoding='utf-8')
+        self.assertIn('f.other = BuildCheck.otherVersion(p, f.r.dump, f.r.version);', panel)
+        self.assertIn('boolean both = f.other && (codeAsked || shadersAsked), code = codeAsked || both, shaders = shadersAsked || both;', panel)
+        self.assertIn('if (card && (f.pack == null || f.build != null || f.other)) return;', panel, 'no whole job starts by itself')
+
     def test_shaders_that_failed_are_no_library_to_repair(self):
         src = (BUILD / 'Prepare.java').read_text(encoding='utf-8')
         note = src[src.index('private static void note(File pack, JSONObject job) {'):src.index('boolean upToDate(File packDir')]
