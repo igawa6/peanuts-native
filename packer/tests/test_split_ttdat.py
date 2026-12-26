@@ -7,6 +7,8 @@ import struct
 import sys
 import tempfile
 import unittest
+import zlib
+from unittest.mock import patch
 from pathlib import Path
 
 from test_split_gzip import REPO, fz, ss
@@ -92,7 +94,12 @@ def archive(files, top_bit=True, version=-11):
     idx = bytearray(b'.CC40TAD' + struct.pack('>iIIII', version, 2, len(files), len(names), len(st))) + st
     for e in names: idx += struct.pack('>HHIHH', *e)
     idx += struct.pack('>iiI', 0, version, len(files))
-    for o, z, s in ft: idx += struct.pack('>QII', o, z, s)
+    for (offset, stored_len, size), (_, stored, _, packed) in zip(ft, files):
+        if version == -13:
+            flags = {b'ZIPX': 6, b'OODL': 9}[stored[:4]] << 24 if packed else 0
+            idx += struct.pack('>IIII', flags, offset, stored_len, size & ~0x80000000)
+        else:
+            idx += struct.pack('>QII', offset, stored_len, size)
     if version == -12: idx += bytes(range(64))   # LEGO DC Super-Villains' index has more bytes after the file table, which the reader leaves alone
     idx = struct.pack('>I', len(idx)) + idx
     off = len(body)
@@ -132,10 +139,35 @@ class Unref(unittest.TestCase):
         with self.assertRaises(ValueError): ttdat.unpack(rfpk(SAMPLE) + b'RFPK\1\0', len(SAMPLE))
         with self.assertRaises(ValueError): ttdat.unref(bytes([0x80, 0x00]), 4)   # a 3-byte op with 2 bytes
 
+    def test_dflt_dynamic_block(self):
+        encoder = zlib.compressobj(wbits=-zlib.MAX_WBITS)
+        encoded = bytearray(encoder.compress(SAMPLE) + encoder.flush())
+        self.assertEqual(encoded[0] & 7, 5)
+        encoded[0] &= ~4
+        chunk = b'DFLT' + struct.pack('<II', len(encoded), len(SAMPLE)) + encoded
+        self.assertEqual(ttdat.unpack(chunk, len(SAMPLE)), SAMPLE)
+        with self.assertRaisesRegex(ValueError, 'does not match its stored and decoded lengths'):
+            ttdat.dflt(encoded + b'\0', len(SAMPLE))
+
     def test_chunks(self):
         self.assertEqual(ttdat.unpack(rfpk(SAMPLE), len(SAMPLE)), SAMPLE)
         self.assertEqual(ttdat.unpack(rfpk(SAMPLE, store=True), len(SAMPLE)), SAMPLE)
         self.assertEqual(ttdat.unpack(zipx(b'//---- text'), 11), b'//---- text')
+
+
+def relocated_bnsh(block=None):
+    data = bytearray(fz.bnsh())
+    group = data[0x60:0x88]
+    if block is None:
+        block = len(data)
+        data.extend(group)
+    else:
+        data[block:block + len(group)] = group
+    data[0x60:0x88] = bytes(0x28)
+    struct.pack_into('<I', data, 8, 0x0002010b)
+    struct.pack_into('<H', data, 0x16, block)
+    struct.pack_into('<I', data, 0x1c, 0)
+    return data
 
 
 class Archive(unittest.TestCase):
@@ -163,10 +195,60 @@ class Archive(unittest.TestCase):
             self.assertEqual([e[0] for e in es], [f[0] for f in self.files_in])
             self.assertEqual(ttdat.read(str(p), es[1]), b'some text')
 
+    def test_index_version_13_split(self):
+        shader = b'\0\0\0\x85.CC4HSER' + bytes(0x20) + relocated_bnsh()
+        encoded = b'synthetic Oodle stream'
+        chunk = b'OODL' + struct.pack('<II', len(encoded), len(shader)) + encoded
+        with tempfile.TemporaryDirectory() as t:
+            path = Path(t) / 'GAME.DAT'
+            path.write_bytes(archive([('shader.nnx_shaders', chunk, len(shader), True),
+                                      ('loose.bin', b'stored bytes', 12, False)], version=-13))
+            entries = ttdat.files(str(path))
+            self.assertEqual(ttdat.read(str(path), entries[1]), b'stored bytes')
+            found = []
+            with patch.object(ss, 'oodle', return_value=shader) as decode:
+                ss.ttdat_shaders(str(path), 'GAME.DAT', entries, found)
+            decode.assert_called_once_with(encoded, len(shader))
+            self.assertEqual(sorted(row[1] for row in found), ['ps', 'vs'])
+
+    def test_relocated_bnsh_cannot_read_past_declared_size(self):
+        block = 0x88
+        data = relocated_bnsh(block)
+        struct.pack_into('<I', data, 0x1c, block + 0x28)
+        found = []
+        with self.assertRaises(SystemExit):
+            ss.scan_blob(bytes(data), 'shader.nnx_shaders', found)
+        self.assertEqual(found, [])
+
+    def test_oodle_failure_keeps_shaders_from_other_members(self):
+        shader = fz.bnsh()
+        chunk = b'OODL' + struct.pack('<II', 4, len(shader)) + b'test'
+        with tempfile.TemporaryDirectory() as t:
+            path = Path(t) / 'GAME.DAT'
+            path.write_bytes(archive([('intact.bin', shader, len(shader), False),
+                                      ('unreadable.bin', chunk, len(shader), True)], version=-13))
+            jobs, _ = ss.ttdat_jobs([(str(path), 'GAME.DAT')], parts=1)
+            with patch.object(ss, 'oodle', side_effect=SystemExit('[RED] decoder refused the chunk')), contextlib.redirect_stdout(io.StringIO()):
+                _, found, _, bad = ss.scan_file(jobs[0])
+        self.assertEqual(sorted(row[1] for row in found.values()), ['ps', 'vs'])
+        self.assertEqual(bad, ('unreadable', '/GAME.DAT/unreadable.bin: decoder refused the chunk', 1))
+
+    def test_index_version_13_extent_past_index(self):
+        data = bytearray(archive([('loose.bin', b'data', 4, False)], version=-13))
+        offset, _ = ttdat.index_at(data)
+        names, name_bytes = struct.unpack_from('>II', data, offset + 24)
+        records = offset + 0x20 + name_bytes + 12 * names + 12
+        struct.pack_into('>I', data, records + 4, offset)
+        with tempfile.TemporaryDirectory() as t:
+            path = Path(t) / 'GAME.DAT'
+            path.write_bytes(data)
+            with self.assertRaisesRegex(ValueError, 'extent past the index'):
+                ttdat.files(str(path))
+
     def test_unknown_index_version(self):
         with tempfile.TemporaryDirectory() as t:
-            p = Path(t) / 'GAME.DAT'; p.write_bytes(self.files(version=-13))
-            with self.assertRaisesRegex(ValueError, 'index version -13'): ttdat.files(str(p))
+            p = Path(t) / 'GAME.DAT'; p.write_bytes(self.files(version=-14))
+            with self.assertRaisesRegex(ValueError, 'index version -14'): ttdat.files(str(p))
 
     def test_parent_out_of_range(self):   # a name whose parent index is past the name table: ValueError, which ttdat_jobs reports (an IndexError ended the whole split)
         with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(io.StringIO()) as log:
