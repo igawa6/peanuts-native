@@ -908,6 +908,18 @@ static VkFormat vin_format(int f, int want, int *changed, int *retype, int *cvt)
         if (bits < 32 && want == DMSH_VK_TYPE_FLOAT) return VSCALED[n - 1][bits == 16][sg];
         *changed = want == DMSH_VK_TYPE_FLOAT;
         if (want == DMSH_VK_TYPE_FLOAT) return VROW[n - 1][col];
+    } else if (f == 0x3E || f == 0x6A) {   // NVN_FORMAT_RGB10A2UI / RGB10A2I (MLB The Show 26 vertex inputs)
+        int c = f == 0x3E ? DMSH_VK_TYPE_UINT : DMSH_VK_TYPE_SINT;
+        VkFormat vf = f == 0x3E ? VK_FORMAT_A2B10G10R10_UINT_PACK32 : VK_FORMAT_A2B10G10R10_SINT_PACK32;
+        if (want == c) return vf;
+        if (want == DMSH_VK_TYPE_FLOAT && retype) { *retype = c; return vf; }
+        *changed = 1;
+        return want == DMSH_VK_TYPE_UINT ? VK_FORMAT_A2B10G10R10_UINT_PACK32 : want == DMSH_VK_TYPE_SINT ? VK_FORMAT_A2B10G10R10_SINT_PACK32 : f == 0x3E ? VK_FORMAT_A2B10G10R10_USCALED_PACK32 : VK_FORMAT_A2B10G10R10_SSCALED_PACK32;
+    } else if (f == 0x6B || f == 0x6C) {   // NVN_FORMAT_RGB10A2_UI2F / RGB10A2_I2F
+        VkFormat vf = f == 0x6B ? VK_FORMAT_A2B10G10R10_USCALED_PACK32 : VK_FORMAT_A2B10G10R10_SSCALED_PACK32;
+        if (want == DMSH_VK_TYPE_FLOAT) return vf;
+        *changed = 1;
+        return want == DMSH_VK_TYPE_UINT ? VK_FORMAT_A2B10G10R10_UINT_PACK32 : VK_FORMAT_A2B10G10R10_SINT_PACK32;
     } else {
         VkFormat p = f == 0x3D ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : f == 0x69 ? VK_FORMAT_A2B10G10R10_SNORM_PACK32 : f == 0x3F ? VK_FORMAT_B10G11R11_UFLOAT_PACK32 : f == 0x9A ? VK_FORMAT_B8G8R8A8_UNORM : VK_FORMAT_UNDEFINED;
         if (p && want != DMSH_VK_TYPE_FLOAT) { *changed = 1; return want == DMSH_VK_TYPE_UINT ? VK_FORMAT_R32_UINT : VK_FORMAT_R32_SINT; }

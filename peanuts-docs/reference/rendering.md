@@ -2413,3 +2413,10 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Cause:** A recording can switch guest blocks with AddCommandMemory. Its handle stays in the first block. Treating all bytes from that handle through the last jump as one range makes an unrelated grant in the gap release the live host segment. Two command lists then jump to the same segment and the later one overwrites the first list's tail.
 - **Fix:** In hostseg_take limit the origin to the current recording within the latest guest grant. The byte count resets on a guest grant. Chained host segments inherit the original range. The t_nvn regression checks that a grant in the gap preserves the report and a grant covering the actual jump releases the tail.
 - **Found on:** Borderlands 3 Ultimate Edition 1.0.3, AYN Odin3, Android 15, Turnip Gen8 V41. The Spendopticon reproduced this on a 0.2.0 build.
+
+### Packed 10-10-10-2 integer and scaled vertex attribute formats (Android)
+
+- **Symptom:** `[RED] vk: vertex attribute format 0x3e is not mapped`, dropping or misreading vertex attributes using `NVN_FORMAT_RGB10A2UI` (or `RGB10A2I`, `RGB10A2_UI2F`, `RGB10A2_I2F`).
+- **Cause:** `vin_format()` in `engine/gfx/vk_android/vka_draw.c` lacked mappings for NVN formats `0x3E` (`RGB10A2UI`), `0x6A` (`RGB10A2I`), `0x6B` (`RGB10A2_UI2F`), and `0x6C` (`RGB10A2_I2F`).
+- **Fix:** map `0x3E` / `0x6A` / `0x6B` / `0x6C` to `VK_FORMAT_A2B10G10R10_{UINT,SINT,USCALED,SSCALED}_PACK32` in `vin_format()`, with full `want` / `*retype` / `*changed` handling.
+- **Found on:** MLB The Show 26 (`0100AA7024094000`, 1.0.17, SDK 19.3.11; AYN Thor with Turnip T30; profile follows in a separate PR).
