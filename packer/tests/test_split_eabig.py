@@ -1,5 +1,5 @@
 """EA BIG4 archives (eabig.py, shader_split.py ea_big_shaders): the table, then only members named .big or .fxo, through chunkzip, down to the GLSLC output
-of an NXSHADER effect. Synthetic archives; no game files. EASF (the encrypted layer) needs main's code for its key and is not covered here."""
+of an NXSHADER effect. Synthetic archives and code; no game files. Of EASF (the encrypted layer) only the search for its key in main's code is covered, on made-up code and a made-up key."""
 import struct
 import sys
 import tempfile
@@ -95,6 +95,26 @@ class Big4(unittest.TestCase):
             self.assertEqual(keys, {})
         finally:
             sys.modules.clear(); sys.modules.update(saved)
+
+
+class KeySearch(unittest.TestCase):
+    NAME, KEY = b'testkey ', bytes(range(16))
+
+    def image(self, order):
+        """Code that writes NAME into x8 with a movz and three movk in the order given (halfword indexes), compares and branches to the adrp / add / ldr of KEY"""
+        want = int.from_bytes(self.NAME, 'little')
+        code = [(0xD2800000 if i == 0 else 0xF2800000) | hw << 21 | (want >> 16 * hw & 0xFFFF) << 5 | 8 for i, hw in enumerate(order)]
+        code += [0xEB08001F, 0x54000040, 0xD65F03C0]              # cmp x0, x8; b.eq +8; ret
+        code += [0x90000009, 0x91000000 | 0x100 << 10 | 9 << 5 | 9, 0x3DC00000 | 9 << 5]   # adrp x9, 0; add x9, x9, #0x100; ldr q0, [x9]
+        return struct.pack(f'<{len(code)}I', *code).ljust(0x100, b'\0') + self.KEY
+
+    def test_the_name_is_found_whichever_halfword_is_written_first(self):
+        for order in ((3, 2, 1, 0), (1, 2, 3, 0), (0, 1, 2, 3), (0, 3, 2, 1)):   # FIFA 18 writes the low 16 bits last, FIFA 23 Legacy Edition first
+            with self.subTest(order=order): self.assertEqual(eabig.key_candidates(self.image(order), self.NAME), [self.KEY])
+
+    def test_another_name_has_no_key(self):
+        self.assertEqual(eabig.key_candidates(self.image((0, 1, 2, 3)), b'testkez '), [])   # the same low 16 bits
+        self.assertEqual(eabig.key_candidates(self.image((3, 2, 1, 0)), b'other   '), [])
 
 
 if __name__ == '__main__':
