@@ -82,6 +82,7 @@ static void *watchdog_main(void *arg) {
     }
     return NULL;
 }
+#include "crash_names.h"
 void crash_off(const char *tag, uint64_t a) {   // Also used by diag.c
 #define off crash_off
 
@@ -99,17 +100,29 @@ void crash_off(const char *tag, uint64_t a) {   // Also used by diag.c
 // Frame pointer backtrace: x29 chain [fp]=previous frame's fp, [fp+8]=return address; only 8-byte aligned, monotonically increasing frames are walked.
 // Each frame is read with vm_read_overwrite, which fails instead of faulting: code built without frame pointers keeps data in x29 (STEINS;GATE RE:BOOT's main+0x38921c: x29 = 0x430),
 // and a probe's backtrace there used to crash the host
-void dm_backtrace(uint64_t fp) {
-    fprintf(stderr, "[dm] bt:");
-    for (int i = 0; i < 32 && fp && !(fp & 7); i++) {
+#define BT_MAX 32
+static int bt_frames(uint64_t fp, uint64_t *ra) {
+    int n = 0;
+    while (n < BT_MAX && fp && !(fp & 7)) {
         uint64_t w[2];
-        if (plat_mem_read((uint64_t)fp, w, sizeof w)) break;
-        uint64_t nfp = w[0], ra = w[1];
-        off("", ra);
-        if (nfp <= fp) break;
-        fp = nfp;
+        if (plat_mem_read(fp, w, sizeof w)) break;
+        ra[n++] = w[1];
+        if (w[0] <= fp) break;
+        fp = w[0];
     }
+    return n;
+}
+void dm_backtrace(uint64_t fp) {
+    uint64_t ra[BT_MAX]; int n = bt_frames(fp, ra);
+    fprintf(stderr, "[dm] bt:");
+    for (int i = 0; i < n; i++) off("", ra[i]);
     fputc('\n', stderr);
+}
+// The guest functions of pc, lr and the frames above. Only for the report that ends the run (an nn::diag abort ends here too, by abort()): it reads whole symbol tables, too much for a probe
+// that prints a backtrace at every hit
+static void bt_names(uint64_t pc, uint64_t lr, uint64_t fp) {
+    uint64_t at[2 + BT_MAX] = {pc, lr};
+    crash_names_print(stderr, at, 2 + bt_frames(fp, at + 2));
 }
 // ---------- Page fault hooks (write-protect dirty page tracking) ----------
 // Called in registration order before on_crash prints the crash state; returning 1 = handled (return directly and re-execute the faulting instruction); the crash path is taken only when all return 0.
@@ -270,6 +283,7 @@ static void on_crash(int sig, siginfo_t *si, void *uc_) {
         fputc('\n', stderr);
     }
     dm_backtrace(PLAT_UC_FP(uc));
+    bt_names(PLAT_UC_PC(uc), PLAT_UC_LR(uc), PLAT_UC_FP(uc));
     // Both read the stack through the kernel, a word at a time: a stack overflow's sp lies at the end of its mapping, and a fault here would end the report before the thread dump
     // Stack scan: when the frame chain is broken (a return address was overwritten, pc = lr lands on garbage) the backtrace prints nothing; scan 512 words up from sp and list everything that resolves to a module / host symbol (nearest callers first)
     {   uint64_t sp = PLAT_UC_SP(uc);   // The frame just popped (when a return address was overwritten, the bad value and the leftovers of whatever overwrote it sit below sp)
