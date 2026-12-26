@@ -38,7 +38,7 @@ def overlap(a, b):
 def samples(r):
     """(what, path, head, args) of each claim of r: a magic at its offset with zeros around it (a tail magic in a head whose flag byte its takes reads), an
     archive job of its tag"""
-    path, rel = ('/sample/file.pkdswitch', 'file.pkdswitch') if r.name == 'pkd' else ('/sample/file.bin', 'file.bin')   # pkd: a .pkdswitch only (its takes)
+    path, rel = ('/sample/file.vfs', 'file.vfs') if r.name == 'voofoo' else ('/sample/file.pkdswitch', 'file.pkdswitch') if r.name == 'pkd' else ('/sample/file.bin', 'file.bin')   # pkd: a .pkdswitch only (its takes)
     if r.name == 'telltale': path, rel = '/sample/English_shaders_mem.ttarch2', 'English_shaders_mem.ttarch2'
     job = None if r.job is None else (path, rel, (('sample',) if r.job == sr.ANY_JOB else (r.job, 0, 0)))
     out = []
@@ -46,6 +46,7 @@ def samples(r):
         h = bytearray(sr.HEAD)
         if o >= 0: h[o:o + len(b)] = b
         else: h[8] = 1
+        if r.name == 'voofoo': h[0] = 1   # a member count its takes accepts
         if r.name == 'ue3' and b == bytes.fromhex('c1832a9e'): h[4] = 1   # a package: the tag, then a positive file version (UE3)
         if r.name == 'bnd2_v2': h[0:4] = b'bnd2'   # a version 2 bundle: the tag, then the version
         out.append((f'magic {b!r} at {o}', path, bytes(h), job or (path, rel)))
@@ -131,7 +132,7 @@ class Registry(unittest.TestCase):
             with self.subTest(r.name):
                 if r.name in SAME: self.assertLessEqual({getattr(ss, n) for n in SAME[r.name]}, {b for _, b in r.magics})
                 if r.name in TAGS: self.assertEqual(r.job, getattr(ss, TAGS[r.name]))
-        self.assertEqual(set(SAME) | set(TAGS) | {'arh', 'linkdata', 'bdt', 'bl', 'tiger', 'p3a', 'heaps', 'snowdrop', 'vbf', 'ycd', 'hvp', 'eabig', 'bnd2_v2', 'nmpl', 'rpf6', 'pkd', 'vc2k', 'rfx', 'telltale', 'idcl'}, {r.name for r in sr.READERS},
+        self.assertEqual(set(SAME) | set(TAGS) | {'arh', 'linkdata', 'bdt', 'bl', 'tiger', 'p3a', 'heaps', 'snowdrop', 'vbf', 'ycd', 'hvp', 'eabig', 'bnd2_v2', 'nmpl', 'rpf6', 'pkd', 'vc2k', 'rfx', 'telltale', 'idcl', 'voofoo'}, {r.name for r in sr.READERS},
                          'a new reader: add its claim\'s shader_split constant to SAME / TAGS, or its name to the readers without one')
 
     def test_names_asked_of_shader_split_exist(self):
