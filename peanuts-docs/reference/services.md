@@ -1095,6 +1095,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** `Poll` and `Select` with nothing to wait on (no descriptors, or only negative ones, which POSIX ignores) now wait out their timeout and return 0, in every mangling the host takes over, including SDK 4's `Select(int, fd_set*, …, timeval*)`; an endless timeout returns 0 after 100 ms, since a thread inside a host hook pauses for IL2CPP's collector only once the hook returns (`hle_net.c`, `dm_guest_sleep_ns` in `hle_thread.c`).
 - **Found on:** [DARK SOULS: REMASTERED](../../games/01004AB00A260000/README.md) (SDK 4.5.0; one boot). Guest CPU fell from 1,030 to 60 ms per second.
 
+### A listening socket offline
+
+- **Symptom:** a game with a code mod ends at boot with `CRASH sig=5` in the mod's module (`pc=subsdk9+0x22280c`), after `<mod module> comes from a mod` and before `nnMain`. The registers point at a Rust panic location: a file name's address and length, then the line and column.
+- **Cause:** the console's bsd service makes, binds and listens on a TCP socket with no network, and `Accept` waits. Here every `Socket` call failed with `ENETDOWN`. Cobalt's log server does `TcpListener::bind("0.0.0.0:6969").unwrap()` on a thread of its own, and the `unwrap` ended the process.
+- **Fix:** an IPv4 stream socket can be made, bound and listened on (`sk_lsn_*`, `hle_net.c`; descriptors 640..655). `Accept` waits until the socket is closed, or answers `EAGAIN` on a nonblocking one, and `Poll` and `Select` never report it ready. No host socket is opened. `Connect`, `Send` and `Recv` on it fail with `ENETDOWN`, as before.
+- **Found on:** [Fire Emblem Engage](../../games/0100A6301214E000/README.md) with Cobalt 1.31.0, from a player's log (#1636) and the sources of Cobalt and its Rust runtime, which calls the SDK's `nnsocket*` functions. Not run on a device.
+- **Check:** `t_net_eventfd` makes the calls of `TcpListener::bind` and `accept` in their order.
+
 <!-- socket error numbers -->
 ### Socket error numbers are Linux's
 
