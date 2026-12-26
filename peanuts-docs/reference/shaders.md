@@ -239,6 +239,14 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Fix:** `shader_split.py` reads a file that starts with `BIG4` by its table (`ea_big_shaders`) and reads only the members named `.big` or `.fxo`, through EASF and chunkzip, down to the effects' GLSLC outputs (`ea_blob`); the other members (models, textures, sound: nearly all of the bytes) are not read. `eabig.py` holds the formats. An EASF member's key is not stored anywhere: `eabig.key_for` finds it in `main`'s code (the 8-byte key name compared with a 64-bit literal, then the `adrp` / `add` / `ldp` of the key) and keeps the candidate whose decryption matches the header's hash. `main()` gives the pool's workers `main`'s path through `DM_SPLIT_MAINS`. An EASF member whose name `main` has no key for is left out. `test_split_eabig.py` covers the table and chunkzip on synthetic archives; EASF needs a game's `main`.
 - **Found on:** FIFA 18 (`0100F7B002340000`, base game v0): 330 shaders (160 vertex, 160 pixel, 10 compute) from 189 effects in `data/fifarna/shader.big` and `shaderboot.big` inside `datax.big`.
 
+### Firaxis' CIVBSF shader bundles
+
+- **Symptom:** the split finds no shaders in the game's RomFS files, although one of them is a `ShaderAutoGen_Linux_NVN_*.bs`.
+- **Cause:** Firaxis keeps every NVN program of the game in one bundle (magic `CIVBSF`, the file size at +0xC, 8 table offsets at +0x20 and their counts at +0x68), back to back at unaligned offsets, so the raw scan does not see them. Each program is a stage of its own, bound with the others per draw.
+- **Fix:** `packer/formats/ssr_civbsf.py` reads the shader table and takes each program's code area and control section from its record. A file whose table does not read goes on to the other readers.
+- **Check:** `packer/tests/test_split_civbsf.py` (synthetic bundles).
+- **Found on:** Sid Meier's Civilization VII (0100C3601518C000): 805 programs, 704 graphics and 101 compute.
+
 ### Shader members of Yacht Club Games' YCD containers
 
 <!-- the YCD reader (ycd.py), first met on Mina the Hollower -->
