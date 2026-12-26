@@ -28,6 +28,7 @@
 #include <errno.h>
 #include <time.h>
 #include <dirent.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -2045,10 +2046,26 @@ static void *pl_slurp(const char *path, size_t *n) {
     *n = 0;
     FILE *f = path && *path ? fopen(path, "rb") : NULL; if (!f) return NULL;
     fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-    if (sz >= (1024l << 20)) VRED_ONCE("%s is %ld MiB: not read (over 1024 MiB)", path, sz >> 20);   // (never silently: a parts cache not read is prepared again at every start)
+    if (sz >= (1024l << 20)) VRED_ONCE("%s is %ld MiB: not read (over 1024 MiB)", path, sz >> 20);   // (never silently: the lists and the in-game parts cache come through here, the main parts cache through pcl_map)
     void *d = sz > 0 && sz < (1024l << 20) ? malloc((size_t)sz) : NULL;
     if (d && fread(d, 1, (size_t)sz, f) == (size_t)sz) *n = (size_t)sz; else { free(d); d = NULL; }
     fclose(f);
+    return d;
+}
+// The main shader parts cache for vkCreatePipelineCache, which reads it during the call only: mapped, so it is clean pages of the file that the kernel can drop and not a copy in RAM
+// beside the driver's own, and it has no size limit. Through pl_slurp a file over 1024 MiB was written at each start and refused at the next one, which prepared every program
+// again (Monster Hunter Rise's is 1895 MiB, FINAL FANTASY RESONANCE's 1103 MiB, both on PanVK). NULL and *n 0: no file yet, or one that cannot be used (said)
+static void *pcl_map(const char *path, size_t *n) {
+    *n = 0;
+    int fd = *path ? open(path, O_RDONLY | O_CLOEXEC) : -1; struct stat sb; void *d = MAP_FAILED;
+    if (fd < 0 && (!*path || errno == ENOENT)) return NULL;
+    if (fd >= 0) {
+        errno = 0;
+        if (!fstat(fd, &sb) && sb.st_size > 32) d = mmap(NULL, (size_t)sb.st_size, PROT_READ, MAP_PRIVATE, fd, 0);   // 32: the header alone
+    }
+    if (d == MAP_FAILED) { VRED_ONCE("shader parts cache %s not read (%s): started empty", path, errno ? strerror(errno) : "cut off: no more than a header"); d = NULL; }
+    else *n = (size_t)sb.st_size;
+    if (fd >= 0) close(fd);
     return d;
 }
 // The shader parts' cache, the profile's pairs and the learned programs, read once (pc_open_once, after the pipelines' cache)
@@ -2087,7 +2104,7 @@ static void pcl_open(void) {
     if (!V.gpl) return;
     if (g_pc_path[0]) snprintf(g_pcl_path, sizeof g_pcl_path, "%s.parts", g_pc_path);
     if (g_pw_path[0]) snprintf(g_pl_path, sizeof g_pl_path, "%s.programs2", g_pw_path);
-    size_t n = 0; void *data = pl_slurp(g_pcl_path, &n);
+    size_t map_n = 0; void *data = pcl_map(g_pcl_path, &map_n); size_t n = map_n;   // n: what the driver is given of it, all or nothing
     if (n > 32) {
         uint32_t hl, ver, vendor, devid; uint8_t uuid[VK_UUID_SIZE];
         memcpy(&hl, data, 4); memcpy(&ver, (uint8_t *)data + 4, 4); memcpy(&vendor, (uint8_t *)data + 8, 4); memcpy(&devid, (uint8_t *)data + 12, 4); memcpy(uuid, (uint8_t *)data + 16, VK_UUID_SIZE);
@@ -2140,8 +2157,8 @@ static void pcl_open(void) {
     // so the lists are walked again and the parts of unchanged shaders are found in it instead of compiled (a fraction of a millisecond each against 10-22 ms); only
     // what changed compiles. Every app update changes the library and often the lists (6 shader chain changes and 101 pair table commits from 2026-11-12 to 11-30),
     // and each one prepared every program again: Tears of the Kingdom's 20,016 in 303 s. Over DM_VK_PSO_PARTS_KEEP_MB (default 640; 0 = never kept) it starts empty,
-    // so stale parts cannot pile up toward the 1024 MiB read limit (pl_slurp)
-    size_t keep_max = (size_t)VKA_ENV("DM_VK_PSO_PARTS_KEEP_MB", 640) << 20; int kept = 0;
+    // so stale parts cannot pile up in the file and in the driver's memory. A cache of this library and list is read whatever its size
+    size_t keep_max = (size_t)VKA_ENV("DM_VK_PSO_PARTS_KEEP_MB", 640) << 20, was = n; int kept = 0;
     if (st && sn == sizeof *st && st->magic == PSTAMP_MAGIC) {
         atomic_store(&g_prep_depth_zero, st->depth_zero ? 1 : 0);   // (the last run's depth mode holds whatever the cache)
         if (n && st->lib == vka_shader_lib_id() && st->pairs_id == g_pairs_id) { pdone = st->pairs_done; ldone = st->learn_done; uint32_t lm = st->learn_main & PSTAMP_LM_SET ? st->learn_main & ~PSTAMP_LM_SET : ldone; g_learn_main = lm <= ldone ? lm : ldone; }   // an older host's stamp (no flag): all in the main file
@@ -2150,6 +2167,7 @@ static void pcl_open(void) {
     } else if (n && n <= keep_max) kept = 1; else n = 0;   // kept (above)
     if (kept) VLOG("shader parts cache %s (%zu bytes) is of another shader library or list, or its stamp is gone: kept, the lists are walked again; the parts of unchanged "
                    "shaders are found in it, not compiled (over DM_VK_PSO_PARTS_KEEP_MB it starts empty)", g_pcl_path, n);
+    else if (was && !n) VLOG("shader parts cache %s (%zu bytes) is of another shader library or list, or its stamp is gone, and over DM_VK_PSO_PARTS_KEEP_MB: started empty", g_pcl_path, was);
     free(st);
     if (atomic_load(&g_prep_depth_zero) < 0) {   // a first start: the depth mode from this device's prewarm list or the profile's seed, else near = 0, so the parts are not prepared for the other one
         int dz = VKA_ENV("DM_VK_PSO_PREP_DEPTH0", -1); const char *src = "DM_VK_PSO_PREP_DEPTH0";
@@ -2167,7 +2185,7 @@ static void pcl_open(void) {
     if (r && n) { ci.initialDataSize = 0; ci.pInitialData = NULL; n = 0; atomic_store(&g_pairs_done, 0); atomic_store(&g_learn_done, 0); r = vk.vkCreatePipelineCache(V.dev, &ci, NULL, &g_pcl); }
     if (r) g_pcl = VK_NULL_HANDLE;
     if (!n) { atomic_store(&g_pairs_done, 0); atomic_store(&g_learn_done, 0); }
-    free(data);
+    if (data) munmap(data, map_n);
     // the parts the last runs compiled while the game ran (<parts>.delta, pcl_save): merged into the main cache, which pcl_fold saves before the game. A delta that
     // does not read or merge: the learned programs it held count as not prepared (the stamp's learn_main), so this start prepares them again
     if (g_pcl_path[0]) snprintf(g_pcd_path, sizeof g_pcd_path, "%s.delta", g_pcl_path);
