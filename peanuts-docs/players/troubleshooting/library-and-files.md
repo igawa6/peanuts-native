@@ -6,6 +6,14 @@ Find what Home or the game's page shows below, then try the steps in order, chea
 
 Home found no game in your game folders. The full line reads "No games found in …. Put NSP, NSZ, XCI, XCZ, .nup files or dump folders there, then Rescan (Settings › Library)."
 
+When game files are there but give no game, the line names the first one and the reason instead:
+
+- "Your keys are not loaded, so the app cannot read …": pick your keys in Settings › Console › **Keys**.
+- "The app cannot read …": the file could not be read, for example because it is damaged, not complete or not a game file. The words in brackets say what went wrong.
+- "No base game in your folders for …": the file is an update or DLC. Put the game itself in a game folder too.
+
+When the line asks you to put files there:
+
 1. Put your game files in the folder the line names, or add the folder they are in: Settings › Library › **Add folder** › **Games**.
 2. Tap Settings › Library › **Rescan**.
 3. Still nothing? Go through [A game you added is not on Home](#a-game-you-added-is-not-on-home).
@@ -23,12 +31,12 @@ Settings › Help › **Readiness check** shows the same under **All files acces
 
 The scan did not find it. Check, quickest first:
 
-1. Tap Settings › Library › **Rescan**: it reads the folders again, for files you added while the app was open.
+1. Tap Settings › Library › **Rescan**: it reads the folders again, for files you added while the app was open. When it is done, it also names a file that gives no game, and why.
 2. Is the file in a folder listed in Settings › Library? Each folder is read two folders deep. A file deeper than that is not found: move it up, or add the folder it is in with **Add folder**.
 3. Is it a file the app reads? `.nsp`, `.xci`, `.nsz`, `.xcz`, `.nup`, or a dump folder in a layout the app knows ([Your library](../faq/library.md)).
 4. Is it in a folder the scan skips? It does not go into folders named `mods`, `load` or `atmosphere`, nor into a folder whose name starts with a dot. A folder with `exefs` at its top whose `exefs` lacks the game's `main`, `main.npdm` or `sdk` is taken for a mod, not for the game.
 5. Is file access allowed? See [Home shows "Allow file access"](#home-shows-allow-file-access).
-6. Are your keys added (Settings › Console › **Keys**)? Without them the app reads an NSP, XCI, NSZ or XCZ file by its name only: a file whose name has no 16-character title ID is not found, and every version reads as the base game. Add the keys, then **Rescan**.
+6. Are your keys added (Settings › Console › **Keys**)? Without them the app reads an NSP, XCI, NSZ or XCZ file by its name only: a file whose name has no 16-character title ID gives no game, and every version reads as the base game. Add the keys, then **Rescan**.
 7. Is it listed after all, as **Not Supported Yet**? A game this app version does not include has that label and a tab of its own (below).
 8. Is it hidden? A built game whose storage is not there is hidden, and a button beside the tabs says how many are (see [the microSD card](#games-are-gone-after-the-microsd-card-was-removed)).
 
