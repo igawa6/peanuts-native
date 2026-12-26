@@ -402,9 +402,10 @@ class Pak:
         if not e['method']: return self.read_at(e['off'] + head, e['size'], e['encrypted'])
         import zlib
         bad = (zlib.error,)   # a block its decoder refuses
-        if e['method'] == 'Zlib': decode = zlib_block
-        elif e['method'] == 'LZ4': import lz4.block; decode = lambda b, k: lz4.block.decompress(b, uncompressed_size=lz4_raw(b, k, path)); bad = (lz4.block.LZ4BlockError,)
-        elif e['method'].lower() == 'zstd': decode = zstd_block; bad = (zstd_mod().ZstdError,)
+        meth = e['method'].lower()   # the footer's names are FNames, which Unreal compares without case: The Outer Worlds' version 8 paks name LZ4 'lz4'
+        if meth == 'zlib': decode = zlib_block
+        elif meth == 'lz4': import lz4.block; decode = lambda b, k: lz4.block.decompress(b, uncompressed_size=lz4_raw(b, k, path)); bad = (lz4.block.LZ4BlockError,)
+        elif meth == 'zstd': decode = zstd_block; bad = (zstd_mod().ZstdError,)
         elif not decode: raise ValueError(f'{path} is {e["method"]}-compressed in the pak')
         out, left = [], e['raw']
         for i, (s, n) in enumerate(e['blocks']):

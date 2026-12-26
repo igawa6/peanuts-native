@@ -5466,6 +5466,10 @@ def split_once():   # PEANUTS: was main(); its outputs are written by save
         name = os.path.basename(os.path.normpath(romfs))
         tag = 'aoc/' + (given or (name.removesuffix('.img') if is_image(romfs) else name))
         files += sorted(((os.path.join(dp, f), tag + '/' + posix_rel(os.path.join(dp, f), romfs)) for dp, _, fs in os.walk(romfs) for f in fs), key=lambda t: t[1])   # by the '/' path: the same order on every system
+        # an add-on's own version 1 shader code archives, decoded as the game's above (uepak.v1_archives): The Outer Worlds' story add-ons each carry one
+        # (ShaderArchive-Gorgon-GLSL_SWITCH.ushaderbytecode in Gorgonpakchunk0-Switch.pak), and a raw scan of the pak cannot read them (ue_legacy_jobs leaves archived paks out)
+        found = [s for nm, b in uepak.v1_archives(romfs, mains=main_v) for s in ue_shaders(b, f'/ue_shaders/{tag}/{nm}')]
+        if found: results.append(('main', last_entries(found), var_pairs(found), {})); ue_archived = True
     zdicts = {k: v for r in romfs_v + dlc_v for k, v in zs_dicts(r).items()}   # Tears of the Kingdom's zstd dictionaries (zs_dicts)
     J = int(os.environ.get('J', '8'))
     rd = os.environ.get('DM_SPLIT_RESUME')   # the phone's split (PackService): kept results from a stopped run

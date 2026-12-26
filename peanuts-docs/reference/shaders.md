@@ -607,6 +607,20 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Fix:** `uepak.py` `archive_v1_decoded` turns a version 1 archive into the version 2 layout with every shader inflated, and `v1_archives` finds them in the RomFS's legacy paks (a patch pak's copy over the others'); `shader_split.py` splits them when `DM_UE_SHADERS` has no decoded archives. No game decoder or Mac is needed, so the phone's Prepare splits them too.
 - **Found on:** Spyro Reignited Trilogy 1.01 (`010077B00E046000`): `ShaderArchive-Global-GLSL_SWITCH.ushaderbytecode` (1,303 shaders) and `ShaderArchive-Falcon-GLSL_SWITCH.ushaderbytecode` (56,353), 56,983 shaders after the split.
 
+### An Unreal add-on's own shader code archives
+
+- **Symptom:** a split given a game's add-ons (`<index>=<RomFS>` after the tables) has no row from them, though each add-on's first pak holds a `ShaderArchive-<plugin>-GLSL_SWITCH.ushaderbytecode`; the game draws that add-on's areas with shaders the map does not have.
+- **Cause:** an Unreal add-on is a plugin with its own shader library, cooked into its own paks. The split decoded version 1 archives (above) in the game's RomFS only; an add-on's pak that holds an archive is not scanned as cooked packages either (`ue_legacy_jobs` leaves archived paks out), so nothing read it.
+- **Fix:** `shader_split.py` runs `uepak.v1_archives` on every add-on's RomFS too and labels its shaders `/ue_shaders/aoc/<index>/<archive>`, a source that is no RomFS file, so the targeted split takes them on every run. `packer/tests/test_split_ue_dlc_archive.py` covers it.
+- **Found on:** The Outer Worlds (`0100626011656000`, update v327680): Peril on Gorgon's `ShaderArchive-Gorgon-GLSL_SWITCH.ushaderbytecode` (6,741 shaders) and Murder on Eridanos's `ShaderArchive-Eridanos-GLSL_SWITCH.ushaderbytecode` (6,568), 70,484 shaders in all against 57,175 without them.
+
+### Unreal pak compression names are compared without case
+
+- **Symptom:** a split of an Unreal game with version 8 paks says `<file> is lz4-compressed in the pak` (or `Oodle- or LZ5-compressed game files`) for every LZ4 file of its inline-shader paks, though `uepak.py list` names the method.
+- **Cause:** the pak footer's compression method names are FNames, which Unreal compares without case; The Outer Worlds' footer writes `Zlib` and `lz4`. `Pak.read` matched `LZ4` exactly, so 54,082 files of `pakchunk1-Switch.pak` and 39,483 of the add-ons' paks went to the game-decoder path and were left out.
+- **Fix:** `Pak.read` compares the method name in lower case. `packer/tests/test_split_ue_dlc_archive.py` reads an `lz4` file of a synthetic version 8 pak.
+- **Found on:** The Outer Worlds (`0100626011656000`): after the fix, one of the 93,597 files is still left out (a mesh package whose bytes look like a shader map entry, sent to the Oodle decoder); none of them holds a shader.
+
 ### Read early Unreal version 8 pak archives
 
 **Symptom and cause.** Minecraft Dungeons stores its NVN libraries in an early Unreal version 8 pak. The existing pak reader skipped the archive.
