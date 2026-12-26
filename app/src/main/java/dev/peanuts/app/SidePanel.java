@@ -812,7 +812,7 @@ final class SidePanel extends FrameLayout {
             k.open(ID_MAP, "buttons", "Button mapping", "Which button does what in this game.", moved == 0 ? "Default" : moved + " changed", () -> PadMapUi.forGame(act, ga.game(), () -> restyle(ID_MAP))).sub("From the next start");
         }
         // Rumble: the game's vibration on the controller or the phone, this game's setting (Game settings › Rumble), applied at once (GameActivity.rumble)
-        k.toggle(0, "rumble", "Rumble", "The game's vibration on the controller or the phone.", Prefs.rumble(act, g), on -> { if (ga != null) ga.rumble(on); else Prefs.rumble(act, g, on); });
+        k.toggle(0, "rumble", "Rumble", Prefs.rumbleControllerOnly(act) ? "The game's vibration on the controller." : "The game's vibration on the controller or the phone.", Prefs.rumble(act, g), on -> { if (ga != null) ga.rumble(on); else Prefs.rumble(act, g, on); });
         String[] ends = new String[Prefs.MOTION_NAMES.length];   // the phone's gyro scale (Prefs.MOTION_PCT), applied at each step and kept for the game (the same setting as Game settings › Controls)
         java.util.Arrays.fill(ends, "");
         ends[0] = "Slow";

@@ -14,6 +14,10 @@ public final class ControllersBridge {
     public static boolean rumble(Context c) { return Prefs.rumble(c); }
     public static void rumble(Context c, boolean on) { Prefs.rumbleDefault(c, on); }
 
+    /** Rumble on the controller only, in every game: the phone stays still */
+    public static boolean rumbleControllerOnly(Context c) { return Prefs.rumbleControllerOnly(c); }
+    public static void rumbleControllerOnly(Context c, boolean on) { Prefs.rumbleControllerOnly(c, on); }
+
     /** The Button mapping a controller's own buttons go over (DM_PAD_MAP's form): the game's own, else (titleId null) Settings' */
     public static String padMap(Context c, String titleId) { return titleId == null ? Prefs.padMap(c) : Prefs.padMap(c, titleId); }
 

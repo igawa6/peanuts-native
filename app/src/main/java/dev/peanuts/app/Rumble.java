@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
  * only when the amplitude moved by a few steps. A square root lifts the game's usual 0.1-0.4 and keeps their order, so the game's own rumble setting still scales it.
  * The vibrators have one motor, so the sharpness (low / high frequency) is not used. DM_RUMBLE=0 in env.txt turns rumble off, DM_RUMBLE_GAIN scales it (0..3, the host's).
  * A controller Peanuts reads over USB itself (UsbPad) has no vibrator in Android: its motors take the same envelope (own, Motor).
+ * With "Rumble on the controller only" (the Controllers page, Prefs.rumbleControllerOnly) player 1 has the phone's motor only from the handheld's own controls, whose motor it is.
  */
 final class Rumble {
     /** What a player's rumble drives: a vibrator, or a USB controller's motors (UsbPad); amp 1..255 */
@@ -43,6 +44,13 @@ final class Rumble {
         @Override public boolean equals(Object o) { return o instanceof Vib && ((Vib) o).v == v; }
         @Override public int hashCode() { return System.identityHashCode(v); }
     }
+
+    /** Player 1's motor while the phone's may not stand in for a controller's: it does nothing. To the host it is a motor as the phone's is, so the game finds the same
+     *  vibration devices with the setting as without it: one that looks for them once, before a controller is connected, still rumbles on the controller that comes later */
+    private static final Motor STILL = new Motor() {
+        @Override public void vibrate(int amp) { }
+        @Override public void cancel() { }
+    };
 
     private final Vibrator phoneVibrator;
     private final Motor phone;
@@ -72,15 +80,20 @@ final class Rumble {
     /** The motors of devices Android has no vibrator for (UsbPad.motor): asked first by route */
     void own(java.util.function.IntFunction<Motor> f) { own = f; }
 
+    /** What stands in for a motor of player 1's own: the phone's (null without one), or STILL with rumble on the controller only. Read each time: the Controllers page can change it while the game runs */
+    private Motor standIn() { return phone != null && Prefs.rumbleControllerOnly(context) ? STILL : phone; }
+
     /** Right after Native.start (the host reads DM_RUMBLE then, and its lines reach the log): installs the listener and gives player 1 the phone (until a controller takes it) */
     boolean start() {
         if (!Native.setRumbleListener(this)) return false;
-        set(0, phone);
-        Native.note("rumble: " + (phone != null ? "the phone's vibrator" + (phoneVibrator.hasAmplitudeControl() ? "" : " (no amplitude control: full strength)") : "no vibrator in the phone"));
+        Motor m = standIn();
+        set(0, m);
+        Native.note("rumble: " + (m == STILL ? "on the controller only (the Controllers page), the phone's vibrator stays still" : phone != null ? "the phone's vibrator" + (phoneVibrator.hasAmplitudeControl() ? "" : " (no amplitude control: full strength)") : "no vibrator in the phone"));
         return true;
     }
 
-    /** A controller has a player (after its first key, or when connected): its own vibrator, else the phone's (player 1 only, never dual-vibrating phone + controller) */
+    /** A controller has a player (after its first key, or when connected): its own vibrator, else the phone's (player 1 only, never dual-vibrating phone + controller), or
+     *  what stands in for it (standIn); the handheld's own controls have no other motor than the device's, as on the Controllers page (ControllersActivity.vibrator) */
     void route(int device) {
         int p = Native.devicePlayer(device);
         if (p < 0) return;
@@ -95,17 +108,17 @@ final class Rumble {
         if (d == null) return;
         VibratorManager vm = d.getVibratorManager();
         int[] ids = vm.getVibratorIds();
-        Motor v = ids.length > 0 ? new Vib(vm.getDefaultVibrator()) : (p == 0 ? phone : null);
+        Motor v = ids.length > 0 ? new Vib(vm.getDefaultVibrator()) : p != 0 ? null : dev.peanuts.controllers.PadPrefs.kind(d) == dev.peanuts.controllers.PadKind.HANDHELD ? phone : standIn();
         float g = dev.peanuts.controllers.PadSetup.RUMBLE[dev.peanuts.controllers.PadPrefs.get(context, d).rumble];
         synchronized (this) { gain.put(p, g); }
-        if (set(p, v)) Native.note("rumble: player " + (p + 1) + " (" + d.getName() + ") on " + (v == null ? "no vibrator" : ids.length > 0 ? "the controller's vibrator" : "the phone's vibrator"));
+        if (set(p, v)) Native.note("rumble: player " + (p + 1) + " (" + d.getName() + ") on " + (v == null ? "no vibrator" : v == STILL ? "no vibrator (rumble on the controller only)" : ids.length > 0 ? "the controller's vibrator" : "the phone's vibrator"));
     }
 
     /** The host moved controllers to other players (GameActivity.padPlayers, Native.deviceFirst): every route is made again from the devices' players now */
     void reroute(Iterable<Integer> devices) {
         Integer[] players;
         synchronized (this) { players = byPlayer.keySet().toArray(new Integer[0]); }
-        for (int p : players) set(p, p == 0 ? phone : null);
+        for (int p : players) set(p, p == 0 ? standIn() : null);
         for (int id : devices) route(id);
     }
 
@@ -130,7 +143,7 @@ final class Rumble {
         Motor v;
         synchronized (this) {
             v = byPlayer.get(player);
-            if (v == null) return;
+            if (v == null || v == STILL) return;
             Env e = env.get(v); if (e == null) env.put(v, e = new Env());
             Float g = gain.get(player);
             e.now = Math.max(0, Math.min(1, intensity * (g == null ? 1f : g))); e.peak = Math.max(e.peak, e.now);

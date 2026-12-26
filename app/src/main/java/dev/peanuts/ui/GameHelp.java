@@ -42,7 +42,7 @@ public final class GameHelp {
         m.put("Link Play", "Plays together with a PC that hosts the game.");
         m.put("Game language", "The language the game starts in. Default follows the phone's language where the game has it.");
         // Controls
-        m.put("Rumble", "Lets this game rumble the controller, or the phone when no controller is connected.");
+        m.put("Rumble", "Lets this game rumble the controller, or the phone when no controller is connected. Settings › Controls › Controllers can keep it on the controller only.");
         m.put("Button mapping", "Which button of your controller presses which Switch button, for this game. Default follows Settings.");
         m.put("On-screen controller", "The touch buttons for this game: its own Show, Size, sticks and layout. What is not set here follows Settings.");
         m.put("Controller layout", "Which touch layout this game uses: the one for all games, your own for it, or one its build kit brought. A kit's layout is never changed; editing it makes it yours.");
