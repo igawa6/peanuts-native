@@ -126,7 +126,7 @@ static void mod_libs_load(void) {
         char err[256] = ""; vka_shlib *L = &g_mlib[g_nmlib];
         if (g_nmlib == VKA_MOD_LIBS) { VRED("mod shader library %s left out: only %d are read", p, VKA_MOD_LIBS); continue; }
         if (!vka_shlib_open(L, p, DMSH_CHAIN, DMSH_VK_CHAIN, DM_GAME_ID, DMSH_VK_ABI, err, sizeof err)) { VRED("mod shader library %s refused: %s; the mod's own shaders are not drawn", p, err); continue; }
-        if (L->differs != g_lib.differs || L->h->subgroup_size != g_lib.h->subgroup_size || L->h->ssbo_align != g_lib.h->ssbo_align) {
+        if (!vka_shlib_reads_as(L, &g_lib)) {
             VRED("mod shader library %s refused: made for other translator answers or another ABI than the game's library (subgroups %u / %u, storage buffers %u / %u); the mod's own "
                  "shaders are not drawn", p, L->h->subgroup_size, g_lib.h->subgroup_size, L->h->ssbo_align, g_lib.h->ssbo_align);
             vka_shlib_close(L); continue;
@@ -135,8 +135,24 @@ static void mod_libs_load(void) {
     }
     free(list);
 }
+// the shaders only the installed game version has (peanuts-docs/development/android/SHADERS.md "Shaders of a version the profile does not know"): a build made with Try
+// anyway has them in a library beside the game's, not in one of the mods' places. It is searched first: a vertex shader of the game's library that is drawn with a new
+// pixel shader is made again there, padded for the pixel shaders of both, and the other shaders that are in both are the same translation (own_shaders.py joint_profile)
+static vka_shlib g_own; static int g_own_on;
+static void own_lib_load(void) {
+    char p[1024], err[256] = "";
+    if (!vka_shlib_own_path(g_lib_path, p, sizeof p) || access(p, F_OK)) return;
+    if (!vka_shlib_open(&g_own, p, DMSH_CHAIN, DMSH_VK_CHAIN, DM_GAME_ID, DMSH_VK_ABI, err, sizeof err)) { VRED("shader library %s refused: %s; the shaders only this game version has are not drawn", p, err); return; }
+    if (!vka_shlib_reads_as(&g_own, &g_lib)) {
+        VRED("shader library %s refused: made for other translator answers or another ABI than the game's library; the shaders only this game version has are not drawn", p);
+        vka_shlib_close(&g_own); return;
+    }
+    g_own_on = 1;
+    VLOG("shader library %s: %u shaders of this game version, %.1f MB, searched before the game's", p, g_own.h->entry_count, g_own.size / 1e6);
+}
 static const dmsh_vk_entry *lib_find(uint64_t key, const vka_shlib **L) {
-    const dmsh_vk_entry *e = vka_shlib_find(&g_lib, key); *L = &g_lib;
+    const dmsh_vk_entry *e = g_own_on ? vka_shlib_find(&g_own, key) : NULL; if (e) { *L = &g_own; return e; }
+    e = vka_shlib_find(&g_lib, key); *L = &g_lib;
     for (unsigned i = 0; !e && i < g_nmlib; i++) if ((e = vka_shlib_find(&g_mlib[i], key))) *L = &g_mlib[i];
     return e;
 }
@@ -196,16 +212,19 @@ static int lib_load(void) {
     VLOG("shader library %s: %u shaders, %u modules, %.1f MB (chain %s, Vulkan chain %s, inputs %s; %u-lane subgroups, storage buffers at %u)", path, g_lib.h->entry_count, g_lib.h->mod_count,
          g_lib.size / 1e6, DMSH_CHAIN, DMSH_VK_CHAIN, inputs, sg, sa ? sa : 1);
     g_lib_state = 1;
+    own_lib_load();    // the shaders only this game version has (above)
     mod_libs_load();   // the mods' own shaders (above)
     const char *ck = getenv("DM_VK_SHLIB_CHECK");
     if (ck && atoi(ck)) vka_shlib_check_all(&g_lib);
     return 1;
 }
-// The library played as one number: FNV-1a of its header (chains, game, profile inputs, table sizes, blob size, ABI), which every rebuild or shader update changes. 0 = none
+// The library played as one number: FNV-1a of its header (chains, game, profile inputs, table sizes, blob size, ABI), which every rebuild or shader update changes. 0 = none.
+// Then the header of the installed version's own library, when there is one: its shaders come first (lib_find), so the caches' lists are walked again when it is new or another
 uint64_t vka_shader_lib_id(void) {
     if (!lib_load()) return 0;
     const uint8_t *p = (const uint8_t *)g_lib.h; uint64_t h = 1469598103934665603ull;
     for (size_t i = 0; i < sizeof *g_lib.h; i++) h = (h ^ p[i]) * 1099511628211ull;
+    if (g_own_on) for (size_t i = 0; i < sizeof *g_own.h; i++) h = (h ^ ((const uint8_t *)g_own.h)[i]) * 1099511628211ull;
     return h ? h : 1;
 }
 

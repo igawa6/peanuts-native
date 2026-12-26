@@ -25,6 +25,11 @@ void vka_shlib_close(vka_shlib *L);
 
 uint64_t vka_shlib_key(const uint8_t md[8]);   // the host's 8-byte program key (prog_key) as the library's sort key: its 16 hex digits read as one big-endian number
 const dmsh_vk_entry *vka_shlib_find(const vka_shlib *L, uint64_t key);   // NULL = not in the library
+// The library of the shaders only the installed game version has (engine/peanuts/reuse/own_shaders.py), in the folder of the game's library. Its path from the game's: 1 = it fits
+#define VKA_OWN_LIB_FILE "dmsh_vk_own.lib"
+int vka_shlib_own_path(const char *lib_path, char *out, size_t n);
+// Whether the replay reads L as it reads the game's library G: the same ABI differences and translator answers
+int vka_shlib_reads_as(const vka_shlib *L, const vka_shlib *G);
 static inline const dmsh_vk_bind *vka_shlib_binds(const vka_shlib *L, const dmsh_vk_entry *e) { return L->bind + e->bind; }
 const dmsh_vk_module *vka_shlib_module(const vka_shlib *L, const dmsh_vk_entry *e, int variant);   // NULL = no module of that variant
 // Offsets in the blob: the low 32 bits and the high bits of their records (a blob past 4 GiB; 0 in a smaller one)

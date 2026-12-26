@@ -131,6 +131,17 @@ public final class ShaderUpgradeJvmTest {
         check(r.line.startsWith("upgraded " + GAME + " v-" + OLD), "its summary: " + r.line);
         check(t.calls.equals(Arrays.asList("--path " + a.getPath(), "--path " + b.getPath(), b.getPath() + " " + target.getPath())), "--path each, the upgrade once: " + t.calls);
         check(ShaderUpgrade.verify(target, GAME, CUR, ABI, IN) == null && a.isFile() && b.isFile(), "this version's library written, the older ones kept");
+        // the installed version's own shaders beside the older library go along, as they are, while the host reads their ABI
+        File own = new File(b.getParentFile(), ShaderUpgrade.OWN), carried = new File(target.getParentFile(), ShaderUpgrade.OWN);
+        check(!carried.exists(), "a library without them: none");
+        lib(own, OLD, GAME, OLD_ABI, 0);
+        ShaderUpgrade.carryOwn(b, target, ABI);
+        check(!carried.exists(), "another ABI's stay behind");
+        lib(own, OLD, GAME, ABI, 0);
+        target.delete();
+        check(ShaderUpgrade.run(c, target, GAME, CUR, ABI, IN, t, log).code == ShaderUpgrade.UPGRADED && Arrays.equals(Files.readAllBytes(own.toPath()), Files.readAllBytes(carried.toPath()))
+                && !new File(carried.getPath() + ".tmp").exists(), "carried with the upgrade");
+        own.delete();
         t.calls.clear();
         r = ShaderUpgrade.run(c, target, GAME, CUR, ABI, IN, t, log);
         check(r.code == ShaderUpgrade.NO_PATH && t.calls.isEmpty(), "with this version's library there, nothing is run");

@@ -94,6 +94,14 @@ const dmsh_vk_entry *vka_shlib_find(const vka_shlib *L, uint64_t key) {
     }
     return NULL;
 }
+int vka_shlib_own_path(const char *lib_path, char *out, size_t n) {
+    const char *sl = strrchr(lib_path, '/'); int dir = sl ? (int)(sl + 1 - lib_path) : 0;
+    return snprintf(out, n, "%.*s" VKA_OWN_LIB_FILE, dir, lib_path) < (int)n;
+}
+int vka_shlib_reads_as(const vka_shlib *L, const vka_shlib *G) {
+    return L->differs == G->differs && L->h->subgroup_size == G->h->subgroup_size && L->h->ssbo_align == G->h->ssbo_align;
+}
+
 static uint64_t eh_mix(const void *p, size_t n, uint64_t h) {   // 8 bytes a step (the stored modules of a game's shaders are tens of MB)
     const uint8_t *b = p; size_t i = 0;
     for (; i + 8 <= n; i += 8) { uint64_t w; memcpy(&w, b + i, 8); h = (h ^ w) * 0x9E3779B97F4A7C15ull; h ^= h >> 29; }
