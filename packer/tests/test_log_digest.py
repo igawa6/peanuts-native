@@ -116,6 +116,13 @@ class Verdicts(Base):
         self.assertNotIn("'Worker' priority", block); self.assertNotIn('device callbacks', block)   # not the thread dump, not routine lines
         self.assertLessEqual(text.count('\n'), 80)
         self.assertTrue(any('No stand-in shared font' in s['heading'] for s in d['symptoms']), d['symptoms'])
+        # the guest functions' names, a line after bt: that logs of older versions lack: the first eight, right under the backtrace; nothing else of the digest changes
+        self.assertEqual(c['names'], []); self.assertNotIn('  names:', block)
+        names = [f'sdk+0x{i:x}=_ZN2nn1f{i}Ev+0x4' for i in range(9)]
+        d = self.digest(start() + frames(1) + CRASH[:5] + ['[dm] bt names: ' + ' '.join(names)] + CRASH[5:])
+        self.assertEqual({k: v for k, v in d['crash'].items() if k != 'names'}, {k: v for k, v in c.items() if k != 'names'})
+        self.assertEqual((d['crash']['names'], d['verdict']['rule']), (names[:8], 'crash-segv'))
+        self.assertIn('\n  bt: ' + ' '.join(c['backtrace']) + '\n  names: ' + ' '.join(names[:8]) + '\n  stack scan: ', L.render(d))
 
     def test_host_fatal(self):
         d = self.digest(start()[:20] + ['[dm] FATAL the game files /storage/emulated/0/Switch2/Game/romfs (rom:) are missing: neither a folder nor a RomFS image',
