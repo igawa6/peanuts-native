@@ -911,15 +911,20 @@ HLE_FORCE("_ZN2nn3hid22GetSixAxisSensorStatesEPNS0_18SixAxisSensorStateEiRKNS0_1
           int, h_hid_SixStates, SixAxisState *out, int n, const uint32_t *h) {
     { static _Atomic int said; if (n > 0 && !atomic_exchange(&said, 1)) LOG("hid: the game reads %d six-axis state%s at a time%s", n, n == 1 ? "" : "s", n == 1 ? "" : " (each the sample of its time)"); }   // once, for a motion report
     return six_states(out, n, *h); }
-// Vibration handles: byte 0 = SDK style index (FullKey 3, Handheld 4), byte 1 = npad id, byte 2 = motor.
-// See libnx hid.c _hidGetVibrationDeviceHandles. Only the styles this host connects are exposed.
+// Vibration handles: byte 0 = SDK style index (3 + the style's bit: FullKey 3, Handheld 4, Joy-Con pair 5, left 6, right 7), byte 1 = npad id, byte 2 = motor (0 left, 1 right).
+// See libnx hid.c _hidGetVibrationDeviceHandles: made of the npad id and the style alone, whatever is connected. A game may ask once at its start and keep the answer
+#define VIB_STYLES 0x1fu
+static _Atomic uint32_t g_vib_asked[DM_PLAYERS + 1];   // the styles the game has asked handles for, per npad (style_ev_slot)
+static int vib_valid(uint32_t h) { return !(h >> 24) && (h >> 16 & 0xff) <= 1 && (h & 0xff) >= 3 && (h & 0xff) <= 7 && style_ev_slot(h >> 8 & 0xff) >= 0; }
+// The controllers a value sent to the handle reaches: those of the player on its npad. A handle of another style than the connected one counts only while the game has asked for none of the
+// connected style (Metroid Prime Remastered holds Joy-Con pair handles alone): in a game that keeps a set for every style and sends to all of them, the connected style's set decides
 static uint32_t vib_targets(uint32_t h) {
-    unsigned type = h & 0xff, id = h >> 8 & 0xff, motor = h >> 16 & 0xff;
-    if (h >> 24 || motor > 1 || (type != 3 && type != 4)) return 0;
-    int p = player_of(id);
-    if (style_for_player(id, p) != (1u << (type - 3))) return 0;
+    if (!vib_valid(h)) return 0;
+    uint32_t id = h >> 8 & 0xff; int p = player_of(id); uint32_t style = style_for_player(id, p);
+    if (!style || (style != 1u << ((h & 0xff) - 3) && atomic_load(&g_vib_asked[style_ev_slot(id)]) & style)) return 0;
     return dm_haptics_available() & (p == 0 ? 1u | merged_players() : 1u << p);
 }
+static int vib_mounted(uint32_t h) { return vib_targets(h) && style_of(h >> 8 & 0xff) == 1u << ((h & 0xff) - 3); }   // on the connected controller itself
 static void vib_send(const uint32_t *handles, const dm_vibration *values, int n) {
     if (!handles || !values || n <= 0) return;
     dm_vibration_update updates[DM_PLAYERS * 2];
@@ -947,17 +952,21 @@ static void vib_send(const uint32_t *handles, const dm_vibration *values, int n)
     dm_haptics_send(updates, count);
 }
 HLE_FORCE("_ZN2nn3hid20IsVibrationPermittedEv", "vibration permission: enabled and an output available", unsigned, h_hid_VibPermit, void) { return dm_haptics_available() != 0; }
-// Games can cache handles once at startup, before GameController routes the pad's haptics (Unicorn Overlord kept an empty answer and sent every value to handle 0).
-// On Horizon handles are computed from npad id and style (libnx _hidGetVibrationDeviceHandles); vib_send checks for an output at each send.
-HLE_FORCE("_ZN2nn3hid25GetVibrationDeviceHandlesEPNS0_21VibrationDeviceHandleEiRKjNS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", "vibration devices of the connected controller",
+// Games can cache handles once at startup, before GameController routes the pad's haptics (Unicorn Overlord kept an empty answer and sent every value to handle 0) or before any npad has a
+// style (Metroid Prime Remastered: Handheld and No1..No8 as Joy-Con pairs). On Horizon handles are computed from npad id and style (libnx _hidGetVibrationDeviceHandles); vib_send looks
+// for the controller and its output at each send.
+HLE_FORCE("_ZN2nn3hid25GetVibrationDeviceHandlesEPNS0_21VibrationDeviceHandleEiRKjNS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", "vibration devices of a controller style on an npad",
           int, h_hid_VibHandles, uint32_t *h, int n, const uint32_t *id, uint32_t style) {
-    if (!h || !id || n <= 0 || !(style & style_of(*id)) || !dm_haptics_enabled()) {
+    int k = id ? style_ev_slot(*id) : -1;
+    uint32_t now = k >= 0 ? style & style_of(*id) : 0, one = now ? now : style & VIB_STYLES;   // one style at a time (of several, the connected one)
+    if (!h || k < 0 || n <= 0 || !one || !dm_haptics_enabled()) {
         if (getenv("DM_RUMBLE_LOG") && id) LOG("rumble: game asked for vibration handles of npad %u style %#x: none (connected style %#x, rumble %s)", *id, style, style_of(*id), dm_haptics_enabled() ? "on" : "off");
         return 0;
     }
-    uint32_t base = (*id << 8) | (*id == NPAD_HANDHELD ? 4u : 3u);
-    int count = n < 2 ? n : 2;
-    for (int i = 0; i < count; i++) h[i] = base | (uint32_t)i << 16;
+    int bit = __builtin_ctz(one), most = bit < 3 ? 2 : 1, count = n < most ? n : most;   // a single Joy-Con has one motor
+    atomic_fetch_or(&g_vib_asked[k], 1u << bit);
+    uint32_t base = (*id << 8) | (3u + (uint32_t)bit);
+    for (int i = 0; i < count; i++) h[i] = base | (uint32_t)(bit == 4 ? 1 : i) << 16;
     if (getenv("DM_RUMBLE_LOG")) LOG("rumble: game asked for vibration handles of npad %u style %#x: %d, first %#x", *id, style, count, h[0]);
     return count;
 }
@@ -1104,17 +1113,17 @@ HLE_FORCE("_ZN2nn3hid34ResetSixAxisSensorFusionParametersERKNS0_19SixAxisSensorH
 HLE_FORCE("_ZN2nn3hid41IsFirmwareUpdateAvailableForSixAxisSensorERKNS0_19SixAxisSensorHandleE", "six-axis sensor firmware update: none", unsigned, h_hid_SixFw, const uint32_t *h) { (void)h; return 0; }
 // GetActual returns the sanitized guest value accepted by the host, before output-device adaptation.
 HLE_FORCE("_ZN2nn3hid22GetVibrationDeviceInfoEPNS0_19VibrationDeviceInfoERKNS0_21VibrationDeviceHandleE", "vibration: linear resonant actuator, left or right", void, h_hid_VibInfo, uint32_t *info, const uint32_t *h) {
-    int on = h && vib_targets(*h); info[0] = on ? 1 : 0; info[1] = on ? 1 + (*h >> 16 & 1) : 0;
+    int on = h && vib_valid(*h); info[0] = on ? 1 : 0; info[1] = on ? 1 + (*h >> 16 & 1) : 0;   // from the handle alone, as the handle is
 }
 // The SDK's own call reaches the hid service (a null read in hid::detail::IsVibrationDeviceMounted; Super Mario Odyssey asks for each handle of a controller).
-// On Horizon a device is mounted when the npad's connected controller has that style and an actuator on that side: here, when the channel has an output, as GetVibrationDeviceInfo reports it
+// On Horizon a device is mounted when the npad's connected controller has that style and an actuator on that side: here, when the channel has an output
 HLE_FORCE("_ZN2nn3hid24IsVibrationDeviceMountedERKNS0_21VibrationDeviceHandleE", "vibration: device mounted when the channel has an output", unsigned, h_hid_VibMounted, const uint32_t *h) {
-    return h && vib_targets(*h);
+    return h && vib_mounted(*h);
 }
 // SDK 22 (Switch 2 / Ounce): IsOunceVibrationDeviceMounted replaces IsVibrationDeviceMounted (The Legend of Zelda: Ocarina of Time calls it when rumble is on).
 // The SDK's own call reaches the hid service (CreateHidServerProxy -> sm abort, Result 0xe15 at sdk+0x6c8e54).
 HLE_FORCE("_ZN2nn3hid29IsOunceVibrationDeviceMountedERKNS0_21VibrationDeviceHandleE", "vibration: Ounce device mounted when the channel has an output", unsigned, h_hid_VibMountedOunce, const uint32_t *h) {
-    return h && vib_targets(*h);
+    return h && vib_mounted(*h);
 }
 HLE_FORCE("_ZN2nn3hid23GetActualVibrationValueEPNS0_14VibrationValueERKNS0_21VibrationDeviceHandleE", "vibration: last accepted channel value", void, h_hid_VibActual, dm_vibration *v, const uint32_t *h) {
     uint32_t targets = h ? vib_targets(*h) : 0;

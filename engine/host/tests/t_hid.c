@@ -439,8 +439,11 @@ static void t_vibration(void) {
     CHECK(!memcmp(&vibration[0].motor[0], &v, sizeof v), "cached startup handles reach an output routed later");
     CHECK(h_hid_VibPermit() && h_hid_VibHandles(h, 2, &id, STYLE_FULLKEY) == 2, "two vibration motors available");
     CHECK(h[0] == 3 && h[1] == 0x10003, "SDK vibration handle bytes: style 3, npad 0, motors 0 and 1");
-    CHECK(!h_hid_VibHandles(h, 2, &id, STYLE_HANDHELD), "wrong controller style gets no motors");
-    CHECK(!h_hid_VibHandles(h, 2, &(uint32_t){2}, STYLE_FULLKEY), "disconnected player gets no motors");
+    uint32_t o[2]; CHECK(h_hid_VibHandles(o, 2, &id, STYLE_JOYDUAL) == 2 && o[0] == 5 && !vib_targets(o[0]) && !h_hid_VibMounted(&o[0]), "another style's handles drive nothing beside the connected style's");
+    CHECK(h_hid_VibHandles(o, 2, &(uint32_t){5}, STYLE_FULLKEY) == 2 && !vib_targets(o[0]) && !h_hid_VibMounted(&o[0]), "a player without a controller: handles that drive nothing");
+    CHECK(h_hid_VibHandles(o, 2, &id, 1u << 4) == 1 && o[0] == 0x10007 && h_hid_VibHandles(o, 2, &id, 1u << 3) == 1 && o[0] == 6, "a single Joy-Con has one motor");
+    CHECK(!h_hid_VibHandles(o, 2, &id, 1u << 5) && !h_hid_VibHandles(o, 2, &(uint32_t){9}, STYLE_FULLKEY), "a style without motors, no such npad: none");
+    CHECK(h_hid_VibHandles(o, 2, &id, STYLE_FULLKEY | STYLE_HANDHELD | STYLE_JOYDUAL) == 2 && o[0] == 3, "several styles at once: the connected one");
     CHECK(h_hid_VibHandles(h, 1, &id, STYLE_FULLKEY) == 1, "handle count respects caller capacity");
     h_hid_SendVib(&h[0], &v); h_hid_VibActual(&got, &h[0]);
     CHECK(!memcmp(&got, &v, sizeof v) && vibration[1].motor[0].amplitude_low == 0, "game value is retained for the addressed player only");
@@ -477,6 +480,27 @@ static void t_vibration(void) {
     CHECK(!h_hid_VibPermit(), "disconnecting the last output disables vibration");
     dm_haptics_init(vibration_sink, 0); dm_haptics_route(0, 1);
     CHECK(!h_hid_VibPermit() && !h_hid_VibHandles(h, 2, &id, STYLE_HANDHELD), "rumble disabled: no vibration devices");
+}
+
+// Metroid Prime Remastered: handles of the Joy-Con pair for Handheld and No1..No8 once at the start, before SetSupportedNpadStyleSet, and never again
+static void t_vibration_early(void) {
+    dm_vibration v = {0.25, 160, 0.5, 320}; uint32_t h[2] = {0}, k[2] = {0}, info[2];
+    atomic_store(&g_styles_set, 0); for (int i = 0; i <= DM_PLAYERS; i++) atomic_store(&g_vib_asked[i], 0);
+    g_mode = 1; ids((uint32_t[]){0, 1, NPAD_HANDHELD}, 3); dm_pad_players(1);
+    dm_haptics_init(vibration_sink, 1); dm_haptics_route(0, 1); memset(vibration, 0, sizeof vibration);
+    CHECK(h_hid_VibHandles(h, 2, &(uint32_t){0}, STYLE_JOYDUAL) == 2 && h[0] == 5 && h[1] == 0x10005, "Joy-Con pair handles before the styles are set");
+    CHECK(h_hid_VibHandles(k, 2, &(uint32_t){NPAD_HANDHELD}, STYLE_JOYDUAL) == 2 && k[0] == 0x2005 && k[1] == 0x12005, "Joy-Con pair handles of the Handheld npad");
+    h_hid_VibInfo(info, &h[1]); CHECK(info[0] == 1 && info[1] == 2 && !h_hid_VibMounted(&h[1]), "the right motor, on no controller yet");
+    h_hid_SendVib(&h[1], &v);
+    CHECK(vibration[0].motor[1].amplitude_high == 0, "no styles set: nothing to drive");
+    h_hid_SetStyles(7);
+    h_hid_SendVib(&h[1], &v);
+    CHECK(vibration[0].motor[1].amplitude_high == 0.5f, "docked: the early handle reaches player 1");
+    g_mode = 0; memset(vibration, 0, sizeof vibration); h_hid_SendVib(&h[0], &v);
+    CHECK(vibration[0].motor[0].amplitude_high == 0, "handheld: No1 has no controller");
+    h_hid_SendVib(&k[0], &v);
+    CHECK(vibration[0].motor[0].amplitude_high == 0.5f, "handheld: the early Handheld handle reaches player 1");
+    h_hid_SetStyles(0xffffffffu); g_mode = 1;
 }
 
 static void *vibration_sender(void *arg) {
@@ -799,7 +823,7 @@ int main(void) {
     t_npads();
     t_script();
     t_touch_hold_companion();
-    t_vibration();
+    t_vibration(); t_vibration_early();
     t_rumble_log();
     t_motion_threads();
     t_motion_live();
