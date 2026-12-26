@@ -932,6 +932,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (android12) m.append(android12Note(custom));
             else if (noDevice && !placed) m.append(Readiness.noDeviceNote(f, ownPick ? picked.label() : null, custom || dev.peanuts.ui.MaliDriver.arm(f)));
             else if (placed && dev.peanuts.ui.MaliDriver.arm(f)) m.append(dev.peanuts.ui.MaliDriver.advice(drv == null ? null : drv.label(), f));   // on Mali a PanVK build with placed maps, never System (#262)
+            else if (Readiness.notLoaded(f) != null) m.append(Readiness.notLoadedNote(ownPick ? picked.label() : Readiness.notLoaded(f), placed));   // what is missing is missing from the phone's own driver
             else if (placed && drv == null && !custom) m.append(".\n\nThis GPU's own driver has no placed memory maps, so nothing is drawn: the screen stays black while the game runs. "
                     + "The custom drivers the app can install are for Adreno GPUs only, so this phone cannot draw the game yet.");
             else if (placed) m.append(".\n\nWith this GPU driver (").append(drv == null ? "System" : drv.label()).append(") nothing is drawn: the screen stays black while the game runs. ")

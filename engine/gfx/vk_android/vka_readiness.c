@@ -115,7 +115,7 @@ __attribute__((visibility("default"))) int nxhost_vk_readiness(char *buf, int n)
     if (!lib) lib = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
     PFN_vkGetInstanceProcAddr gipa = lib ? (PFN_vkGetInstanceProcAddr)dlsym(lib, "vkGetInstanceProcAddr") : NULL;
     if (!gipa) { put(&o, "error=no Vulkan library (libvulkan.so)\n"); return 1; }
-    put_str(&o, "driver.custom", vka_driver_tag() ? vka_driver_tag() : "");
+    put_str(&o, "driver.requested", vka_driver_asked() ? vka_driver_asked() : "");
 #define G(f) PFN_##f f = (PFN_##f)gipa(NULL, #f);
     G(vkCreateInstance) G(vkEnumerateInstanceVersion)
 #undef G
@@ -135,6 +135,7 @@ __attribute__((visibility("default"))) int nxhost_vk_readiness(char *buf, int n)
     uint32_t npd = 1; VkPhysicalDevice pd = VK_NULL_HANDLE;
     if (!vkEnumeratePhysicalDevices || vkEnumeratePhysicalDevices(inst, &npd, &pd) < 0 || !npd || !pd) {
         put(&o, "error=no Vulkan physical device\n"); if (vkDestroyInstance) vkDestroyInstance(inst, NULL); return 1; }
+    vka_driver_check(); put_str(&o, "driver.custom", vka_driver_tag() ? vka_driver_tag() : "");   // the custom driver that runs: empty when the one asked for did not load
     VkPhysicalDeviceProperties p; vkGetPhysicalDeviceProperties(pd, &p);
     put_str(&o, "gpu.name", p.deviceName);
     put(&o, "gpu.vendor=%#x\ngpu.device=%#x\ndriver.version=%#x\n", p.vendorID, p.deviceID, p.driverVersion);
