@@ -101,6 +101,47 @@ class ModShaders(unittest.TestCase):
         with mock.patch.object(ms, 'run_build', self.fake_build):
             return ms.main([str(self.rom), str(game_lib), str(self.out)])
 
+    def test_recover_nvn_dumps(self):
+        base = self.tmp / 'base.lib'
+        tsr.write_lib(base, [(key(vs(1)), tsr.spirv_of('a'))], 'game', ms.chain_version(), GAME)
+        before = base.read_bytes()
+        dst = self.tmp / 'supplement' / 'extra.lib'
+        args = ['--nvn-dumps', str(self.rom), str(base), str(dst)]
+        for stage in (vs(1), ps(1), vs(2)):
+            self.write(key(stage) + '.ctl', stage[0])
+            self.write(key(stage) + '.code', stage[1])
+        self.write(key(ps(2)) + '.ctl', ps(2)[0])
+        self.write(key(ps(2)) + '.code', ps(3)[1])   # bytes changed under a valid filename
+        with mock.patch.object(ms, 'run_build', self.fake_build):
+            self.assertEqual(ms.main(args), 0)
+            self.assertEqual(ms.library_keys(dst), {key(ps(1)), key(vs(2))})
+            self.assertEqual(ms.main(args), 0)
+            self.assertEqual(len(self.builds), 1)
+        good = dst.read_bytes()
+        self.write(key(ps(2)) + '.code', ps(2)[1])
+        with mock.patch.object(ms, 'run_build', return_value=1):
+            self.assertEqual(ms.main(args), 1)
+        with mock.patch.object(ms, 'run_build', return_value=0), self.assertRaisesRegex(SystemExit, 'incomplete'):
+            ms.main(args)
+        (self.rom / (key(ps(1)) + '.code')).unlink()
+        with self.assertRaisesRegex(SystemExit, 'earlier captures'):
+            ms.main(args)
+        self.assertEqual(dst.read_bytes(), good)
+        self.assertEqual(base.read_bytes(), before)
+
+    def test_dump_recovery_rejects_another_game(self):
+        base = self.tmp / 'base.lib'
+        tsr.write_lib(base, [(key(vs(1)), tsr.spirv_of('a'))], 'game', ms.chain_version(), '0100000000000001')
+        with self.assertRaisesRegex(SystemExit, 'different game'):
+            ms.main(['--nvn-dumps', str(self.rom), str(base), str(self.tmp / 'other.lib')])
+
+    def test_dump_recovery_rejects_base_as_output(self):
+        base = self.tmp / 'base.lib'
+        base.write_bytes(b'unchanged')
+        with self.assertRaisesRegex(SystemExit, 'separate output'):
+            ms.main(['--nvn-dumps', str(self.rom), str(base), str(base)])
+        self.assertEqual(base.read_bytes(), b'unchanged')
+
     def test_new_shaders_only(self):
         game_lib = self.tmp / 'pack/shaders/dmsh_vk.lib'
         tsr.write_lib(game_lib, [(key(vs(2)), tsr.spirv_of('a')), (key(ps(2)), tsr.spirv_of('b')), ('00000000000000aa', tsr.spirv_of('c'))], 'game', ms.chain_version(), GAME)
