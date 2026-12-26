@@ -47,6 +47,8 @@ whatever happens. The most common ones:
 - **Signed by someone else**, or **It does not fit the installed app**: the file is not from the same source as your app, and it
   was not installed. Do not uninstall the app to get around it: that can delete your games and saves.
 - **The download is damaged**: it was deleted and not installed. **Download again** starts over.
+- **This version is not there any more**, or another message with **Open release page** and **Check again**: this version cannot be
+  installed from the app. **Check again** asks GitHub for a newer one; **Open release page** shows the release in the browser.
 
 ### What does Beta updates do?
 
