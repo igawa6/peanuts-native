@@ -3,6 +3,7 @@ package dev.peanuts.ui;
 /**
  * Which of Home's filter chips show (Library.render and its L/R shoulder keys): a chip only for a state that has games, and no chip row when one state
  * has them all (All would only repeat its number). The Building chip is as before: it shows while something builds, and then the row shows with it.
+ * And which games All leaves out while Settings › Library › Hide unsupported games is on ({@link #leftOut}): the row shows with them, as their chip has them.
  * Plain Java, no Android (HomeFiltersJvmTest, tests/test_home_filters.py).
  */
 final class HomeFilters {
@@ -11,11 +12,22 @@ final class HomeFilters {
     /** Library's filters, in its order */
     static final int ALL = 0, BUILDING = 1, READY = 2, BUILD = 3, NO_PROFILE = 4;
 
-    /** For each filter (by the constants above), whether it has a chip; none at all: Home shows All with no chip row */
-    static boolean[] chips(int building, int ready, int toBuild, int noProfile) {
+    /**
+     * Whether All leaves out a game this app does not support and that is not being built (GitHub issue #3162). hide: the setting. Never one the player put on
+     * the app's list (listed) or has something of (mine: a build, a save, play time; Library.mine), nor one with a word of a build kit for it on its cover (kit)
+     */
+    static boolean leftOut(boolean hide, boolean listed, boolean mine, boolean kit) { return hide && !listed && !mine && !kit; }
+
+    /** The line of an All that is empty because it leaves out every game there is, n of them */
+    static String leftOutLine(int n) {
+        return n == 1 ? "Home leaves out 1 game that is not supported yet." : "Home leaves out " + n + " games that are not supported yet.";
+    }
+
+    /** For each filter (by the constants above), whether it has a chip; none at all: Home shows All with no chip row. leftOut: how many games All leaves out */
+    static boolean[] chips(int building, int ready, int toBuild, int noProfile, int leftOut) {
         boolean[] on = new boolean[5];
         int states = (ready > 0 ? 1 : 0) + (toBuild > 0 ? 1 : 0) + (noProfile > 0 ? 1 : 0);
-        if (building == 0 && states < 2) return on;
+        if (building == 0 && states < 2 && leftOut == 0) return on;
         on[ALL] = true;
         on[BUILDING] = building > 0;
         on[READY] = ready > 0;

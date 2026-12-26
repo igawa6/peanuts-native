@@ -71,6 +71,11 @@ public final class LibrarySettings {
                 .toggle(a, PeanutsPrefs.directNsp(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.directNsp(a, on); refreshRows(); });
         directNspRow.view.setOnClickListener(v -> directNspRow.toggle.toggle());
         card.addView(directNspRow.view);
+        // Home (SettingsSections): Home's All without the games this app does not support (Library.leftOut); Home is drawn again when Settings closes
+        PUi.Setting hideRow = new PUi.Setting(a, "", "Hide unsupported games", null).value("They stay under Not Supported Yet")   // no emoji: its tile is Peanuts' "eye-off" icon
+                .toggle(a, PeanutsPrefs.hideUnsupported(a), (b, on) -> { Feel.toggled(b, on); PeanutsPrefs.hideUnsupported(a, on); });
+        hideRow.view.setOnClickListener(v -> hideRow.toggle.toggle());
+        card.addView(hideRow.view);
         // PC: the builder on a computer may show what it does and what it can bring (PcBar); Ignore PCs leaves its file unread until it is off again
         PUi.Setting pcRow = new PUi.Setting(a, "", "Ignore PCs", null).value(PcBar.lastLine(a))
                 .toggle(a, dev.peanuts.ctl.PcWatch.ignore(a), (b, on) -> { Feel.toggled(b, on); dev.peanuts.ctl.PcWatch.ignore(a, on); });

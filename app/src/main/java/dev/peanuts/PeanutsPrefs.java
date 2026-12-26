@@ -334,6 +334,10 @@ public final class PeanutsPrefs {
     /** Home's Sort: true (default) = Ready, Build needed and Not supported yet stay apart in All, the order applies inside each; false = one list */
     public static boolean librarySortGrouped(Context c) { return of(c).getBoolean("library_sort_grouped", true); }
     public static void librarySortGrouped(Context c, boolean on) { of(c).edit().putBoolean("library_sort_grouped", on).apply(); }
+    /** Settings › Library › Hide unsupported games (GitHub issue #3162): false (default) = Home's All has every game; true = it leaves out the ones this app does
+     *  not support and the player has nothing of (dev.peanuts.ui.HomeFilters.leftOut) */
+    public static boolean hideUnsupported(Context c) { return of(c).getBoolean("library_hide_unsupported", false); }
+    public static void hideUnsupported(Context c, boolean on) { of(c).edit().putBoolean("library_hide_unsupported", on).apply(); }
     /** Home's view (the View button, Settings › App › Look › Home view): "grid" (default), "row", "compact", "carousel" or "covers" (dev.peanuts.ui.HomeViews) */
     public static String homeView(Context c) { return of(c).getString("home_view", "grid"); }
     public static void homeView(Context c, String key) { of(c).edit().putString("home_view", key).apply(); }

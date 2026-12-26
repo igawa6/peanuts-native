@@ -40,6 +40,16 @@ final class LibraryWalk {
         }
     }
 
+    /** A game's pack in a work folder: the folder with a pack.tsv in &lt;home&gt;/&lt;title ID&gt;-work/, else in the one beside its home folder; null without one */
+    static File workPack(File home, String titleId) {
+        for (File h : new File[] {home, home == null ? null : home.getParentFile()}) {
+            if (h == null) continue;
+            File[] kids = new File(h, titleId + "-work").listFiles(File::isDirectory);
+            if (kids != null) for (File k : kids) if (new File(k, "pack.tsv").isFile()) return k;
+        }
+        return null;
+    }
+
     /**
      * Whether a folder is a dump folder: a version of it has the game's code (exefs/main) where upstream's DumpLayout.versions reads it. The base, base/ (in the
      * dump tools' layout, or in the console's as OunceCake serves it: base/program/0/); an update, updates/&lt;version&gt;/ in either layout (a dump of an

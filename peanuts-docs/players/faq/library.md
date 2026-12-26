@@ -187,6 +187,11 @@ In **Sort**, **Keep Ready, Build needed and Not supported yet apart** is on by d
 then the ones that need a build, then the unsupported ones, each in the chosen order. Off, **All** is one list. Games that
 build stay at the top either way. The app remembers your choice.
 
+To leave the unsupported games out of **All**, turn on Settings › Library › **Hide unsupported games**. It is off by default.
+They stay under **Not Supported Yet**, which then always shows while there are any, and **Find** still finds them. **All** keeps
+an unsupported game that you added yourself, that you built or played with this app or have a save of, and one with a build
+kit. No file is deleted.
+
 ### A built game has no cover, only a letter. How do I get it back?
 
 The app keeps a game's cover from the first place that has one: a picture already kept, a `.png` beside the game's `.nup`, the

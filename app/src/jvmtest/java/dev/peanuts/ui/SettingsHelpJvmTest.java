@@ -39,6 +39,7 @@ public final class SettingsHelpJvmTest {
         eq("Off", SettingsHelp.of("Swap screens").deflt);
         eq("Off", SettingsHelp.of("Match main screen brightness").deflt);   // #1666: the second screen keeps its own brightness unless asked
         eq("Stats", SettingsHelp.of("Games without a companion").deflt);   // PeanutsPrefs.bottomScreenInGames: on, with the stats page, by default
+        eq("Off", SettingsHelp.of("Hide unsupported games").deflt);   // #3162: Home has every game unless asked
         eq("null", SettingsHelp.of("Rescan").deflt);
         eq("null", SettingsHelp.of("Share log").deflt);
         eq("null", SettingsHelp.of("A row nobody wrote"));
