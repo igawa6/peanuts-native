@@ -390,8 +390,8 @@ public final class MainActivity extends Activity {
         pacingRow = new Ui.Setting(this, "〰️", "Frame pacing target", v -> framePacing()).chevron(this);
         pacingRow.value(pacingLabel(Prefs.fpsCap(this)));
         perf.addView(pacingRow.view);
-        perf.addView(new Ui.Setting(this, "📊", "Performance monitor", v -> PerformanceMonitor.show(this)).chevron(this)
-                .value("Live snapshot on demand: device RAM, app memory and Android thermal status. Monitoring only.").view);
+        perf.addView(new Ui.Setting(this, "🌡️", "Thermal monitor", v -> PerformanceMonitor.show(this)).chevron(this)
+                .value("Live battery temperature, Android thermal status, headroom and temperature history. Monitoring only.").view);
         boolean povaMode = "1".equals(AdvancedSettings.own(this, "DM_VK_PSO_SLOTS", null));
         perf.addView(new Ui.Setting(this, "🚀", "Pova 7 Vulkan mode", null)
                 .toggle(this, povaMode, (b, on) -> AdvancedSettings.set(this, "DM_VK_PSO_SLOTS", null, on ? "1" : null))
