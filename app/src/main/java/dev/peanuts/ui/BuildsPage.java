@@ -1,5 +1,7 @@
 package dev.peanuts.ui;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -217,19 +219,19 @@ public final class BuildsPage {
         LinearLayout h = PUi.row(a);
         h.setGravity(Gravity.CENTER_VERTICAL);
         h.addView(PUi.back(a, v -> close(a)), new LinearLayout.LayoutParams(PUi.dp(a, 44), PUi.dp(a, 44)));
-        TextView t = PUi.text(a, "Builds", 22, R.color.pn_text, 800);
+        TextView t = PUi.text(a, ui(a, R.string.label_builds), 22, R.color.pn_text, 800);
         t.setAccessibilityHeading(true);
         LinearLayout.LayoutParams tl = PUi.weight();
         tl.setMarginStart(PUi.dp(a, 14));
         h.addView(t, tl);
         boolean busy = BuildPipeline.queueing() || ModBuildPipeline.running() != 0;
         if (busy) {
-            View off = Library.headerAction(a, R.drawable.ic_screens_off, "Screens off", "Screens off while a build runs", null, Haptics.on(Haptics.Word.CLICK, v -> ScreensOff.show(a)));
+            View off = Library.headerAction(a, R.drawable.ic_screens_off, ui(a, R.string.home_screens_off), ui(a, R.string.build_screens_off_while_a_build_runs), null, Haptics.on(Haptics.Word.CLICK, v -> ScreensOff.show(a)));
             LinearLayout.LayoutParams ol = PUi.wrap();
             ol.setMarginEnd(PUi.dp(a, 12));
             h.addView(off, ol);
         }
-        View set = Library.headerAction(a, R.drawable.ic_settings, "Settings", "Settings: the build folder, Only while charging, Overnight", null,
+        View set = Library.headerAction(a, R.drawable.ic_settings, ui(a, R.string.look_settings), ui(a, R.string.build_settings_the_build_folder_only_while), null,
                 Haptics.on(Haptics.Word.CLICK, v -> dev.peanuts.app.GamePagePort.showSettings(a, "Folders")));
         h.addView(set, PUi.wrap());
         PUi.add(c, h, 0);
@@ -238,7 +240,7 @@ public final class BuildsPage {
     /** Now and History, as the app's tabs: the chosen one in the accent over a short bar */
     private static void tabs(Activity a, LinearLayout c) {
         LinearLayout row = PUi.row(a);
-        String[] keys = {NOW, HISTORY}, labels = {"Now", "History"};
+        String[] keys = {NOW, HISTORY}, labels = {ui(a, R.string.label_now), ui(a, R.string.build_history)};
         for (int k = 0; k < keys.length; k++) {
             String key = keys[k];
             boolean on = key.equals(tab);
@@ -259,7 +261,7 @@ public final class BuildsPage {
             t.setClickable(true);
             t.setFocusable(true);
             t.setSelected(on);
-            t.setContentDescription(labels[k] + (on ? ", tab, selected" : ", tab"));
+            t.setContentDescription(labels[k] + (on ? ui(a, R.string.home_tab_selected) : ui(a, R.string.home_tab)));
             t.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> { if (!key.equals(tab)) { tab = key; expanded = null; render(); } }));
             row.addView(t, PUi.wrap());
             keyed.add(t);
@@ -300,9 +302,9 @@ public final class BuildsPage {
         if (!waiting.isEmpty()) upNext(a, c, n, q, waiting);
         if (n == null && waiting.isEmpty()) {
             LinearLayout e = card(a);
-            e.addView(PUi.text(a, "Nothing builds now", 16, R.color.pn_text, 700));
-            PUi.add(e, PUi.small(a, "A game's page builds it, and Build all builds every game that needs it, one after the other. History shows the builds that ended."), 4);
-            Button all = PUi.button(a, "Build all…", PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> Library.buildAll(a)));
+            e.addView(PUi.text(a, ui(a, R.string.build_nothing_builds_now), 16, R.color.pn_text, 700));
+            PUi.add(e, PUi.small(a, ui(a, R.string.build_a_games_page_builds_it_and)), 4);
+            Button all = PUi.button(a, ui(a, R.string.build_build_all), PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> Library.buildAll(a)));
             PUi.add(e, all, 12, PUi.wrap());
             keyed.add(all);
             PUi.add(c, e, 14);
@@ -319,12 +321,12 @@ public final class BuildsPage {
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(PUi.dp(a, 14), 0, 0, 0);
-        TextView name = PUi.text(a, n.mods ? n.name + " with mods" : n.name, 17, R.color.pn_text, 800);
+        TextView name = PUi.text(a, n.mods ? ui(a, R.string.build_with_mods, n.name) : n.name, 17, R.color.pn_text, 800);
         name.setMaxLines(2);
         col.addView(name);
         BuildQueue.Item it = n.mods ? null : q.get(n.id);
         String place = it == null ? "" : q.placeText(it);
-        String sub = n.mods ? "Made in Mods & Cheats, apart from the game's own build" : (place.isEmpty() ? "Building" : place) + (n.companion ? ", the companion installs after it" : "");
+        String sub = n.mods ? ui(a, R.string.build_made_in_mods_cheats_apart_from) : (place.isEmpty() ? ui(a, R.string.label_building) : place) + (n.companion ? ui(a, R.string.build_the_companion_installs_after_it) : "");
         col.addView(PUi.small(a, sub));
         top.addView(col, PUi.weight());
         card.addView(top);
@@ -348,15 +350,15 @@ public final class BuildsPage {
         } else PUi.add(card, PUi.small(a, n.detail), 8);
         LinearLayout buttons = PUi.row(a);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
-        Button pause = n.mods ? null : PUi.button(a, "Pause", PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> { BuildPipeline.pause(a); Toasts.makeText(a, "The build stops now. Resume goes on where it stopped.", Toast.LENGTH_LONG).show(); }));
-        Button stop = PUi.button(a, "Stop", pause == null ? PUi.Kind.TONAL : PUi.Kind.SOFT, v -> stopAsk(a, n));
+        Button pause = n.mods ? null : PUi.button(a, ui(a, R.string.label_pause), PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> { BuildPipeline.pause(a); Toasts.makeText(a, ui(a, R.string.build_the_build_stops_now_resume_goes), Toast.LENGTH_LONG).show(); }));
+        Button stop = PUi.button(a, ui(a, R.string.label_stop), pause == null ? PUi.Kind.TONAL : PUi.Kind.SOFT, v -> stopAsk(a, n));
         if (pause != null) { buttons.addView(pause, PUi.wrap()); keyed.add(pause); }
         LinearLayout.LayoutParams sl = PUi.wrap();
         if (pause != null) sl.setMarginStart(PUi.dp(a, 10));
         buttons.addView(stop, sl);
         keyed.add(stop);
         PUi.add(card, buttons, 14);
-        Button goOn = PUi.button(a, "Go on anyway", PUi.Kind.TONAL, v -> { Haptics.play(v, Haptics.Word.HEAVY); BuildPipeline.goOnAnyway(a); v.setVisibility(View.GONE); });
+        Button goOn = PUi.button(a, ui(a, R.string.home_go_on_anyway), PUi.Kind.TONAL, v -> { Haptics.play(v, Haptics.Word.HEAVY); BuildPipeline.goOnAnyway(a); v.setVisibility(View.GONE); });
         goOn.setVisibility(View.GONE);
         nowGoOn = goOn;
         PUi.add(card, goOn, 10, PUi.wrap());
@@ -434,7 +436,7 @@ public final class BuildsPage {
     }
 
     private static void stopAsk(Activity a, BuildSteps.Now n) {
-        PUi.confirmDanger(a, "Stop the build?", "The build of " + n.name + " stops. What it made so far is kept, and the next build goes on from there.", "Stop", () -> {
+        PUi.confirmDanger(a, ui(a, R.string.home_stop_the_build), ui(a, R.string.home_the_build_of_stops_what_it, n.name), ui(a, R.string.label_stop), () -> {
             Haptics.play(a.getWindow().getDecorView(), Haptics.Word.CLICK);
             if (n.mods) ModBuildPipeline.cancel(a); else BuildPipeline.cancel(a);
         });
@@ -443,12 +445,12 @@ public final class BuildsPage {
     /** The queue is paused: who goes on first, Resume and Stop all */
     private static void paused(Activity a, LinearLayout c, BuildQueue.Item first) {
         LinearLayout card = card(a);
-        card.addView(PUi.text(a, "The build queue is paused", 16, R.color.pn_text, 700));
-        PUi.add(card, PUi.small(a, "Resume goes on with " + first.name() + ", where it stopped."), 4);
+        card.addView(PUi.text(a, ui(a, R.string.build_the_build_queue_is_paused), 16, R.color.pn_text, 700));
+        PUi.add(card, PUi.small(a, ui(a, R.string.build_resume_goes_on_with_where_it, first.name())), 4);
         LinearLayout b = PUi.row(a);
-        Button go = PUi.button(a, "Resume", PUi.Kind.TONAL, v -> { Haptics.play(v, Haptics.Word.HEAVY); BuildPipeline.release(a); });
+        Button go = PUi.button(a, ui(a, R.string.label_resume), PUi.Kind.TONAL, v -> { Haptics.play(v, Haptics.Word.HEAVY); BuildPipeline.release(a); });
         b.addView(go, PUi.wrap());
-        Button stop = PUi.button(a, "Stop all", PUi.Kind.SOFT, v -> stopAllAsk(a));
+        Button stop = PUi.button(a, ui(a, R.string.build_stop_all), PUi.Kind.SOFT, v -> stopAllAsk(a));
         LinearLayout.LayoutParams sl = PUi.wrap();
         sl.setMarginStart(PUi.dp(a, 10));
         b.addView(stop, sl);
@@ -457,27 +459,27 @@ public final class BuildsPage {
         keyed.add(stop);
         rowOf.put("now", go);
         PUi.add(c, card, 14);
-        explain(card, () -> show(a, start("paused", "pause", "The build queue is paused", "Nothing starts until Resume. " + first.name() + " goes on first, where it stopped.", null),
-                keys(new String[] {"A", "Resume"}, new String[] {"B", "Home"})));
+        explain(card, () -> show(a, start("paused", "pause", ui(a, R.string.build_the_build_queue_is_paused), ui(a, R.string.build_nothing_starts_until_resume_goes_on, first.name()), null),
+                keys(new String[] {"A", ui(a, R.string.label_resume)}, new String[] {"B", ui(a, R.string.look_home_short)})));
     }
 
     /** The queue waits before its next game: why, in words, and that it goes on by itself (Go on anyway for heat) */
     private static void waits(Activity a, LinearLayout c, BuildQueue.Item next) {
         String w = BuildPipeline.waitReason();
         LinearLayout card = card(a);
-        card.addView(PUi.text(a, BuildQueue.WAIT_HEAT.equals(w) ? "Waiting: the phone is hot" : BuildQueue.WAIT_BATTERY.equals(w) ? "Waiting: the battery is low"
-                : BuildQueue.WAIT_GAME.equals(w) ? "Waiting: a game is running" : BuildQueue.WAIT_CHARGER.equals(w) ? "Waiting for the charger"
-                : BuildQueue.WAIT_NIGHT.equals(w) ? "Waiting for the night" : "Waiting", 16, R.color.pn_text, 700));
+        card.addView(PUi.text(a, BuildQueue.WAIT_HEAT.equals(w) ? ui(a, R.string.build_waiting_the_phone_is_hot) : BuildQueue.WAIT_BATTERY.equals(w) ? ui(a, R.string.build_waiting_the_battery_is_low)
+                : BuildQueue.WAIT_GAME.equals(w) ? ui(a, R.string.build_waiting_a_game_is_running) : BuildQueue.WAIT_CHARGER.equals(w) ? ui(a, R.string.build_waiting_for_the_charger)
+                : BuildQueue.WAIT_NIGHT.equals(w) ? ui(a, R.string.build_waiting_for_the_night) : ui(a, R.string.build_waiting), 16, R.color.pn_text, 700));
         PUi.add(card, PUi.small(a, BuildQueue.waitText(w)), 4);
-        PUi.add(card, PUi.small(a, next.name() + " builds next."), 4);
+        PUi.add(card, PUi.small(a, ui(a, R.string.build_builds_next, next.name())), 4);
         View first;
         if (BuildQueue.WAIT_HEAT.equals(w)) {
-            Button go = PUi.button(a, "Go on anyway", PUi.Kind.TONAL, v -> { Haptics.play(v, Haptics.Word.HEAVY); BuildPipeline.goOnAnyway(a); });
+            Button go = PUi.button(a, ui(a, R.string.home_go_on_anyway), PUi.Kind.TONAL, v -> { Haptics.play(v, Haptics.Word.HEAVY); BuildPipeline.goOnAnyway(a); });
             PUi.add(card, go, 12, PUi.wrap());
             keyed.add(go);
             first = go;
         } else if (BuildQueue.WAIT_CHARGER.equals(w) || BuildQueue.WAIT_NIGHT.equals(w)) {   // the player's own wait: where to turn it off
-            Button set = PUi.button(a, "Settings", PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> dev.peanuts.app.GamePagePort.showSettings(a, "Builds")));
+            Button set = PUi.button(a, ui(a, R.string.look_settings), PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> dev.peanuts.app.GamePagePort.showSettings(a, "Builds")));
             PUi.add(card, set, 12, PUi.wrap());
             keyed.add(set);
             first = set;
@@ -488,7 +490,7 @@ public final class BuildsPage {
         }
         rowOf.put("now", first);
         PUi.add(c, card, 14);
-        explain(card, () -> show(a, start("wait", "hourglass", "Waiting", BuildQueue.waitText(w), null), keys(new String[] {"B", "Home"})));
+        explain(card, () -> show(a, start("wait", "hourglass", ui(a, R.string.build_waiting), BuildQueue.waitText(w), null), keys(new String[] {"B", ui(a, R.string.look_home_short)})));
     }
 
     /** The games that wait, in their order: each with its place and time; A or a tap: Build next, Move up, Move down, Remove from queue, Game page */
@@ -496,12 +498,12 @@ public final class BuildsPage {
         LinearLayout card = card(a);
         LinearLayout head = PUi.row(a);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(PUi.text(a, "Up next", 16, R.color.pn_text, 700), PUi.weight());
+        head.addView(PUi.text(a, ui(a, R.string.build_up_next), 16, R.color.pn_text, 700), PUi.weight());
         long wait = BuildQueue.startsIn(BuildPipeline.waitReason(), java.util.Calendar.getInstance());   // a queue that waits for the night starts then, not now
         long total = (n == null || n.left < 0 ? 0 : n.left) + Math.max(0, wait);
         List<Long> each = new ArrayList<>();
         for (BuildQueue.Item i : waiting) { long t = estimate(a, i).total; each.add(t); total += t; }
-        if (wait >= 0) head.addView(PUi.small(a, "All done at about " + android.text.format.DateFormat.getTimeFormat(a).format(new java.util.Date(System.currentTimeMillis() + total))), PUi.wrap());
+        if (wait >= 0) head.addView(PUi.small(a, ui(a, R.string.build_all_done_at_about, android.text.format.DateFormat.getTimeFormat(a).format(new java.util.Date(System.currentTimeMillis() + total)))), PUi.wrap());
         card.addView(head);
         for (int k = 0; k < waiting.size(); k++) {
             BuildQueue.Item i = waiting.get(k);
@@ -519,12 +521,12 @@ public final class BuildsPage {
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             col.addView(name);
             String place = q.placeText(i);
-            col.addView(PUi.small(a, (place.isEmpty() ? "Waits" : place) + ", " + aboutShort(each.get(k))));
+            col.addView(PUi.small(a, (place.isEmpty() ? ui(a, R.string.build_waits) : place) + ", " + aboutShort(each.get(k))));
             r.addView(col, PUi.weight());
             moreMark(a, r);
             r.setFocusable(true);
             r.setClickable(true);
-            r.setContentDescription(i.name() + ", " + (place.isEmpty() ? "waits" : place) + ". Build next, move or remove");
+            r.setContentDescription(ui(a, R.string.build_build_next_move_or_remove, i.name(), (place.isEmpty() ? "waits" : place)));
             r.setOnClickListener(Haptics.on(Haptics.Word.CLICK, v -> menu(a, q, i)));
             r.setOnLongClickListener(v -> { menu(a, q, i); return true; });
             yOf.put(r, () -> removeAsk(a, i));
@@ -533,14 +535,13 @@ public final class BuildsPage {
             PUi.add(card, r, k == 0 ? 8 : 2);
             String before = k == 0 ? (n != null ? n.name : null) : waiting.get(k - 1).name();
             long t = each.get(k);
-            explain(r, () -> show(a, start("queue:" + i.id, "hourglass", i.name(), (before == null ? "It builds first." : "It builds after " + before + ".") + " It takes "
-                    + BuildTime.about(t).toLowerCase(Locale.ROOT) + ". Build next puts it right after the game that builds now.", place.isEmpty() ? null : "Queued, " + place),
-                    keys(new String[] {"A", "Build next, move or remove"}, new String[] {"Y", "Remove from queue"}, new String[] {"B", "Home"}, new String[] {"L", ""}, new String[] {"R", "Tabs"})));
+            explain(r, () -> show(a, start("queue:" + i.id, "hourglass", i.name(), ui(a, R.string.build_it_takes_build_next_puts_it, (before == null ? ui(a, R.string.build_it_builds_first) : ui(a, R.string.game_it_builds_after, before)), BuildTime.about(t).toLowerCase(Locale.ROOT)), place.isEmpty() ? null : ui(a, R.string.build_queued, place)),
+                    keys(new String[] {"A", ui(a, R.string.build_build_next_move_or_remove_2)}, new String[] {"Y", ui(a, R.string.label_remove_from_queue)}, new String[] {"B", ui(a, R.string.look_home_short)}, new String[] {"L", ""}, new String[] {"R", ui(a, R.string.build_tabs)})));
         }
         LinearLayout foot = PUi.row(a);
-        Button all = PUi.button(a, "Build all…", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> Library.buildAll(a)));
+        Button all = PUi.button(a, ui(a, R.string.build_build_all), PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> Library.buildAll(a)));
         foot.addView(all, PUi.wrap());
-        Button stopAll = PUi.button(a, "Stop all", PUi.Kind.QUIET, v -> stopAllAsk(a));
+        Button stopAll = PUi.button(a, ui(a, R.string.build_stop_all), PUi.Kind.QUIET, v -> stopAllAsk(a));
         LinearLayout.LayoutParams sl = PUi.wrap();
         sl.setMarginStart(PUi.dp(a, 12));
         foot.addView(stopAll, sl);
@@ -563,27 +564,27 @@ public final class BuildsPage {
         for (int k = 0; k < w.size(); k++) if (w.get(k).id == i.id) at = k;
         List<String> labels = new ArrayList<>();
         List<Runnable> acts = new ArrayList<>();
-        if (at > 0) { labels.add("Build next"); acts.add(() -> BuildPipeline.first(a, i.id)); }
-        if (at > 1) { labels.add("Move up"); acts.add(() -> BuildPipeline.move(a, i.id, -1)); }   // second in line: Build next is the same move
-        if (at >= 0 && at < w.size() - 1) { labels.add("Move down"); acts.add(() -> BuildPipeline.move(a, i.id, 1)); }
-        labels.add("Remove from queue");
+        if (at > 0) { labels.add(ui(a, R.string.build_build_next)); acts.add(() -> BuildPipeline.first(a, i.id)); }
+        if (at > 1) { labels.add(ui(a, R.string.build_move_up)); acts.add(() -> BuildPipeline.move(a, i.id, -1)); }   // second in line: Build next is the same move
+        if (at >= 0 && at < w.size() - 1) { labels.add(ui(a, R.string.build_move_down)); acts.add(() -> BuildPipeline.move(a, i.id, 1)); }
+        labels.add(ui(a, R.string.label_remove_from_queue));
         acts.add(() -> removeAsk(a, i));
-        labels.add("Game page");
+        labels.add(ui(a, R.string.label_game_page));
         acts.add(() -> GameSheet.open(a, i.titleId()));
         focusOn = i.titleId().toUpperCase(Locale.ROOT);
         AlertDialog d = new Sheet(a).setTitle(i.name()).setItems(labels.toArray(new String[0]), (x, k) -> {
             Haptics.play(a.getWindow().getDecorView(), Haptics.Word.TICK);
             acts.get(k).run();
-        }).setNegativeButton("Close", null).create();
+        }).setNegativeButton(ui(a, R.string.look_close), null).create();
         Feel.dialog(d);
         d.show();
     }
 
     private static void removeAsk(Activity a, BuildQueue.Item i) {
-        PUi.confirmDanger(a, "Remove from the queue?", i.name() + " leaves the build queue and is not built. Its files do not change, and Build adds it again.", "Remove", () -> {
+        PUi.confirmDanger(a, ui(a, R.string.home_remove_from_the_queue), ui(a, R.string.home_leaves_the_build_queue_and_is, i.name()), ui(a, R.string.cheats_remove), () -> {
             boolean ok = BuildPipeline.remove(a, i.id);
             Haptics.play(a.getWindow().getDecorView(), ok ? Haptics.Word.CLICK : Haptics.Word.REJECT);
-            if (!ok) Toasts.makeText(a, i.name() + " is being built now.", Toast.LENGTH_LONG).show();
+            if (!ok) Toasts.makeText(a, ui(a, R.string.home_is_being_built_now, i.name()), Toast.LENGTH_LONG).show();
         });
     }
 
@@ -591,9 +592,9 @@ public final class BuildsPage {
         BuildQueue q = BuildPipeline.queue(a);
         BuildQueue.Item r = q.running();
         List<BuildQueue.Item> w = q.waiting();
-        String now = r != null ? "The build of " + r.name() + " stops, and " : "";
-        String rest = w.size() == 1 ? w.get(0).name() + " leaves the queue." : w.size() + " waiting games leave the queue.";
-        PUi.confirmDanger(a, "Stop the build queue?", now + rest + " What is built so far is kept, and Build adds a game again.", "Stop all", () -> {
+        String now = r != null ? ui(a, R.string.build_the_build_of_stops_and, r.name()) : "";
+        String rest = w.size() == 1 ? ui(a, R.string.build_leaves_the_queue, w.get(0).name()) : ui(a, R.string.build_waiting_games_leave_the_queue, w.size());
+        PUi.confirmDanger(a, ui(a, R.string.build_stop_the_build_queue), now + rest + ui(a, R.string.build_what_is_built_so_far_is), ui(a, R.string.build_stop_all), () -> {
             Haptics.play(a.getWindow().getDecorView(), Haptics.Word.CLICK);
             BuildPipeline.cancelAll(a);
         });
@@ -612,8 +613,8 @@ public final class BuildsPage {
         List<BuildHistory.Record> list = h == null ? new ArrayList<>() : h.list();
         if (list.isEmpty()) {
             LinearLayout e = card(a);
-            e.addView(PUi.text(a, "No builds yet", 16, R.color.pn_text, 700));
-            PUi.add(e, PUi.small(a, "The builds that end on this device show here: how long each one took, and why one stopped and what helps."), 4);
+            e.addView(PUi.text(a, ui(a, R.string.build_no_builds_yet), 16, R.color.pn_text, 700));
+            PUi.add(e, PUi.small(a, ui(a, R.string.build_the_builds_that_end_on_this)), 4);
             e.setFocusable(true);
             keyed.add(e);
             PUi.add(c, e, 14);
@@ -631,7 +632,7 @@ public final class BuildsPage {
                 LinearLayout gh = PUi.row(a);
                 gh.setGravity(Gravity.BOTTOM);
                 gh.addView(PUi.section(a, d), PUi.weight());
-                gh.addView(PUi.small(a, all == 1 ? (ready == 1 ? "Ready" : "Stopped") : ready + " of " + all + " ready"), PUi.wrap());
+                gh.addView(PUi.small(a, all == 1 ? (ready == 1 ? ui(a, R.string.label_ready) : ui(a, R.string.build_stopped)) : ui(a, R.string.build_of_ready, ready, all)), PUi.wrap());
                 PUi.add(c, gh, k == 0 ? 14 : 18);
                 group = PUi.add(c, PUi.listCard(a), 6);
             }
@@ -644,8 +645,8 @@ public final class BuildsPage {
         Calendar now = Calendar.getInstance(), then = Calendar.getInstance();
         then.setTimeInMillis(t);
         int days = (int) Math.round((startOfDay(now) - startOfDay(then)) / 86_400_000.0);
-        if (days <= 0) return "Today";
-        if (days == 1) return "Yesterday";
+        if (days <= 0) return ui(a, R.string.build_today);
+        if (days == 1) return ui(a, R.string.build_yesterday);
         if (days < 7) return then.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, Locale.getDefault());
         return android.text.format.DateFormat.getMediumDateFormat(a).format(new java.util.Date(t));
     }
@@ -671,13 +672,13 @@ public final class BuildsPage {
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(PUi.dp(a, 12), 0, PUi.dp(a, 8), 0);
-        TextView name = PUi.text(a, r.mods ? r.name() + " with mods" : r.name(), 15, R.color.pn_text, 600);
+        TextView name = PUi.text(a, r.mods ? ui(a, R.string.build_with_mods, r.name()) : r.name(), 15, R.color.pn_text, 600);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         col.addView(name);
         long took = r.ended - r.started;
-        String line = r.ready() ? (took > 0 && r.started > 0 ? "Ready, in " + BuildTime.about(took).replace("About ", "about ") : "Ready")
-                : r.companionOnly() ? "Ready, without its companion" : BuildSteps.shortCause(r.code);
+        String line = r.ready() ? (took > 0 && r.started > 0 ? ui(a, R.string.build_ready_in, BuildTime.about(took).replace("About ", "about ")) : ui(a, R.string.label_ready))
+                : r.companionOnly() ? ui(a, R.string.build_ready_without_its_companion) : BuildSteps.shortCause(r.code);
         LinearLayout status = PUi.row(a);
         status.setGravity(Gravity.CENTER_VERTICAL);
         if (r.ready() || r.companionOnly()) {
@@ -706,7 +707,7 @@ public final class BuildsPage {
         if (focusOn != null && focusOn.equalsIgnoreCase(r.titleId) && !rowOf.containsKey(r.titleId.toUpperCase(Locale.ROOT))) rowOf.put(r.titleId.toUpperCase(Locale.ROOT), row);
         box.addView(row);
         explain(row, () -> show(a, start("history:" + key, r.ready() ? "check" : "warning", r.name(), r.ready() ? line + "." : BuildSteps.cause(r.code, r.message),
-                null), keys(new String[] {"A", r.ready() ? "Game page" : open ? "Close" : "What helps"}, new String[] {"B", "Home"}, new String[] {"L", ""}, new String[] {"R", "Tabs"})));
+                null), keys(new String[] {"A", r.ready() ? ui(a, R.string.label_game_page) : open ? ui(a, R.string.look_close) : ui(a, R.string.build_what_helps)}, new String[] {"B", ui(a, R.string.look_home_short)}, new String[] {"L", ""}, new String[] {"R", ui(a, R.string.build_tabs)})));
         if (open) {
             LinearLayout more = new LinearLayout(a);
             more.setOrientation(LinearLayout.VERTICAL);
@@ -735,30 +736,29 @@ public final class BuildsPage {
     static void stopActions(Activity a, LinearLayout into, BuildHistory.Record r, LibraryScanner.Title t, boolean inArea) {
         Library lib = Library.now();
         List<View> main = new ArrayList<>();
+        boolean pageThere = false;
         String code = r.code == null ? "" : r.code;
         boolean nup = t != null && t.base != null && t.base.canReimport();
         if (t != null && lib != null && !r.mods) switch (code) {
             case BuildListener.CANCELLED:
             case BuildListener.STALLED:
-                main.add(PUi.button(a, "Resume", PUi.Kind.TONAL, v -> lib.resumeBuild(t)));
+                main.add(PUi.button(a, ui(a, R.string.label_resume), PUi.Kind.TONAL, v -> lib.resumeBuild(t)));
                 break;
             case BuildListener.OUT_OF_SPACE:
-                main.add(PUi.button(a, "Free up space", PUi.Kind.TONAL, v -> {
+                main.add(PUi.button(a, ui(a, R.string.setting_library_free_up_space_title), PUi.Kind.TONAL, v -> {
                     Haptics.play(v, Haptics.Word.CLICK);
                     try { a.startActivity(new Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)); }
-                    catch (RuntimeException e) { Toasts.makeText(a, "Open Settings › Library › Storage to free some space.", Toast.LENGTH_LONG).show(); }
+                    catch (RuntimeException e) { Toasts.makeText(a, ui(a, R.string.home_open_settings_library_storage_to_free), Toast.LENGTH_LONG).show(); }
                 }));
-                main.add(PUi.button(a, "Retry", PUi.Kind.TONAL, v -> lib.resumeBuild(t)));
+                main.add(PUi.button(a, ui(a, R.string.home_retry), PUi.Kind.TONAL, v -> lib.resumeBuild(t)));
                 break;
             case BuildListener.ADDON_MISSING:
                 if (nup && PeanutsPrefs.addonDirs(a).isEmpty() && !GameSheet.dlcFound(t))
-                    main.add(PUi.button(a, "Add a DLC folder", PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> LibraryFolders.pick(a, dev.peanuts.folders.FolderKinds.ADDONS, false))));
+                    main.add(PUi.button(a, ui(a, R.string.home_add_a_dlc_folder), PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> LibraryFolders.pick(a, dev.peanuts.folders.FolderKinds.ADDONS, false))));
                 else if (nup && GameSheet.dlcFound(t))
-                    main.add(PUi.button(a, "Import again with DLC", PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> GameSheet.importAgain(a, lib, t, CompanionPort.forTitle(Library.catalogNow(), t.titleId), null))));
-                else if (!inArea) main.add(PUi.button(a, "Open the game page", PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> GameSheet.open(a, t.titleId))));
-                main.add(PUi.button(a, "Try anyway", PUi.Kind.SOFT, v -> PUi.confirmDanger(a, "Try anyway?", "This builds " + t.name + " without the shaders that come with its DLC. "
-                        + "The base game runs, and what the DLC adds is drawn without them. Import again with DLC makes them later. "
-                        + "Your game files and saves do not change.", "Try anyway", () -> lib.tryAnyway(t))));
+                    main.add(PUi.button(a, ui(a, R.string.home_import_again_with_dlc), PUi.Kind.TONAL, Haptics.on(Haptics.Word.TICK, v -> GameSheet.importAgain(a, lib, t, CompanionPort.forTitle(Library.catalogNow(), t.titleId), null))));
+                else if (!inArea) { main.add(PUi.button(a, ui(a, R.string.home_open_the_game_page), PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> GameSheet.open(a, t.titleId)))); pageThere = true; }
+                main.add(PUi.button(a, ui(a, R.string.home_try_anyway), PUi.Kind.SOFT, v -> PUi.confirmDanger(a, ui(a, R.string.home_try_anyway_2), ui(a, R.string.home_this_builds_without_the_shaders_that, t.name), ui(a, R.string.home_try_anyway), () -> lib.tryAnyway(t))));
                 break;
             case BuildListener.NO_KIT:   // the build card's buttons: the stop's notification opens this page
                 for (View k : Library.kitButtons(a, () -> lib.resumeBuild(t), t.titleId)) main.add(k);
@@ -767,11 +767,11 @@ public final class BuildsPage {
             case BuildListener.FILE_DAMAGED:
             case BuildListener.WRONG_VERSION:
             case BuildListener.INVALID_DUMP:
-            case BuildListener.VERSION_UNPLAYABLE:   // not Retry, which would resume the job and stop the same way (#2184)
-                if (!inArea) main.add(PUi.button(a, "Open the game page", PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> GameSheet.open(a, t.titleId))));
+            case BuildListener.VERSION_UNPLAYABLE:   // PEANUTS: not Retry, which would resume the job and stop the same way (#2184)
+                if (!inArea) { main.add(PUi.button(a, ui(a, R.string.home_open_the_game_page), PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> GameSheet.open(a, t.titleId)))); pageThere = true; }
                 break;
             default:
-                main.add(PUi.button(a, "Retry", PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> lib.resumeBuild(t))));
+                main.add(PUi.button(a, ui(a, R.string.home_retry), PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> lib.resumeBuild(t))));
         }
         if (!main.isEmpty()) {
             LinearLayout row = PUi.row(a);
@@ -787,11 +787,9 @@ public final class BuildsPage {
         LinearLayout quiet = PUi.row(a);
         quiet.setGravity(Gravity.CENTER_VERTICAL);
         List<View> q = new ArrayList<>();
-        q.add(PUi.button(a, "Share build log", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> BuildLogUi.shareLog(a, r.titleId, r.name(), null, null))));
-        boolean pageThere = false;   // a main button opens the game page already
-        for (View m : main) if (m instanceof TextView && "Open the game page".contentEquals(((TextView) m).getText())) pageThere = true;
-        if (!inArea && t != null && !pageThere) q.add(PUi.button(a, "Game page", PUi.Kind.QUIET, Haptics.on(Haptics.Word.CLICK, v -> GameSheet.open(a, r.titleId))));
-        if (!inArea) q.add(PUi.button(a, "Dismiss", PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> { expanded = null; BuildPipeline.dismiss(a, r); })));
+        q.add(PUi.button(a, ui(a, R.string.build_share_build_log), PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> BuildLogUi.shareLog(a, r.titleId, r.name(), null, null))));
+        if (!inArea && t != null && !pageThere) q.add(PUi.button(a, ui(a, R.string.label_game_page), PUi.Kind.QUIET, Haptics.on(Haptics.Word.CLICK, v -> GameSheet.open(a, r.titleId))));
+        if (!inArea) q.add(PUi.button(a, ui(a, R.string.home_dismiss), PUi.Kind.QUIET, Haptics.on(Haptics.Word.TICK, v -> { expanded = null; BuildPipeline.dismiss(a, r); })));
         for (int k = 0; k < q.size(); k++) {
             LinearLayout.LayoutParams lp = PUi.wrap();
             if (k > 0) lp.setMarginStart(PUi.dp(a, 12));
@@ -850,12 +848,12 @@ public final class BuildsPage {
     private static void explainRunning(Activity a) {
         BuildSteps.Now n = BuildSteps.now(a);
         if (n == null) { explainPage(); return; }
-        String step = n.stage >= 0 ? BuildSteps.NAMES[n.stage] : "Starting";
+        String step = n.stage >= 0 ? BuildSteps.NAMES[n.stage] : ui(a, R.string.game_starting);
         String left = BuildTime.leftWords(n.left);
-        BottomScreen.Explain e = start("running", "build", n.mods ? n.name + " with mods" : n.name, n.mods ? n.detail
-                : step + (n.stagePercent >= 0 ? ", " + n.stagePercent + " % of this step" : "") + ". " + (left.isEmpty() ? "" : left + ". ")
-                + "Before each game the queue waits while the phone is hot, the battery is low or a game runs. It goes on with the screens off.", n.percent + " %");
-        show(a, e, keys(new String[] {"A", "Game page"}, new String[] {"Y", "Stop"}, new String[] {"B", "Home"}, new String[] {"L", ""}, new String[] {"R", "Tabs"}));
+        BottomScreen.Explain e = start("running", "build", n.mods ? ui(a, R.string.build_with_mods, n.name) : n.name, n.mods ? n.detail
+                : step + (n.stagePercent >= 0 ? ui(a, R.string.build_of_this_step, n.stagePercent) : "") + ". " + (left.isEmpty() ? "" : left + ". ")
+                + ui(a, R.string.build_before_each_game_the_queue_waits), n.percent + " %");
+        show(a, e, keys(new String[] {"A", ui(a, R.string.label_game_page)}, new String[] {"Y", ui(a, R.string.label_stop)}, new String[] {"B", ui(a, R.string.look_home_short)}, new String[] {"L", ""}, new String[] {"R", ui(a, R.string.build_tabs)}));
     }
 
     private static BottomScreen.Explain start(Object key, String icon, String title, String text, CharSequence value) {

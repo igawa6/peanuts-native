@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
@@ -199,7 +201,7 @@ public final class CheatsBridge {
         if (own) items.add(shipped != null ? a.getString(R.string.cheats_shipped, shipped.getName()) : a.getString(R.string.cheats_shipped_missing));
         for (CheatSources.Source s : sources) items.add(sourceLine(s, build));
         items.add(a.getString(R.string.cheats_import_file));
-        items.add("Import cheat folder…");
+        items.add(ui(a, R.string.game_cheats_folder));
         items.add(a.getString(R.string.cheats_export));
         items.add(a.getString(R.string.cheats_import_zip));
         int base = own ? 1 : 0;
@@ -214,7 +216,7 @@ public final class CheatsBridge {
             else if (k == 2) pick(a, new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
                     .putExtra(Intent.EXTRA_TITLE, Cheats.zipName(g.titleId, new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()))), REQ_EXPORT);
             else pick(a, new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT_ZIP);
-        }).setNegativeButton("Close", null).show();
+        }).setNegativeButton(ui(a, R.string.look_close), null).show();
     }
 
     /** A source's line in the sheet: its name, how many cheats it has for this build, off */
@@ -237,10 +239,10 @@ public final class CheatsBridge {
                     again.run();
                 })
                 .setNeutralButton(a.getString(R.string.cheats_remove), (x, y) -> new dev.peanuts.ui.Sheet(a).setTitle(a.getString(R.string.cheats_remove) + " " + s.name + "?")
-                        .setMessage("Its cheats leave the in-game panel from the next start, and its files are deleted from this device. The game and its saves are not changed.")
+                        .setMessage(ui(a, R.string.game_cheats_delete))
                         .setPositiveButton(a.getString(R.string.cheats_remove), (u, v) -> { CheatSources.remove(folder, s.id); again.run(); })
-                        .setNegativeButton("Cancel", null).show())
-                .setNegativeButton("Cancel", null).show();
+                        .setNegativeButton(ui(a, R.string.look_cancel), null).show())
+                .setNegativeButton(ui(a, R.string.look_cancel), null).show();
     }
 
     private static void pick(Activity a, Intent i, int request) {

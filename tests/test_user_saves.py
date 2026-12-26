@@ -11,7 +11,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 SRC = REPO / 'app/src/main/java/dev/peanuts/app'
@@ -19,7 +24,7 @@ TEST = REPO / 'app/src/jvmtest/java/dev/peanuts/app/UserSavesJvmTest.java'
 
 
 def read(name):
-    return (SRC / name).read_text(encoding='utf-8')
+    return with_labels((SRC / name).read_text(encoding='utf-8'))
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
@@ -125,7 +130,7 @@ class SettingsUsers(unittest.TestCase):
 
     def test_show_saves_opens_the_saves_tab_with_the_user_picked(self):
         page = (self.USERS / 'UsersPage.java').read_text(encoding='utf-8')
-        self.assertIn('View saves = mine.isEmpty() ? null : PUi.button(a, "Show saves"', page)   # only with a save
+        self.assertIn('View saves = mine.isEmpty() ? null : PUi.button(a, AppText.display(a, "Show saves")', page)   # only with a save
         us = read('UserSaves.java')
         op = us[us.index('public static boolean open(android.app.Activity a, String titleId, String uid)'):]
         op = op[:op.index('\n    }\n')]

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_checking">Verificando seus jogos construídos: %1$d de %2$d</string>
+    <string name="library_checking_game">%1$s, %2$s</string>
+    <string name="library_not_queued">Não na fila: %1$s. Abra a página do jogo para verificar um arquivo ausente, uma versão não testada ou uma nova importação.</string>
+    <string name="library_making_game">fazendo o jogo</string>
+    <string name="library_installing_companion">instalando o complemento de tela dupla</string>
+    <string name="library_importing_game">importando o jogo</string>
+    <string name="library_background">. A compilação continua se você sair do aplicativo.</string>
+    <string name="library_queued">Na fila</string>
+    <string name="library_queued_position">Na fila, %1$s</string>
+    <string name="library_position">%1$s de %2$s</string>
+    <string name="library_found">%1$s encontrado.</string>
+    <string name="library_supported">"Este aplicativo suporta %1$s."</string>
+    <string name="library_cracked_one">%1$s amendoim rachado</string>
+    <string name="library_summary_label">"%1$s:"</string>
+    <string name="library_first_folders">Adicione pastas para %1$s.</string>
+    <string name="library_more_folders">%1$s. Quantos você quiser.</string>
+    <string name="library_copying_progress">Copiando o zip do firmware, %1$s</string>
+    <string name="library_zip_failed">Firmware não adicionado: não foi possível copiar o zip (%1$s)</string>
+    <string name="library_firmware_failed">Firmware não adicionado: %1$s%2$s</string>
+</resources>

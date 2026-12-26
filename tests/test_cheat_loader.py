@@ -114,8 +114,8 @@ class Sources(unittest.TestCase):
         self.assertRegex(tab, r'public View focusSearch\(int direction\)', "the field steps on SidePanel's left / right (its focusSearch)")
         self.assertIn('CheatValues.plain(b.cheat)', tab, 'only a Value cheat with a plain number has the field; a code cheat keeps its words')
         self.assertIn('CheatsBridge.reload()', tab, 'the host reads the merged file again after a new number')
-        self.assertIn('setNeutralButton("Reset"', tab, "the details give the file's own number back")
-        self.assertIn('"File: " + b.cheat.value()', tab, "a set number is marked with the file's own beside it")
+        self.assertIn('setNeutralButton(ui(s.a, R.string.game_reset), (x, w) -> setNumber(s, b, b.cheat.value(), true)', tab, "the details give the file's own number back")
+        self.assertIn('ui(b.mark.getContext(), R.string.game_cheats_file_value, b.cheat.value())', tab, "a set number is marked with the file's own beside it")
 
     def test_the_start_merges_the_sources(self):
         mc = (LAUNCHER / 'ModCheats.java').read_text(encoding='utf-8')

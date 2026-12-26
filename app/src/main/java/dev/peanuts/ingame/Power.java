@@ -1,5 +1,8 @@
 package dev.peanuts.ingame;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
@@ -64,9 +67,9 @@ public final class Power {
         prefs(c).edit().putInt("power_" + titleId, p).apply();
         if (caps == null) return null;
         int[] live = caps.live();
-        if (live.length == 0) return "This game changes its frame rate only at its next start, so there is nothing to move now.";
+        if (live.length == 0) return ui(c, R.string.screens_this_game_changes_its_frame_rate);
         int v = PowerPlan.start(PowerPlan.range(live, p), p);
-        if (v < 0) return "This game runs only at its own frame rate, so there is nothing to move.";
+        if (v < 0) return ui(c, R.string.screens_this_game_runs_only_at_its);
         caps.set(v, true);
         return null;
     }
@@ -104,15 +107,15 @@ public final class Power {
         float w = Session.watts();
         int left = Session.minutesLeft();
         StringBuilder s = new StringBuilder();
-        if (Session.charging()) s.append("Charging.");
-        else if (!Float.isNaN(w)) s.append(String.format(java.util.Locale.ROOT, "Now %.1f W", w)).append(left > 0 ? ", about " + dev.peanuts.ui.GameStats.duration(left) + " left." : ".");
-        else if (left > 0) s.append("About ").append(dev.peanuts.ui.GameStats.duration(left)).append(" left.");
+        if (Session.charging()) s.append(ui(c, R.string.screens_charging_2));
+        else if (!Float.isNaN(w)) s.append(String.format(java.util.Locale.ROOT, "Now %.1f W", w)).append(left > 0 ? ui(c, R.string.screens_about_left, dev.peanuts.ui.GameStats.duration(left)) : ".");
+        else if (left > 0) s.append(ui(c, R.string.screens_about)).append(dev.peanuts.ui.GameStats.duration(left)).append(ui(c, R.string.screens_left_2));
         int cur = caps == null ? -1 : caps.current();
-        String at = cur == 0 ? "the game's own rate" : cur + " fps";
+        String at = cur == 0 ? ui(c, R.string.screens_the_games_own_rate) : ui(c, R.string.game_fps, cur);
         if (goal > 0 && cur >= 0) {
             long l = left();
-            if (l <= 0) s.append(s.length() > 0 ? " " : "").append("The time to play for is over; the cap stays at ").append(at).append('.');
-            else s.append(s.length() > 0 ? " " : "").append("To last another ").append(dev.peanuts.ui.GameStats.duration((int) Math.ceil(l / 60_000.0))).append(", Peanuts holds ").append(at).append('.');
+            if (l <= 0) s.append(s.length() > 0 ? " " : "").append(ui(c, R.string.screens_the_time_to_play_for_is)).append(at).append('.');
+            else s.append(s.length() > 0 ? " " : "").append(ui(c, R.string.screens_to_last_another)).append(dev.peanuts.ui.GameStats.duration((int) Math.ceil(l / 60_000.0))).append(ui(c, R.string.screens_peanuts_holds)).append(at).append('.');
         } else if (cur >= 0) {
             s.append(s.length() > 0 ? " " : "").append("Frame rate limit: ").append(at).append('.');
         }

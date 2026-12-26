@@ -7,7 +7,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from packer.tests.android_text import android_stubs, with_labels
 
 REPO = Path(__file__).resolve().parents[2]
 APP = REPO / 'app/src'
@@ -71,7 +76,7 @@ class Wiring(unittest.TestCase):
         self.assertRegex(v, r'__attribute__\(\(weak\)\) int peanuts_ovl_corner\(int slot, int dflt\);')
         self.assertIn('(peanuts_ovl_corner ? peanuts_ovl_corner(s, g_ocorner[s]) : g_ocorner[s])', v)
         self.assertIn('public static native void overlayCorner(int corner);', (PEA / 'Bridge.java').read_text())
-        h = (OV / 'Hud.java').read_text()
+        h = with_labels((OV / 'Hud.java').read_text())
         for k in ('"pn_overlay_corner"', '"pn_overlay_scale"', '{"tl", "tr", "bl", "br", "tc", "bc"}', '{0, 1, 2, 3, 4, 6}', 'Bridge.overlayCorner(c)', 'new RelativeSizeSpan(scale / 100f)'):
             self.assertIn(k, h)
         self.assertIn('Java_dev_peanuts_Bridge_overlayCorner', (REPO / 'engine' / 'peanuts' / 'peanuts_graph.c').read_text())
@@ -99,7 +104,7 @@ class Wiring(unittest.TestCase):
         self.assertEqual(lines, items | own)   # no switch without a line, no line without a switch
 
     def test_pill(self):
-        h = (OV / 'Hud.java').read_text()
+        h = with_labels((OV / 'Hud.java').read_text())
         self.assertIn('return p.getString(STYLE, "table");', h)
         self.assertIn('return p.getString(CORNER, "pill".equals(style(p)) ? "tc" : "tr");', h)
         self.assertIn('return p.getString(PRESET, "pill".equals(style(p)) ? "normal" : HudSettings.DEFAULT_PRESET);', h)
@@ -109,11 +114,11 @@ class Wiring(unittest.TestCase):
         self.assertIn('getCurrentWindowMetrics().getBounds().width()', h)
         self.assertIn('if (pill) fitTo(view, view.getMeasuredWidth());', h)
         self.assertIn('return p.contains("overlay_tag") ? p.getBoolean("overlay_tag", true) : !"pill".equals(style(p));', h)
-        g = (NX / 'GameActivity.java').read_text()
+        g = with_labels((NX / 'GameActivity.java').read_text())
         self.assertEqual(g.count('dev.peanuts.overlay.Hud.tagOn(this)'), 2)
         self.assertNotIn('Prefs.overlayItem(this, "tag")', g)
         self.assertIn('PILL_BASE = 1.5f;', h)
-        o = (NX / 'Overlay.java').read_text()
+        o = with_labels((NX / 'Overlay.java').read_text())
         self.assertIn('int[] pm = slot == 1 ? dev.peanuts.overlay.Hud.margins(view, h, this.inL, this.inT, this.inR) : null;', o)
         self.assertLess(o.index('Hud.margins(view'), o.index('int bw = w + inL + inR, bh = h + inT;'))
         self.assertIn('public static int[] margins(android.view.View view, int h, int l, int t, int r)', h)
@@ -122,9 +127,9 @@ class Wiring(unittest.TestCase):
         span = (OV / 'HistogramSpan.java').read_text()
         self.assertIn('{0xFF4CAF50, 0xFFFFC107, 0xFFF44336}', span)
         self.assertIn('PLAIN = 0xFFBDBDBD', span)                       # light grey bars for the pill and the table
-        self.assertIn('new HistogramSpan(PILL_BARS, true)', (OV / 'Hud.java').read_text())
+        self.assertIn('new HistogramSpan(PILL_BARS, true)', with_labels((OV / 'Hud.java').read_text()))
         self.assertIn('(solid ? 0xFFD54F : plain ? 0xBDBDBD : 0x4CAF50)', (REPO / 'engine' / 'peanuts' / 'peanuts_graph.c').read_text())   # the pill in the in-game menu's look (#1201)
-        s = (OV / 'HudSettings.java').read_text()
+        s = with_labels((OV / 'HudSettings.java').read_text())
         self.assertIn('PILL_MINIMAL = {"fps"}', s)
         self.assertIn('PILL_NORMAL = {"fps", "soc"}', s)   # the pill in the in-game menu's look (#1201)
         self.assertIn('PILL_FULL = {"fps", "graph", "low", "soc", "battery", "power", "memory"}', s)
@@ -138,7 +143,7 @@ class Wiring(unittest.TestCase):
 
     def test_table(self):
         # the table in the pill's look: its background with firmer corners, floating, the presets' rows, the power row, no throttle dot
-        h = (OV / 'Hud.java').read_text()
+        h = with_labels((OV / 'Hud.java').read_text())
         self.assertIn('radius = pill ? -1f : TABLE_CORNER_DP * dp;', h)
         self.assertIn('int gap = pill || table ? Math.round(FLOAT_DP * dp) : 0, side = Math.max(l, r);', h)
         self.assertIn('if (table) tableFitTo(view, view.getMeasuredHeight());', h)
@@ -156,7 +161,7 @@ class Wiring(unittest.TestCase):
             self.assertIn(k, h)
         self.assertNotIn('TypefaceSpan("monospace")', h)
         self.assertIn('POWER = 3, GAME = 4', (OV / 'IconSpan.java').read_text())
-        s = (OV / 'HudSettings.java').read_text()
+        s = with_labels((OV / 'HudSettings.java').read_text())
         self.assertIn('TABLE_MINIMAL = {"fps", "graph"}', s)
         self.assertIn('TABLE_NORMAL = {"fps", "graph", "low", "frame", "soc", "power", "battery"}', s)
         self.assertNotIn('noPower', s)
@@ -181,7 +186,7 @@ class Wiring(unittest.TestCase):
         p = (NX / 'Prefs.java').read_text()
         m = re.search(r'static SharedPreferences of\(Context c\) \{ return open\(c, "(\w+)"\); \}', p)
         self.assertIsNotNone(m)
-        self.assertIn('PREFS = "%s";' % m.group(1), (OV / 'Hud.java').read_text())
+        self.assertIn('PREFS = "%s";' % m.group(1), with_labels((OV / 'Hud.java').read_text()))
         self.assertIn('return c.getSharedPreferences(name, Context.MODE_MULTI_PROCESS)', p)
         self.assertIn('"overlay_" + key', p)
 
@@ -205,7 +210,7 @@ class Compiles(unittest.TestCase):
         srcs.append(PEA / 'ui/DeviceStats.java')   # Hud.gpuText reads kgsl load % and clock via DeviceStats
         srcs.append(PEA / 'local/RoomState.java')   # Bridge.localRoomSafe parses with dev.peanuts.local.RoomState (Peanuts Local)
         with tempfile.TemporaryDirectory() as d:
-            c = subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:-deprecation', '-cp', str(jar()), '-d', d] + [str(s) for s in srcs], capture_output=True, text=True)
+            c = subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:-deprecation', '-cp', str(jar()), '-d', d] + android_stubs(d) + [str(s) for s in srcs], capture_output=True, text=True)
             self.assertEqual(c.returncode, 0, c.stderr)
 
 

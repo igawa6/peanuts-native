@@ -304,10 +304,12 @@ def base_findings(base, head, body=None):
             fix.append(('base', f'{behind} and it conflicts with {base}: rebase onto {base}'))
         else: warn.append(('base', f'{behind}, no conflict: rebase onto {base} before opening'))
     head_c = git('rev-parse', head).strip()
+    tracking = subprocess.run(['git', 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'], capture_output=True, text=True)
+    tracking_ref = tracking.stdout.strip() if tracking.returncode == 0 else None
     stacked = {}
     for l in git('for-each-ref', '--merged', head, '--no-merged', base, '--format=%(objectname) %(refname:short)', 'refs/heads', 'refs/remotes', 'refs/pull').splitlines():
         sha, name = l.split(' ', 1)
-        if sha != head_c and not is_dev_line(name): stacked.setdefault(sha, []).append(name)   # the dev line is the base, not another PR
+        if sha != head_c and name != tracking_ref and not is_dev_line(name): stacked.setdefault(sha, []).append(name)   # dev is the base; the tracking ref is this PR, not another one
     has_dep = body is not None and DEPENDS_ON.search(body) is not None
     for sha, names in stacked.items():
         if has_dep:

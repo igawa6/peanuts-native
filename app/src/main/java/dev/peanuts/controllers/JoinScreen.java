@@ -1,5 +1,8 @@
 package dev.peanuts.controllers;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Typeface;
@@ -66,7 +69,7 @@ public final class JoinScreen extends FrameLayout {
 
         LinearLayout head = new LinearLayout(c);
         head.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text(c, "Players", 20, Look.TEXT, true);
+        TextView title = text(c, ui(c, R.string.controls_players), 20, Look.TEXT, true);
         head.addView(title);
         sub = text(c, "", 12, Look.QUIET, false);
         head.addView(sub);
@@ -87,7 +90,7 @@ public final class JoinScreen extends FrameLayout {
         againRow = new LinearLayout(c);
         againRow.setGravity(Gravity.CENTER_VERTICAL);
         againRow.setVisibility(GONE);
-        againText = text(c, "Asked again: in Handheld this game may take only one player.", 12, Look.TEXT, false);
+        againText = text(c, ui(c, R.string.controls_asked_again_in_handheld_this_game), 12, Look.TEXT, false);
         againText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         againRow.addView(againText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -98,8 +101,8 @@ public final class JoinScreen extends FrameLayout {
         foot.setGravity(Gravity.CENTER_VERTICAL);
         how = text(c, "", 12, Look.QUIET, false);
         foot.addView(how, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        foot.addView(pill(c, "B", "Cancel", false, v -> actions.cancel()));
-        cont = pill(c, "A", "Continue", true, v -> actions.ok());
+        foot.addView(pill(c, "B", ui(c, R.string.look_cancel), false, v -> actions.cancel()));
+        cont = pill(c, "A", ui(c, R.string.label_continue), true, v -> actions.ok());
         cont.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);   // TalkBack hears when enough have joined
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cp.leftMargin = Look.dp(c, 10);
@@ -111,9 +114,9 @@ public final class JoinScreen extends FrameLayout {
     public void again(Runnable docked) {
         Context c = getContext();
         if (againRow.getChildCount() > 1) againRow.removeViewAt(1);
-        againRow.addView(pill(c, null, "Switch to Docked", true, v -> {
+        againRow.addView(pill(c, null, ui(JoinScreen.this.getContext(), R.string.controls_switch_to_docked), true, v -> {
             docked.run();
-            againText.setText("Docked now.");
+            againText.setText(ui(JoinScreen.this.getContext(), R.string.controls_docked_now));
             againRow.removeView(v);
         }));
         againRow.setVisibility(VISIBLE);
@@ -130,7 +133,7 @@ public final class JoinScreen extends FrameLayout {
         boolean can = s.canEnd;
         String missing = s.missing();
         cont.setEnabled(can);
-        cont.setText(can || missing == null ? "Continue" : missing);
+        cont.setText(can || missing == null ? ui(JoinScreen.this.getContext(), R.string.label_continue) : missing);
         cont.setBackground(Look.round(can ? Look.YELLOW : Look.CHIP, Look.dp(c, 999)));
         cont.setTextColor(can ? Look.ON_YELLOW : Look.QUIET);
         cont.setCompoundDrawablesRelative(can ? glyph(c, "A", true) : null, null, null, null);
@@ -196,7 +199,7 @@ public final class JoinScreen extends FrameLayout {
 
         LinearLayout top = new LinearLayout(c);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(text(c, "Player " + slot.player, 13, joined ? Look.TEXT : Look.QUIET, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        top.addView(text(c, ui(c, R.string.controls_player_2, slot.player), 13, joined ? Look.TEXT : Look.QUIET, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         boolean[] on = JoinState.lights(slot.player);
         for (int k = 0; k < 4; k++) {
             View l = new View(c);
@@ -212,10 +215,10 @@ public final class JoinScreen extends FrameLayout {
         if (joined) {
             PadKind k = slot.onScreen() ? PadKind.TOUCH : kind(slot.device, slot.name);
             card.addView(picture(c, k.art, Look.TEXT), pictureParams(c));
-            name = slot.onScreen() ? "On-screen controls" : k == PadKind.HANDHELD ? deviceName() : slot.name.isEmpty() ? "Controller" : slot.name;
+            name = slot.onScreen() ? ui(c, R.string.screens_on_screen_controls) : k == PadKind.HANDHELD ? deviceName() : slot.name.isEmpty() ? ui(c, R.string.controls_controller) : slot.name;
         } else if (touch) {
             card.addView(picture(c, PadKind.TOUCH.art, Look.QUIET), pictureParams(c));
-            name = "On-screen controls";
+            name = ui(c, R.string.screens_on_screen_controls);
         } else {
             LinearLayout keys = new LinearLayout(c);
             keys.setGravity(Gravity.CENTER);
@@ -239,7 +242,7 @@ public final class JoinScreen extends FrameLayout {
             card.addView(ready);
         }
         if (touch) {
-            TextView t = pill(c, null, "Play with touch", !joined, v -> actions.touch());
+            TextView t = pill(c, null, ui(c, R.string.controls_play_with_touch), !joined, v -> actions.touch());
             t.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.topMargin = Look.dp(c, 4);
@@ -252,8 +255,7 @@ public final class JoinScreen extends FrameLayout {
             g.setGravity(Gravity.CENTER);
             card.addView(g);
         }
-        card.setContentDescription("Player " + slot.player + ", " + (joined ? name + ", ready" : (tag == null ? "" : tag.toLowerCase(java.util.Locale.ROOT) + ", ")
-                + "open. Press L and R together on a controller to join") + (touch ? ", or play with touch" : "") + (slot.text.isEmpty() ? "" : ", " + slot.text));
+        card.setContentDescription(ui(c, R.string.controls_player_4, slot.player, (joined ? ui(c, R.string.controls_ready, name) : ui(c, R.string.controls_open_press_l_and_r_together, (tag == null ? "" : tag.toLowerCase(java.util.Locale.ROOT) + ", "))), (touch ? ui(c, R.string.controls_or_play_with_touch) : ""), (slot.text.isEmpty() ? "" : ", " + slot.text)));
     }
 
     private LinearLayout.LayoutParams pictureParams(Context c) {

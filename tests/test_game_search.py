@@ -7,7 +7,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / 'app/src'
@@ -47,9 +52,9 @@ class Wiring(unittest.TestCase):
     def test_page(self):
         self.assertRegex((APP / 'main/AndroidManifest.xml').read_text(encoding='utf-8'), r'<activity android:name="dev\.peanuts\.ui\.GameCatalogPage"[^\n]*android:exported="false"')
         self.assertIn('GameCatalogPage.class.getName()', (UI / 'AppScreens.java').read_text(encoding='utf-8'), 'the second screen follows the page')
-        about = (UI / 'AboutPage.java').read_text(encoding='utf-8')
+        about = with_labels((UI / 'AboutPage.java').read_text(encoding='utf-8'))
         self.assertIn('GameCatalogPage.open(a, g.titleId)', about)
-        page = (UI / 'GameCatalogPage.java').read_text(encoding='utf-8')
+        page = with_labels((UI / 'GameCatalogPage.java').read_text(encoding='utf-8'))
         self.assertIn('String area = "Ready".equals(state) ? null : GameAreas.BUILD;', page, 'Open game page: a ready game on its tiles, else at its Build area')
         self.assertIn('public static void open(android.app.Activity act, String titleId, String area)', (APP / 'main/java/dev/peanuts/app/GamePagePort.java').read_text(encoding='utf-8'))
         self.assertIn('GameSearch.find(GameCatalog.searchList(all), query)', about)

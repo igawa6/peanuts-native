@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_choice_description">%1$s, %2$s</string>
+    <string name="setting_system">Système</string>
+    <string name="setting_off">Désactivé</string>
+    <string name="setting_haptics_title">Haptique</string>
+    <string name="setting_haptics_help">Choisissez si l\'application suit le paramètre de retour tactile Android ou désactive les vibrations.</string>
+    <string name="setting_haptics_system">Suivant les paramètres de retour tactile Android. Appuyez pour désactiver les vibrations dans l\'application.</string>
+    <string name="setting_haptics_off">Désactivé. Appuyez pour suivre à nouveau le paramètre de retour tactile du système.</string>
+    <string name="setting_motion_title">Mouvement</string>
+    <string name="setting_motion_help">Suivez le paramètre d\'animation Android ou conservez uniquement les fondus et les animations de progression.</string>
+    <string name="setting_motion_system">Suivant les paramètres d\'animation Android. Appuyez pour réduire le mouvement.</string>
+    <string name="setting_motion_reduced">Mouvement réduit. Seuls les fondus et les animations de progression restent. Appuyez pour suivre à nouveau les paramètres du système.</string>
+    <string name="setting_sounds_title">Sons</string>
+    <string name="setting_sounds_help">Jouez des sons doux pendant que vous naviguez, faites des choix et démarrez des jeux. Le mode silencieux et le paramètre de son tactile Android s\'appliquent toujours.</string>
+    <string name="setting_sounds_off">Désactivé. Appuyez pour activer les sons dans l\'application et dans les menus du jeu.</string>
+    <string name="setting_sounds_on">Activé. Vous entendez des sons doux, sauf si le téléphone est silencieux ou si les sons tactiles Android sont désactivés.</string>
+    <string name="setting_mix_audio_title">Jouez avec le son d\'autres applications</string>
+    <string name="setting_mix_audio_help">Continuez à jouer de la musique et des vidéos en parallèle du jeu, y compris des vidéos avec image dans l\'image. Les appels interrompent toujours le son du jeu. Les modifications s\'appliqueront la prochaine fois que vous démarrerez une partie.</string>
+    <string name="setting_mix_audio_on">Activé. De la musique ou une vidéo continue de jouer parallèlement au jeu.</string>
+    <string name="setting_mix_audio_off">Désactivé. Démarrer un jeu met en pause la musique ou une vidéo.</string>
+</resources>

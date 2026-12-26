@@ -6,7 +6,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 UI = REPO / 'app/src/main/java/dev/peanuts/ui'
@@ -33,7 +38,7 @@ class Rules(unittest.TestCase):
 
 class Library(unittest.TestCase):
     def setUp(self):
-        self.src = (UI / 'Library.java').read_text(encoding='utf-8')
+        self.src = with_labels((UI / 'Library.java').read_text(encoding='utf-8'))
         self.render = method(self.src, 'private void render() {')
 
     def test_views_drawn(self):
@@ -103,12 +108,12 @@ class Library(unittest.TestCase):
         lib = method(self.src, 'public static LinearLayout headerTools(Activity a) {')
         self.assertIn('HomeBar bar = new HomeBar(a);', lib)
         self.assertLess(lib.index('headerTools.find, headerTools.sort, headerTools.view, headerTools.buildAll'), lib.index('bar.addView(UpdateHint.button(a));'))
-        main = (REPO / 'app/src/main/java/dev/peanuts/app/MainActivity.java').read_text(encoding='utf-8')
+        main = with_labels((REPO / 'app/src/main/java/dev/peanuts/app/MainActivity.java').read_text(encoding='utf-8'))
         buttons = main[main.index('private void headerButtons(LinearLayout bar) {'):main.index('private void buildHome(LinearLayout content) {')]
         order = [buttons.index(w) for w in ('"FAQ"', '"Settings"', 'ProfileButton.make(this')]
         self.assertEqual(order, sorted(order), 'Find, Sort, View, Build all, the update, then FAQ, Settings and the user playing now')
         self.assertNotIn('HEADER_GAP', main + self.src, 'no margins to keep in step: the bar spaces its buttons')
-        update = (UI / 'UpdateHint.java').read_text(encoding='utf-8')
+        update = with_labels((UI / 'UpdateHint.java').read_text(encoding='utf-8'))
         self.assertIn('HomeBar.Item b = HomeBar.item(a, R.drawable.ic_build, "Update"', update)
         dock = (UI / 'HomeDock.java').read_text(encoding='utf-8')
         self.assertIn('HomeBar.lines(bar, 14);', dock, "the phone's dock: the same capsule with a line between two buttons")
@@ -117,7 +122,7 @@ class Library(unittest.TestCase):
         pill = method(self.src, 'private View continuePill(Row r) {')
         self.assertIn('ThemeParts.pressable(a, ThemeParts.Part.PILL, PUi.col(a, R.color.pn_tint)', pill, "Continue is the theme's pill, as the bar")
         self.assertIn('Math.max(220, widthDp() * 2 / 5)', pill, "the game's whole name where the tabs leave room")
-        profile = (REPO / 'app/src/main/java/dev/peanuts/users/ProfileButton.java').read_text(encoding='utf-8')
+        profile = with_labels((REPO / 'app/src/main/java/dev/peanuts/users/ProfileButton.java').read_text(encoding='utf-8'))
         self.assertIn('item.content(UserFace.box(', profile, 'the face in the bar\'s cell')
         self.assertNotIn('screensOffButton', main + self.src, 'Screens off is on the Builds page only')
         dock = (UI / 'HomeDock.java').read_text(encoding='utf-8')
@@ -144,7 +149,7 @@ class Library(unittest.TestCase):
 
     def test_settings(self):
         sec = (UI / 'SettingsSections.java').read_text(encoding='utf-8')
-        self.assertIn('new Group("Look", r("Home view", "library"), r("Theme", "contrast")),', sec)
+        self.assertIn('new Group("Look", r("Home view", "library"), r("Theme", "contrast"), r("App language", "language")),', sec)
         lib = (UI / 'LibrarySettings.java').read_text(encoding='utf-8')
         self.assertIn('"Home view"', lib)
         self.assertIn('Library.chooseView(a, LibrarySettings::refreshRows)', lib)

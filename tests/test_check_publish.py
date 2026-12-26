@@ -34,8 +34,11 @@ class Base(unittest.TestCase):
         self.git('add', '-A')
         self.git('commit', '-q', '-m', name)
 
-    def check(self):
-        return subprocess.run(['sh', 'scripts/check-publish.sh'], cwd=self.repo, env=GIT_ENV, capture_output=True, text=True)
+    def check(self, since=None):
+        command = ['sh', 'scripts/check-publish.sh']
+        if since:
+            command.append(since)
+        return subprocess.run(command, cwd=self.repo, env=GIT_ENV, capture_output=True, text=True)
 
     def test_upstream_main(self):
         self.git('update-ref', 'refs/remotes/upstream/main', self.base)
@@ -54,6 +57,31 @@ class Base(unittest.TestCase):
         r = self.check()
         self.assertEqual(r.returncode, 1)
         self.assertIn('neither upstream/android nor upstream/main', r.stdout)
+
+    def test_lowercase_android_users_package_is_not_a_macos_home(self):
+        self.commit('source.java', 'package dev.peanuts.users; // /app/src/main/java/dev/peanuts/users/ProfileButton.java')
+        r = self.check(self.base)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('check-publish: clean', r.stdout)
+
+    def test_macos_home_path_is_still_rejected(self):
+        home_path = '/' + 'Users' + '/' + 'sample' + '/Documents'
+        self.commit('source.java', 'Path home = "' + home_path + '";')
+        r = self.check(self.base)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('private data in changed files', r.stdout)
+
+    def test_android_storage_alias_is_not_a_private_mount(self):
+        self.commit('source.java', 'String root = "/mnt/sdcard/ROMs";')
+        r = self.check(self.base)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_android_alias_does_not_hide_a_private_mount(self):
+        local_mount = '/mnt/' + 'sd' + '/private'
+        self.commit('source.java', 'String[] roots = {"/mnt/sdcard", "' + local_mount + '"};')
+        r = self.check(self.base)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn('private data in changed files', r.stdout)
 
 
 if __name__ == '__main__':

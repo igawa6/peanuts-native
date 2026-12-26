@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
@@ -36,7 +38,7 @@ import dev.peanuts.ingame.Look;
 import dev.peanuts.ingame.Rail;
 
 /**
- * the in-game menus (the canvas "Peanuts Settings Redesign", page "In-game menus"). Upstream's one side panel becomes two menus: the game menu at the
+ * PEANUTS: the in-game menus (the canvas "Peanuts Settings Redesign", page "In-game menus"). Upstream's one side panel becomes two menus: the game menu at the
  * left (dev.peanuts.ingame.GameMenu: this session's rows, Stop) and the quick menu at the right (upstream's SidePanel with its tabs on a rail,
  * dev.peanuts.ingame.Rail). A Peanuts file in upstream's launcher package, as ModsPanel, for the package-private parts of GameActivity, SidePanel and the saves.
  * <p>
@@ -54,7 +56,7 @@ public final class InGamePanel {
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static GameMenu menu;
     private static SidePanel panelOf;
-    private static GameMenu.Item backupRow, companionRow, arrangeRow, controllersRow;   // companionRow and arrangeRow, the game's companion on one screen
+    private static GameMenu.Item backupRow, companionRow, arrangeRow, controllersRow;   // PEANUTS: companionRow and arrangeRow, the game's companion on one screen
     private static boolean fromGame;     // the quick menu was opened from the game menu: B goes back there
     private static boolean padOpened;    // ... with a controller
     private static final java.util.Map<SidePanel, Rail> rails = new java.util.WeakHashMap<>();
@@ -79,11 +81,11 @@ public final class InGamePanel {
         String id = String.valueOf(a.getIntent().getStringExtra("title_id")), name = a.getIntent().getStringExtra("name");
         menu.game(name, null, dev.peanuts.companion.Companion::startedAt);   // read when the menu opens: Companion.start comes after attach
         List<GameMenu.Item> rows = new ArrayList<>();
-        rows.add(new GameMenu.Item("play", "Back to the game", false, () -> menu.close(null)));
-        rows.add(new GameMenu.Item("pause", "Pause the game", false, () -> menu.close(() -> { if (a instanceof GameActivity) ((GameActivity) a).pause(); })));
-        // the game's companion over the game, on a device with one screen (dev.peanuts.companion.Companion.inMenu, #1013). The row says why when it cannot open
+        rows.add(new GameMenu.Item("play", ui(a, R.string.screens_back_to_the_game), false, () -> menu.close(null)));
+        rows.add(new GameMenu.Item("pause", ui(a, R.string.screens_pause_the_game), false, () -> menu.close(() -> { if (a instanceof GameActivity) ((GameActivity) a).pause(); })));
+        // PEANUTS: the game's companion over the game, on a device with one screen (dev.peanuts.companion.Companion.inMenu, #1013). The row says why when it cannot open
         if (dev.peanuts.companion.Companion.inMenu(a)) {
-            companionRow = new GameMenu.Item("display", "Companion", false, () -> {
+            companionRow = new GameMenu.Item("display", ui(a, R.string.label_companion), false, () -> {
                 String why = dev.peanuts.companion.Companion.notHere(a);
                 companionRow.value(why, "Did not load".equals(why));   // on the TV or still loading is no fault
                 if (why != null) return;
@@ -94,7 +96,7 @@ public final class InGamePanel {
             rows.add(companionRow);
         }
         // Arrange screens, in every game: where its picture sits, and the companion while the two share the screen (dev.peanuts.companion.ArrangeScreens)
-        arrangeRow = new GameMenu.Item("panel", "Arrange screens", false, () -> {
+        arrangeRow = new GameMenu.Item("panel", ui(a, R.string.menu_arrange), false, () -> {
             String why = dev.peanuts.companion.CompanionBeside.notArrangeable(a);
             arrangeRow.value(why, false);
             if (why != null) return;
@@ -103,17 +105,17 @@ public final class InGamePanel {
             menu.close(() -> dev.peanuts.companion.ArrangeScreens.open(a));
         });
         rows.add(arrangeRow);
-        quickRow = new GameMenu.Item("panel", "Quick menu", true, () -> quick(a, true, padOpened));
+        quickRow = new GameMenu.Item("panel", ui(a, R.string.menu_quick), true, () -> quick(a, true, padOpened));
         rows.add(quickRow);
         int qk = dev.peanuts.PeanutsPrefs.quickKey(a);
         if (qk != 0) quickRow.value(dev.peanuts.ui.QuickButton.name(qk), false);   // the player's own button for it
-        backupRow = new GameMenu.Item("save-up", "Back up the save", false, () -> backup(a));
+        backupRow = new GameMenu.Item("save-up", ui(a, R.string.menu_backup), false, () -> backup(a));
         rows.add(backupRow);
         // The game's players as tabs, Settings' Button mapping under each controller's; a change applies when the game is back on screen. The menu closes
         // first, as for the other pages, and the return does not pause the game (GameActivity.controllersOpened). Not in a local room: the page over the game
         // would stop this device's game while the others play on
-        controllersRow = new GameMenu.Item("controller", "Controllers", true, () -> {
-            if (dev.peanuts.local.LocalStart.active()) { controllersRow.value("Not in a local room", false); return; }
+        controllersRow = new GameMenu.Item("controller", ui(a, R.string.setting_controls_controllers_title), true, () -> {
+            if (dev.peanuts.local.LocalStart.active()) { controllersRow.value(ui(a, R.string.screens_not_in_a_local_room), false); return; }
             SidePanel open = one();
             if (open != null) open.close();
             menu.close(() -> {
@@ -122,16 +124,16 @@ public final class InGamePanel {
             });
         });
         rows.add(controllersRow);
-        rows.add(new GameMenu.Item("log", "Share log", false, () -> {
+        rows.add(new GameMenu.Item("log", ui(a, R.string.setting_help_share_log_title), false, () -> {
             SidePanel open = one();
             if (open != null) open.close();
             menu.close(() -> shareLog(a, id, name));
         }));
-        GameMenu.Item stop = new GameMenu.Item("stop", "Stop the game", false, () -> {
+        GameMenu.Item stop = new GameMenu.Item("stop", ui(a, R.string.screens_stop_the_game_2), false, () -> {
             Native.note("stopped by the user");
             ExitWatch.stopped();
-            dev.peanuts.online.OnlineBeat.end(a);   // the kill skips onDestroy, so the online start's end goes to Nextendo here
-            dev.peanuts.launch.PlayTime.stopped(a);   // the kill skips onDestroy, so the play time and Last run are written here
+            dev.peanuts.online.OnlineBeat.end(a);   // PEANUTS: the kill skips onDestroy, so the online start's end goes to Nextendo here
+            dev.peanuts.launch.PlayTime.stopped(a);   // PEANUTS: the kill skips onDestroy, so the play time and Last run are written here
             dev.peanuts.ingame.Session.save();   // and the session report (the Peanuts tab)
             if (a instanceof GameActivity) ((GameActivity) a).backToFrontend();
             android.os.Process.killProcess(android.os.Process.myPid());
@@ -150,7 +152,7 @@ public final class InGamePanel {
         });
         dev.peanuts.ingame.BottomMenu.opener = () -> { if (bottomMode(a)) openBottom(a, true, false); };
         InGamePeanuts.attach(a);   // the quick menu's Peanuts tab: this session measured, Battery target, Save guard
-        // amiibo (#582): the stand watched while the game is in front; its card and the quick menu's amiibo tab (dev.peanuts.amiibo.AmiiboWatch)
+        // PEANUTS begin: amiibo (#582): the stand watched while the game is in front; its card and the quick menu's amiibo tab (dev.peanuts.amiibo.AmiiboWatch)
         dev.peanuts.amiibo.AmiiboWatch.attach(a, root, new dev.peanuts.amiibo.AmiiboWatch.Host() {
             @Override public boolean menuOpen() { SidePanel p = panel(a); return one() != null || p != null && p.isOpen() || menu != null && menu.isOpen(); }
             @Override public void openTab() {
@@ -167,7 +169,7 @@ public final class InGamePanel {
             @Override public int[] keys(int device) { return InGamePanel.keys(a, device); }
             @Override public void lit(boolean on) { Rail.lit(on ? dev.peanuts.amiibo.AmiiboTab.NAME : null); }
         });
-
+        // PEANUTS end
         root.addView(menu, root.indexOfChild(panel) + 1, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // The cover (the launcher's copy of the game's icon) and the version, read off the main thread
@@ -190,7 +192,7 @@ public final class InGamePanel {
             else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) downX[0] = -1;
             return true;
         });
-        left.setContentDescription("Open the game menu");
+        left.setContentDescription(ui(a, R.string.screens_open_the_game_menu));
         left.setFocusable(false);   // never the controller's focus (its default highlight would show over the game)
         left.setDefaultFocusHighlightEnabled(false);
         left.setOnClickListener(v -> openGame(a, false));
@@ -227,7 +229,7 @@ public final class InGamePanel {
         if (holdRun != null) UI.removeCallbacks(holdRun);
         if (backRun != null) UI.removeCallbacks(backRun);
         release();
-        menu = null; panelOf = null; backupRow = null; companionRow = null; arrangeRow = null; quickRow = null; menuRows = null; menuStop = null;   // companionRow, arrangeRow
+        menu = null; panelOf = null; backupRow = null; companionRow = null; arrangeRow = null; quickRow = null; menuRows = null; menuStop = null;   // PEANUTS: companionRow, arrangeRow
         rightPanel = null; bottomPanel = null; bottomScreen = null; topDim = null; rightRows = null; gameRows = null; cover = null; version = null;
         fromGame = false; padOpened = false; homeHeld = false; bottomKeys = false; backDown = false; backHeld = false; shownTab = -1; quickKey = -1; layoutMode = -1;
         stickDir = PadPanel.NONE;
@@ -269,7 +271,7 @@ public final class InGamePanel {
     private static View rightHandle(FrameLayout root) {
         for (int i = 0; i < root.getChildCount(); i++) {
             View v = root.getChildAt(i);
-            if ("Open the in-game panel".contentEquals(v.getContentDescription() == null ? "" : v.getContentDescription())) return v;
+            if (v.getId() == R.id.panel_handle) return v;
         }
         return null;
     }
@@ -344,7 +346,7 @@ public final class InGamePanel {
      * (Back cancels it)
      */
     static boolean backKey(Activity a, KeyEvent e, boolean covered) {
-        if (dev.peanuts.amiibo.AmiiboWatch.key(e)) return true;   // the amiibo card or show has the controller while it is up (#582)
+        if (dev.peanuts.amiibo.AmiiboWatch.key(e)) return true;   // PEANUTS: the amiibo card or show has the controller while it is up (#582)
         if (!BackAsMinus.back(e)) return false;
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             if (e.getRepeatCount() > 0) return backDown;
@@ -451,7 +453,7 @@ public final class InGamePanel {
 
     /** GameActivity.dispatchKeyEvent: while the game menu is open it has the controller (D-pad and A, B); no pad key reaches the game. True when taken */
     static boolean menuKey(Activity a, KeyEvent e, boolean gamepad) {
-        if (gamepad && dev.peanuts.amiibo.AmiiboWatch.key(e)) return true;   // the amiibo card or show has the controller while it is up (#582)
+        if (gamepad && dev.peanuts.amiibo.AmiiboWatch.key(e)) return true;   // PEANUTS: the amiibo card or show has the controller while it is up (#582)
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN, up = e.getAction() == KeyEvent.ACTION_UP;
         SidePanel shown = shownPanel(a);
@@ -476,7 +478,7 @@ public final class InGamePanel {
         if (!down || e.getRepeatCount() > 0) return true;
         int dir = PadPanel.ofKey(k);
         if (dir != PadPanel.NONE) { press(dir); return true; }
-        int[] cb = keys(a, e.getDeviceId());   // this controller's own A and B
+        int[] cb = keys(a, e.getDeviceId());   // PEANUTS: this controller's own A and B
         if (k == cb[0] || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) menu.confirm();
         else if (k == cb[1]) menu.back();
         return true;
@@ -531,9 +533,9 @@ public final class InGamePanel {
         String id = String.valueOf(a.getIntent().getStringExtra("title_id"));
         String spec = Prefs.padMap(a, id);
         InputDevice d = device < 0 ? null : InputDevice.getDevice(device);
-        String own = d == null ? "" : dev.peanuts.controllers.PadPrefs.get(a, d).map;   // a later entry wins in PadMap.parse, as the controller's own does in the host
+        String own = d == null ? "" : dev.peanuts.controllers.PadPrefs.get(a, d).map;   // PEANUTS: a later entry wins in PadMap.parse, as the controller's own does in the host
         if (!own.isEmpty()) spec = spec.isEmpty() ? own : spec + "," + own;
-        return PadPanel.confirmBack(spec, 0);   // 0, the Xbox button label swap is removed (owner 2026-11-26), as GameActivity's padButtons
+        return PadPanel.confirmBack(spec, 0);   // PEANUTS: 0, the Xbox button label swap is removed (owner 2026-11-26), as GameActivity's padButtons
     }
 
     // ---- The game menu's rows ----
@@ -550,11 +552,11 @@ public final class InGamePanel {
     private static void backup(Activity a) {
         if (backingUp) return;
         File save = GameActivity.runSave();
-        if (save == null) { backupRow.value("No save yet", false); return; }
+        if (save == null) { backupRow.value(ui(a, R.string.files_no_save_yet), false); return; }
         Game g = game(a);
         File to = SaveUi.target(a, g);
         backingUp = true;
-        backupRow.value("Backing up", false);
+        backupRow.value(ui(a, R.string.screens_backing_up), false);
         menu.note(null, false);
         new Thread(() -> {
             String err = null;
@@ -573,11 +575,11 @@ public final class InGamePanel {
             else Native.note("save backed up from the game menu: " + done.files + " files, " + done.bytes + " bytes");
             UI.post(() -> {
                 backingUp = false;
-                if (done != null) { backupRow.value("Just now", false); return; }
-                backupRow.value("Not backed up", true);
-                menu.note(why.contains("no save folder") ? "This game has no save yet."
-                        : why.contains("changed while") ? "The game kept saving while it was copied. Try again in a moment."
-                        : "The backup did not finish. The save was only read, never changed.", true);
+                if (done != null) { backupRow.value(ui(a, R.string.screens_just_now), false); return; }
+                backupRow.value(ui(a, R.string.screens_not_backed_up), true);
+                menu.note(why.contains("no save folder") ? ui(a, R.string.screens_this_game_has_no_save_yet)
+                        : why.contains("changed while") ? ui(a, R.string.screens_the_game_kept_saving_while_it)
+                        : ui(a, R.string.screens_the_backup_did_not_finish_the), true);
             });
         }, "peanuts-menu-backup").start();
     }
@@ -592,9 +594,9 @@ public final class InGamePanel {
             Calendar now = Calendar.getInstance(), then = Calendar.getInstance();
             then.setTimeInMillis(newest);
             String hm = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(newest));
-            if (now.get(Calendar.YEAR) == then.get(Calendar.YEAR) && now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)) return "Today " + hm;
+            if (now.get(Calendar.YEAR) == then.get(Calendar.YEAR) && now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)) return ui(a, R.string.screens_today, hm);
             now.add(Calendar.DAY_OF_YEAR, -1);
-            if (now.get(Calendar.YEAR) == then.get(Calendar.YEAR) && now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)) return "Yesterday " + hm;
+            if (now.get(Calendar.YEAR) == then.get(Calendar.YEAR) && now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)) return ui(a, R.string.screens_yesterday, hm);
             return new SimpleDateFormat("d MMM", Locale.getDefault()).format(new Date(newest));
         } catch (RuntimeException e) {
             return null;
@@ -605,12 +607,12 @@ public final class InGamePanel {
     private static void shareLog(Activity a, String id, String name) {
         dev.peanuts.ui.BuildLogUi.shareLog(a, id, name, null, () -> {
             File log = newestRun(a, id);
-            if (log == null) { android.widget.Toast.makeText(a, "No log of this game yet.", android.widget.Toast.LENGTH_LONG).show(); return; }
+            if (log == null) { android.widget.Toast.makeText(a, ui(a, R.string.home_no_log_of_this_game_yet), android.widget.Toast.LENGTH_LONG).show(); return; }
             Uri uri = LogProvider.uri(log);
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, "nxnative log " + log.getName());
             send.setClipData(ClipData.newRawUri(log.getName(), uri));
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            a.startActivity(Intent.createChooser(send, "Share " + log.getName()));
+            a.startActivity(Intent.createChooser(send, ui(a, R.string.home_share, log.getName())));
         });
     }
 
@@ -779,9 +781,9 @@ public final class InGamePanel {
         if (cover != null) g.cover(cover);
         List<GameMenu.Item> some = new ArrayList<>();
         for (GameMenu.Item it : menuRows) {
-            if ("Quick menu".equals(it.title())) continue;
-            if ("Back to the game".equals(it.title())) some.add(new GameMenu.Item(it.icon(), it.title(), false, () -> { if (host.get() != null) host.get().close(); }));
-            else if ("Pause the game".equals(it.title())) some.add(new GameMenu.Item(it.icon(), it.title(), false, () -> { if (host.get() != null) host.get().close(); if (a instanceof GameActivity) ((GameActivity) a).pause(); }));
+            if (it == quickRow) continue;
+            if ("play".equals(it.icon())) some.add(new GameMenu.Item(it.icon(), it.title(), false, () -> { if (host.get() != null) host.get().close(); }));
+            else if ("pause".equals(it.icon())) some.add(new GameMenu.Item(it.icon(), it.title(), false, () -> { if (host.get() != null) host.get().close(); if (a instanceof GameActivity) ((GameActivity) a).pause(); }));
             else some.add(it);
         }
         g.items(some, menuStop);
@@ -798,7 +800,7 @@ public final class InGamePanel {
         makingBottom = g;
         try { p = new SidePanel(a, panelOf.rows()); } finally { makingBottom = null; }
         p.padButtons(keys(a));
-        p.padKeysOf = device -> keys(a, device);   // each controller's own A and B
+        p.padKeysOf = device -> keys(a, device);   // PEANUTS: each controller's own A and B
         p.onOpen = panelOf.onOpen;
         return p;
     }
@@ -935,11 +937,8 @@ public final class InGamePanel {
     static void layoutRow(SidePanel p, dev.peanuts.ingame.Cards k, int id, Runnable done) {
         Activity a = (Activity) p.getContext();
         boolean second = dev.peanuts.companion.Companion.hasSecondDisplay(a);
-        String[] names = {"Two menus", "One menu at the right", "Bottom screen"};   // the launcher's question's names (LayoutChoice); the line under them says more
-        String[] notes = {
-                "Home or Back opens the game menu at the left, held the quick menu at the right.",
-                "Home or Back opens one menu at the right with Game first; held, on the tab shown last.",
-                "Home or Back opens one menu on the bottom screen, and the game stays in full view on top."};
+        String[] names = dev.peanuts.ui.LayoutChoice.names(a);
+        String[] notes = {ui(a, R.string.menu_note_split), ui(a, R.string.menu_note_right), ui(a, R.string.menu_note_bottom)};
         int n = second ? 3 : 2, now = dev.peanuts.PeanutsPrefs.menuLayout(a);
         if (now == dev.peanuts.PeanutsPrefs.LAYOUT_BOTTOM && !second) now = dev.peanuts.PeanutsPrefs.LAYOUT_RIGHT;
         int at = now;

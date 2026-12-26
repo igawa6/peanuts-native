@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="not_supported_yet">Noch nicht unterstützt</string> <!-- the shared library and Prepare label -->
+    <!-- Cheats (a game whose profile has cheat files: Game settings › Game options, its Cheat files sheet, and the in-game panel's General tab; Cheats.java, CheatsUi.java) -->
+    <string name="cheats_title">Cheats</string>
+    <string name="cheats_caution">Betrogene Werte werden beim Speichern des Spiels gespeichert.</string>
+    <string name="cheats_off">Keine Cheats</string>
+    <string name="cheats_files_title">Cheat-Dateien</string>
+    <string name="cheats_files_note">Die eigene Datei des Spiels und Dateien im Atmosphère-Format, die Sie für den Build dieses Spiels importieren</string>
+    <string name="cheats_shipped">%1$s (wird mit der App geliefert)</string>
+    <string name="cheats_shipped_missing">Die eigene Datei des Spiels: Bereiten Sie sich erneut darauf vor, sie dem Paket dieses Spiels hinzuzufügen</string>
+    <string name="cheats_import_file">Cheat-Datei importieren…</string>
+    <string name="cheats_export">Cheats exportieren…</string>
+    <string name="cheats_import_zip">Cheats importieren…</string>
+    <string name="cheats_remove">Entfernen</string>
+    <string name="cheats_imported">Importiert %1$s. Seine Cheats werden ab dem nächsten Start im In-Game-Panel aufgelistet.</string>
+    <string name="cheats_refused">Nicht importiert: %1$s</string>
+    <string name="cheats_zip_done">Importierte %1$d-Cheat-Dateien und die Cheat-Schalter.</string>
+    <string name="cheats_exported">Cheats exportiert.</string>
+</resources>

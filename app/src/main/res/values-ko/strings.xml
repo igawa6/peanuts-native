@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="not_supported_yet">아직 지원되지 않음</string> <!-- the shared library and Prepare label -->
+    <!-- Cheats (a game whose profile has cheat files: Game settings › Game options, its Cheat files sheet, and the in-game panel's General tab; Cheats.java, CheatsUi.java) -->
+    <string name="cheats_title">치트</string>
+    <string name="cheats_caution">치팅된 값은 게임 저장 시 저장됩니다.</string>
+    <string name="cheats_off">치트 없음</string>
+    <string name="cheats_files_title">치트 파일</string>
+    <string name="cheats_files_note">게임 자체 파일 및 이 게임 빌드를 위해 가져오는 Atmosphère 형식 파일</string>
+    <string name="cheats_shipped">%1$s(앱과 함께 제공)</string>
+    <string name="cheats_shipped_missing">게임 자체 파일: 이 게임 팩에 추가하려면 다시 준비하세요.</string>
+    <string name="cheats_import_file">치트 파일 가져오기…</string>
+    <string name="cheats_export">치트 내보내기…</string>
+    <string name="cheats_import_zip">치트 가져오기…</string>
+    <string name="cheats_remove">제거</string>
+    <string name="cheats_imported">%1$s을(를) 가져왔습니다. 치트는 다음 시작부터 게임 내 패널에 나열됩니다.</string>
+    <string name="cheats_refused">가져오지 않음: %1$s</string>
+    <string name="cheats_zip_done">%1$d 치트 파일과 치트 스위치를 가져왔습니다.</string>
+    <string name="cheats_exported">치트를 내보냈습니다.</string>
+</resources>

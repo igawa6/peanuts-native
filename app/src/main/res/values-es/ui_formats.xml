@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_device_language">Idioma del teléfono · %1$s</string>
+    <string name="ui_overlay_items">El · %1$s de %2$s elementos</string>
+    <string name="ui_whats_new">Novedades de %1$s</string>
+    <string name="ui_release_only">%1$s · solo versión de aplicación</string>
+    <string name="ui_firmware_source">Firmware agregado desde %1$s</string>
+    <string name="ui_on_detail">El · %1$s</string>
+</resources>

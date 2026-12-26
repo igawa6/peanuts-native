@@ -46,9 +46,9 @@ class Library(unittest.TestCase):
         self.assertGreater(chips, r.index('default: noProfile++;'), 'after the counts')
         shown = r.index('filter = HomeFilters.shown(filter, chipsOn);')
         self.assertLess(shown, r.index('switch (filter) {'), 'the grid shows the filter that is left')
-        for line in ('if (chipsOn[ALL]) chip(chipRow, "All " + all, ALL);',
-                     'if (chipsOn[READY]) chip(chipRow, "Ready " + ready, READY);',
-                     'if (chipsOn[BUILD]) chip(chipRow, "Build needed " + toBuild, BUILD);',
+        for line in ('if (chipsOn[ALL]) chip(chipRow, AppText.display(a, "All") + " " + all, ALL);',
+                     'if (chipsOn[READY]) chip(chipRow, AppText.display(a, "Ready") + " " + ready, READY);',
+                     'if (chipsOn[BUILD]) chip(chipRow, AppText.display(a, "Build needed") + " " + toBuild, BUILD);',
                      'if (chipsOn[NO_PROFILE]) chip(chipRow, a.getString(R.string.not_supported_yet) + " " + noProfile, NO_PROFILE);'):
             self.assertIn(line, r)
         self.assertIn('if (building > 0) {', r, 'the Building chip as before')

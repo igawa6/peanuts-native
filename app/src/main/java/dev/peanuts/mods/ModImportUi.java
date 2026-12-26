@@ -1,5 +1,8 @@
 package dev.peanuts.mods;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
@@ -38,23 +41,22 @@ public final class ModImportUi {
     public static void pick(Activity a, String titleId, Runnable onFolder, Runnable onZip) {
         dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
         android.app.AlertDialog[] d = new android.app.AlertDialog[1];
-        box.text("Pick the mod's folder (with romfs/exefs inside, or an Atmosphère-layout folder), or its zip. "
-                + "No mod is downloaded or checked against a catalog, only files already on this device are added.");
-        box.row(row(a, "📁", "Folder", v -> { d[0].dismiss(); onFolder.run(); }));
-        box.row(row(a, "🗜️", "Zip file", v -> { d[0].dismiss(); onZip.run(); }));
-        d[0] = sheet(a, "Install mod", box);
+        box.text(ui(a, R.string.extras_pick_the_mods_folder_with_romfs));
+        box.row(row(a, "📁", ui(a, R.string.label_folder), v -> { d[0].dismiss(); onFolder.run(); }));
+        box.row(row(a, "🗜️", ui(a, R.string.extras_zip_file), v -> { d[0].dismiss(); onZip.run(); }));
+        d[0] = sheet(a, ui(a, R.string.extras_install_mod), box);
         d[0].show();
     }
 
     public static void pickFolder(Activity a, int request) {
-        dev.peanuts.ui.Toasts.makeText(a, "Pick the mod's folder", Toast.LENGTH_LONG).show();
+        dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.extras_pick_the_mods_folder), Toast.LENGTH_LONG).show();
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3A"));
         a.startActivityForResult(i, request);
     }
 
     public static void pickZip(Activity a, int request) {
-        dev.peanuts.ui.Toasts.makeText(a, "Pick the mod's zip file", Toast.LENGTH_LONG).show();
+        dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.extras_pick_the_mods_zip_file), Toast.LENGTH_LONG).show();
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE);
         i.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3A"));
         a.startActivityForResult(i, request);
@@ -67,18 +69,18 @@ public final class ModImportUi {
         String path = treeToPath(tree);
         if (path == null) { done.onDone(false, path("refused", tree)); return; }
         File staging = new File(path);
-        progress.onProgress(0, 0, "Checking free space…");
+        progress.onProgress(0, 0, ui(a, R.string.extras_checking_free_space));
         ModImportHold.hold(a);   // the process stays while the page goes (ModImportHold)
         // The free-space check walks the whole source tree (ModImporter.freeSpaceProblem → estimateSize), which for a multi-GB romfs mod is real
         // disk I/O: off the UI thread, same as the copy that follows it, never a synchronous stat walk on the main thread
         new Thread(() -> {
             try {
                 String problem;
-                try { problem = ModImporter.freeSpaceProblem(staging, modsRoot); } catch (RuntimeException e) { problem = "Could not read that folder: " + e; }   // always an end: the section waits for done
+                try { problem = ModImporter.freeSpaceProblem(staging, modsRoot); } catch (RuntimeException e) { problem = ui(a, R.string.extras_could_not_read_that_folder, e); }   // always an end: the section waits for done
                 final String fproblem = problem;
                 if (fproblem != null) { UI.post(() -> done.onDone(false, fproblem)); return; }
                 try { doImport(a, staging, null, modsRoot, titleId, displayName, gameBuilds, gameFiles, false, progress, done); }
-                catch (RuntimeException e) { UI.post(() -> done.onDone(false, "Could not install the mod: " + (e.getMessage() == null ? e.toString() : e.getMessage()))); }   // always an end, as for a zip
+                catch (RuntimeException e) { UI.post(() -> done.onDone(false, ui(a, R.string.extras_could_not_install_the_mod, (e.getMessage() == null ? e.toString() : e.getMessage())))); }   // always an end, as for a zip
             } finally {
                 UI.post(() -> ModImportHold.release(a));
             }
@@ -93,7 +95,7 @@ public final class ModImportUi {
         String local = documentToPath(doc);
         String displayName = displayNameHint != null ? ModImporter.nameFromPickedDisplayName(displayNameHint) : null;
         if (local != null && new File(local).isFile()) { extractAndImport(a, new File(local), null, modsRoot, titleId, displayName, gameBuilds, gameFiles, progress, done); return; }
-        progress.onProgress(0, 0, "Copying the zip…");
+        progress.onProgress(0, 0, ui(a, R.string.extras_copying_the_zip));
         ModImportHold.hold(a);
         new Thread(() -> {
             File tmp = new File(a.getCacheDir(), "mod_import_" + System.nanoTime() + ".zip");
@@ -109,7 +111,7 @@ public final class ModImportUi {
             while ((n = in.read(buf)) > 0) { o.write(buf, 0, n); total += n; if (total > 16L << 30) throw new IOException("that zip is too large"); }
         } catch (IOException e) {
             tmp.delete();
-            UI.post(() -> done.onDone(false, "Could not copy the zip: " + e.getMessage()));
+            UI.post(() -> done.onDone(false, ui(a, R.string.extras_could_not_copy_the_zip, e.getMessage())));
             return;
         }
         UI.post(() -> extractAndImport(a, tmp, tmp, modsRoot, titleId, displayName, gameBuilds, gameFiles, progress, done));
@@ -159,7 +161,7 @@ public final class ModImportUi {
                 // RuntimeException: ZipInputStream throws IllegalArgumentException at an entry whose name is not UTF-8 (a zip made on Windows with names in
                 // another code page); uncaught it ended this thread without an end, and the section showed "Installing a mod" until the app was closed
                 ModImporter.deleteTree(staging);
-                UI.post(() -> done.onDone(false, "Could not extract the zip: " + (e.getMessage() == null ? e.toString() : e.getMessage())));
+                UI.post(() -> done.onDone(false, ui(a, R.string.extras_could_not_extract_the_zip, (e.getMessage() == null ? e.toString() : e.getMessage()))));
             } finally {
                 if (deleteAfter != null) deleteAfter.delete();
                 UI.post(() -> ModImportHold.release(a));
@@ -216,12 +218,10 @@ public final class ModImportUi {
         String installed = name, took = replaced;
         ModStore.Mod now = end.ok ? ModStore.read(new File(ModStore.gameDir(modsRoot, titleId), name)) : null;
         boolean off = now != null && !now.enabled;   // as the one it took the place of was
-        String with = rc == null || rc.version.isEmpty() ? "" : " with mod kit " + rc.version;
+        String with = rc == null || rc.version.isEmpty() ? "" : ui(a, R.string.extras_with_mod_kit, rc.version);
         // installed on (ModImporter); a code mod's build is started by the section that asked for the install, which shows it
         if (end.ok) { File dir = new File(ModStore.gameDir(modsRoot, titleId), installed); UI.post(() -> done.installed(dir)); }
-        UI.post(() -> done.onDone(end.ok, end.ok ? "Installed " + installed + with + (off ? ". It is off, as the one added before was." : ". It is on from the game's next start.")
-                + (took != null ? " It took the place of " + (took.equals(installed) ? "the one added before." : took + ".") : "")
-                + (ModStore.KIND_CODE.equals(end.kind) ? " Its code needs a build with mods, which starts by itself: the Mods section shows how far it is." : "") : end.error));
+        UI.post(() -> done.onDone(end.ok, end.ok ? ui(a, R.string.extras_installed, installed, with, (off ? ui(a, R.string.extras_it_is_off_as_the_one) : ui(a, R.string.extras_it_is_on_from_the_games)), (took != null ? ui(a, R.string.extras_it_took_the_place_of, (took.equals(installed) ? ui(a, R.string.extras_the_one_added_before) : took + ".")) : ""), (ModStore.KIND_CODE.equals(end.kind) ? ui(a, R.string.extras_its_code_needs_a_build_with) : "")) : end.error));
     }
 
     /**
@@ -233,8 +233,7 @@ public final class ModImportUi {
         ModStore.Mod m = new File(root, "mod.json").isFile() && PortInstall.receipt(root) == null ? ModStore.read(root) : null;
         if (m == null || m.hasCode()) return null;
         for (dev.peanuts.build.ModKits.Mod k : dev.peanuts.build.ModKits.mods(a, titleId))
-            if (PortInstall.named(m.name, k.name)) return ModImporter.Result.fail("This folder is " + k.name + " as an earlier Peanuts Native converted it, not its download, "
-                    + "so its mod kit cannot update it. Add the download from the mod's own site, its zip or the folder it unpacks to. Nothing was installed.");
+            if (PortInstall.named(m.name, k.name)) return ModImporter.Result.fail(ui(a, R.string.extras_this_folder_is_as_an_earlier, k.name));
         return null;
     }
 
@@ -307,6 +306,6 @@ public final class ModImportUi {
     }
 
     private static android.app.AlertDialog sheet(Activity a, String title, android.view.View content) {
-        return new dev.peanuts.ui.Sheet(a).setTitle(title).setView(content).setNegativeButton("Cancel", null).create();
+        return new dev.peanuts.ui.Sheet(a).setTitle(title).setView(content).setNegativeButton(ui(a, R.string.look_cancel), null).create();
     }
 }

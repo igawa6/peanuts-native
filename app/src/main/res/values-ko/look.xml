@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="look_settings">설정</string>
+    <string name="look_app">앱</string>
+    <string name="look_group">모양</string>
+    <string name="label_for_your_games">게임 관련</string>
+    <string name="label_companions">컴패니언</string>
+    <string name="look_home">홈 보기</string>
+    <string name="look_theme">테마</string>
+    <string name="look_cancel">취소</string>
+    <string name="look_close">닫기</string>
+    <string name="look_search">검색 설정</string>
+    <string name="look_search_hint">모든 설정 검색</string>
+    <string name="look_app_line">앱의 모양과 느낌, 팝업, 게임 내 패널 및 업데이트.</string>
+    <string name="look_app_brief">모양, 느낌 및 업데이트</string>
+    <string name="look_app_summary">홈 보기, 테마, 앱 언어, 햅틱, 모션, 사운드, 팝업, 게임 내 패널, 업데이트, Smooth Experience 및 기타 앱 사운드</string>
+    <string name="look_home_short">홈</string>
+    <string name="look_home_help">홈에 게임이 표시되는 방식: 그리드, 행, 콤팩트, 회전판 또는 커버. 홈에서 보기 버튼을 길게 눌러 레이아웃을 선택하세요.</string>
+    <string name="look_theme_help">두 화면 모두에서 배경과 색상을 변경합니다. 게임은 자신의 모습을 유지합니다.</string>
+    <string name="ui_language_name">한국어</string>
+    <string name="ui_language_title">앱 언어</string>
+    <string name="ui_language_picker">앱 언어</string>
+    <string name="ui_language_system">시스템 기본값</string>
+    <string name="ui_language_hint">앱 인터페이스만 변경됩니다. 게임 언어는 동일하게 유지됩니다.</string>
+    <string name="ui_language_busy">앱 언어를 변경하기 전에 게임이나 빌드가 완료될 때까지 기다리세요.</string>
+    <string name="ui_language_value">%1$s · %2$s</string>
+    <string name="look_theme_in_use">%1$s, 사용 중</string>
+    <string-array name="look_theme_classic">
+        <item>클래식</item>
+        <item>두 화면에 땅콩이 떠다니고 있습니다. Android의 다크 모드를 따릅니다.</item>
+    </string-array>
+    <string-array name="look_theme_black">
+        <item>블랙</item>
+        <item>완전 검정색이며 아무것도 움직이지 않습니다.</item>
+    </string-array>
+    <string-array name="look_theme_aurora">
+        <item>오로라</item>
+        <item>북극광이 두 화면 모두에서 천천히 이동합니다.</item>
+    </string-array>
+    <string-array name="look_theme_contours">
+        <item>윤곽선</item>
+        <item>지도의 선이 멈춰 있습니다.</item>
+    </string-array>
+    <string-array name="look_theme_horizon">
+        <item>호라이즌</item>
+        <item>위는 하늘, 아래는 언덕. 작은 별들은 천천히 표류합니다.</item>
+    </string-array>
+    <string-array name="look_theme_paper">
+        <item>종이</item>
+        <item>가볍고 조용하며 낮과 밤이 동일합니다.</item>
+    </string-array>
+    <string-array name="look_theme_mono">
+        <item>흑백</item>
+        <item>흰색에서 검정색까지 회색만 해당됩니다. 아무것도 움직이지 않습니다.</item>
+    </string-array>
+    <string-array name="look_theme_frost">
+        <item>액체 서리</item>
+        <item>불투명 유리, 그 뒤로 천천히 흐르는 빛의 형태.</item>
+    </string-array>
+    <string-array name="look_theme_iridescent">
+        <item>무지개빛</item>
+        <item>비눗방울처럼 천천히 변하는 색상.</item>
+    </string-array>
+    <string-array name="look_theme_glass">
+        <item>렌즈</item>
+        <item>뒤에 흐르는 빛을 굴절시키는 투명 유리 패널.</item>
+    </string-array>
+    <string-array name="look_theme_gameart">
+        <item>게임 아트</item>
+        <item>현재 진행 중인 게임이 두 화면을 모두 채우고 부드럽게 흐려집니다.</item>
+    </string-array>
+    <string-array name="look_theme_custom">
+        <item>사용자 정의</item>
+        <item>당신만의 악센트가 있는 사진이나 색상.</item>
+    </string-array>
+    <string-array name="look_theme_winter">
+        <item>겨울</item>
+        <item>한정판, 2026년 겨울. 두 화면 모두에 눈이 부드럽게 내립니다.</item>
+    </string-array>
+    <string-array name="look_home_options">
+        <item>그리드</item>
+        <item>행</item>
+        <item>컴팩트</item>
+        <item>캐러셀</item>
+        <item>표지</item>
+    </string-array>
+    <string name="look_search_empty">설정 이름, 기능, 값 또는 고급 스위치로 검색하세요.</string>
+    <string name="look_search_none">일치하는 항목이 없습니다. 다른 단어나 설정이 수행하는 작업에 대한 단어를 시도해 보세요.</string>
+    <string name="look_back">뒤로</string>
+    <string name="look_search_place">%1$s, %2$s</string>
+    <string name="look_theme_subtitle">배경, 색상, 모든 부품의 모양. 게임은 절대 변하지 않습니다.</string>
+    <string name="look_theme_note">탭하면 테마가 한 번에 사용됩니다. Custom은 자체 페이지를 엽니다. 클래식은 앱 자체의 모습입니다.</string>
+    <string name="look_theme_import">파일에서 테마 가져오기</string>
+    <string name="look_glass">유리</string>
+    <string name="look_glass_unavailable">%1$s에는 유리가 구부러질 배경이 없습니다.</string>
+    <string name="look_glass_description">테마의 배경을 구부리는 투명 유리 패널, 글라이딩 포커스 링 및 부드러운 스프링.</string>
+    <string name="look_setup_step">%2$s 중 %1$s 단계</string>
+    <string name="look_setup_games_found">%1$s 게임 발견</string>
+    <string name="look_setup_summary">%1$d 게임 폴더와 %2$d 업데이트 및 DLC 폴더에 있습니다. 나중에 설정에서 변경할 수 있습니다.</string>
+    <string name="setting_frame_rate_cap_title">프레임 속도 제한</string>
+    <string name="setting_frame_rate_title">프레임 속도</string>
+    <string name="setting_frame_rate_cap_help">게임에서 사용할 수 있는 가장 높은 프레임 속도를 설정합니다. 낮은 캡은 배터리를 절약하고 장치를 더 시원하게 유지합니다.</string>
+    <string name="setting_frame_rate_value">%1$dfps</string>
+    <string name="setting_frame_rate_default">기본값</string>
+    <string name="setting_frame_rate_own">게임 자체</string>
+    <string name="setting_frame_rate_description">%1$s, %2$s</string>
+</resources>

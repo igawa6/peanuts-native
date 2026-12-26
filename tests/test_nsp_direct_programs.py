@@ -6,7 +6,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 MAIN = REPO / 'app/src/main/java'
@@ -71,7 +76,7 @@ class OtherPrograms(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def read(self, p):
-        return Path(p).read_text(encoding='utf-8')
+        return with_labels(Path(p).read_text(encoding='utf-8'))
 
     def test_the_build_imports_a_nup_and_says_why(self):
         svc = self.read(BUILD / 'BuildService.java')
@@ -85,7 +90,7 @@ class Wiring(unittest.TestCase):
         space = imp[imp.index('if (!again) {'):imp.index('long importStart')]
         self.assertIn('". Nothing was written."', space, 'the first import stops before anything is written when it does not fit')
         self.assertIn('It needs a .nup because it holds other games too', space, 'and the space failure says why a .nup is made')
-        self.assertIn('" It plays from one .nup"', svc, 'the ready card says it too')
+        self.assertIn('R.string.build_it_plays_from_one_nup_because', svc, 'the ready card says it too')
         pipe = self.read(BUILD / 'BuildPipeline.java')
         self.assertIn('public static String otherPrograms(String titleId) { return Upstream.otherPrograms(titleId); }', pipe)
         up = self.read(BUILD / 'Upstream.java')

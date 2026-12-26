@@ -58,9 +58,10 @@ final class GameMeta {
     private static GameMeta readFolder(File control) {
         if (control == null) return null;
         File nacp = new File(control, "control.nacp");
-        String key = nacp.getAbsolutePath() + ":" + nacp.length() + ":" + nacp.lastModified() + ":" + Nacp.phoneLanguage();
+        String language = GameSettings.phoneTag();
+        String key = nacp.getAbsolutePath() + ":" + nacp.length() + ":" + nacp.lastModified() + ":" + language;
         synchronized (cache) { if (cache.containsKey(key)) return cache.get(key); }
-        Nacp.Control c = Nacp.read(control, Nacp.phoneLanguage());
+        Nacp.Control c = Nacp.read(control, language);
         GameMeta g = null;
         if (c != null) {
             Bitmap icon = c.icon == null ? null : BitmapFactory.decodeByteArray(c.icon, 0, c.icon.length);

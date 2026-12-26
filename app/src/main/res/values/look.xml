@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="look_settings">Settings</string>
+    <string name="look_app">App</string>
+    <string name="look_group">Look</string>
+    <string name="label_for_your_games">For your games</string>
+    <string name="label_companions">Companions</string>
+    <string name="look_home">Home view</string>
+    <string name="look_theme">Theme</string>
+    <string name="look_cancel">Cancel</string>
+    <string name="look_close">Close</string>
+    <string name="look_search">Search settings</string>
+    <string name="look_search_hint">Search every setting</string>
+    <string name="look_app_line">How the app looks and feels, its pop-ups, its in-game panel, and its updates.</string>
+    <string name="look_app_brief">Look, feel and updates</string>
+    <string name="look_app_summary">Home view, theme, app language, haptics, motion, sounds, pop-ups, the in-game panel, updates, Smooth Experience and other apps\' sound</string>
+    <string name="look_home_short">Home</string>
+    <string name="look_home_help">How Home shows your games: Grid, Row, Compact, Carousel or Covers. Hold the View button on Home to choose a layout.</string>
+    <string name="look_theme_help">Change the background and colours on both screens. Games keep their own appearance.</string>
+    <string name="ui_language_name">English</string>
+    <string name="ui_language_title">App language</string>
+    <string name="ui_language_picker">App language</string>
+    <string name="ui_language_system">System default</string>
+    <string name="ui_language_hint">Only the app interface changes. Game language stays the same.</string>
+    <string name="ui_language_busy">Wait for the game or build to finish before changing the app language.</string>
+    <string name="ui_language_value">%1$s · %2$s</string>
+    <string name="look_theme_in_use">%1$s, in use</string>
+    <string-array name="look_theme_classic">
+        <item>Classic</item>
+        <item>Peanuts drifting across both screens. Follows Android’s dark mode.</item>
+    </string-array>
+    <string-array name="look_theme_black">
+        <item>Black</item>
+        <item>True black, and nothing moves.</item>
+    </string-array>
+    <string-array name="look_theme_aurora">
+        <item>Aurora</item>
+        <item>Northern lights moving slowly over both screens.</item>
+    </string-array>
+    <string-array name="look_theme_contours">
+        <item>Contours</item>
+        <item>The lines of a map, standing still.</item>
+    </string-array>
+    <string-array name="look_theme_horizon">
+        <item>Horizon</item>
+        <item>Sky above, hills below. Small stars drift slowly.</item>
+    </string-array>
+    <string-array name="look_theme_paper">
+        <item>Paper</item>
+        <item>Light and calm, the same day and night.</item>
+    </string-array>
+    <string-array name="look_theme_mono">
+        <item>Monochrome</item>
+        <item>Only greys, from white to black. Nothing moves.</item>
+    </string-array>
+    <string-array name="look_theme_frost">
+        <item>Liquid frost</item>
+        <item>Frosted glass, with light shapes flowing slowly behind it.</item>
+    </string-array>
+    <string-array name="look_theme_iridescent">
+        <item>Iridescent</item>
+        <item>Colours that shift like a soap bubble, slowly.</item>
+    </string-array>
+    <string-array name="look_theme_glass">
+        <item>Lens</item>
+        <item>Clear glass panels that bend the light flowing behind them.</item>
+    </string-array>
+    <string-array name="look_theme_gameart">
+        <item>Game art</item>
+        <item>The game you are on fills both screens, softly blurred.</item>
+    </string-array>
+    <string-array name="look_theme_custom">
+        <item>Custom</item>
+        <item>Your own picture or colour, with your accent.</item>
+    </string-array>
+    <string-array name="look_theme_winter">
+        <item>Winter</item>
+        <item>Limited edition, winter 2026. Snow falls softly over both screens.</item>
+    </string-array>
+    <string-array name="look_home_options">
+        <item>Grid</item>
+        <item>Row</item>
+        <item>Compact</item>
+        <item>Carousel</item>
+        <item>Covers</item>
+    </string-array>
+    <string name="look_search_empty">Search by a setting\'s name, what it does, its value, or an Advanced switch.</string>
+    <string name="look_search_none">Nothing matches. Try another word, or a word of what the setting does.</string>
+    <string name="look_back">Back</string>
+    <string name="look_search_place">%1$s, %2$s</string>
+    <string name="look_theme_subtitle">The background, the colours and the look of every part. Games never change.</string>
+    <string name="look_theme_note">A tap uses the theme at once. Custom opens its own page. Classic is the app’s own look.</string>
+    <string name="look_theme_import">Import a theme from a file</string>
+    <string name="look_glass">Glass</string>
+    <string name="look_glass_unavailable">%1$s has no background for glass to bend.</string>
+    <string name="look_glass_description">Panels of clear glass that bend your theme’s background, a gliding focus ring and soft springs.</string>
+    <string name="look_setup_step">Step %1$s of %2$s</string>
+    <string name="look_setup_games_found">%1$s games found</string>
+    <string name="look_setup_summary">In %1$d game folders and %2$d update and DLC folders. You can change these later in Settings.</string>
+    <string name="setting_frame_rate_cap_title">Frame rate cap</string>
+    <string name="setting_frame_rate_title">Frame rate</string>
+    <string name="setting_frame_rate_cap_help">Sets the highest frame rate a game can use. A lower cap saves battery and keeps the device cooler.</string>
+    <string name="setting_frame_rate_value">%1$d fps</string>
+    <string name="setting_frame_rate_default">Default</string>
+    <string name="setting_frame_rate_own">The game\'s own</string>
+    <string name="setting_frame_rate_description">%1$s, %2$s</string>
+</resources>

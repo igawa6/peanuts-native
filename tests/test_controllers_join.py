@@ -70,7 +70,7 @@ class Source(unittest.TestCase):
         self.assertIn('for (int id : pads) padSetup(id);', game, 'a change on the page reaches a running game when it is back')
         self.assertIn('Native.deviceSetup(id, s.map, s.dzLeft, s.dzRight, s.rangeLeft, s.rangeRight, s.invert())', game)
         self.assertIn('PadSetup.RUMBLE[', (APP / 'main/java/dev/peanuts/app/Rumble.java').read_text(encoding='utf-8'))
-        self.assertIn('"Controllers", true, () -> {', (APP / 'main/java/dev/peanuts/app/InGamePanel.java').read_text(encoding='utf-8'))
+        self.assertIn('new GameMenu.Item("controller", ui(a, R.string.setting_controls_controllers_title), true, () -> {', (APP / 'main/java/dev/peanuts/app/InGamePanel.java').read_text(encoding='utf-8'))
         self.assertIn('dev.peanuts.controllers.ControllersActivity.open(a, ', (APP / 'main/java/dev/peanuts/app/InGamePanel.java').read_text(encoding='utf-8'))
         page = (CTL / 'ControllersActivity.java').read_text(encoding='utf-8')
         self.assertIn('b.setFocusable(false); row.addView(b, spaced(row));', page, "the set-up's buttons are for touch: every controller press is an answer")

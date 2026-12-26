@@ -34,8 +34,8 @@ class FrameGenerationPerGame(unittest.TestCase):
         self.assertIn('Lsfg.choice(this, null, o[w]);', main, "Settings' list keeps the value for every game")
         self.assertIn('Lsfg.optionRows(this, box, status);', main)
         page = read('GameSettings.java')
-        self.assertIn('Lsfg.choice(a, g.titleId, v == null ? null : o[v]);', page, "the game page keeps the game's own, Default removes it")
-        self.assertIn('.value(Lsfg.summary(a, id))', page)
+        self.assertIn('Lsfg.choice(a, g.titleId, v == null ? null : offered[v]);', page, "the game page keeps the game's own, Default removes it")
+        self.assertIn('.value(dev.peanuts.ui.AppText.display(a, Lsfg.summary(a, id)))', page)
 
     def test_reset_forgets_it_and_extra_environment_wins(self):
         keys = read('Prefs.java').split('GAME_SETTINGS')[1].split(';')[0]

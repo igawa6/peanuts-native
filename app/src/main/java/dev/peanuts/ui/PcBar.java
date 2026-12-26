@@ -1,5 +1,8 @@
 package dev.peanuts.ui;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.content.Context;
 import android.text.format.DateUtils;
@@ -100,7 +103,7 @@ final class PcBar {
         strip.setHorizontalScrollBarEnabled(false);
         strip.setClipToPadding(false);
         strip.addView(row, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        TextView title = PUi.section(a, "On your PC");
+        TextView title = PUi.section(a, ui(a, R.string.home_on_your_pc));
         box.addView(title);
         PUi.add(box, strip, 8);
         String[] shown = {null};
@@ -160,15 +163,15 @@ final class PcBar {
         TextView name = PUi.body(a, o.name);
         name.setMaxLines(2);
         PUi.add(card, name, 10);
-        PUi.add(card, PUi.small(a, o.bytes > 0 ? Formatter.formatShortFileSize(a, o.bytes) : o.version != null ? "Version " + o.version : ""), 2);
+        PUi.add(card, PUi.small(a, o.bytes > 0 ? Formatter.formatShortFileSize(a, o.bytes) : o.version != null ? ui(a, R.string.home_version, o.version) : ""), 2);
         if (waits(o, COPY)) {
-            PUi.add(card, PUi.small(a, "The PC is getting it ready"), 10);
+            PUi.add(card, PUi.small(a, ui(a, R.string.home_the_pc_is_getting_it_ready)), 10);
             PUi.add(card, progressLine(a, o.titleId), 8);
             card.setFocusable(true);   // no button now: the controller's focus can still rest on the card
-            card.setContentDescription(o.name + ". The PC is getting it ready");
+            card.setContentDescription(ui(a, R.string.home_the_pc_is_getting_it_ready_2, o.name));
         } else {
-            Button get = PUi.button(a, "Get it", PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> PcWatch.request(a, o.titleId, COPY)));
-            get.setContentDescription("Get " + o.name + " from the PC");
+            Button get = PUi.button(a, ui(a, R.string.home_get_it), PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> PcWatch.request(a, o.titleId, COPY)));
+            get.setContentDescription(ui(a, R.string.home_get_from_the_pc, o.name));
             PUi.add(card, get, 10);
         }
         return card;
@@ -178,7 +181,7 @@ final class PcBar {
     static View updateButton(Activity a, String titleId) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
-        Button b = PUi.button(a, "Get the update from the PC", PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> PcWatch.request(a, titleId, UPDATE)));
+        Button b = PUi.button(a, ui(a, R.string.home_get_the_update_from_the_pc), PUi.Kind.TONAL, Haptics.on(Haptics.Word.CLICK, v -> PcWatch.request(a, titleId, UPDATE)));
         b.setSingleLine(false);   // the game's panel on a wide page is narrow: two lines, not a cut-off label
         b.setMaxLines(2);
         box.addView(b, PUi.fill());
@@ -193,8 +196,8 @@ final class PcBar {
             if (o == null) return;
             boolean asked = waits(o, UPDATE);
             b.setEnabled(!asked);
-            String what = (o.version != null ? "Version " + o.version : "An update") + (o.bytes > 0 ? ", " + Formatter.formatShortFileSize(a, o.bytes) : "");
-            line.setText(asked ? "The PC is getting it ready" : what + " on " + pc.name);
+            String what = (o.version != null ? ui(a, R.string.home_version, o.version) : ui(a, R.string.home_an_update)) + (o.bytes > 0 ? ", " + Formatter.formatShortFileSize(a, o.bytes) : "");
+            line.setText(asked ? ui(a, R.string.home_the_pc_is_getting_it_ready) : ui(a, R.string.home_on, what, pc.name));
             progress(bar, o.progress);
         });
         return box;
@@ -205,8 +208,8 @@ final class PcBar {
         Object[] last = PcWatch.last(c);
         if (last == null) return "No PC has connected yet";
         long at = (Long) last[1];
-        String when = DateUtils.isToday(at) ? "today " + DateUtils.formatDateTime(c, at, DateUtils.FORMAT_SHOW_TIME)
+        String when = DateUtils.isToday(at) ? ui(c, R.string.home_today, DateUtils.formatDateTime(c, at, DateUtils.FORMAT_SHOW_TIME))
                 : DateUtils.formatDateTime(c, at, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME | DateUtils.FORMAT_ABBREV_MONTH);
-        return "Last PC: " + last[0] + ", " + when;
+        return ui(c, R.string.home_last_pc, last[0], when);
     }
 }

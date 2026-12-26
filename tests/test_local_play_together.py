@@ -8,7 +8,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 LOCAL = REPO / 'app/src/main/java/dev/peanuts/local'
@@ -30,7 +35,7 @@ def strings(path):
 
 
 def src(name):
-    return (LOCAL / name).read_text(encoding='utf-8')
+    return with_labels((LOCAL / name).read_text(encoding='utf-8'))
 
 
 def body(text, head, end):

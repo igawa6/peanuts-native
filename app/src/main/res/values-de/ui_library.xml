@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_checking">Überprüfen Sie Ihre erstellten Spiele: %1$d oder %2$d</string>
+    <string name="library_checking_game">%1$s, %2$s</string>
+    <string name="library_not_queued">Nicht in der Warteschlange: %1$s. Öffnen Sie die Spieleseite, um eine fehlende Datei, eine ungetestete Version oder einen neuen Import zu überprüfen.</string>
+    <string name="library_making_game">das Spiel machen</string>
+    <string name="library_installing_companion">Installation des Dual-Screen-Begleiters</string>
+    <string name="library_importing_game">Importieren des Spiels</string>
+    <string name="library_background">. Der Build wird fortgesetzt, wenn Sie die App verlassen.</string>
+    <string name="library_queued">In der Warteschlange</string>
+    <string name="library_queued_position">In der Warteschlange, %1$s</string>
+    <string name="library_position">%1$s von %2$s</string>
+    <string name="library_found">Gefunden %1$s.</string>
+    <string name="library_supported">„Diese App unterstützt %1$s.“</string>
+    <string name="library_cracked_one">%1$s Erdnuss geknackt</string>
+    <string name="library_summary_label">„%1$s:“</string>
+    <string name="library_first_folders">Ordner für %1$s hinzufügen.</string>
+    <string name="library_more_folders">%1$s. So viele Sie möchten.</string>
+    <string name="library_copying_progress">Kopieren der Firmware-ZIP-Datei, %1$s</string>
+    <string name="library_zip_failed">Firmware nicht hinzugefügt: Die ZIP-Datei konnte nicht kopiert werden (%1$s)</string>
+    <string name="library_firmware_failed">Firmware nicht hinzugefügt: %1$s%2$s</string>
+</resources>

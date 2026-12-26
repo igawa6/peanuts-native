@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -40,11 +42,11 @@ final class GpuDriver {
 
     static final class Info {
         final File dir; final String name, version, vendor, library;
-        final String description;   // meta.json's description, where some builds name their Mesa commit (KnownDrivers)
+        final String description;   // PEANUTS: meta.json's description, where some builds name their Mesa commit (KnownDrivers)
         Info(File dir, JSONObject m) {
             this.dir = dir;
             name = m.optString("name", dir.getName()); version = m.optString("driverVersion", ""); vendor = m.optString("vendor", ""); library = m.optString("libraryName", "");
-            description = m.optString("description", "");
+            description = m.optString("description", "");   // PEANUTS
         }
         String label() { return name + (version.isEmpty() ? "" : " (" + version + ")"); }
     }
@@ -104,7 +106,7 @@ final class GpuDriver {
         return "GPU driver: " + i.label() + " (" + i.dir + ")";
     }
 
-    // match the launch driver's overrides before creating a Vulkan device.
+    // PEANUTS begin: match the launch driver's overrides before creating a Vulkan device.
     static boolean launchesSystem(Context c, String titleId) {
         List<String> lines = new ArrayList<>();
         env(c, titleId, lines);
@@ -121,9 +123,9 @@ final class GpuDriver {
             return file.isFile() ? GameActivity.envLines(new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)) : new ArrayList<>();
         } catch (IOException | SecurityException e) { return new ArrayList<>(); }
     }
+    // PEANUTS end
 
-
-    // known bad driver builds (KnownDrivers), marked in the pickers and asked about at a start
+    // PEANUTS begin: known bad driver builds (KnownDrivers), marked in the pickers and asked about at a start
     /** A known bad build on this phone's GPU, null for none: the driver's own driverInfo from a readiness check on it, else its meta.json */
     static KnownDrivers.Bad problem(Context c, Info i) {
         if (i == null) return null;
@@ -135,7 +137,7 @@ final class GpuDriver {
         KnownDrivers.Bad b = problem(c, i);
         return b == null ? null : KnownDrivers.pickerText(b);
     }
-
+    // PEANUTS end
 
     private static JSONObject meta(File f) {
         byte[] b = DriverZip.readMeta(f);
@@ -202,7 +204,7 @@ final class GpuDriver {
      *  thread, also after a failure; may be null). Nothing it throws reaches the app: a failed install is a message and changes no pick. */
     static void installInBackground(Activity a, String what, Job job, Runnable after) {
         Context app = a.getApplicationContext();
-        AlertDialog wait = new dev.peanuts.ui.Sheet(a).setMessage("Installing " + what + "…").setCancelable(false).create();
+        AlertDialog wait = new dev.peanuts.ui.Sheet(a).setMessage(ui(a, R.string.build_installing_2, what)).setCancelable(false).create();
         wait.show();
         new Thread(() -> {
             Info got = null; String fail = null;
@@ -211,7 +213,7 @@ final class GpuDriver {
             final Info i = got; final String f = fail;
             UI.post(() -> {
                 if (!a.isFinishing() && !a.isDestroyed()) { try { wait.dismiss(); } catch (RuntimeException ignored) { /* its window is gone */ } }
-                dev.peanuts.ui.Toasts.makeText(app, f != null ? "GPU driver not installed: " + f : "GPU driver installed and picked: " + i.label(), Toast.LENGTH_LONG).show();
+                dev.peanuts.ui.Toasts.makeText(app, f != null ? ui(a, R.string.build_gpu_driver_not_installed, f) : ui(a, R.string.build_gpu_driver_installed_and_picked, i.label()), Toast.LENGTH_LONG).show();
                 if (after != null) after.run();
             });
         }, "driver-install").start();
@@ -225,7 +227,7 @@ final class GpuDriver {
             Info sel = null;
             for (Info d : installed(a)) if (d.dir.getName().equals(pick)) sel = d;
             select(a, sel);
-            dev.peanuts.ui.Toasts.makeText(a, "GPU driver: " + (sel == null ? "system" : sel.label()), Toast.LENGTH_SHORT).show();
+            dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.build_gpu_driver, (sel == null ? "system" : sel.label())), Toast.LENGTH_SHORT).show();
         };
         if (zip != null) installInBackground(a, new File(zip).getName(), () -> install(a, new File(zip)), doPick);
         else if (doPick != null) doPick.run();
@@ -236,34 +238,33 @@ final class GpuDriver {
         List<Info> inst = installed(a);
         Info sel = selected(a);
         List<String> labels = new ArrayList<>();
-        labels.add("System (the phone's own driver)");
+        labels.add(ui(a, R.string.build_system_the_phones_own_driver));
         int checked = 0;
         for (int k = 0; k < inst.size(); k++) {
-            String bad = problemText(a, inst.get(k));   // a known bad build says so (KnownDrivers)
-            labels.add(inst.get(k).label() + (recommended(inst.get(k)) ? " (recommended)" : "") + (bad != null ? "\n" + bad : ""));   // bad
+            String bad = problemText(a, inst.get(k));   // PEANUTS: a known bad build says so (KnownDrivers)
+            labels.add(inst.get(k).label() + (recommended(inst.get(k)) ? ui(a, R.string.game_recommended_2) : "") + (bad != null ? "\n" + bad : ""));   // PEANUTS: bad
             if (sel != null && inst.get(k).dir.equals(sel.dir)) checked = k + 1;
         }
-        new dev.peanuts.ui.Sheet(a).setTitle("GPU driver (takes effect at the next game start)")
+        new dev.peanuts.ui.Sheet(a).setTitle(ui(a, R.string.build_gpu_driver_takes_effect_at_the))
                 .setSingleChoiceItems(labels.toArray(new String[0]), checked, (d, w) -> { select(a, w == 0 ? null : inst.get(w - 1)); d.dismiss(); })
-                .setPositiveButton("Install…", (d, w) -> installDialog(a, request))
-                .setNeutralButton(sel != null ? "Remove picked…" : "Close", (d, w) -> {
+                .setPositiveButton(ui(a, R.string.build_install_4), (d, w) -> installDialog(a, request))
+                .setNeutralButton(sel != null ? ui(a, R.string.build_remove_picked) : ui(a, R.string.look_close), (d, w) -> {
                     if (sel == null) return;
-                    Ui.confirmDanger(a, "Remove " + sel.label() + "?", "Deleted: this driver's copy inside the app (" + sel.dir + ").\n\nKept: the zip you installed it from, "
-                            + "your games, packs and saves. The game uses the phone's own driver until you pick another.", "Remove driver", () -> {
+                    Ui.confirmDanger(a, ui(a, R.string.home_remove, sel.label()), ui(a, R.string.build_deleted_this_drivers_copy_inside_the, sel.dir), ui(a, R.string.build_remove_driver), () -> {
                         DriverZip.deleteTree(sel.dir); select(a, null);
-                        dev.peanuts.ui.Toasts.makeText(a, "Removed " + sel.label() + "; the system driver is used", Toast.LENGTH_LONG).show();
+                        dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.build_removed_the_system_driver_is_used, sel.label()), Toast.LENGTH_LONG).show();
                     });
                 })
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton(ui(a, R.string.look_cancel), null).show();
     }
 
     private static void installDialog(Activity a, int request) {
         List<File> zips = found(a);   // names only, in the app's own folder
         List<String> labels = new ArrayList<>();
-        for (File f : zips) labels.add(f.getName() + "  (the app's gpu_drivers folder)");
-        labels.add("Pick a zip…");
-        labels.add("Download…");   // DriverFetch: GitHub releases, only on a tap
-        new dev.peanuts.ui.Sheet(a).setTitle("Install a driver zip (with meta.json)")
+        for (File f : zips) labels.add(ui(a, R.string.build_the_apps_gpu_drivers_folder, f.getName()));
+        labels.add(ui(a, R.string.build_pick_a_zip));
+        labels.add(ui(a, R.string.build_download));   // DriverFetch: GitHub releases, only on a tap
+        new dev.peanuts.ui.Sheet(a).setTitle(ui(a, R.string.build_install_a_driver_zip_with_meta))
                 .setItems(labels.toArray(new String[0]), (d, w) -> {
                     if (w == zips.size() + 1) { DriverFetch.dialog(a, request); return; }
                     if (w == zips.size()) {
@@ -273,12 +274,12 @@ final class GpuDriver {
                     }
                     File z = zips.get(w);
                     installInBackground(a, z.getName(), () -> install(a, z), null);
-                }).setNegativeButton("Cancel", null).show();
+                }).setNegativeButton(ui(a, R.string.look_cancel), null).show();
     }
 
     /** The picker's result (MainActivity.onActivityResult) */
     static void picked(Activity a, Uri uri) {
         String last = uri.getLastPathSegment();
-        installInBackground(a, last == null ? "the driver" : last.replaceAll(".*[/:]", ""), () -> install(a, uri), null);
+        installInBackground(a, last == null ? ui(a, R.string.build_the_driver) : last.replaceAll(".*[/:]", ""), () -> install(a, uri), null);
     }
 }

@@ -8,7 +8,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / 'app/src/main/java/dev/peanuts/app'
@@ -35,14 +40,14 @@ class Words(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_service_refuses_a_game_not_included(self):   # the trigger: a remembered job of a game this APK has no profile for ran its steps on Retry
-        src = (ONDEVICE / 'PackService.java').read_text(encoding='utf-8')
+        src = with_labels((ONDEVICE / 'PackService.java').read_text(encoding='utf-8'))
         work = src[src.index('private void work()'):]
         self.assertLess(work.index('Profile.missing(j.titleId(), j.name())'), work.index('dropOtherSplitScans(j)'), 'checked before any step runs')
         self.assertIn('j.fail(PrepareText.notIncluded(missing))', work)
         self.assertNotIn('j.state("failed"', src, 'every failure goes through Job.fail (short text, Details, the offer)')
 
-    def test_missing_shaders_name_the_addon_content(self):   # a game imported without its DLC was told to dump the game again (2026-11-15; no game is known that needs it)
-        src = (ONDEVICE / 'PackService.java').read_text(encoding='utf-8')
+    def test_missing_shaders_name_the_addon_content(self):   # PEANUTS: a game imported without its DLC was told to dump the game again (2026-11-15; no game is known that needs it)
+        src = with_labels((ONDEVICE / 'PackService.java').read_text(encoding='utf-8'))
         m = src[src.index('private String splitMatchesProfile'):src.index('static List<String> splitSkipped')]
         self.assertLess(m.index('Lack lack = lack(j, have);'), m.index('Outputs.delete(split);'), 'the split\'s map is read before it is deleted')
         self.assertIn('if (ShaderLibs.addonCase(lack.missing, lack.absent, lack.addons, lack.versions, j.version())) {', m, 'every missing shader from a file the dump does not have, no add-on content, tables of exactly this version: one possible reason is DLC that was not imported')
@@ -69,7 +74,7 @@ class Wiring(unittest.TestCase):
         self.assertNotIn('addon_missing', state, 'the counts stay through Try anyway, for the finished pack\'s note')
 
     def test_card_offers_only_what_can_work(self):
-        src = (ONDEVICE / 'Ondevice.java').read_text(encoding='utf-8')
+        src = with_labels((ONDEVICE / 'Ondevice.java').read_text(encoding='utf-8'))
         self.assertIn('go.setVisibility(noFix || broken ? View.GONE : View.VISIBLE)', src, 'no Retry that cannot succeed')
         self.assertIn('play.setVisibility(noFix ? View.GONE : View.VISIBLE)', src)
         self.assertIn('PrepareText.FIX_ANYWAY.equals(job.fix())', src, 'Try anyway only where the job can go on with a check relaxed')
@@ -100,26 +105,29 @@ class Wiring(unittest.TestCase):
         self.assertIn(ends, prep, 'the build ends with a code of its own')
         failed = prep[prep.index('if (state.equals("failed")) {'):]
         self.assertLess(failed.index(ends), failed.index('BuildListener.TOOL_STOPPED'), 'before the code whose cards offer Retry')
-        lib = (ui / 'ui/Library.java').read_text(encoding='utf-8')
+        lib = with_labels((ui / 'ui/Library.java').read_text(encoding='utf-8'))
         self.assertRegex(lib, r'case BuildListener\.VERSION_UNPLAYABLE:[^\n]*\n\s*left = PUi\.button\(a, "Open the game page"[^\n]*\n\s*right = null;', 'Home: the game page, no Retry')
         self.assertIn('BuildListener.VERSION_UNPLAYABLE.equals(b.code) ? ""', lib, "Home: no \"Tap Retry\" after the card's own words")
-        self.assertRegex((ui / 'ui/BuildsPage.java').read_text(encoding='utf-8'),
-                         r'case BuildListener\.VERSION_UNPLAYABLE:[^\n]*\n\s*if \(!inArea\) main\.add\(PUi\.button\(a, "Open the game page"[^\n]*\n\s*break;', 'Builds: the game page, no Retry')
+        builds = with_labels((ui / 'ui/BuildsPage.java').read_text(encoding='utf-8'))
+        start = builds.index('case BuildListener.VERSION_UNPLAYABLE:')
+        unplayable = builds[start:builds.index('default:', start)]
+        self.assertRegex(unplayable, r'if \(!inArea\) \{\s*main\.add\(PUi\.button\(a, "Open the game page"[^\n]*GameSheet\.open\(a, t\.titleId\)\)\)\);\s*pageThere = true;\s*\}', 'Builds: the game page marks its own button')
+        self.assertNotRegex(unplayable, r'PUi\.button\(a, "Retry"', 'Builds: this cause cannot be retried')
         self.assertRegex((ui / 'ui/BuildSteps.java').read_text(encoding='utf-8'), r'case BuildListener\.VERSION_UNPLAYABLE: return "Stopped: ', 'its short cause')
 
     def test_broken_app_card(self):   # FIX_UPDATE: no Retry while the install it failed under is there; Check for updates where the app has an updater
-        card = (ONDEVICE / 'Ondevice.java').read_text(encoding='utf-8')
+        card = with_labels((ONDEVICE / 'Ondevice.java').read_text(encoding='utf-8'))
         self.assertIn('boolean broken = failed && !alive && job.brokenApk(Job.installed(a));', card)
         self.assertIn('update.setVisibility(broken && Updater.available(a) ? View.VISIBLE : View.GONE);', card)
         self.assertIn('Updater.checkNow(a)', card)
-        svc = (ONDEVICE / 'PackService.java').read_text(encoding='utf-8')
+        svc = with_labels((ONDEVICE / 'PackService.java').read_text(encoding='utf-8'))
         self.assertIn('if (PrepareText.FIX_UPDATE.equals(j.fix())) j.failApk(Job.installed(this));', svc)
         job = (ONDEVICE / 'Job.java').read_text(encoding='utf-8')
         self.assertIn('o.remove("fail_apk");', job, 'a new state forgets the install it failed under')
         self.assertIn('o.optLong("fail_apk", -1) == installed', job)
 
     def test_try_anyway_relaxes_only_named_checks(self):
-        src = (ONDEVICE / 'PackService.java').read_text(encoding='utf-8')
+        src = with_labels((ONDEVICE / 'PackService.java').read_text(encoding='utf-8'))
         self.assertIn('DumpCheck.check(j.dump(), false, j.tryAnyway())', src)
         self.assertIn('j.tryAnyway() ? null : splitMatchesProfile(j, split)', src)
         self.assertIn('PackEngine.setenv("DMSH_VK_REQUIRE_ALL", j.tryAnyway() ? "0" : "1")', src)

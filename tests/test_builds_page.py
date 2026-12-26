@@ -8,7 +8,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / 'app/src'
@@ -20,7 +25,7 @@ TEST = APP / 'jvmtest/java/dev/peanuts/build/BuildHistoryJvmTest.java'
 
 
 def read(p):
-    return Path(p).read_text(encoding='utf-8')
+    return with_labels(Path(p).read_text(encoding='utf-8'))
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
@@ -91,7 +96,7 @@ class Wiring(unittest.TestCase):
         lib = read(UI / 'Library.java')
         self.assertIn('if (k.building) { k.tap = () -> BuildsPage.open(a, r.id());', lib, 'a cover that builds, waits or stopped: Builds')
         self.assertIn('GameSheet.open(a, t.titleId);', lib, "a game without a build: its page's Build area")
-        self.assertIn('left = PUi.button(a, "Open Builds", PUi.Kind.TONAL', lib, "Home's build card opens Builds")
+        self.assertIn('left = PUi.button(a, AppText.display(a, "Open Builds"), PUi.Kind.TONAL', lib, "Home's build card opens Builds")
         self.assertNotIn('full.add(queueCard(waiting));', lib, "Up next is the Builds page's")
         self.assertIn('i.open = () -> BuildsPage.open(a, titleId);', lib, "the bottom screen's A")
         self.assertIn('keyButton(c, "A", "Open Builds"', read(UI / 'BottomPanel.java'))
@@ -130,7 +135,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('else if (s == n.stage) t.setText(n.stagePercent >= 0 ? n.stagePercent + " %" : "");', page, 'its own percent beside it')
         self.assertIn('GamePagePort.showSettings(a, "Folders")', page, 'the build folder stays in Settings › Library: one place')
         self.assertIn('long wait = BuildQueue.startsIn(BuildPipeline.waitReason(), java.util.Calendar.getInstance());', page, "Up next's time counts the night's wait")
-        self.assertIn('if (wait >= 0) head.addView(PUi.small(a, "All done at about "', page, 'no time while the queue waits for the charger')
+        self.assertIn('if (wait >= 0) head.addView(PUi.small(a, ui(a, R.string.build_all_done_at_about', page, 'no time while the queue waits for the charger')
 
     def test_pause_says_what_it_does(self):
         # Pause stops the running step at once (BuildService's ACTION_PAUSE: Prepare.cancel, the packer's job paused) and holds the queue; the toast said

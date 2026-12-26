@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_checking">Comprobando tus juegos creados: %1$d de %2$d</string>
+    <string name="library_checking_game">%1$s, %2$s</string>
+    <string name="library_not_queued">No en cola: %1$s. Abre la página del juego para comprobar un archivo faltante, una versión no probada o una nueva importación.</string>
+    <string name="library_making_game">haciendo el juego</string>
+    <string name="library_installing_companion">instalación del complemento de pantalla dual</string>
+    <string name="library_importing_game">importando el juego</string>
+    <string name="library_background">. La compilación continúa si sales de la aplicación.</string>
+    <string name="library_queued">En cola</string>
+    <string name="library_queued_position">En cola, %1$s</string>
+    <string name="library_position">%1$s de %2$s</string>
+    <string name="library_found">Se encontró %1$s.</string>
+    <string name="library_supported">"Esta aplicación es compatible con %1$s."</string>
+    <string name="library_cracked_one">%1$s maní partido</string>
+    <string name="library_summary_label">"%1$s: "</string>
+    <string name="library_first_folders">Agregar carpetas para %1$s.</string>
+    <string name="library_more_folders">%1$s. Tantos como quieras.</string>
+    <string name="library_copying_progress">Copiando el zip del firmware, %1$s</string>
+    <string name="library_zip_failed">Firmware no agregado: no se pudo copiar el zip (%1$s)</string>
+    <string name="library_firmware_failed">Firmware no agregado: %1$s%2$s</string>
+</resources>

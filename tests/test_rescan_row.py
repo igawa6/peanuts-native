@@ -1,15 +1,20 @@
 """Settings › Library › Rescan, against the sources: the row says that the folders are being read and then what the scan found, where a toast
 used to say "Looking in the folders again" and go."""
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 UI = Path(__file__).resolve().parents[1] / 'app/src/main/java/dev/peanuts/ui'
 
 
 class RescanRow(unittest.TestCase):
     def setUp(self):
-        self.settings = (UI / 'LibrarySettings.java').read_text(encoding='utf-8')
-        self.library = (UI / 'Library.java').read_text(encoding='utf-8')
+        self.settings = with_labels((UI / 'LibrarySettings.java').read_text(encoding='utf-8'))
+        self.library = with_labels((UI / 'Library.java').read_text(encoding='utf-8'))
 
     def test_the_row_follows_the_scan(self):
         self.assertIn('v -> { rescanAsked = true; Library.rescan(a); scanned(); }', self.settings)

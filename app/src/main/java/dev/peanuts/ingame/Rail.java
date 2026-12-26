@@ -1,5 +1,8 @@
 package dev.peanuts.ingame;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -78,7 +81,7 @@ public final class Rail {
         column.setOrientation(LinearLayout.VERTICAL);
         column.setPadding(0, Look.dp(c, game != null ? 14 : 8), 0, Look.dp(c, 8));
         if (game != null) {
-            gameItem = item("game", "Game");
+            gameItem = item("game", ui(c, R.string.label_game));
             gameItem.setOnClickListener(v -> game());
             column.addView(gameItem, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, itemHeight()));
             View sep = new View(c);
@@ -126,7 +129,7 @@ public final class Rail {
         b.setFocusable(true);
         b.setClickable(true);
         b.setDefaultFocusHighlightEnabled(false);   // the panel's yellow frame alone shows the focus (no grey veil over the button)
-        b.setContentDescription("Back");
+        b.setContentDescription(ui(c, R.string.look_back));
         b.setOnClickListener(v -> back.run());
         head.addView(b, new LinearLayout.LayoutParams(Look.dp(c, 36), Look.dp(c, 32)));
         title = new TextView(c);
@@ -309,7 +312,7 @@ public final class Rail {
         buttons();
         gameRows.scrollTo(0, 0);
         head.setVisibility(View.GONE);   // Game's own header (the cover, the name) is the top, as in the game menu: its first row goes back to the game
-        title.setText("Game");
+        title.setText(ui(c, R.string.label_game));
         paintIcons();
         if (!focused()) focusable(false);
         moveBlock(gameItem, placed);
@@ -365,7 +368,7 @@ public final class Rail {
             int h = itemHeight();
             for (int i = 0; i < names.length; i++) {
                 int k = i;
-                View item = item(iconOf(names[i]), titleOf(names[i]) + " tab, " + (i + 1) + " of " + names.length);
+                View item = item(iconOf(names[i]), ui(c, R.string.screens_tab_of, dev.peanuts.ui.AppText.display(c, titleOf(names[i])), (i + 1), names.length));
                 item.setOnClickListener(v -> { if (this.show != null && (k != selected || onGame)) pick(k); });
                 items.add(item);
                 if (i == names.length - 1) {   // the menu's own settings, at the bottom of the rail
@@ -397,7 +400,7 @@ public final class Rail {
         paintIcons();
         for (int i = 0; i < items.size(); i++) items.get(i).setSelected(i == tab);
         if (!focused()) focusable(false);
-        title.setText(titleOf(tab >= 0 && tab < names.length ? names[tab] : ""));
+        title.setText(dev.peanuts.ui.AppText.display(c, titleOf(tab >= 0 && tab < names.length ? names[tab] : "")));
         if (tab >= 0 && tab < items.size()) moveBlock(items.get(tab), placed);
     }
 

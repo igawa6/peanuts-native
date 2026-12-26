@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_choice_description">%1$s, %2$s</string>
+    <string name="setting_system">Sistema</string>
+    <string name="setting_off">Desativado</string>
+    <string name="setting_haptics_title">Tátil</string>
+    <string name="setting_haptics_help">Escolha se o aplicativo segue a configuração de feedback de toque do Android ou desativa as vibrações.</string>
+    <string name="setting_haptics_system">Seguindo as configurações de feedback de toque do Android. Toque para desligar as vibrações no aplicativo.</string>
+    <string name="setting_haptics_off">Desativado. Toque para seguir novamente a configuração de feedback de toque do sistema.</string>
+    <string name="setting_motion_title">Movimento</string>
+    <string name="setting_motion_help">Siga a configuração de animação do Android ou mantenha apenas fades e animações de progresso.</string>
+    <string name="setting_motion_system">Seguindo as configurações de animação do Android. Toque para reduzir o movimento.</string>
+    <string name="setting_motion_reduced">Movimento reduzido. Apenas fades e animações de progresso permanecem. Toque para seguir a configuração do sistema novamente.</string>
+    <string name="setting_sounds_title">Sons</string>
+    <string name="setting_sounds_help">Reproduza sons suaves enquanto navega, faz escolhas e inicia jogos. O modo silencioso e a configuração de som de toque do Android ainda se aplicam.</string>
+    <string name="setting_sounds_off">Desativado. Toque para ativar sons nos menus do aplicativo e do jogo.</string>
+    <string name="setting_sounds_on">Ativado. Você ouve sons suaves, a menos que o telefone esteja silencioso ou os sons de toque do Android estejam desligados.</string>
+    <string name="setting_mix_audio_title">Jogue com o som de outros aplicativos</string>
+    <string name="setting_mix_audio_help">Mantenha músicas e vídeos reproduzidos junto com o jogo, incluindo vídeo picture-in-picture. As chamadas ainda interrompem o áudio do jogo. As alterações serão aplicadas na próxima vez que você iniciar um jogo.</string>
+    <string name="setting_mix_audio_on">Ativado. Uma música ou um vídeo continua tocando junto com o jogo.</string>
+    <string name="setting_mix_audio_off">Desativado. Iniciar um jogo pausa uma música ou um vídeo.</string>
+</resources>

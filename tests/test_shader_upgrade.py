@@ -10,6 +10,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
+
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / 'app/src'
 UP = APP / 'main/java/dev/peanuts/build/ShaderUpgrade.java'
@@ -22,7 +26,7 @@ TOOL = REPO / 'packer/vk_android_upgrade.py'
 TEST = APP / 'jvmtest/java/dev/peanuts/build/ShaderUpgradeJvmTest.java'
 
 
-def read(p): return p.read_text(encoding='utf-8')
+def read(p): return with_labels(p.read_text(encoding='utf-8'))
 
 
 def java_string(src, name):

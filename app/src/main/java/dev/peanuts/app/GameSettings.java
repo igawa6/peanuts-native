@@ -218,7 +218,7 @@ final class GameSettings {
             picture.add(new Ui.Setting(a, "🔳", "Aspect ratio", v -> aspect(a, g, again)).value(aspectLabel(a, id)).chevron(a));
 
         // ---- Speed ----
-        Ui.Setting cap = speed.add(track(recRows, Recommend.FPS_CAP, new Ui.Setting(a, "⏱️", "Frame rate cap", v -> cap(a, g, again)).value(capLabel(a, id)).chevron(a)));
+        Ui.Setting cap = speed.add(track(recRows, Recommend.FPS_CAP, new Ui.Setting(a, "⏱️", dev.peanuts.ui.SettingsText.capTitle(a), v -> cap(a, g, again)).value(capLabel(a, id)).chevron(a)));
         if (Prefs.limited(id) && Prefs.presentOnly(id)) { cap.badge("Experimental"); speed.info += " " + Prefs.PRESENT_ONLY_NOTE; }
         if (Prefs.limited(id) && Prefs.fpsVariant(id)) speed.info += " " + Prefs.FPS_VARIANT_NOTE;   // the cap starts another version of the game (Profile.fpsVariant)
         if (Prefs.steps(id)) {   // a framework of whole steps a frame (fps_steps): Hold 60 fps keeps one step at the cap of 60. The in-game panel changes it live
@@ -352,6 +352,7 @@ final class GameSettings {
         View reset = recLine != null ? null : Ui.button(a, "Reset to defaults", Ui.Kind.SOFT, v -> new dev.peanuts.ui.Sheet(a).setTitle("Reset to defaults \u00b7 " + g.name)
                 .setMessage("The game will follow global settings. Extra environment lines are kept.")
                 .setPositiveButton("Reset", (x, w) -> { Prefs.resetGame(a, id); again.run(); }).setNegativeButton("Cancel", null).show());
+        if (reset != null) reset.setId(R.id.game_reset);
         if (wide) rail(a, content, all, reset, again);
         else column(a, content, all, reset);
         refresh[0].run();   // the tags, the Recommended: lines and the choice's changed line
@@ -518,7 +519,7 @@ final class GameSettings {
         int v = Prefs.fpsCap(a, id);
         Profile p = Profile.of(id);
         if (v < 0 && p != null && p.fpsTarget > 0) return p.fpsTarget + " fps";   // the profile's own target, which the game starts at (fps cap audit B3)
-        return MainActivity.capLabel(v);
+        return dev.peanuts.ui.SettingsText.capLabel(a, v);
     }
 
     /** Registers a row of a recommended setting: refresh gives it its tag and its "Recommended: …" line */
@@ -674,7 +675,7 @@ final class GameSettings {
         d[0] = Ui.sheet(a, "3D scene · " + g.name, box).setNegativeButton("Cancel", null).show();
     }
 
-    static String phoneTag() { return java.util.Locale.getDefault().toLanguageTag(); }
+    static String phoneTag() { return dev.peanuts.ui.AppLanguage.phoneTag(PathUtil.app); }
 
     // per-game language defaults to global console language
     /** Game language (DM_LANG, GameLanguage): the global console language first (the default), then the console's languages; a game without the one picked uses one it has */

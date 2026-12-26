@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="look_settings">設定</string>
+    <string name="look_app">アプリ</string>
+    <string name="look_group">外観</string>
+    <string name="label_for_your_games">ゲーム関連</string>
+    <string name="label_companions">コンパニオン</string>
+    <string name="look_home">ホームの表示</string>
+    <string name="look_theme">テーマ</string>
+    <string name="look_cancel">キャンセル</string>
+    <string name="look_close">閉じる</string>
+    <string name="look_search">設定を検索</string>
+    <string name="look_search_hint">すべての設定を検索</string>
+    <string name="look_app_line">外観、操作時のフィードバック、ポップアップ、ゲーム内パネル、更新を設定します。</string>
+    <string name="look_app_brief">外観、フィードバック、更新</string>
+    <string name="look_app_summary">ホームの表示、テーマ、アプリの言語、振動、アニメーション、効果音、ポップアップ、ゲーム内パネル、更新、シンプル表示、他のアプリの音声</string>
+    <string name="look_home_short">ホーム</string>
+    <string name="look_home_help">ホームでのゲームの並べ方を選びます。ホームの表示ボタンを長押ししても変更できます。</string>
+    <string name="look_theme_help">両方の画面の背景と配色を変えます。ゲームの映像は変わりません。</string>
+    <string name="ui_language_name">日本語</string>
+    <string name="ui_language_title">アプリの言語</string>
+    <string name="ui_language_picker">アプリの言語 / App language</string>
+    <string name="ui_language_system">システムの設定に従う</string>
+    <string name="ui_language_hint">アプリの表示言語を変更します。ゲームの言語は変わりません。</string>
+    <string name="ui_language_busy">ゲーム終了後またはビルド完了後に言語を変更してください。</string>
+    <string name="ui_language_value">%1$s · %2$s</string>
+    <string name="look_theme_in_use">%1$s、使用中</string>
+    <string-array name="look_theme_classic">
+        <item>クラシック</item>
+        <item>両画面にピーナッツがゆっくり漂います。配色はシステムのダークモードに連動します。</item>
+    </string-array>
+    <string-array name="look_theme_black">
+        <item>ブラック</item>
+        <item>アニメーションのない黒一色の背景です。</item>
+    </string-array>
+    <string-array name="look_theme_aurora">
+        <item>オーロラ</item>
+        <item>両画面にオーロラがゆっくり流れます。</item>
+    </string-array>
+    <string-array name="look_theme_contours">
+        <item>等高線</item>
+        <item>地図の等高線を描いた静止画です。</item>
+    </string-array>
+    <string-array name="look_theme_horizon">
+        <item>地平線</item>
+        <item>青空と山々の間を星がゆっくり移動します。</item>
+    </string-array>
+    <string-array name="look_theme_paper">
+        <item>ペーパー</item>
+        <item>昼夜を問わず明るい背景を使います。</item>
+    </string-array>
+    <string-array name="look_theme_mono">
+        <item>モノクロ</item>
+        <item>白から黒までの無彩色で、アニメーションはありません。</item>
+    </string-array>
+    <string-array name="look_theme_frost">
+        <item>すりガラス</item>
+        <item>すりガラスの奥で柔らかな光と影がゆっくり動きます。</item>
+    </string-array>
+    <string-array name="look_theme_iridescent">
+        <item>玉虫色</item>
+        <item>シャボン玉の表面のように色がゆっくり変化します。</item>
+    </string-array>
+    <string-array name="look_theme_glass">
+        <item>レンズ</item>
+        <item>透明なガラスパネルが背景の光を屈折させます。</item>
+    </string-array>
+    <string-array name="look_theme_gameart">
+        <item>ゲームアート</item>
+        <item>選択中のゲームの画像を少しぼかして両画面に表示します。</item>
+    </string-array>
+    <string-array name="look_theme_custom">
+        <item>カスタム</item>
+        <item>好きな画像、背景色、アクセントカラーを使えます。</item>
+    </string-array>
+    <string-array name="look_theme_winter">
+        <item>冬</item>
+        <item>2026年冬限定。両画面に雪が静かに降ります。</item>
+    </string-array>
+    <string-array name="look_home_options">
+        <item>グリッド</item>
+        <item>1列</item>
+        <item>コンパクト</item>
+        <item>カルーセル</item>
+        <item>パッケージ</item>
+    </string-array>
+    <string name="look_search_empty">設定名、機能の説明、現在の値、または詳細設定のキーワードを入力してください。</string>
+    <string name="look_search_none">一致する設定がありません。別の言葉や機能の説明で検索してください。</string>
+    <string name="look_back">戻る</string>
+    <string name="look_search_place">%1$s · %2$s</string>
+    <string name="look_theme_subtitle">アプリの配色を変更します。ゲームの映像には影響しません。</string>
+    <string name="look_theme_note">タップしてテーマを適用します。「カスタム」で個別に設定できます。初期設定は「クラシック」です。</string>
+    <string name="look_theme_import">ファイルからテーマを読み込む</string>
+    <string name="look_glass">ガラス効果</string>
+    <string name="look_glass_unavailable">「%1$s」には屈折させる背景がありません。</string>
+    <string name="look_glass_description">透明パネルで背景を屈折させ、フォーカス枠の移動と軽い跳ね返りのアニメーションを有効にします。</string>
+    <string name="look_setup_step">ステップ %1$s / %2$s</string>
+    <string name="look_setup_games_found">ゲームが%1$s本見つかりました</string>
+    <string name="look_setup_summary">ゲームフォルダーを%1$d個、更新データとDLCのフォルダーを%2$d個設定しました。後から設定で変更できます。</string>
+    <string name="setting_frame_rate_cap_title">フレームレート上限</string>
+    <string name="setting_frame_rate_title">フレームレート</string>
+    <string name="setting_frame_rate_cap_help">ゲームの最大フレームレートを制限します。上限を下げると電力消費と発熱を抑えられます。</string>
+    <string name="setting_frame_rate_value">%1$d fps</string>
+    <string name="setting_frame_rate_default">デフォルト</string>
+    <string name="setting_frame_rate_own">ゲームの設定を使用</string>
+    <string name="setting_frame_rate_description">%1$s、%2$s</string>
+</resources>

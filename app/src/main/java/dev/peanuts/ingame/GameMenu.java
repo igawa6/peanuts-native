@@ -1,5 +1,8 @@
 package dev.peanuts.ingame;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Outline;
@@ -93,7 +96,7 @@ public final class GameMenu extends FrameLayout {
         scrim = new View(c);
         scrim.setBackgroundColor(Look.SCRIM);
         scrim.setOnClickListener(v -> close(null));
-        scrim.setContentDescription("Back to the game");
+        scrim.setContentDescription(ui(c, R.string.screens_back_to_the_game));
         addView(scrim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         sheet = new LinearLayout(c);
@@ -271,16 +274,16 @@ public final class GameMenu extends FrameLayout {
         ask.setOrientation(LinearLayout.VERTICAL);
         ask.setPadding(Look.dp(c, 8), Look.dp(c, 4), Look.dp(c, 8), Look.dp(c, 2));
         TextView q = label(c, 15, Look.TEXT, Typeface.BOLD);
-        q.setText("Stop the game?");
+        q.setText(ui(GameMenu.this.getContext(), R.string.screens_stop_the_game));
         ask.addView(q);
         TextView w = label(c, 13, Look.QUIET, Typeface.NORMAL);
-        w.setText("Unsaved progress is lost. The log stays for Share log.");
+        w.setText(ui(GameMenu.this.getContext(), R.string.screens_unsaved_progress_is_lost_the_log));
         w.setPadding(0, Look.dp(c, 4), 0, Look.dp(c, 8));
         ask.addView(w);
         LinearLayout b = new LinearLayout(c);
         b.setOrientation(LinearLayout.HORIZONTAL);
-        keep = button(c, "Keep playing", v -> { pad = false; cancelStop(); });
-        stopNow = button(c, "Stop", v -> { pad = false; if (stop.run != null) stop.run.run(); });
+        keep = button(c, ui(GameMenu.this.getContext(), R.string.screens_keep_playing), v -> { pad = false; cancelStop(); });
+        stopNow = button(c, ui(GameMenu.this.getContext(), R.string.label_stop), v -> { pad = false; if (stop.run != null) stop.run.run(); });
         stopNow.setTextColor(Look.BAD);
         LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(0, rowPx, 1);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, rowPx, 1);
@@ -452,8 +455,8 @@ public final class GameMenu extends FrameLayout {
         long t = startedAt.getAsLong();
         if (t <= 0) return "";
         long min = (android.os.SystemClock.elapsedRealtime() - t) / 60000;
-        if (min < 1) return "Just started";
-        if (min < 60) return "Playing for " + min + " min";
-        return "Playing for " + (min / 60) + " h" + (min % 60 > 0 ? " " + (min % 60) + " min" : "");
+        if (min < 1) return ui(GameMenu.this.getContext(), R.string.screens_just_started);
+        if (min < 60) return ui(GameMenu.this.getContext(), R.string.screens_playing_for_min, min);
+        return ui(GameMenu.this.getContext(), R.string.screens_playing_for_h, (min / 60), (min % 60 > 0 ? ui(GameMenu.this.getContext(), R.string.screens_min, (min % 60)) : ""));
     }
 }

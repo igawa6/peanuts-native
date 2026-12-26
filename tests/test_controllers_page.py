@@ -7,7 +7,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / 'app/src'
@@ -18,7 +23,7 @@ PAGE = CTL / 'ControllersActivity.java'
 
 class Source(unittest.TestCase):
     def test_settings_has_one_way_in(self):
-        main = (NX / 'MainActivity.java').read_text(encoding='utf-8')
+        main = with_labels((NX / 'MainActivity.java').read_text(encoding='utf-8'))
         self.assertIn('"Controllers", v -> dev.peanuts.controllers.ControllersActivity.open(this)', main)
         self.assertIn('ControllersActivity.summary(this)', main, 'the row says who is connected')
         self.assertNotIn('"Button mapping"', main, 'each controller has its own buttons on the page')
@@ -28,17 +33,17 @@ class Source(unittest.TestCase):
         self.assertNotIn('Button mapping', controls)
         self.assertNotIn('"Rumble"', controls)
         self.assertIn('new Group("Controllers", r("Controllers", "controller"))', controls)
-        self.assertIn('ControllersActivity.open(a, a instanceof GameActivity ? ((GameActivity) a).playerDevices() : null, game(a) == null ? null : game(a).titleId)', (NX / 'InGamePanel.java').read_text(encoding='utf-8'),
+        self.assertIn('ControllersActivity.open(a, a instanceof GameActivity ? ((GameActivity) a).playerDevices() : null, game(a) == null ? null : game(a).titleId)', with_labels((NX / 'InGamePanel.java').read_text(encoding='utf-8')),
                       "over a game the tabs are the game's players")
-        panel = (NX / 'InGamePanel.java').read_text(encoding='utf-8')
+        panel = with_labels((NX / 'InGamePanel.java').read_text(encoding='utf-8'))
         self.assertIn('if (dev.peanuts.local.LocalStart.active()) { controllersRow.value("Not in a local room", false); return; }', panel,
                       'in a local room the page would stop this device while the others play on')
         self.assertIn('((GameActivity) a).controllersOpened();', panel, 'the menu closes first, and the return from the page does not pause the game')
-        game = (NX / 'GameActivity.java').read_text(encoding='utf-8')
+        game = with_labels((NX / 'GameActivity.java').read_text(encoding='utf-8'))
         self.assertIn('if (stopped && !paused && !fromControllers && Prefs.pauseOnReturn(', game)
         self.assertIn('android.os.SystemClock.elapsedRealtime() - ctlAt < CONTROLLERS_NO_PAUSE_MS && dev.peanuts.controllers.PadPrefs.pageLeftAt(this) < ctlAt', game,
                       'not after the page went to the background, nor long after it opened')
-        self.assertIn('if (!isFinishing() && !isChangingConfigurations()) PadPrefs.pageLeft(this);', PAGE.read_text(encoding='utf-8'),
+        self.assertIn('if (!isFinishing() && !isChangingConfigurations()) PadPrefs.pageLeft(this);', with_labels(PAGE.read_text(encoding='utf-8')),
                       'the page says when it went to the background (the game runs in another process)')
         prefs = (CTL / 'PadPrefs.java').read_text(encoding='utf-8')
         self.assertIn('&& (by == null || by.equals(own))) s = p.getString(what + sent, null);', prefs,
@@ -69,7 +74,7 @@ class Source(unittest.TestCase):
         self.assertIn('int[] cb = keys.apply(e.getDeviceId());', tab)
 
     def test_page(self):
-        src = PAGE.read_text(encoding='utf-8')
+        src = with_labels(PAGE.read_text(encoding='utf-8'))
         self.assertIn('bottom = new Bottom(this, inline);', src, "the Thor's bottom screen shows the controller live")
         self.assertIn('return true;   // this controller\'s stick is being tried', src, 'its stick does not walk the page')
         self.assertIn('hatNav(e);', src, 'its D-pad sent as a hat still moves the focus')
@@ -80,7 +85,7 @@ class Source(unittest.TestCase):
         self.assertIn('at >= settleUntil && now - at < HELD_MS', src, 'a press held, repeated or begun before the step is no answer')
         self.assertIn('SETTLE_MS = 700', src)
         self.assertIn('"Button mapping for every game"', src, "the mapping every game starts from stays visible and can be reset")
-        self.assertIn('static void forDefault(Activity a, Runnable done)', (NX / 'PadMapUi.java').read_text(encoding='utf-8'))
+        self.assertIn('static void forDefault(Activity a, Runnable done)', with_labels((NX / 'PadMapUi.java').read_text(encoding='utf-8')))
         self.assertIn('static void padMapReset(Context c)', (NX / 'Prefs.java').read_text(encoding='utf-8'))
         self.assertIn('.tilt(shoulders ? SHOULDER_STEPS_TILT : PadView.PAGE_TILT)', src, 'the shoulder steps tip the drawing until the shoulders show')
         self.assertIn('wizardKey = d.getDescriptor();', src, 'the set-up follows its controller, and waits while it is away')
@@ -92,7 +97,7 @@ class Source(unittest.TestCase):
         self.assertRegex(man, r'ControllersActivity"[^>]*configChanges="[^"]*keyboard\|keyboardHidden\|navigation', 'a controller that connects keeps the set-up')
 
     def test_test_every_button(self):
-        src = PAGE.read_text(encoding='utf-8')
+        src = with_labels(PAGE.read_text(encoding='utf-8'))
         self.assertIn('case TEST: renderTest(); break;', src)
         self.assertIn('"Test every button", "Every press only lights up, also B, L and R"', src, 'a row on the page leads to it')
         self.assertIn('if (mode == TEST) {   // every press of the shown controller only lights up', src)

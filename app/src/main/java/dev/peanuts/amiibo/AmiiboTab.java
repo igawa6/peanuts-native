@@ -1,5 +1,8 @@
 package dev.peanuts.amiibo;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.graphics.Outline;
 import android.graphics.Typeface;
@@ -78,7 +81,7 @@ public final class AmiiboTab {
 
         EditText search = new EditText(a);
         search.setSingleLine(true);
-        search.setHint("Search all amiibo");
+        search.setHint(ui(a, R.string.extras_search_all_amiibo));
         search.setText(query);
         search.setTextSize(15);
         search.setTextColor(Look.TEXT);
@@ -113,9 +116,9 @@ public final class AmiiboTab {
         list.setOrientation(LinearLayout.VERTICAL);
         box.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        box.addView(head(a, "When a game looks for an amiibo"));
+        box.addView(head(a, ui(a, R.string.extras_when_a_game_looks_for_an)));
         RadioGroup when = new RadioGroup(a);
-        String[] words = {"Suggest one of mine", "Only light up this tab", "Place my last one at once"};
+        String[] words = {ui(a, R.string.extras_suggest_one_of_mine), ui(a, R.string.extras_only_light_up_this_tab), ui(a, R.string.extras_place_my_last_one_at_once)};
         int now = PeanutsPrefs.amiiboWhen(a);
         for (int i = 0; i < words.length; i++) {
             RadioButton r = new RadioButton(a);
@@ -129,7 +132,7 @@ public final class AmiiboTab {
             if (i == now) when.check(r.getId());
         }
         box.addView(when);
-        TextView note = note(a, "Suggest shows a small card over the game after it has looked for a moment. The game keeps looking until you place one or it stops.");
+        TextView note = note(a, ui(a, R.string.extras_suggest_shows_a_small_card_over));
         box.addView(note);
         host.style(when);
         host.style(note);
@@ -161,11 +164,11 @@ public final class AmiiboTab {
         AmiiboStore.Own o = key.isEmpty() ? null : AmiiboStore.find(a.getFilesDir(), key);
         String title, line;
         boolean lit = st.searching();
-        if (lit) { title = "The game is looking for an amiibo"; line = "Pick one to place it"; }
-        else if (o != null && st.onStand()) { title = db.get(o.id).title() + " is on the stand"; line = "The game is reading it"; }
-        else if (o != null) { title = db.get(o.id).title() + " is ready"; line = "The game gets it the next time it looks"; }
-        else if (!st.lib) { title = "The game has not asked for an amiibo yet"; line = "Pick one to have it ready"; }
-        else { title = "Pick one to have it ready"; line = "The game gets it the next time it looks"; }
+        if (lit) { title = ui(a, R.string.extras_the_game_is_looking_for_an); line = ui(a, R.string.extras_pick_one_to_place_it); }
+        else if (o != null && st.onStand()) { title = ui(a, R.string.extras_is_on_the_stand, db.get(o.id).title()); line = ui(a, R.string.extras_the_game_is_reading_it); }
+        else if (o != null) { title = ui(a, R.string.extras_is_ready, db.get(o.id).title()); line = ui(a, R.string.extras_the_game_gets_it_the_next); }
+        else if (!st.lib) { title = ui(a, R.string.extras_the_game_has_not_asked_for); line = ui(a, R.string.extras_pick_one_to_have_it_ready); }
+        else { title = ui(a, R.string.extras_pick_one_to_have_it_ready); line = ui(a, R.string.extras_the_game_gets_it_the_next); }
         s.setBackground(Look.round(lit ? 0xFF2E2717 : Look.ROW, Look.dp(a, 14)));
         View pic;
         if (o != null && !lit) pic = tile(a, o.id, 40, false);
@@ -188,7 +191,7 @@ public final class AmiiboTab {
         col.addView(text(a, line, 12.5f, Look.QUIET, false));
         boolean any = st.onStand() || !st.ready.isEmpty();
         Runnable run = any ? () -> { AmiiboWatch.takeOff(); s.postDelayed(() -> status(a, s, host), 200); } : null;
-        host.action("X", any ? "Take off" : null, run);
+        host.action("X", any ? ui(a, R.string.extras_take_off) : null, run);
         takeOff = run;
         takeOffOn = new java.lang.ref.WeakReference<>(s);
     }
@@ -206,25 +209,25 @@ public final class AmiiboTab {
             List<Object> found = new ArrayList<>();
             for (AmiiboStore.Own o : all) if (AmiiboPage.matches(db, db.get(o.id), q)) found.add(o);
             for (AmiiboDb.Amiibo x : db.all()) if (AmiiboPage.matches(db, x, q)) found.add(x);
-            list.addView(head(a, found.isEmpty() ? "No amiibo found" : found.size() == 1 ? "1 amiibo" : found.size() + " amiibo"));
+            list.addView(head(a, found.isEmpty() ? ui(a, R.string.extras_no_amiibo_found) : found.size() == 1 ? ui(a, R.string.extras_1_amiibo) : ui(a, R.string.extras_amiibo, found.size())));
             grid(a, list, found.subList(0, Math.min(found.size(), 48)), db);
             return;
         }
         List<AmiiboStore.Own> mine = AmiiboStore.forGame(all, titleId, fits);
-        list.addView(head(a, "Yours"));
-        if (mine.isEmpty()) list.addView(note(a, all.isEmpty() ? "None yet. Pick one below: it becomes yours, with its data for each game." : "None of yours fits this game. Pick one below or search."));
+        list.addView(head(a, ui(a, R.string.extras_yours_2)));
+        if (mine.isEmpty()) list.addView(note(a, all.isEmpty() ? ui(a, R.string.extras_none_yet_pick_one_below_it) : ui(a, R.string.extras_none_of_yours_fits_this_game)));
         else grid(a, list, new ArrayList<>(mine), db);
         Set<String> own = new HashSet<>();
         for (AmiiboStore.Own o : mine) own.add(o.id);
         List<Object> rest = new ArrayList<>();
         for (AmiiboDb.Amiibo x : fit) if (!own.contains(x.id)) rest.add(x);
-        if (!rest.isEmpty()) { list.addView(head(a, "Fit this game")); grid(a, list, rest, db); }
+        if (!rest.isEmpty()) { list.addView(head(a, ui(a, R.string.extras_fit_this_game))); grid(a, list, rest, db); }
         else if (fit.isEmpty()) {   // a game AmiiboAPI does not list: every amiibo, the search narrows it
-            list.addView(head(a, "All amiibo"));
+            list.addView(head(a, ui(a, R.string.extras_all_amiibo)));
             List<Object> l = new ArrayList<>();
             for (AmiiboDb.Amiibo x : db.all()) { l.add(x); if (l.size() == 24) break; }
             grid(a, list, l, db);
-            list.addView(note(a, "Search for the one you want."));
+            list.addView(note(a, ui(a, R.string.extras_search_for_the_one_you_want)));
         }
         host.style(list);
     }
@@ -248,7 +251,7 @@ public final class AmiiboTab {
             FrameLayout t = tile(a, x.id, 0, true);
             t.setFocusable(true);
             t.setClickable(true);
-            t.setContentDescription(x.title() + (o != null ? ", yours" : ""));
+            t.setContentDescription(x.title() + (o != null ? ui(a, R.string.extras_yours) : ""));
             t.setOnClickListener(v -> pick(a, o, x));
             cell.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             TextView n = text(a, x.title(), 11.5f, Look.QUIET, false);
@@ -274,7 +277,7 @@ public final class AmiiboTab {
         if (own == null) return;
         dev.peanuts.ui.MenuFeel.select(a.getWindow().getDecorView().findFocus());
         if (AmiiboWatch.status().searching()) AmiiboWatch.place(own);
-        else if (!AmiiboWatch.placeAhead(own)) android.widget.Toast.makeText(a, "This game's build has no amiibo stand yet.", android.widget.Toast.LENGTH_LONG).show();
+        else if (!AmiiboWatch.placeAhead(own)) android.widget.Toast.makeText(a, ui(a, R.string.extras_this_games_build_has_no_amiibo), android.widget.Toast.LENGTH_LONG).show();
     }
 
     // ---- views in the panel's look ----

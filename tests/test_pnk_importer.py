@@ -1406,7 +1406,7 @@ class PnkImporterTests(unittest.TestCase):
     def test_a_changed_kit_is_said_everywhere_a_build_is(self):
         """A pack built with another .pnk kit (PnkStore.changedSince) needs a build, and every place that says a game is built says so instead"""
         gs = GAME_SHEET_JAVA.read_text(encoding="utf-8")
-        self.assertIn('PnkStore.changedSince(a, titleId, title.packDir) ? "Build needed" : "Built"', gs)   # the Build tile
+        self.assertIn('PnkStore.changedSince(a, titleId, title.packDir) ? AppText.display(a, "Build needed") : ui(a, R.string.game_built)', gs)   # the Build tile, localized
         self.assertIn("if (kitChanged) warning = dev.peanuts.build.PnkStore.KIT_CHANGED;", gs)    # the Rebuild card
         lib = (ROOT / "app/src/main/java/dev/peanuts/ui/Library.java").read_text(encoding="utf-8")
         self.assertIn('return kitChanged(r) ? "Build needed" : "Ready";', lib)   # the Home tile's state

@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.AlertDialog;
 import android.content.ContentResolver;
 import android.content.Intent;
@@ -59,13 +61,13 @@ final class GameCopy {
     private static final class Item { final Uri uri; final String rel; final long size; Item(Uri u, String r, long s) { uri = u; rel = r; size = s; } }
 
     private static void start(MainActivity a, Uri u, boolean tree) {
-        if (running) { a.error("A copy is already running."); return; }
+        if (running) { a.error(ui(a, R.string.game_a_copy_is_already_running)); return; }
         ContentResolver cr = a.getContentResolver();
         File games = CopyPlan.games(AppStorage.root(a));
-        TextView t = Ui.small(a, "Reading the list of files…");
+        TextView t = Ui.small(a, ui(a, R.string.game_reading_the_list_of_files));
         t.setTextSize(15);
         boolean[] cancel = {false};
-        AlertDialog d = Ui.sheet(a, "Copy into the app", t).setNegativeButton("Stop", (x, w) -> cancel[0] = true).setCancelable(false).show();
+        AlertDialog d = Ui.sheet(a, ui(a, R.string.home_copy_into_the_app), t).setNegativeButton(ui(a, R.string.label_stop), (x, w) -> cancel[0] = true).setCancelable(false).show();
         a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         running = true;
         new Thread(() -> {
@@ -122,7 +124,7 @@ final class GameCopy {
                 if (a.isDestroyed()) return;
                 d.dismiss();
                 if (game != null) a.copied(game);
-                else a.error("Not copied: " + why + ". Nothing of the copy is kept.");
+                else a.error(ui(a, R.string.game_not_copied_nothing_of_the_copy, why));
             });
         }, "game-copy").start();
     }

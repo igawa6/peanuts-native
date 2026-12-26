@@ -1067,7 +1067,7 @@ public final class GamePage {
                 TextView head = headOf(v);
                 if (head != null) { heading = text(head); afterCard = false; continue; }   // Advanced's label with Show / Hide
                 if (v instanceof Button) {
-                    if (reset == null && "Reset to defaults".contentEquals(((Button) v).getText())) reset = v;
+                    if (reset == null && v.getId() == R.id.game_reset) reset = v;
                     continue;
                 }
                 if (v instanceof TextView) {

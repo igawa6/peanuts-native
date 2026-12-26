@@ -1,5 +1,7 @@
 package dev.peanuts.ui;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import dev.peanuts.app.R;
 
 import android.app.Activity;
@@ -27,7 +29,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 /**
- * a verbatim copy of dev.peanuts.app.Ui (package-private upstream) on the same resources, so Peanuts screens look the same without an upstream edit.
+ * PEANUTS: a verbatim copy of dev.peanuts.app.Ui (package-private upstream) on the same resources, so Peanuts screens look the same without an upstream edit.
  * Check against upstream: diff Ui.java PUi.java | grep -v "^[<>] *\(package\|import dev\|public\)".
  * The launcher's building blocks, in code like the rest of the launcher (no layouts, no AndroidX), in the banana palette (res/values/colors.xml, values-night for dark
  * mode; themes.xml's Theme.Peanuts). One small design system so every screen looks the same:
@@ -179,17 +181,17 @@ public final class PUi {
         public Details(Context c) {
             super(c);
             setOrientation(VERTICAL);
-            toggle = button(c, "Details", Kind.QUIET, v -> open(!isOpen()));
+            toggle = button(c, ui(c, R.string.label_details), Kind.QUIET, v -> open(!isOpen()));
             toggle.setPadding(dp(c, 4), 0, dp(c, 4), 0);
             addView(toggle, wrap());
             text = small(c, "");
             text.setTextIsSelectable(true);
             text.setVisibility(GONE);
             addView(text, fill());
-            copy = button(c, "Copy details", Kind.QUIET, v -> {
+            copy = button(c, ui(c, R.string.home_copy_details), Kind.QUIET, v -> {
                 android.content.ClipboardManager cm = c.getSystemService(android.content.ClipboardManager.class);
-                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Peanuts Native details", text.getText()));   // rebrand
-                android.widget.Toast.makeText(c, "Details copied", android.widget.Toast.LENGTH_SHORT).show();
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText(ui(c, R.string.home_peanuts_native_details), text.getText()));   // PEANUTS: rebrand
+                android.widget.Toast.makeText(c, ui(c, R.string.home_details_copied), android.widget.Toast.LENGTH_SHORT).show();
             });
             copy.setPadding(dp(c, 4), 0, dp(c, 4), 0);
             copy.setVisibility(GONE);
@@ -202,8 +204,8 @@ public final class PUi {
         public void open(boolean on) {
             text.setVisibility(on ? VISIBLE : GONE);
             copy.setVisibility(on ? VISIBLE : GONE);
-            toggle.setText(on ? "Hide details" : "Details");
-            toggle.setContentDescription(on ? "Hide details" : "Show details");
+            toggle.setText(on ? ui(Details.this.getContext(), R.string.home_hide_details) : ui(Details.this.getContext(), R.string.label_details));
+            toggle.setContentDescription(on ? ui(Details.this.getContext(), R.string.home_hide_details) : ui(Details.this.getContext(), R.string.home_show_details));
         }
 
         /** The details to show (the view hides when there are none); an open view stays open */
@@ -234,8 +236,8 @@ public final class PUi {
         t.setPadding(dp(a, 10), dp(a, 5), dp(a, 12), dp(a, 5));
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setContentDescription(s + ": tap for details");
-        t.setOnClickListener(v -> new Sheet(a).setTitle(title).setMessage(message).setPositiveButton("OK", null).show());
+        t.setContentDescription(ui(a, R.string.home_tap_for_details, s));
+        t.setOnClickListener(v -> new Sheet(a).setTitle(title).setMessage(message).setPositiveButton(ui(a, R.string.label_ok), null).show());
         return t;
     }
 
@@ -398,7 +400,7 @@ public final class PUi {
     }
 
     /** The back button of a page's header */
-    public static ImageView back(Context c, View.OnClickListener l) { return iconButton(c, R.drawable.ic_back, "Back", Kind.TONAL, l); }
+    public static ImageView back(Context c, View.OnClickListener l) { return iconButton(c, R.drawable.ic_back, LookText.text(c, R.string.look_back), Kind.TONAL, l); }
 
     // ---- Buttons ----
 
@@ -663,7 +665,7 @@ public final class PUi {
      */
     public static void confirmDanger(Activity a, String title, CharSequence message, String yes, Runnable r) {
         AlertDialog d = new Sheet(a).setTitle(title).setMessage(message)
-                .setPositiveButton(yes, (x, w) -> r.run()).setNegativeButton("Cancel", null).create();
+                .setPositiveButton(yes, (x, w) -> r.run()).setNegativeButton(ui(a, R.string.look_cancel), null).create();
         d.setOnShowListener(x -> {
             Button b = d.getButton(AlertDialog.BUTTON_POSITIVE);
             if (b != null) b.setTextColor(col(a, R.color.pn_danger));

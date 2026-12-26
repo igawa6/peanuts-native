@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.AlertDialog;
 import android.content.Context;
 import android.widget.CheckBox;
@@ -42,7 +44,7 @@ final class DrsSlider {
         box.group(slider);
         CheckBox d = dflt;
         dlg[0] = new dev.peanuts.ui.Sheet(c).setTitle(title(index) + suffix).setView(box)
-                .setPositiveButton("OK", (x, w) -> { set.accept(d != null && d.isChecked() ? null : cur[0]); done.run(); })
-                .setNegativeButton("Cancel", null).show();
+                .setPositiveButton(ui(c, R.string.label_ok), (x, w) -> { set.accept(d != null && d.isChecked() ? null : cur[0]); done.run(); })
+                .setNegativeButton(ui(c, R.string.look_cancel), null).show();
     }
 }

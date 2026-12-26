@@ -1112,6 +1112,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** hooked: `settings::LanguageCode::Make` and the reversed `operator==(LanguageCode, Language)`.
 - **Found on:** [Super Mario 3D World + Bowser's Fury](../../games/010028600EBDA000/README.md) (SDK 10).
 
+### Android app language and automatic game language
+
+- **Symptom:** choosing a launcher translation can also change the automatic game language and the title shown in the library.
+- **Cause:** Android 13 and later can set the process locale to the app's override. Both the game language and the title metadata used that locale as the device language.
+- **Fix:** `GameSettings.phoneTag()` reads the system locale through `AppLanguage.phoneTag`. `GameMeta` uses the same tag for title selection and its cache key. Explicit game and console choices take priority. See [Android app languages](../development/android/app-languages.md).
+- **Found on:** Android 14 launcher tests with a Simplified Chinese device and an English app. The process locale was `en` and the automatic game argument remained `DM_LANG=zh-Hans`. The check stopped before gameplay.
+
 ### A language tag such as fr-FR in DM_LANG gives the game's first language
 
 - **Symptom:** with `DM_LANG=fr-FR` (or `de-DE`, `es-ES`, `ja-JP`) the game starts in another language, Japanese in Mario Kart World; `DM_LANG=fr` gives French.

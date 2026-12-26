@@ -5,7 +5,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / 'app/src/main/java/dev/peanuts/app'
@@ -14,7 +19,7 @@ TEST = REPO / 'app/src/jvmtest/java/dev/peanuts/app/KnownDriversJvmTest.java'
 
 
 def read(p):
-    return p.read_text(encoding='utf-8')
+    return with_labels(p.read_text(encoding='utf-8'))
 
 
 class Wiring(unittest.TestCase):

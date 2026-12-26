@@ -1,0 +1,651 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Model aliases and command names never change with the display locale. -->
+<labels>
+    <label key="Home" text="@string/look_home_short" />
+    <label key="Settings" text="@string/look_settings" />
+    <label key="App" text="@string/look_app" />
+    <label key="Library" text="@string/label_library" />
+    <label key="Console" text="@string/label_console" />
+    <label key="Graphics" text="@string/label_graphics" />
+    <label key="Controls" text="@string/label_controls" />
+    <label key="Screens" text="@string/label_screens" />
+    <label key="Users" text="@string/setting_users_users_title" help="@string/setting_users_users_help" />
+    <label key="Help" text="@string/label_help" />
+    <label key="About" text="@string/label_about" />
+    <label key="Developer" text="@string/label_developer" />
+    <label key="Look" text="@string/look_group" />
+    <label key="For your games" text="@string/label_for_your_games" />
+    <label key="Companions" text="@string/label_companions" help="@string/setting_screens_dual_screen_companions_help" />
+    <label key="Feel" text="@string/label_feel" />
+    <label key="Folders" text="@string/setting_library_folders_title" help="@string/setting_library_folders_help" />
+    <label key="Builds" text="@string/label_builds" />
+    <label key="PC" text="@string/label_pc" />
+    <label key="Space" text="@string/label_space" />
+    <label key="Play time" text="@string/label_play_time" />
+    <label key="Keys and firmware" text="@string/label_keys_and_firmware" />
+    <label key="Language" text="@string/label_language" />
+    <label key="Console language" text="@string/setting_console_console_language_title" help="@string/setting_console_console_language_help" />
+    <label key="Phone's language" text="@string/label_phones_language" />
+    <label key="not a console language, so English (US)" text="@string/label_not_a_console_language_so_english_us" />
+    <label key="Keys, firmware, language and the clock" text="@string/label_keys_firmware_language_and_the_clock" />
+    <label key="English (US)" text="@string/label_english_us" />
+    <label key="English (UK)" text="@string/label_english_uk" />
+    <label key="Japanese" text="@string/label_japanese" />
+    <label key="French" text="@string/label_french" />
+    <label key="French (Canada)" text="@string/label_french_canada" />
+    <label key="German" text="@string/label_german" />
+    <label key="Italian" text="@string/label_italian" />
+    <label key="Spanish (Spain)" text="@string/label_spanish_spain" />
+    <label key="Spanish (Latin America)" text="@string/label_spanish_latin_america" />
+    <label key="Dutch" text="@string/label_dutch" />
+    <label key="Portuguese" text="@string/label_portuguese" />
+    <label key="Portuguese (Brazil)" text="@string/label_portuguese_brazil" />
+    <label key="Russian" text="@string/label_russian" />
+    <label key="Korean" text="@string/label_korean" />
+    <label key="Chinese (Simplified)" text="@string/label_chinese_simplified" />
+    <label key="Chinese (Traditional)" text="@string/label_chinese_traditional" />
+    <label key="Polish" text="@string/label_polish" />
+    <label key="Thai" text="@string/label_thai" />
+    <label key="Clock" text="@string/label_clock" />
+    <label key="Driver" text="@string/label_driver" />
+    <label key="Picture" text="@string/label_picture" />
+    <label key="Speed" text="@string/label_speed" />
+    <label key="Controllers" text="@string/setting_controls_controllers_title" help="@string/setting_controls_controllers_help" />
+    <label key="Touch" text="@string/label_touch" />
+    <label key="In game" text="@string/label_in_game" />
+    <label key="Second screen" text="@string/label_second_screen" />
+    <label key="Companion" text="@string/label_companion" />
+    <label key="TV" text="@string/label_tv" />
+    <label key="Display" text="@string/label_display" />
+    <label key="Extras" text="@string/label_extras" />
+    <label key="Pop-ups" text="@string/setting_app_pop_ups_title" help="@string/setting_app_pop_ups_help" />
+    <label key="In-game panel" text="@string/label_in_game_panel" />
+    <label key="Questions and logs" text="@string/label_questions_and_logs" />
+    <label key="Checks" text="@string/label_checks" />
+    <label key="Testing" text="@string/label_testing" />
+    <label key="Updates" text="@string/label_updates" />
+    <label key="Game folder" text="@string/setting_library_game_folder_title" help="@string/setting_library_game_folder_help" />
+    <label key="Update and DLC folder" text="@string/setting_library_update_and_dlc_folder_title" help="@string/setting_library_update_and_dlc_folder_help" />
+    <label key="Build folder" text="@string/setting_library_build_folder_title" help="@string/setting_library_build_folder_help" />
+    <label key="Frontend pictures" text="@string/setting_library_frontend_pictures_title" help="@string/setting_library_frontend_pictures_help" />
+    <label key="Saves folder" text="@string/setting_library_saves_folder_title" help="@string/setting_library_saves_folder_help" />
+    <label key="Frontend folder" text="@string/setting_library_frontend_folder_title" help="@string/setting_library_frontend_folder_help" />
+    <label key="Add folder" text="@string/setting_library_add_folder_title" help="@string/setting_library_add_folder_help" />
+    <label key="Rescan" text="@string/setting_library_rescan_title" help="@string/setting_library_rescan_help" />
+    <label key="Load NSP / XCI directly" text="@string/setting_library_direct_load_title" help="@string/setting_library_direct_load_help" />
+    <label key="Free up space" text="@string/setting_library_free_up_space_title" help="@string/setting_library_free_up_space_help" />
+    <label key="Storage" text="@string/setting_library_storage_title" help="@string/setting_library_storage_help" />
+    <label key="Played" text="@string/setting_library_played_title" help="@string/setting_library_played_help" />
+    <label key="Only while charging" text="@string/setting_library_only_while_charging_title" help="@string/setting_library_only_while_charging_help" />
+    <label key="Overnight" text="@string/setting_library_overnight_title" help="@string/setting_library_overnight_help" />
+    <label key="Ignore PCs" text="@string/setting_library_ignore_pcs_title" help="@string/setting_library_ignore_pcs_help" />
+    <label key="Keys" text="@string/setting_console_keys_title" help="@string/setting_console_keys_help" />
+    <label key="Firmware" text="@string/setting_console_firmware_title" help="@string/setting_console_firmware_help" />
+    <label key="Time of day" text="@string/setting_console_time_of_day_title" help="@string/setting_console_time_of_day_help" />
+    <label key="GPU driver" text="@string/setting_graphics_gpu_driver_title" help="@string/setting_graphics_gpu_driver_help" />
+    <label key="Console mode" text="@string/setting_graphics_console_mode_title" help="@string/setting_graphics_console_mode_help" />
+    <label key="Resolution" text="@string/setting_graphics_resolution_title" help="@string/setting_graphics_resolution_help" />
+    <label key="Resolution scale" text="@string/setting_graphics_resolution_scale_title" help="@string/setting_graphics_resolution_scale_help" />
+    <label key="Upscaler" text="@string/setting_graphics_upscaler_title" help="@string/setting_graphics_upscaler_help" />
+    <label key="FSR sharpness" text="@string/setting_graphics_fsr_sharpness_title" help="@string/setting_graphics_fsr_sharpness_help" />
+    <label key="CRT filter" text="@string/setting_graphics_crt_filter_title" help="@string/setting_graphics_crt_filter_help" />
+    <label key="CRT filter on the bottom screen" text="@string/setting_graphics_bottom_crt_title" help="@string/setting_graphics_bottom_crt_help" />
+    <label key="Dynamic resolution" text="@string/setting_graphics_dynamic_resolution_title" help="@string/setting_graphics_dynamic_resolution_help" />
+    <label key="Frame rate cap" text="@string/setting_frame_rate_cap_title" />
+    <label key="Frame generation" text="@string/setting_graphics_frame_generation_title" help="@string/setting_graphics_frame_generation_help" />
+    <label key="Use fast cores" text="@string/setting_graphics_use_fast_cores_title" help="@string/setting_graphics_use_fast_cores_help" />
+    <label key="Learn shaders while playing" text="@string/setting_graphics_learn_shaders_title" help="@string/setting_graphics_learn_shaders_help" />
+    <label key="Overlay" text="@string/setting_graphics_overlay_title" help="@string/setting_graphics_overlay_help" />
+    <label key="On-screen controller" text="@string/setting_controls_on_screen_controller_title" help="@string/setting_controls_on_screen_controller_help" />
+    <label key="Controller: in-game panel" text="@string/setting_controls_controller_in_game_panel_title" help="@string/setting_controls_controller_in_game_panel_help" />
+    <label key="Quick menu button" text="@string/setting_controls_quick_menu_button_title" help="@string/setting_controls_quick_menu_button_help" />
+    <label key="Bottom screen" text="@string/setting_screens_bottom_screen_title" help="@string/setting_screens_bottom_screen_help" />
+    <label key="Games without a companion" text="@string/setting_screens_games_without_a_companion_title" help="@string/setting_screens_games_without_a_companion_help" />
+    <label key="Swap screens" text="@string/setting_screens_swap_screens_title" help="@string/setting_screens_swap_screens_help" />
+    <label key="Match main screen brightness" text="@string/setting_screens_match_main_screen_brightness_title" help="@string/setting_screens_match_main_screen_brightness_help" />
+    <label key="Companion beside the game" text="@string/setting_screens_companion_beside_the_game_title" help="@string/setting_screens_companion_beside_the_game_help" />
+    <label key="Companion on a TV" text="@string/setting_screens_companion_on_a_tv_title" help="@string/setting_screens_companion_on_a_tv_help" />
+    <label key="Dual-screen companions" text="@string/setting_screens_dual_screen_companions_title" help="@string/setting_screens_dual_screen_companions_help" />
+    <label key="TV and monitors" text="@string/setting_screens_tv_and_monitors_title" help="@string/setting_screens_tv_and_monitors_help" />
+    <label key="Screen rotation" text="@string/setting_screens_screen_rotation_title" help="@string/setting_screens_screen_rotation_help" />
+    <label key="Arrange screens" text="@string/setting_screens_arrange_screens_title" help="@string/setting_screens_arrange_screens_help" />
+    <label key="Keep the screen on while preparing" text="@string/setting_screens_stay_awake_title" help="@string/setting_screens_stay_awake_help" />
+    <label key="Miis" text="@string/setting_users_miis_title" help="@string/setting_users_miis_help" />
+    <label key="amiibo" text="@string/setting_users_amiibo_title" help="@string/setting_users_amiibo_help" />
+    <label key="amiibo pictures" text="@string/setting_users_amiibo_pictures_title" help="@string/setting_users_amiibo_pictures_help" />
+    <label key="Place in games" text="@string/setting_app_place_in_games_title" help="@string/setting_app_place_in_games_help" />
+    <label key="Pop-up time" text="@string/setting_app_pop_up_time_title" help="@string/setting_app_pop_up_time_help" />
+    <label key="Pop-up size" text="@string/setting_app_pop_up_size_title" help="@string/setting_app_pop_up_size_help" />
+    <label key="Pop-ups at once" text="@string/setting_app_pop_ups_at_once_title" help="@string/setting_app_pop_ups_at_once_help" />
+    <label key="Pop-up sound" text="@string/setting_app_pop_up_sound_title" help="@string/setting_app_pop_up_sound_help" />
+    <label key="Mods tab" text="@string/setting_app_mods_tab_title" help="@string/setting_app_mods_tab_help" />
+    <label key="App update" text="@string/setting_app_app_update_title" help="@string/setting_app_app_update_help" />
+    <label key="Check for updates" text="@string/setting_app_check_for_updates_title" help="@string/setting_app_check_for_updates_help" />
+    <label key="Changelog" text="@string/setting_app_changelog_title" help="@string/setting_app_changelog_help" />
+    <label key="Beta updates" text="@string/setting_app_beta_updates_title" help="@string/setting_app_beta_updates_help" />
+    <label key="Build kits" text="@string/setting_app_build_kits_title" help="@string/setting_app_build_kits_help" />
+    <label key="Mod kits" text="@string/setting_app_mod_kits_title" help="@string/setting_app_mod_kits_help" />
+    <label key="Smooth Experience" text="@string/setting_app_smooth_experience_title" help="@string/setting_app_smooth_experience_help" />
+    <label key="Start screen" text="@string/setting_app_start_screen_title" help="@string/setting_app_start_screen_help" />
+    <label key="Preparing graphics notice" text="@string/setting_app_preparing_graphics_notice_title" help="@string/setting_app_preparing_graphics_notice_help" />
+    <label key="Graphics driver notice" text="@string/setting_app_graphics_driver_notice_title" help="@string/setting_app_graphics_driver_notice_help" />
+    <label key="Readiness check" text="@string/setting_help_readiness_check_title" help="@string/setting_help_readiness_check_help" />
+    <label key="Graphics self-test" text="@string/setting_help_graphics_self_test_title" help="@string/setting_help_graphics_self_test_help" />
+    <label key="Questions and answers" text="@string/setting_help_questions_and_answers_title" help="@string/setting_help_questions_and_answers_help" />
+    <label key="Share log" text="@string/setting_help_share_log_title" help="@string/setting_help_share_log_help" />
+    <label key="Account" text="@string/label_account" />
+    <label key="peanuts-native.dev" text="@string/setting_app_site_link_title" help="@string/setting_app_site_link_help" />
+    <label key="My reports" text="@string/setting_app_my_reports_title" help="@string/setting_app_my_reports_help" />
+    <label key="Report updates" text="@string/setting_app_report_updates_title" help="@string/setting_app_report_updates_help" />
+    <label key="Send log" text="@string/setting_help_send_log_title" help="@string/setting_help_send_log_help" />
+    <label key="Try again" text="@string/home_try_again" />
+    <label key="Advanced" text="@string/setting_developer_advanced_title" help="@string/setting_developer_advanced_help" />
+    <label key="Tester settings" text="@string/setting_developer_tester_settings_title" help="@string/setting_developer_tester_settings_help" />
+    <label key="ADB control (debug)" text="@string/setting_developer_adb_control_title" help="@string/setting_developer_adb_control_help" />
+    <label key="Developer view" text="@string/setting_developer_developer_view_title" help="@string/setting_developer_developer_view_help" />
+    <label key="Search settings" text="@string/look_search" />
+    <label key="Search every setting" text="@string/look_search_hint" />
+    <label key="Search" text="@string/label_search" />
+    <label key="Find" text="@string/label_find" />
+    <label key="Find a game" text="@string/label_find_a_game" />
+    <label key="Sort" text="@string/label_sort" />
+    <label key="View" text="@string/label_view" />
+    <label key="Build all" text="@string/label_build_all" />
+    <label key="Build all that need it" text="@string/label_build_all_that_need_it" />
+    <label key="FAQ" text="@string/label_faq" />
+    <label key="Settings (X)" text="@string/label_settings_x" />
+    <label key="Folders, builds and space" text="@string/label_folders_builds_and_space" />
+    <label key="Keys, firmware and the clock" text="@string/label_keys_firmware_and_the_clock" />
+    <label key="Driver, picture and speed" text="@string/label_driver_picture_and_speed" />
+    <label key="Buttons, touch and controller" text="@string/label_buttons_touch_and_controller" />
+    <label key="Buttons, touch controls and the controller" text="@string/label_buttons_touch_controls_and_the_controller" />
+    <label key="Companion, TV and rotation" text="@string/label_companion_tv_and_rotation" />
+    <label key="Both screens, the companion, a TV, rotation, keeping the screen on" text="@string/label_both_screens_the_companion_a_tv_rotation" />
+    <label key="Users, Miis and amiibo" text="@string/label_users_miis_and_amiibo" />
+    <label key="Look, feel and updates" text="@string/look_app_brief" />
+    <label key="Checks, log and answers" text="@string/label_checks_log_and_answers" />
+    <label key="Advanced and testing" text="@string/label_advanced_and_testing" />
+    <label key="The app, credits and licenses" text="@string/label_the_app_credits_and_licenses" />
+    <label key="Game, update and DLC folders, builds, space and play time" text="@string/label_game_update_and_dlc_folders_builds_space" />
+    <label key="What games find on a console of their own: its keys, its firmware, its language and its clock." text="@string/label_what_games_find_on_a_console_of" />
+    <label key="GPU driver, picture and speed" text="@string/label_gpu_driver_picture_and_speed" />
+    <label key="What each screen shows, where the companion goes, and when the screen stays on." text="@string/label_what_each_screen_shows_where_the_companion" />
+    <label key="Who plays, and the Miis and amiibo games can use." text="@string/label_who_plays_and_the_miis_and_amiibo" />
+    <label key="How the app looks and feels, its pop-ups, its in-game panel, and its updates." text="@string/look_app_line" />
+    <label key="Checks for this device, the log, and answers to common questions." text="@string/label_checks_for_this_device_the_log_and" />
+    <label key="For testing and for adb. Leave these as they are unless you were asked to change one." text="@string/label_for_testing_and_for_adb_leave_these" />
+    <label key="The app, the games in it and the people who made it." text="@string/label_the_app_the_games_in_it_and" />
+    <label key="Default" text="@string/setting_frame_rate_default" />
+    <label key="System" text="@string/setting_system" />
+    <label key="System default" text="@string/ui_language_system" />
+    <label key="The phone's clock" text="@string/label_the_phones_clock" />
+    <label key="Each game's own" text="@string/label_each_games_own" />
+    <label key="Each game's own (most: Docked)" text="@string/label_each_games_own_most_docked" />
+    <label key="Handheld" text="@string/label_handheld" />
+    <label key="Docked" text="@string/label_docked" />
+    <label key="Phone 1080p" text="@string/label_phone_1080p" />
+    <label key="Auto" text="@string/label_auto" />
+    <label key="Off" text="@string/setting_off" />
+    <label key="On" text="@string/label_on" />
+    <label key="Not set" text="@string/label_not_set" />
+    <label key="Landscape" text="@string/label_landscape" />
+    <label key="Stats" text="@string/label_stats" />
+    <label key="For my games" text="@string/label_for_my_games" />
+    <label key="No PC has connected yet" text="@string/label_no_pc_has_connected_yet" />
+    <label key="Game, pack and save folders" text="@string/label_game_pack_and_save_folders" />
+    <label key="Reads the folders again" text="@string/label_reads_the_folders_again" />
+    <label key="A new build starts only while the phone charges" text="@string/label_a_new_build_starts_only_while_the" />
+    <label key="Builds start from 23:00 to 7:00" text="@string/label_builds_start_from_23_00_to_7" />
+    <label key="Delete original dumps of games already built" text="@string/label_delete_original_dumps_of_games_already_built" />
+    <label key="Remove leftovers and old files; never saves" text="@string/label_remove_leftovers_and_old_files_never_saves" />
+    <label key="On: no .nup copy for NSP and XCI" text="@string/label_on_no_nup_copy_for_nsp_and" />
+    <label key="Off: imports into a .nup copy" text="@string/label_off_imports_into_a_nup_copy" />
+    <label key="Needed to build a game (Build asks for them). Tap to pick the prod.keys from your own console." text="@string/label_needed_to_build_a_game_build_asks" />
+    <label key="Used by games and companions. Missing characters in Android's fonts can prevent a game from starting." text="@string/label_used_by_games_and_companions_missing_characters" />
+    <label key="Firmware and keys should be the same version." text="@string/label_firmware_and_keys_should_be_the_same" />
+    <label key="Reading the firmware…" text="@string/label_reading_the_firmware" />
+    <label key="Waiting for file access" text="@string/label_waiting_for_file_access" />
+    <label key="Firmware added" text="@string/label_firmware_added" />
+    <label key="1x (the game's own)" text="@string/label_1x_the_games_own" />
+    <label key="The size the game's picture is drawn at. Above 1x is sharper and heavier, below 1x is lighter. From the next start." text="@string/label_the_size_the_games_picture_is_drawn" />
+    <label key="SGSR 1 (sharp, fast, one pass)" text="@string/label_sgsr_1_sharp_fast_one_pass" />
+    <label key="Keeps the busiest threads off the small cores" text="@string/label_keeps_the_busiest_threads_off_the_small" />
+    <label key="The same look on a game's companion screen" text="@string/label_the_same_look_on_a_games_companion" />
+    <label key="Not in this build" text="@string/label_not_in_this_build" />
+    <label key="No controller connected. Buttons, set-up, sticks and rumble for each one" text="@string/label_no_controller_connected_buttons_set_up_sticks" />
+    <label key="Layout, when it shows, size, opacity and vibration" text="@string/label_layout_when_it_shows_size_opacity_and" />
+    <label key="Home, or hold − and +" text="@string/label_home_or_hold_and" />
+    <label key="Home, or hold − and + (half a second). By touch: swipe in from the left edge, or the right edge for the quick menu, or Back" text="@string/label_home_or_hold_and_half_a_second" />
+    <label key="Not set: hold Home (on the AYN Thor: Back) for the quick menu" text="@string/label_not_set_hold_home_on_the_ayn" />
+    <label key="Open the in-game panel with a controller" text="@string/label_open_the_in_game_panel_with_a" />
+    <label key="TV connected" text="@string/label_tv_connected" />
+    <label key="Choose a screen to go to its settings." text="@string/label_choose_a_screen_to_go_to_its" />
+    <label key="Phone" text="@string/label_phone" />
+    <label key="Tablet" text="@string/label_tablet" />
+    <label key="Foldable" text="@string/label_foldable" />
+    <label key="Two screens" text="@string/label_two_screens" />
+    <label key="Game" text="@string/label_game" />
+    <label key="No TV" text="@string/label_no_tv" />
+    <label key="With a controller connected, the game shares the screen with its companion. Without one, the game has the whole screen and Companion in the in-game menu opens the companion over it." text="@string/label_with_a_controller_connected_the_game_shares" />
+    <label key="The game has the whole screen. Companion in the in-game menu opens its companion over it." text="@string/label_the_game_has_the_whole_screen_companion" />
+    <label key="The companion's screen follows the main screen's brightness" text="@string/label_the_companions_screen_follows_the_main_screens" />
+    <label key="Pages made for one game that show on the second screen while you play, like its map or items. Install, update or remove them." text="@string/label_pages_made_for_one_game_that_show" />
+    <label key="Pages made for one game that show beside it or from the in-game menu while you play, like its map or items. Install, update or remove them." text="@string/label_pages_made_for_one_game_that_show_2" />
+    <label key="On: games start on the other screen, the companion is on this one. Tap to swap back. Takes effect at the next game start." text="@string/label_on_games_start_on_the_other_screen" />
+    <label key="Off: games start on this screen, the companion is on the other one. Tap to swap, for a clip-on top screen. Takes effect at the next game start." text="@string/label_off_games_start_on_this_screen_the" />
+    <label key="Play on the TV: a game starts full screen on a TV or monitor. Tap to follow the system." text="@string/label_play_on_the_tv_a_game_starts" />
+    <label key="System: a TV or monitor shows what Android sends it. Tap to start games on the TV instead." text="@string/label_system_a_tv_or_monitor_shows_what" />
+    <label key="On: a second screen shows the game you are on, with Play and its page. Tap to leave that screen to Android." text="@string/label_on_a_second_screen_shows_the_game" />
+    <label key="Off: a second screen shows Android's own launcher while you are here. Tap to turn it on." text="@string/label_off_a_second_screen_shows_androids_own" />
+    <label key="On: with a controller connected, the game shares this screen with its companion. Arrange screens in the in-game menu moves them." text="@string/label_on_with_a_controller_connected_the_game" />
+    <label key="Off: the game keeps the whole screen; Companion in the in-game menu opens the companion over it." text="@string/label_off_the_game_keeps_the_whole_screen" />
+    <label key="Play on the TV is on: the game goes to the TV, its companion stays on this device." text="@string/label_play_on_the_tv_is_on_the" />
+    <label key="On: while you play on this device, a connected TV or monitor shows the companion." text="@string/label_on_while_you_play_on_this_device" />
+    <label key="Off: the companion stays on this device." text="@string/label_off_the_companion_stays_on_this_device" />
+    <label key="Needs Bottom screen on." text="@string/label_needs_bottom_screen_on" />
+    <label key="Android's own screen while you play. Tap for the game's live stats there." text="@string/label_androids_own_screen_while_you_play_tap" />
+    <label key="Stats: frame rate, frame times, GPU, CPU, temperature, battery and the game's RAM while you play. A four-finger tap on the game hides or shows it. Tap for the game's cover instead." text="@string/label_stats_frame_rate_frame_times_gpu_cpu" />
+    <label key="The game's cover stays on the second screen while you play. A four-finger tap on the game hides or shows it. Tap to leave it to Android." text="@string/label_the_games_cover_stays_on_the_second" />
+    <label key="Landscape: the game window stays horizontal on a phone" text="@string/label_landscape_the_game_window_stays_horizontal_on" />
+    <label key="While Home shows a game being prepared" text="@string/label_while_home_shows_a_game_being_prepared" />
+    <label key="Who's playing?" text="@string/label_whos_playing" />
+    <label key="Add a user" text="@string/label_add_a_user" />
+    <label key="Change picture" text="@string/label_change_picture" />
+    <label key="Rename" text="@string/label_rename" />
+    <label key="Show saves" text="@string/label_show_saves" />
+    <label key="Playing now" text="@string/label_playing_now" />
+    <label key="No saves yet. Each game keeps a save for every user." text="@string/label_no_saves_yet_each_game_keeps_a" />
+    <label key="Asks when there are two or more users" text="@string/label_asks_when_there_are_two_or_more" />
+    <label key="No Miis yet, shared by every user" text="@string/label_no_miis_yet_shared_by_every_user" />
+    <label key="Games find your amiibo on Peanuts' stand, from their next start. Off: they find none, as before." text="@string/label_games_find_your_amiibo_on_peanuts_stand" />
+    <label key="Turning this on downloads each amiibo's picture from AmiiboAPI on GitHub (raw.githubusercontent.com) when a page shows it. Off: Peanuts' own card, nothing downloaded." text="@string/label_turning_this_on_downloads_each_amiibos_picture" />
+    <label key="Short messages over the game and in the app, like when the second screen hides or comes back." text="@string/label_short_messages_over_the_game_and_in" />
+    <label key="Top center" text="@string/label_top_center" />
+    <label key="Top left" text="@string/label_top_left" />
+    <label key="Top right" text="@string/label_top_right" />
+    <label key="Bottom left" text="@string/label_bottom_left" />
+    <label key="Bottom center" text="@string/label_bottom_center" />
+    <label key="Bottom right" text="@string/label_bottom_right" />
+    <label key="Small" text="@string/label_small" />
+    <label key="Normal" text="@string/label_normal" />
+    <label key="Large" text="@string/label_large" />
+    <label key="Up to four" text="@string/label_up_to_four" />
+    <label key="Up to two" text="@string/label_up_to_two" />
+    <label key="One at a time" text="@string/label_one_at_a_time" />
+    <label key="The menus' soft open sound when a pop-up comes, while Sounds is on." text="@string/label_the_menus_soft_open_sound_when_a" />
+    <label key="Cheats and mods in the quick menu" text="@string/label_cheats_and_mods_in_the_quick_menu" />
+    <label key="Also offer a new version on its first day, before it is a full release" text="@string/label_also_offer_a_new_version_on_its" />
+    <label key="Off, nothing is downloaded" text="@string/label_off_nothing_is_downloaded" />
+    <label key="On. A calm start and no notices over the game. Pick each part below." text="@string/label_on_a_calm_start_and_no_notices" />
+    <label key="Off. Turn it on for a start and play without logs and notices." text="@string/label_off_turn_it_on_for_a_start" />
+    <label key="On, but nothing below is picked." text="@string/label_on_but_nothing_below_is_picked" />
+    <label key="The game's cover and a peanut instead of log lines, until the game shows." text="@string/label_the_games_cover_and_a_peanut_instead" />
+    <label key="No notice while the game makes graphics in the background. On a first run parts of the picture may be missing for a moment." text="@string/label_no_notice_while_the_game_makes_graphics" />
+    <label key="No notice when the graphics driver left out parts of the picture." text="@string/label_no_notice_when_the_graphics_driver_left" />
+    <label key="On: messages for testers and the in-game menu's tool words show. Tap to turn them off." text="@string/label_on_messages_for_testers_and_the_in" />
+    <label key="Off: no messages for testers, and the in-game menu in plain words. The log keeps them. Tap to show them." text="@string/label_off_no_messages_for_testers_and_the" />
+    <label key="Can this phone run your games?" text="@string/label_can_this_phone_run_your_games" />
+    <label key="Needs no game" text="@string/label_needs_no_game" />
+    <label key="Building, playing, updating and what to try when something fails (opens the browser)" text="@string/label_building_playing_updating_and_what_to_try" />
+    <label key="The newest log" text="@string/label_the_newest_log" />
+    <label key="Search every switch; each starts at Auto" text="@string/label_search_every_switch_each_starts_at_auto" />
+    <label key="Showing the rows made for testing: Advanced resolution, Upscaler and Dynamic resolution" text="@string/label_showing_the_rows_made_for_testing_advanced" />
+    <label key="Hidden: a game with Resolution choices shows just those" text="@string/label_hidden_a_game_with_resolution_choices_shows" />
+    <label key="Lets adb commands add games, start Prepare and install GPU drivers. Off: only you, in the app" text="@string/label_lets_adb_commands_add_games_start_prepare" />
+    <label key="Overview" text="@string/label_overview" />
+    <label key="Credits" text="@string/label_credits" />
+    <label key="Licenses" text="@string/label_licenses" />
+    <label key="Plays your own Switch games natively on this device." text="@string/label_plays_your_own_switch_games_natively_on" />
+    <label key="Website" text="@string/label_website" />
+    <label key="Peanuts cracked" text="@string/label_peanuts_cracked" />
+    <label key="Last played" text="@string/label_last_played" />
+    <label key="Name A–Z" text="@string/label_name_a_z" />
+    <label key="Recently added" text="@string/label_recently_added" />
+    <label key="Most recent first" text="@string/label_most_recent_first" />
+    <label key="Newest in the library first" text="@string/label_newest_in_the_library_first" />
+    <label key="Most hours first" text="@string/label_most_hours_first" />
+    <label key="Keep Ready, Build needed and Not supported yet apart" text="@string/label_keep_ready_build_needed_and_not_supported" />
+    <label key="All" text="@string/label_all" />
+    <label key="Building" text="@string/label_building" />
+    <label key="Build needed" text="@string/label_build_needed" />
+    <label key="Ready" text="@string/label_ready" />
+    <label key="Not supported yet" text="@string/label_not_supported_yet" />
+    <label key="Open Builds" text="@string/label_open_builds" />
+    <label key="Each step, the queue and what stopped." text="@string/label_each_step_the_queue_and_what_stopped" />
+    <label key="Show" text="@string/label_show" />
+    <label key="Hide" text="@string/label_hide" />
+    <label key="Clear" text="@string/label_clear" />
+    <label key="A game's name" text="@string/label_a_games_name" />
+    <label key="No games yet" text="@string/label_no_games_yet" />
+    <label key="No games found" text="@string/label_no_games_found" />
+    <label key="Play" text="@string/label_play" />
+    <label key="Games" text="@string/label_games" />
+    <label key="Folder" text="@string/label_folder" />
+    <label key="File" text="@string/label_file" />
+    <label key="Welcome" text="@string/label_welcome" />
+    <label key="All set" text="@string/label_all_set" />
+    <label key="Set up" text="@string/label_set_up" />
+    <label key="Allow file access" text="@string/label_allow_file_access" />
+    <label key="Add your keys" text="@string/label_add_your_keys" />
+    <label key="Add your firmware" text="@string/label_add_your_firmware" />
+    <label key="Where are your games?" text="@string/label_where_are_your_games" />
+    <label key="Looking for your games" text="@string/label_looking_for_your_games" />
+    <label key="Your games are set up" text="@string/label_your_games_are_set_up" />
+    <label key="Your own Switch games, built for this device. Four short steps: file access, your keys, your firmware, your games." text="@string/label_your_own_switch_games_built_for_this" />
+    <label key="Keys, firmware and folders stay on this device." text="@string/label_keys_firmware_and_folders_stay_on_this" />
+    <label key="The app reads your games and your firmware where you keep them, on this device or an SD card. Android asks for this once." text="@string/label_the_app_reads_your_games_and_your" />
+    <label key="The prod.keys of your own console. The app opens NSP and XCI files with them; they never leave this device." text="@string/label_the_prod_keys_of_your_own_console" />
+    <label key="Games take their fonts from it, Miis their parts. The same version as your keys." text="@string/label_games_take_their_fonts_from_it_miis" />
+    <label key="Every folder with NSP, NSZ, XCI, XCZ, .nup files or dump folders. Add each place you keep games." text="@string/label_every_folder_with_nsp_nsz_xci_xcz" />
+    <label key="File access allowed" text="@string/label_file_access_allowed" />
+    <label key="Android opens its page for this app: turn the switch on, then come back here." text="@string/label_android_opens_its_page_for_this_app" />
+    <label key="Allow access" text="@string/label_allow_access" />
+    <label key="Choose another file" text="@string/label_choose_another_file" />
+    <label key="Choose another" text="@string/label_choose_another" />
+    <label key="A folder" text="@string/label_a_folder" />
+    <label key="Its NCA files, unpacked" text="@string/label_its_nca_files_unpacked" />
+    <label key="A .zip file" text="@string/label_a_zip_file" />
+    <label key="As it comes" text="@string/label_as_it_comes" />
+    <label key="Allow file access first" text="@string/label_allow_file_access_first" />
+    <label key="Use Download" text="@string/label_use_download" />
+    <label key="Use the Games folder" text="@string/label_use_the_games_folder" />
+    <label key="Make a Games folder" text="@string/label_make_a_games_folder" />
+    <label key="Updates and DLC in a folder of their own? Add it too" text="@string/label_updates_and_dlc_in_a_folder_of" />
+    <label key="Add another update and DLC folder" text="@string/label_add_another_update_and_dlc_folder" />
+    <label key="Continue" text="@string/label_continue" />
+    <label key="Setting up Peanuts Native" text="@string/label_setting_up_peanuts_native" />
+    <label key="File access" text="@string/label_file_access" />
+    <label key="Later" text="@string/label_later" />
+    <label key="Now" text="@string/label_now" />
+    <label key="Needed for" text="@string/label_needed_for" />
+    <label key="Allowed" text="@string/label_allowed" />
+    <label key="Not allowed yet" text="@string/label_not_allowed_yet" />
+    <label key="Not added yet" text="@string/label_not_added_yet" />
+    <label key="Your games" text="@string/label_your_games" />
+    <label key="Game folders" text="@string/label_game_folders" />
+    <label key="Update and DLC folders" text="@string/label_update_and_dlc_folders" />
+    <label key="Games found" text="@string/label_games_found" />
+    <label key="Choose" text="@string/label_choose" />
+    <label key="Back" text="@string/look_back" />
+    <label key="Cancel" text="@string/look_cancel" />
+    <label key="Done" text="@string/label_done" />
+    <label key="OK" text="@string/label_ok" />
+    <label key="Close" text="@string/look_close" />
+    <label key="More" text="@string/label_more" />
+    <label key="Added" text="@string/label_added" />
+    <label key="Missing" text="@string/label_missing" />
+    <label key="Playing" text="@string/label_playing" />
+    <label key="None connected" text="@string/label_none_connected" />
+    <label key="Frame rate" text="@string/setting_frame_rate_title" />
+    <label key="No saves yet" text="@string/label_no_saves_yet" />
+    <label key="Remove user" text="@string/label_remove_user" />
+    <label key="Up to 8, each with saves of their own" text="@string/label_up_to_8_each_with_saves_of" />
+    <label key="Asks when the app opens and before games from shortcuts" text="@string/label_asks_when_the_app_opens_and_before" />
+    <label key="Ask when the app opens and before games from shortcuts or frontends" text="@string/label_ask_when_the_app_opens_and_before" />
+    <label key="Don't ask" text="@string/label_dont_ask" />
+    <label key="Where the app finds your games, the space they take and the time you played." text="@string/label_where_the_app_finds_your_games_the" />
+    <label key="For every game. A game's own settings come first." text="@string/label_for_every_game_a_games_own_settings" />
+    <label key="Graphics, for every game" text="@string/label_graphics_for_every_game" />
+    <label key="Controls, for every game" text="@string/label_controls_for_every_game" />
+    <label key="The companion beside the game, a TV, rotation, keeping the screen on" text="@string/label_the_companion_beside_the_game_a_tv" />
+    <label key="Readiness check, self-test, log and answers" text="@string/label_readiness_check_self_test_log_and_answers" />
+    <label key="Advanced, tester settings, adb and Developer view" text="@string/label_advanced_tester_settings_adb_and_developer_view" />
+    <label key="The app, its games, credits, licenses and Peanuts cracked" text="@string/label_the_app_its_games_credits_licenses_and" />
+    <label key="File gone" text="@string/label_file_gone" />
+    <label key="Wrong version" text="@string/label_wrong_version" />
+    <label key="Build stopped" text="@string/label_build_stopped" />
+    <label key="in progress" text="@string/label_in_progress" />
+    <label key="Build" text="@string/label_build" />
+    <label key="Checking your games." text="@string/label_checking_your_games" />
+    <label key="Every game is built and up to date with this app version." text="@string/label_every_game_is_built_and_up_to" />
+    <label key="Press for the next view, hold to choose" text="@string/label_press_for_the_next_view_hold_to" />
+    <label key="Not a prod.keys. Nothing was changed." text="@string/label_not_a_prod_keys_nothing_was_changed" />
+    <label key="prod.keys added" text="@string/label_prod_keys_added" />
+    <label key="Choose prod.keys" text="@string/label_choose_prod_keys" />
+    <label key="Add your keys first: the firmware is read with them" text="@string/label_add_your_keys_first_the_firmware_is" />
+    <label key="Go to keys" text="@string/label_go_to_keys" />
+    <label key="Allow file access: the firmware is read then" text="@string/label_allow_file_access_the_firmware_is_read" />
+    <label key="Not read. Pick your own console's firmware, the same version as your keys" text="@string/label_not_read_pick_your_own_consoles_firmware" />
+    <label key="Add a folder" text="@string/label_add_a_folder" />
+    <label key="Keys later: needed before your first build" text="@string/label_keys_later_needed_before_your_first_build" />
+    <label key="Firmware later: needed before your first build" text="@string/label_firmware_later_needed_before_your_first_build" />
+    <label key="Reading your games" text="@string/label_reading_your_games" />
+    <label key="Building a game" text="@string/label_building_a_game" />
+    <label key="Four steps, about a minute. Everything can be changed later in Settings." text="@string/label_four_steps_about_a_minute_everything_can" />
+    <label key="Android lets an app read folders outside its own only with this access. The app reads the folders you add, and nothing leaves this device." text="@string/label_android_lets_an_app_read_folders_outside" />
+    <label key="An NSP or XCI file is locked with your console's keys. The app reads it with them on this device and never sends them anywhere." text="@string/label_an_nsp_or_xci_file_is_locked" />
+    <label key="Games take their fonts from your console's firmware, and Miis their parts. Without the fonts some games stop at their start." text="@string/label_games_take_their_fonts_from_your_consoles" />
+    <label key="Add every folder you keep games in: the phone, an SD card, both. Open a folder's chip to remove it; its files stay." text="@string/label_add_every_folder_you_keep_games_in" />
+    <label key="Your games show on Home now. Anything here can be changed later in Settings." text="@string/label_your_games_show_on_home_now_anything" />
+    <label key="No TV or monitor connected" text="@string/label_no_tv_or_monitor_connected" />
+    <label key="System clock" text="@string/label_system_clock" />
+    <label key="Automatic" text="@string/label_automatic" />
+    <label key="Reverse landscape" text="@string/label_reverse_landscape" />
+    <label key="Add your keys first in Settings › Console, then build." text="@string/label_add_your_keys_first_in_settings_console" />
+    <label key="Add your firmware first in Settings › Console, then build." text="@string/label_add_your_firmware_first_in_settings_console" />
+    <label key="Open settings" text="@string/label_open_settings" />
+    <label key="Phone 720p" text="@string/label_phone_720p" />
+    <label key="Top" text="@string/label_top" />
+    <label key="Bottom" text="@string/label_bottom" />
+    <label key="Automatic: the game window follows the phone" text="@string/label_automatic_the_game_window_follows_the_phone" />
+    <label key="Bottom screen, Games without a companion, Swap screens and Match main screen brightness are for a second screen built into the device. This phone has none." text="@string/label_bottom_screen_games_without_a_companion_swap" />
+    <label key="While you play, the game is on the TV and its companion on this phone." text="@string/label_while_you_play_the_game_is_on" />
+    <label key="While you play, the game is on this phone and its companion on the TV." text="@string/label_while_you_play_the_game_is_on_2" />
+    <label key="Bottom screen, Games without a companion, Swap screens and Match main screen brightness are for a second screen built into the device. This tablet has none." text="@string/label_bottom_screen_games_without_a_companion_swap_2" />
+    <label key="While you play, the game is on the TV and its companion on this tablet." text="@string/label_while_you_play_the_game_is_on_3" />
+    <label key="While you play, the game is on this tablet and its companion on the TV." text="@string/label_while_you_play_the_game_is_on_4" />
+    <label key="Bottom screen, Games without a companion, Swap screens and Match main screen brightness are for a second screen built into the device. This foldable has none." text="@string/label_bottom_screen_games_without_a_companion_swap_3" />
+    <label key="While you play, the game is on the TV and its companion on this foldable." text="@string/label_while_you_play_the_game_is_on_5" />
+    <label key="While you play, the game is on this foldable and its companion on the TV." text="@string/label_while_you_play_the_game_is_on_6" />
+    <label key="Bottom screen, Games without a companion, Swap screens and Match main screen brightness are for a second screen built into the device. This handheld has none." text="@string/label_bottom_screen_games_without_a_companion_swap_4" />
+    <label key="While you play, the game is on the TV and its companion on this handheld." text="@string/label_while_you_play_the_game_is_on_7" />
+    <label key="While you play, the game is on this handheld and its companion on the TV." text="@string/label_while_you_play_the_game_is_on_8" />
+    <label key="Bottom screen, Games without a companion, Swap screens and Match main screen brightness are for a second screen built into the device. This device has none." text="@string/label_bottom_screen_games_without_a_companion_swap_5" />
+    <label key="While you play, the game is on the TV and its companion on this device." text="@string/label_while_you_play_the_game_is_on_9" />
+    <label key="While you play, the game is on this device and its companion on the TV." text="@string/label_while_you_play_the_game_is_on_10" />
+    <label key="While you play, the game is on the top screen and its companion on the bottom one." text="@string/label_while_you_play_the_game_is_on_11" />
+    <label key="While you play, the game is on the top screen and its companion on the TV." text="@string/label_while_you_play_the_game_is_on_12" />
+    <label key="While you play, the game is on the TV and its companion on the top screen. The bottom screen is off." text="@string/label_while_you_play_the_game_is_on_13" />
+    <label key="While you play, the game is on the bottom screen and its companion on the top one." text="@string/label_while_you_play_the_game_is_on_14" />
+    <label key="While you play, the game is on the bottom screen and its companion on the TV." text="@string/label_while_you_play_the_game_is_on_15" />
+    <label key="While you play, the game is on the TV and its companion on the bottom screen. The top screen is off." text="@string/label_while_you_play_the_game_is_on_16" />
+    <label key="Step 1" text="@string/label_step_1" />
+    <label key="Step 2" text="@string/label_step_2" />
+    <label key="Step 3" text="@string/label_step_3" />
+    <label key="Step 4" text="@string/label_step_4" />
+    <label key="Switch to" text="@string/label_switch_to" />
+    <label key="None" text="@string/label_none" />
+    <label key="Find:" text="@string/label_find_2" />
+    <label key="View:" text="@string/label_view_2" />
+    <label key="Next" text="@string/label_next" />
+    <label key="On ·" text="@string/label_on_2" />
+    <label key="Off ·" text="@string/label_off" />
+    <label key="What is new in" text="@string/label_what_is_new_in" />
+    <label key="release app only" text="@string/label_release_app_only" />
+    <label key="No controller connected" text="@string/label_no_controller_connected" />
+    <label key="Game resolution" text="@string/label_game_resolution" />
+    <label key="Handheld mode" text="@string/label_handheld_mode" />
+    <label key="No cap" text="@string/label_no_cap" />
+    <label key="Always" text="@string/label_always" />
+    <label key="Never" text="@string/label_never" />
+    <label key="Landscape only" text="@string/label_landscape_only" />
+    <label key="Play on the TV" text="@string/label_play_on_the_tv" />
+    <label key="Recommended" text="@string/label_recommended" />
+    <label key="Custom" text="@string/label_custom" />
+    <label key="Experimental" text="@string/label_experimental" />
+    <label key="More options" text="@string/label_more_options" />
+    <label key="Save" text="@string/label_save" />
+    <label key="Filter" text="@string/label_filter" />
+    <label key="Remove" text="@string/cheats_remove" />
+    <label key="Select" text="@string/label_select" />
+    <label key="Currently playing" text="@string/label_currently_playing" />
+    <label key="Game language" text="@string/label_game_language" />
+    <label key="Game settings" text="@string/label_game_settings" />
+    <label key="Options" text="@string/label_options" />
+    <label key="Files" text="@string/label_files" />
+    <label key="Saves" text="@string/label_saves" />
+    <label key="Mods &amp; Cheats" text="@string/label_mods_cheats" />
+    <label key="General" text="@string/label_general" />
+    <label key="Profile" text="@string/label_profile" />
+    <label key="Network" text="@string/label_network" />
+    <label key="Pictures" text="@string/label_pictures" />
+    <label key="Performance" text="@string/label_performance" />
+    <label key="Information" text="@string/label_information" />
+    <label key="Details" text="@string/label_details" />
+    <label key="Game options" text="@string/label_game_options" />
+    <label key="Peanuts Online" text="@string/label_peanuts_online" />
+    <label key="Peanuts Local" text="@string/label_peanuts_local" />
+    <label key="Open" text="@string/label_open" />
+    <label key="Build…" text="@string/label_build_2" />
+    <label key="Rebuild…" text="@string/label_rebuild" />
+    <label key="Update…" text="@string/label_update" />
+    <label key="Stop" text="@string/label_stop" />
+    <label key="Resume" text="@string/label_resume" />
+    <label key="Remove from queue" text="@string/label_remove_from_queue" />
+    <label key="Add to queue" text="@string/label_add_to_queue" />
+    <label key="Rebuild" text="@string/label_rebuild_2" />
+    <label key="Prepare" text="@string/label_prepare" />
+    <label key="Prepare again" text="@string/label_prepare_again" />
+    <label key="Build again" text="@string/label_build_again" />
+    <label key="App default" text="@string/label_app_default" />
+    <label key="Pause" text="@string/label_pause" />
+    <label key="Game page" text="@string/label_game_page" />
+    <label key="Open game page" text="@string/label_open_game_page" />
+    <label key="Menu" text="@string/label_menu" />
+    <label key="Update" text="@string/label_update_2" />
+    <label key="Fix the saves folder" text="@string/label_fix_the_saves_folder" />
+    <label key="Add to Home" text="@string/label_add_to_home" />
+    <label key="Version" text="@string/label_version" />
+    <label key="Action" text="@string/label_action" />
+    <label key="How the game is drawn and how fast it runs. What is not set here follows Settings." text="@string/label_how_the_game_is_drawn_and_how" />
+    <label key="Cheats and mods you added from this device. A cheat works at once in the game, a mod from its next start." text="@string/label_cheats_and_mods_you_added_from_this" />
+    <label key="The game's saves: back one up, bring one back, or give it to another user." text="@string/label_the_games_saves_back_one_up_bring" />
+    <label key="The game's own switches and its language. Most apply from the next start." text="@string/label_the_games_own_switches_and_its_language" />
+    <label key="Rumble, buttons and motion for this game. What is not set here follows Settings." text="@string/label_rumble_buttons_and_motion_for_this_game" />
+    <label key="Your amiibo and every one this game uses: what each does here, the game's data on it, and Import." text="@string/label_your_amiibo_and_every_one_this_game" />
+    <label key="The second screen's page made for this game, and what that screen shows while it runs." text="@string/label_the_second_screens_page_made_for_this" />
+    <label key="Makes the game from your files: the base, its update and DLC, where it goes and how long it takes." text="@string/label_makes_the_game_from_your_files_the" />
+    <label key="The game's files, its pack, its folders and its shortcut." text="@string/label_the_games_files_its_pack_its_folders" />
+    <label key="Your play time, the newest log for a bug report, and the game's details." text="@string/label_your_play_time_the_newest_log_for" />
+    <label key="Everything about playing this game over the internet: online play with Nextendo, who plays, and why it may be off." text="@string/label_everything_about_playing_this_game_over_the" />
+    <label key="For testing and troubleshooting. Each switch starts at Auto." text="@string/label_for_testing_and_troubleshooting_each_switch_starts" />
+    <label key="Landscape (fixed)" text="@string/label_landscape_fixed" />
+    <label key="Reverse landscape (fixed)" text="@string/label_reverse_landscape_fixed" />
+    <label key="Landscape (fixed): the game window keeps one landscape side and never flips" text="@string/label_landscape_fixed_the_game_window_keeps_one" />
+    <label key="Reverse landscape (fixed): the game window keeps the other landscape side and never flips" text="@string/label_reverse_landscape_fixed_the_game_window_keeps" />
+    <label key="Automatic: the game follows the phone's rotation, portrait too" text="@string/label_automatic_the_game_follows_the_phones_rotation" />
+    <label key="Home, or hold − and + (half a second)" text="@string/label_home_or_hold_and_half_a_second_2" />
+    <label key="Home button only" text="@string/label_home_button_only" />
+    <label key="Hold − and + only (half a second)" text="@string/label_hold_and_only_half_a_second" />
+    <label key="Softer" text="@string/label_softer" />
+    <label key="Soft" text="@string/label_soft" />
+    <label key="Max" text="@string/label_max" />
+    <label key="Original" text="@string/label_original" />
+    <label key="Original (the game's own size)" text="@string/label_original_the_games_own_size" />
+    <label key="The game's own" text="@string/setting_frame_rate_own" />
+    <label key="What is in the folder?" text="@string/label_what_is_in_the_folder" />
+    <label key="Updates and DLC" text="@string/label_updates_and_dlc" />
+    <label key="Frontend" text="@string/label_frontend" />
+    <label key="Add another" text="@string/label_add_another" />
+    <label key="The app needs All files access to read the games in these folders" text="@string/label_the_app_needs_all_files_access_to" />
+    <label key="Make default" text="@string/label_make_default" />
+    <label key="Pick another" text="@string/label_pick_another" />
+    <label key="Turn off" text="@string/label_turn_off" />
+    <label key="This folder is not there now (an SD card that is out, say). Its games come back when it is." text="@string/label_this_folder_is_not_there_now_an" />
+    <label key="Remove takes the folder off the list. The files in it stay where they are." text="@string/label_remove_takes_the_folder_off_the_list" />
+    <label key="Turn off takes the files the app wrote out of this folder. Your games, builds and saves stay." text="@string/label_turn_off_takes_the_files_the_app" />
+    <label key="Home button only. By touch: swipe in from the left edge, or the right edge for the quick menu, or Back" text="@string/label_home_button_only_by_touch_swipe_in" />
+    <label key="Hold − and + only (half a second). By touch: swipe in from the left edge, or the right edge for the quick menu, or Back" text="@string/label_hold_and_only_half_a_second_by" />
+    <label key="Off. By touch: swipe in from the left edge, or the right edge for the quick menu, or Back" text="@string/label_off_by_touch_swipe_in_from_the" />
+    <label key="Scanlines" text="@string/label_scanlines" />
+    <label key="CRT (scanlines, mask, vignette)" text="@string/label_crt_scanlines_mask_vignette" />
+    <label key="CRT" text="@string/label_crt" />
+    <label key="Curved CRT (as CRT, with a curved screen)" text="@string/label_curved_crt_as_crt_with_a_curved" />
+    <label key="Curved CRT" text="@string/label_curved_crt" />
+    <label key="Dot matrix (a handheld LCD's dots)" text="@string/label_dot_matrix_a_handheld_lcds_dots" />
+    <label key="Dot matrix" text="@string/label_dot_matrix" />
+    <label key="LCD3x (an LCD's RGB subpixels)" text="@string/label_lcd3x_an_lcds_rgb_subpixels" />
+    <label key="LCD3x" text="@string/label_lcd3x" />
+    <label key="Nearest neighbor (fastest, blocky)" text="@string/label_nearest_neighbor_fastest_blocky" />
+    <label key="Nearest neighbor" text="@string/label_nearest_neighbor" />
+    <label key="Bilinear (fastest, softest)" text="@string/label_bilinear_fastest_softest" />
+    <label key="Bilinear" text="@string/label_bilinear" />
+    <label key="FSR 1 (sharp, fast; too bright on Qualcomm's driver in some games)" text="@string/label_fsr_1_sharp_fast_too_bright_on" />
+    <label key="FSR 1" text="@string/label_fsr_1" />
+    <label key="Native (sharpest, slowest)" text="@string/label_native_sharpest_slowest" />
+    <label key="Native" text="@string/label_native" />
+    <label key="SGSR 1" text="@string/label_sgsr_1" />
+    <label key="Phone 1440p (2560x1440)" text="@string/label_phone_1440p_2560x1440" />
+    <label key="Phone 1080p (1920x1080)" text="@string/label_phone_1080p_1920x1080" />
+    <label key="Phone 720p (1280x720)" text="@string/label_phone_720p_1280x720" />
+    <label key="Phone 540p (960x540)" text="@string/label_phone_540p_960x540" />
+    <label key="Phone 480p (848x480)" text="@string/label_phone_480p_848x480" />
+    <label key="NSP, NSZ, XCI, XCZ, .nup files and dump folders" text="@string/label_nsp_nsz_xci_xcz_nup_files_and" />
+    <label key="Pick a folder with your games" text="@string/label_pick_a_folder_with_your_games" />
+    <label key="Matched to their games by title ID" text="@string/label_matched_to_their_games_by_title_id" />
+    <label key="Pick a folder with updates or DLC" text="@string/label_pick_a_folder_with_updates_or_dlc" />
+    <label key="Where new builds go, one folder for each game" text="@string/label_where_new_builds_go_one_folder_for" />
+    <label key="Pick a build folder" text="@string/label_pick_a_build_folder" />
+    <label key="Where every game's save goes, for a sync app such as Syncthing" text="@string/label_where_every_games_save_goes_for_a" />
+    <label key="Pick the folder for your saves" text="@string/label_pick_the_folder_for_your_saves" />
+    <label key="Covers and banners from ES-DE, Cocoon and the like" text="@string/label_covers_and_banners_from_es_de_cocoon" />
+    <label key="Pick your frontend's downloaded_media folder" text="@string/label_pick_your_frontends_downloaded_media_folder" />
+    <label key="Each game ready to play gets a small file here that frontends such as Cocoon list and start." text="@string/label_each_game_ready_to_play_gets_a" />
+    <label key="Pick a folder your frontend lists games from" text="@string/label_pick_a_folder_your_frontend_lists_games" />
+    <label key="Turn off copies each game's save back into the app's storage, and asks about a game with two different saves. The saves in this folder stay." text="@string/label_turn_off_copies_each_games_save_back" />
+    <label key="3 seconds" text="@string/label_3_seconds" />
+    <label key="Player" text="@string/label_player" />
+    <label key="Grid" text="@string/label_grid" />
+    <label key="Classic" text="@string/label_classic" />
+    <label key="Pill" text="@string/screens_pill" />
+    <label key="Table" text="@string/screens_table" />
+    <label key="Minimal" text="@string/screens_minimal" />
+    <label key="Full" text="@string/screens_full" />
+    <label key="Position" text="@string/screens_position" />
+    <label key="Size" text="@string/screens_size" />
+    <label key="Battery" text="@string/screens_battery" />
+    <label key="Power" text="@string/screens_power" />
+    <label key="Cover" text="@string/game_cover" />
+    <label key="1% low" text="@string/screens_1_low" />
+    <label key="CPU clock" text="@string/screens_cpu_clock" />
+    <label key="Frame rate and frame time" text="@string/overlay_fps" />
+    <label key="Top centre" text="@string/label_top_center" />
+    <label key="Bottom centre" text="@string/label_bottom_center" />
+    <label key="Home view" text="@string/look_home" />
+    <label key="Theme" text="@string/look_theme" />
+    <label key="App language" text="@string/ui_language_title" />
+    <label key="Haptics" text="@string/setting_haptics_title" />
+    <label key="Motion" text="@string/setting_motion_title" />
+    <label key="Sounds" text="@string/setting_sounds_title" />
+    <label key="Play with other apps' sound" text="@string/setting_mix_audio_title" />
+    <label key="Waiting for file access: allow All files access for the app, and the firmware is read." text="@string/label_waiting_for_file_access_allow_all_files" />
+    <label key="The importer is not in this build: the firmware is read when it is." text="@string/label_the_importer_is_not_in_this_build" />
+    <label key="Firmware not added: add your prod.keys first (Keys, above). The firmware is read then; choose it again if it is not." text="@string/label_firmware_not_added_add_your_prod_keys" />
+    <label key="Copying the firmware zip…" text="@string/label_copying_the_firmware_zip" />
+    <label key="Menu settings" text="@string/menu_options" />
+    <label key="Mods" text="@string/extras_mods_2" />
+    <label key="Cheats" text="@string/cheats_title" />
+    <label key="Players" text="@string/controls_players" />
+    <label key="As the others" text="@string/controls_as_the_others" />
+    <label key="Frame generation options" text="@string/game_frame_generation_options" help="@string/game_frame_generation_options_help" />
+    <label key="Controller layout" text="@string/game_controller_layout" />
+    <label key="ZeroFG (built in)" text="@string/game_zero_fg_builtin" />
+    <label key="LSFG (needs your Lossless.dll)" text="@string/game_lsfg_needs_file_choice" />
+    <label key="FG" text="@string/game_frame_generation_short" />
+    <label key="no FG" text="@string/game_no_fg" />
+    <label key="Get kit" text="@string/pnk_get_kit" />
+    <label key="Update kit" text="@string/pnk_update_kit" />
+    <label key="Update kit (rebuild)" text="@string/pnk_update_kit_rebuild" />
+    <label key="Install kit" text="@string/pnk_install_kit" />
+    <label key="Import .pnk kit" text="@string/pnk_import_kit" />
+    <label key="Import a .pnk kit" text="@string/pnk_import_kit_heading" />
+    <label key="Kit available" text="@string/pnk_kit_available" />
+    <label key="Kit details" text="@string/pnk_kit_details" />
+    <label key="App versions" text="@string/pnk_app_versions" />
+    <label key="What the kit asks to do" text="@string/pnk_kit_asks" />
+    <label key="Install impact" text="@string/pnk_install_impact" />
+    <label key="Add support for this game from a .pnk kit file" text="@string/pnk_add_support" />
+    <label key="Newer app required" text="@string/pnk_newer_app_required" />
+    <label key="Downloading kit" text="@string/pnk_downloading_kit" />
+    <label key="Kit download failed" text="@string/pnk_download_failed" />
+</labels>

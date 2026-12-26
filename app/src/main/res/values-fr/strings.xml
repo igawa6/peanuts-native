@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="not_supported_yet">Pas encore pris en charge</string> <!-- the shared library and Prepare label -->
+    <!-- Cheats (a game whose profile has cheat files: Game settings › Game options, its Cheat files sheet, and the in-game panel's General tab; Cheats.java, CheatsUi.java) -->
+    <string name="cheats_title">Astuces</string>
+    <string name="cheats_caution">Les valeurs trichées sont stockées lors de la sauvegarde du jeu.</string>
+    <string name="cheats_off">Pas de triche</string>
+    <string name="cheats_files_title">Fichiers de triche</string>
+    <string name="cheats_files_note">Le fichier du jeu et les fichiers au format Atmosphère que vous importez pour la version de ce jeu</string>
+    <string name="cheats_shipped">%1$s (livré avec l\'application)</string>
+    <string name="cheats_shipped_missing">Le propre fichier du jeu : préparez-vous à nouveau à l\'ajouter au pack de ce jeu</string>
+    <string name="cheats_import_file">Importer le fichier de triche…</string>
+    <string name="cheats_export">Exporter les astuces…</string>
+    <string name="cheats_import_zip">Importer des astuces…</string>
+    <string name="cheats_remove">Supprimer</string>
+    <string name="cheats_imported">%1$s importé. Ses astuces sont répertoriées dans le panneau du jeu dès le prochain démarrage.</string>
+    <string name="cheats_refused">Non importé : %1$s</string>
+    <string name="cheats_zip_done">Fichiers de triche %1$d importés et commutateurs de triche.</string>
+    <string name="cheats_exported">Astuces exportées.</string>
+</resources>

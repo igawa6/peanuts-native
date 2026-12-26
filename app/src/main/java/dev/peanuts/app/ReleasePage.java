@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.graphics.Outline;
 import android.text.method.LinkMovementMethod;
@@ -50,27 +52,27 @@ final class ReleasePage {
         LinearLayout content = Ui.page(a, pageFrame, 640, true);
         Runnable close = () -> host.removeView(overlay);
 
-        content.addView(Ui.header(a, Ui.back(a, v -> close.run()), "Update available", a.getString(R.string.app_name) + " " + UpdateCheck.text(u.version), null));   // the app's own name on its update page
+        content.addView(Ui.header(a, Ui.back(a, v -> close.run()), ui(a, R.string.build_update_available), a.getString(R.string.app_name) + " " + UpdateCheck.text(u.version), null));   // PEANUTS: the app's own name on its update page
         LinearLayout head = Ui.add(content, Ui.card(a), 8);
-        head.addView(Ui.heading(a, "Version " + UpdateCheck.text(u.version) + " is available"));
-        Ui.add(head, Ui.body(a, "You have " + have + ". Install over it: saves, packs and settings are kept."), 4);
-        Ui.add(head, Ui.small(a, u.apk.name + " · " + UpdateCheck.mb(u.apk.size) + " · from " + u.release.source.name), 8);
+        head.addView(Ui.heading(a, ui(a, R.string.build_version_is_available, UpdateCheck.text(u.version))));
+        Ui.add(head, Ui.body(a, ui(a, R.string.build_you_have_install_over_it_saves, have)), 4);
+        Ui.add(head, Ui.small(a, ui(a, R.string.build_from, u.apk.name, UpdateCheck.mb(u.apk.size), u.release.source.name)), 8);
 
         List<ReleaseNotes.Block> blocks = ReleaseNotes.parse(u.release.body);
-        Ui.add(content, Ui.section(a, "What's new"), Ui.SECTION_GAP);
+        Ui.add(content, Ui.section(a, ui(a, R.string.home_whats_new)), Ui.SECTION_GAP);
         LinearLayout notes = Ui.add(content, Ui.card(a), 8);
         fill(a, notes, blocks, u.release.source);
-        if (notes.getChildCount() == 0) notes.addView(Ui.small(a, "This release has no notes."));
+        if (notes.getChildCount() == 0) notes.addView(Ui.small(a, ui(a, R.string.build_this_release_has_no_notes)));
 
         View line = new View(a);
         line.setBackgroundColor(Ui.col(a, R.color.pn_card_stroke));
         root.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 1)));
         LinearLayout bar = Ui.row(a);
         bar.setBackgroundColor(Ui.col(a, R.color.pn_bg));
-        bar.addView(Ui.button(a, "Later", Ui.Kind.TONAL, v -> close.run()), Ui.weight());
+        bar.addView(Ui.button(a, ui(a, R.string.label_later), Ui.Kind.TONAL, v -> close.run()), Ui.weight());
         View gap = new View(a);
         bar.addView(gap, new LinearLayout.LayoutParams(Ui.dp(a, 12), 1));
-        bar.addView(Ui.button(a, "Update", Ui.Kind.PRIMARY, v -> { close.run(); onUpdate.run(); }), Ui.weight());
+        bar.addView(Ui.button(a, ui(a, R.string.label_update_2), Ui.Kind.PRIMARY, v -> { close.run(); onUpdate.run(); }), Ui.weight());
         bar.setOnApplyWindowInsetsListener((v, in) -> {
             android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             int w = a.getResources().getDisplayMetrics().widthPixels;
@@ -119,7 +121,7 @@ final class ReleasePage {
 
     private static void picture(Activity a, LinearLayout card, ReleaseNotes.Block b, UpdateCheck.Source source) {
         String alt = b.text.isEmpty() ? null : b.text;
-        TextView hold = Ui.small(a, alt != null ? alt : "Loading picture…");
+        TextView hold = Ui.small(a, alt != null ? alt : ui(a, R.string.build_loading_picture));
         hold.setGravity(Gravity.CENTER);
         hold.setMinHeight(Ui.dp(a, 96));
         hold.setPadding(Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 12), Ui.dp(a, 12));
@@ -156,7 +158,7 @@ final class ReleasePage {
         ImageView v = new ImageView(a);
         v.setImageBitmap(pic.bitmap);
         v.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        v.setContentDescription(alt != null ? alt : "Picture from the release notes");
+        v.setContentDescription(alt != null ? alt : ui(a, R.string.build_picture_from_the_release_notes));
         float r = Ui.dp(a, 12);
         v.setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View view, Outline o) { o.setRoundRect(0, 0, view.getWidth(), view.getHeight(), r); }

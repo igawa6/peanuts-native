@@ -1,5 +1,7 @@
 package dev.peanuts.local;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import dev.peanuts.app.R;
 import dev.peanuts.ui.Feel;
 import dev.peanuts.ui.PUi;
@@ -146,7 +148,7 @@ public final class RoomsView {
             TextView et = PUi.text(a, LocalText.NO_ROOMS, 17, R.color.pn_text, 700);
             et.setGravity(Gravity.CENTER);
             PUi.add(empty, et, 10, PUi.wrap());
-            emptyText = PUi.small(a, LocalText.empty("this game"));
+            emptyText = PUi.small(a, LocalText.empty(ui(a, R.string.extras_this_game)));
             emptyText.setGravity(Gravity.CENTER);
             PUi.add(empty, emptyText, 6);
             empty.setVisibility(View.GONE);
@@ -181,7 +183,7 @@ public final class RoomsView {
                     here = l;
                     names = n;
                     built = b;
-                    emptyText.setText(LocalText.empty(gameName(titleId, "this game")));
+                    emptyText.setText(LocalText.empty(gameName(titleId, ui(a, R.string.extras_this_game))));
                     browser.start();
                     render();
                 });
@@ -225,7 +227,7 @@ public final class RoomsView {
             List<RoomBrowser.Found> mine = new ArrayList<>(), other = new ArrayList<>();
             for (RoomBrowser.Found f : rooms) (titleId.equals(f.txt.titleId) ? mine : other).add(f);
             if (!mine.isEmpty()) {
-                PUi.add(list, LocalPage.label(a, gameName(titleId, "This game")), 0);
+                PUi.add(list, LocalPage.label(a, gameName(titleId, ui(a, R.string.files_this_game))), 0);
                 for (RoomBrowser.Found f : mine) PUi.add(list, row(f), 10);
             }
             if (!other.isEmpty()) {
@@ -278,7 +280,7 @@ public final class RoomsView {
             wait.setVisibility(View.GONE);
             end.addView(wait, new FrameLayout.LayoutParams(PUi.dp(a, 24), PUi.dp(a, 24), Gravity.CENTER));
             r.addView(end);
-            r.setContentDescription(title + ", " + sub + ", " + (state == null ? "can join" : state));
+            r.setContentDescription(title + ", " + sub + ", " + (state == null ? ui(a, R.string.extras_can_join) : state));
             if (grey) r.setAlpha(0.62f);
             r.setFocusable(true);
             r.setClickable(true);
@@ -297,12 +299,12 @@ public final class RoomsView {
         /** What stands in the way of joining, in player words; null when nothing does */
         String state(Room room, boolean inLibrary) {
             switch (room.compat) {
-                case OTHER_PROTOCOL: return newer(room) ? "Needs a newer Peanuts" : "Host needs to update Peanuts";
-                case OTHER_GAME: return !inLibrary ? "Not in your games" : built.contains(room.titleId) ? "Other game" : "Build first";
-                case NOT_BUILT: return "Build first";
+                case OTHER_PROTOCOL: return newer(room) ? ui(a, R.string.extras_needs_a_newer_peanuts) : ui(a, R.string.extras_host_needs_to_update_peanuts);
+                case OTHER_GAME: return !inLibrary ? ui(a, R.string.extras_not_in_your_games) : built.contains(room.titleId) ? ui(a, R.string.extras_other_game) : ui(a, R.string.extras_build_first);
+                case NOT_BUILT: return ui(a, R.string.extras_build_first);
                 case OTHER_VERSION: return LocalText.otherVersion(room.display, here.display);
-                case OTHER_MODS: return "Different mods";
-                default: return room.joinable() ? null : "Full";
+                case OTHER_MODS: return ui(a, R.string.extras_different_mods);
+                default: return room.joinable() ? null : ui(a, R.string.screens_full);
             }
         }
 

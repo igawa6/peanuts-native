@@ -31,6 +31,8 @@ Building, testing and changing the app, its games and its kits. How a change get
 | [rust.md](rust.md) | The Rust code in `crates/`: the toolchain every build needs, the APK's Rust step, the checks, the dependencies |
 | [development.md](development.md) | The engine's developer guide: building, the packing script's options, running games on the Mac, the regression harness, default gates |
 | [app/README.md](../../app/README.md) | The Android part: the launcher, the host, building the APK, GPU drivers |
+| [Android app languages](android/app-languages.md) | Current UI language support, the resource migration plan, adding a translation and checking game language isolation |
+| [App language PR review](android/app-language-pr-review.md) | PR #3362 assessment, maintainer feedback, reproduced test problems, integration requirements and validation limits |
 | [android/TESTING.md](android/TESTING.md) | Testing on a device: installing, logs, switches, saves |
 | [android/SHADERS.md](android/SHADERS.md) | The game's shaders as SPIR-V on Vulkan: translation, versions, the library |
 | [android/NUP.md](android/NUP.md) | Playing and building straight from one `.nup` file |

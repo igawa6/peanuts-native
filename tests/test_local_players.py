@@ -9,7 +9,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import android_stubs, with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / 'app/src'
@@ -68,7 +73,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('if (key.equals(shownKey)) return;', t, 'built again only when what it shows changed')
 
     def test_remove_asks_and_checks_the_player_first(self):
-        t = TAB.read_text(encoding='utf-8')
+        t = with_labels(TAB.read_text(encoding='utf-8'))
         rm = body(t, 'private void remove(')
         self.assertLess(rm.index('PlayersList.same(now.node(w.node.index), w.node)'), rm.index('Bridge.localKick('), 'a node index another player took is not kicked')
         self.assertIn('catch (UnsatisfiedLinkError e)', rm)
@@ -84,14 +89,14 @@ class Wiring(unittest.TestCase):
         self.assertIn('dev.peanuts.local.RoomCode.encode(at.ip, r.port)', code)
 
     def test_joined_times_on_the_hosts_rows(self):
-        t = TAB.read_text(encoding='utf-8')
+        t = with_labels(TAB.read_text(encoding='utf-8'))
         show = body(t, 'private void show(RoomState r)')
         self.assertLess(show.index('PlayersList.seen(r, now)'), show.index('PlayersList.rows(r)'), 'the room noted before its rows are made')
         self.assertIn('+ joined;', show, 'the tab is built again when a join time changes (once a minute)')
         self.assertIn('LinearLayout r = entry(c, initial(name), w.name(), name.isEmpty(), w.self ? "This device" : joined);', t, 'under the name, never on this device\'s own row')
 
     def test_the_hosts_notification(self):
-        g = HOLD.read_text(encoding='utf-8')
+        g = with_labels(HOLD.read_text(encoding='utf-8'))
         self.assertIn('private static final long ROOM_MS = 1000;', g, 'P8: at most once a second')
         room = body(g, 'private void room()')
         self.assertIn('Bridge.localRoomSafe()', room)
@@ -130,7 +135,7 @@ class Compiles(unittest.TestCase):
     def test_android_classes(self):
         srcs = [TAB, LIST, INGAME / 'Look.java', PEA / 'Bridge.java', STATE, PEA / 'local/RoomCode.java', PEA / 'local/LanAddress.java', PEA / 'local/LocalGame.java']
         with tempfile.TemporaryDirectory() as d:
-            c = subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-implicit:none', '-sourcepath', str(APP / 'main/java'), '-cp', str(jar()), '-d', d] + [str(s) for s in srcs], capture_output=True, text=True)
+            c = subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-implicit:none', '-sourcepath', str(APP / 'main/java'), '-cp', str(jar()), '-d', d] + android_stubs(d) + [str(s) for s in srcs], capture_output=True, text=True)
             self.assertEqual(c.returncode, 0, c.stderr)
 
 

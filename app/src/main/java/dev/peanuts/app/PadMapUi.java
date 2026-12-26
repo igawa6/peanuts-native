@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -35,13 +37,13 @@ final class PadMapUi {
 
     /** The Controllers page's Button mapping for every game: the default of every game, under each controller's own buttons */
     static void forDefault(Activity a, Runnable done) {
-        new Editor(a, "Every game without a mapping of its own", Prefs.padMap(a), Prefs.appPadMap(), spec -> { Prefs.padMapDefault(a, spec); done.run(); }, () -> { Prefs.padMapReset(a); done.run(); }).show();   // padMapReset (was padMapDefault(a, ""))
+        new Editor(a, ui(a, R.string.controls_for_every_game_without_its_own), Prefs.padMap(a), Prefs.appPadMap(), spec -> { Prefs.padMapDefault(a, spec); done.run(); }, () -> { Prefs.padMapReset(a); done.run(); }).show();   // padMapReset (was padMapDefault(a, ""))
     }
 
     /** Game settings › Button mapping: this game's own; Reset follows Settings again */
     static void forGame(Activity a, Game g, Runnable done) {
         String id = g.titleId;
-        new Editor(a, "This game only", Prefs.padMap(a, id), Prefs.padMap(a), spec -> { Prefs.padMap(a, id, spec); done.run(); }, () -> { Prefs.padMap(a, id, null); done.run(); }).show();
+        new Editor(a, ui(a, R.string.controls_for_only_from_its_next_start, g.name), Prefs.padMap(a, id), Prefs.padMap(a), spec -> { Prefs.padMap(a, id, spec); done.run(); }, () -> { Prefs.padMap(a, id, null); done.run(); }).show();
     }
 
     /** The value a settings row shows */
@@ -132,8 +134,8 @@ final class PadMapUi {
             say(null, false);
             dev.peanuts.ui.Sheet.Body body = new dev.peanuts.ui.Sheet.Body(a);
             body.group(both);
-            dev.peanuts.ui.Sheet s = Pop.sheet(a, "buttons", "Button mapping").closes().setView(body);
-            s.setPositiveButton("Save", (x, w) -> save.accept(m.edited() ? m.spec() : "")).setNeutralButton("Reset to default", (x, w) -> reset.run()).setNegativeButton("Cancel", null);
+            dev.peanuts.ui.Sheet s = Pop.sheet(a, "buttons", ui(a, R.string.screens_button_mapping)).closes().setView(body);
+            s.setPositiveButton(ui(a, R.string.label_save), (x, w) -> save.accept(m.edited() ? m.spec() : "")).setNeutralButton(ui(a, R.string.controls_reset_to_default), (x, w) -> reset.run()).setNegativeButton(ui(a, R.string.look_cancel), null);
             AlertDialog d = Pop.show(a, s, 860, cells[PadMap.EDIT_ORDER[0]], (x, code, e) -> key(code, e));
             d.setOnDismissListener(x -> view.removeCallbacks(over));
         }
@@ -167,7 +169,7 @@ final class PadMapUi {
             view.removeCallbacks(over);
             view.postDelayed(over, WAIT_MS);
             refresh();
-            say("Press the button for " + name(sw), true);
+            say(ui(a, R.string.controls_press_the_controller_button_for_switch, name(sw)), true);
         }
 
         private void take(int src) {
@@ -192,7 +194,7 @@ final class PadMapUi {
 
         private void say(String s, boolean now) {
             int n = m.moved(base);
-            says.setText(s != null ? s : n == 0 ? where + ", from the next start" : n + (n == 1 ? " button changed" : " buttons changed"));
+            says.setText(s != null ? s : n == 0 ? where : n + (n == 1 ? " button changed" : " buttons changed"));
             says.setTextColor(now ? Look.YELLOW : s != null ? 0xFFFFF1D2 : Look.QUIET);
         }
 

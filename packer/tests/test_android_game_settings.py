@@ -3,7 +3,12 @@ picker or switch, rows keep their titles short enough for one line on a phone, a
 are there. Source checks only: the look is checked on the phone (app/README.md, The launcher)."""
 import re
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / 'app/src/main/java/dev/peanuts/app'
@@ -18,7 +23,7 @@ def titles(src):
 
 class GameSettingsPage(unittest.TestCase):
     def setUp(self):
-        self.gs = (SRC / 'GameSettings.java').read_text(encoding='utf-8')
+        self.gs = with_labels((SRC / 'GameSettings.java').read_text(encoding='utf-8'))
 
     def test_every_setting_reachable(self):
         # xbox(a, g, again) is gone with the Xbox button label swap (owner 2026-11-26)
@@ -48,13 +53,13 @@ class GameSettingsPage(unittest.TestCase):
         self.assertNotIn('Ui.sheet(a, "Game settings', self.gs, 'a page, not a dialog')
 
     def test_ui_helpers(self):
-        ui = (SRC / 'Ui.java').read_text(encoding='utf-8')
+        ui = with_labels((SRC / 'Ui.java').read_text(encoding='utf-8'))
         for h in ('static final class Segmented', 'static TextView navItem(', 'static TextView statusChip(', 'Setting says(CharSequence on, CharSequence off)', 'static LinearLayout tabs(',
                   'Setting badge(CharSequence s)', 'Setting sub()'):
             self.assertIn(h, ui)
 
     def test_one_page(self):   # ⋯ opens the game's page: Performance (the settings), Saves, Storage under tabs, Play in its header
-        ma = (SRC / 'MainActivity.java').read_text(encoding='utf-8')
+        ma = with_labels((SRC / 'MainActivity.java').read_text(encoding='utf-8'))
         self.assertIn('private void manage(Game g) { GameSettings.open(this, g); }', ma, 'no floating menu')
         self.assertNotIn('Ui.sheet(this, null, box)', ma)
         self.assertIn('{"Performance", "Game", "Saves", "Storage"}', self.gs)
@@ -71,14 +76,14 @@ class GameSettingsPage(unittest.TestCase):
         self.assertIn('out.putString("game_settings", settingsGame.gameDir)', ma, 'a fold or unfold keeps the page')
 
     def test_switch_lines_follow_the_switch(self):   # a switch's second line says what its state does, never the opposite state
-        self.assertIn('says(); });   // the value line follows the switch', (SRC / 'Ui.java').read_text(encoding='utf-8'))
+        self.assertIn('says(); });   // the value line follows the switch', with_labels((SRC / 'Ui.java').read_text(encoding='utf-8')))
         for name in ('hold', 'full', 'vegetation', 'hid'): self.assertRegex(self.gs, name + r'(\.badge\("Experimental"\))?\.says\(', name)
         self.assertNotIn('Off: drops to 30', self.gs)
         self.assertNotIn('Long-press', self.gs, 'no row has a long press')
         self.assertNotIn('.help(', self.gs)
 
     def test_rows_say_what_they_do(self):   # seen on the folded 1080 px screen: tags squeezing the text, "Needs Prepare again (Pr…" in place of the description
-        ui = (SRC / 'Ui.java').read_text(encoding='utf-8')
+        ui = with_labels((SRC / 'Ui.java').read_text(encoding='utf-8'))
         row = ui.split('static final class Setting {')[1].split('private void line()')[0]
         self.assertIn('value.setMaxLines(8);', row, 'a description wraps instead of being cut')
         self.assertLess(row.index('col.addView(value'), row.index('col.addView(tags'), 'the tags on their own line, under the text')
@@ -88,7 +93,7 @@ class GameSettingsPage(unittest.TestCase):
         self.assertNotIn('Needs Prepare again (Storage', self.gs)
         self.assertIn('optionIcon(opt.env)', self.gs)
         for env, icon in (('DM_TEST_MAX_RES', '🔭'), ('DM_TEST_POOL_X2', '🧠'), ('DM_TEST_FPS_STEP', '⏩')): self.assertIn(icon, self.gs, env)
-        self.assertNotIn('"Default · "', (SRC / 'PadMapUi.java').read_text(encoding='utf-8'), 'Button mapping never reads Default · Default')
+        self.assertNotIn('"Default · "', with_labels((SRC / 'PadMapUi.java').read_text(encoding='utf-8')), 'Button mapping never reads Default · Default')
 
     def test_option_descriptions_for_players(self):   # game.tsv option rows: plain sentences for the player, no developer wording
         rows = [l.split('\t') for p in sorted((REPO / 'games').glob('*/game.tsv')) for l in p.read_text(encoding='utf-8').splitlines() if l.startswith('option\t')]

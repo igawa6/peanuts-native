@@ -7,7 +7,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / 'app/src'
@@ -99,14 +104,14 @@ class Menus(unittest.TestCase):
         self.assertIn('"General".equals(tab) ? "Menu settings"', rail, "General is the menu's own settings")
 
     def test_the_game_menu(self):
-        b = (LAUNCHER / 'InGamePanel.java').read_text(encoding='utf-8')
+        b = with_labels((LAUNCHER / 'InGamePanel.java').read_text(encoding='utf-8'))
         rows = re.findall(r'new GameMenu\.Item\("([\w-]+)", "([^"]+)"', b)
         # Companion only on a device without a second screen of its own, for a game with one (#1013)
         self.assertEqual([t for _, t in rows], ['Back to the game', 'Pause the game', 'Companion', 'Arrange screens', 'Quick menu', 'Back up the save', 'Controllers', 'Share log', 'Stop the game'])
         self.assertIn('if (dev.peanuts.companion.Companion.inMenu(a)) {', b)
         for icon, _ in rows:
             self.assertTrue((RES / 'drawable' / f'pis_{icon.replace("-", "_")}.xml').is_file(), f'the solid icon {icon}')
-        gm = (INGAME / 'GameMenu.java').read_text(encoding='utf-8')
+        gm = with_labels((INGAME / 'GameMenu.java').read_text(encoding='utf-8'))
         self.assertIn('"Keep playing"', gm, 'Stop asks once, the safe choice first')
         self.assertIn('c.getDrawable(dev.peanuts.app.R.drawable.ic_chevron)', gm, "a row that opens a page shows the launcher's chevron")
         self.assertNotIn('"chevron-right"', gm, "there is no pi_chevron_right: Icons.get gave null, an empty space at the row's end")
@@ -142,7 +147,7 @@ class Feel(unittest.TestCase):
         b = (LAUNCHER / 'InGamePanel.java').read_text(encoding='utf-8')
         for line in ('MenuFeel.move(now)', 'MenuFeel.open(sheet)', 'MenuFeel.tab(box)'):
             self.assertIn(line, b)
-        side = (LAUNCHER / 'SidePanel.java').read_text(encoding='utf-8')
+        side = with_labels((LAUNCHER / 'SidePanel.java').read_text(encoding='utf-8'))
         for line in ('"Vibrate on each step"', '"Menu sounds"', '"Reduced motion"'):
             self.assertIn(line, side)
         gm = (INGAME / 'GameMenu.java').read_text(encoding='utf-8')
@@ -152,20 +157,20 @@ class Feel(unittest.TestCase):
     def test_console_details(self):
         stop = (RES / 'drawable/pis_stop.xml').read_text(encoding='utf-8')
         self.assertIn('M7.1 6.9a7.6 7.6 0 1 0 9.8 0', stop, 'Stop the game has the power sign')
-        tab = (APP / 'main/java/dev/peanuts/mods/ModsTab.java').read_text(encoding='utf-8')
+        tab = with_labels((APP / 'main/java/dev/peanuts/mods/ModsTab.java').read_text(encoding='utf-8'))
         self.assertIn('host.action("X", "All off"', tab, 'All off in the header with its button')
         pp = (APP / 'main/java/dev/peanuts/ui/PanelPolish.java').read_text(encoding='utf-8')
         self.assertIn('private static void inset(View v, float dp)', pp, 'the focus frame keeps clear of the first letter')
         self.assertIn('b.setMaxLines(1);', pp, 'a short choice: one line without the scroll that hides the frame')
         self.assertIn('public static View chosen(View old, View now)', pp, 'into a track of choices: onto the chosen one')
-        self.assertIn('PanelPolish.landing(v)', (INGAME / 'Rail.java').read_text(encoding='utf-8'), 'a first row that is a track: its chosen choice')
+        self.assertIn('PanelPolish.landing(v)', with_labels((INGAME / 'Rail.java').read_text(encoding='utf-8')), 'a first row that is a track: its chosen choice')
         self.assertIn('b.setButtonDrawable(radioMark(dp, room ? in : 0));', pp, "a list of choices: a still mark of the panel's, clear of the frame")
         self.assertIn('ring(dp, ACCENT, true)', pp, 'the chosen one: a yellow ring with its dot')
         self.assertIn('if (b.getBackground() instanceof android.graphics.drawable.RippleDrawable) b.setBackground(null);', pp, "a list choice: no grey circle of the theme's")
-        rail = (INGAME / 'Rail.java').read_text(encoding='utf-8')
+        rail = with_labels((INGAME / 'Rail.java').read_text(encoding='utf-8'))
         self.assertIn('if (direction == View.FOCUS_RIGHT) { View r = firstRow(); if (r != null) return r; }', rail, 'right from the rail: into the rows')
         self.assertIn('LinearLayout.HORIZONTAL) return v;', pp, 'a list one under the other keeps its step to the next row')
-        panel = (LAUNCHER / 'InGamePanel.java').read_text(encoding='utf-8')
+        panel = with_labels((LAUNCHER / 'InGamePanel.java').read_text(encoding='utf-8'))
         self.assertIn('PanelPolish.chosen(old, now)', panel, 'the quick menu asks it at each step of the focus')
         self.assertIn('chosen.post(() -> { if (p.isOpen() && now.isFocused()) chosen.requestFocus(); });', panel, "after the change: the panel's frame follows the focus")
 
@@ -267,7 +272,7 @@ class Bottom(unittest.TestCase):
         self.assertIn('new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)', q, 'side by side, the cards are one size')
         self.assertIn('Math.round(PICTURE_DP * dp)', q, 'every picture in a box of one height, so the names line up')
         self.assertNotIn('setAdjustViewBounds', q, "no picture sets its card's height")
-        self.assertIn('private static final String[] NAMES = {"Two menus", "One menu at the right", "Bottom screen"};', q, "the question's names fit a line of their card each")
+        self.assertIn('return new String[] {ui(c, R.string.menu_layout_split), ui(c, R.string.menu_layout_right), ui(c, R.string.menu_layout_bottom)};', q, "the question's names fit a line of their card each")
         self.assertIn('box.post(() -> LayoutChoice.offer(a));', (APP / 'main/java/dev/peanuts/ui/Library.java').read_text(encoding='utf-8'), "Home's list asks")
         for name in ('two', 'right', 'bottom'):
             x = (RES / f'drawable/pil_layout_{name}.xml').read_text(encoding='utf-8')
@@ -292,7 +297,7 @@ class Bottom(unittest.TestCase):
         self.assertIn('if (cachedRightMode(a)) vis = View.GONE;', b, "the left edge is the game's")
         self.assertIn('rightRows = gameRows(a, () -> rightPanel);', b, 'Game first on its rail, its rows closing it')
         self.assertIn('{ openRight(a, onGame, pad); return; }', b, 'the bottom screen gone: the one at the right')
-        self.assertIn('String[] names = {"Two menus", "One menu at the right", "Bottom screen"};', b, "Layout's choices have the question's names")
+        self.assertIn('String[] names = dev.peanuts.ui.LayoutChoice.names(a);', b, "Layout's choices have the question's names")
         rows = (INGAME / 'GameRows.java').read_text(encoding='utf-8')
         self.assertIn('c.getDrawable(dev.peanuts.app.R.drawable.ic_chevron)', rows, "Game's rows that open a page show the launcher's chevron")
         self.assertIn('int n = second ? 3 : 2,', b, 'the bottom screen only with a second display')
@@ -302,7 +307,7 @@ class ReviewFixes(unittest.TestCase):
     """The review of #678-#680, fixed for 0.1.9"""
 
     def setUp(self):
-        self.panel = (LAUNCHER / 'InGamePanel.java').read_text(encoding='utf-8')
+        self.panel = with_labels((LAUNCHER / 'InGamePanel.java').read_text(encoding='utf-8'))
 
     def body(self, sig):
         i = self.panel.index(sig)
@@ -407,7 +412,7 @@ class ReviewFixes(unittest.TestCase):
             self.assertIn(s, side)
         self.assertIn('the quick menu has **Cheats** and **Mods** tabs', (REPO / 'peanuts-docs/players/faq/mods-and-cheats.md').read_text(encoding='utf-8'))
         self.assertIn('## Quick menu button', (REPO / 'peanuts-docs/players/Settings-Controls.md').read_text(encoding='utf-8'))
-        self.assertIn('an extra button on the back of the controller', (APP / 'main/java/dev/peanuts/ui/QuickButton.java').read_text(encoding='utf-8'))
+        self.assertIn('an extra button on the back of the controller', with_labels((APP / 'main/java/dev/peanuts/ui/QuickButton.java').read_text(encoding='utf-8')))
 
 
 class QuickMenuButton(unittest.TestCase):

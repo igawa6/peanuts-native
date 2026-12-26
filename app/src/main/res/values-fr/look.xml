@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="look_settings">Paramètres</string>
+    <string name="look_app">Application</string>
+    <string name="look_group">Apparence</string>
+    <string name="label_for_your_games">Pour vos jeux</string>
+    <string name="label_companions">Compagnons</string>
+    <string name="look_home">Vue d\'accueil</string>
+    <string name="look_theme">Thème</string>
+    <string name="look_cancel">Annuler</string>
+    <string name="look_close">Fermer</string>
+    <string name="look_search">Paramètres de recherche</string>
+    <string name="look_search_hint">Rechercher chaque paramètre</string>
+    <string name="look_app_line">L\'apparence et la convivialité de l\'application, ses fenêtres contextuelles, son panneau de jeu et ses mises à jour.</string>
+    <string name="look_app_brief">Apparence, convivialité et mises à jour</string>
+    <string name="look_app_summary">Vue d\'accueil, thème, langue de l\'application, haptique, mouvement, sons, fenêtres contextuelles, panneau de jeu, mises à jour, Smooth Experience et son d\'autres applications</string>
+    <string name="look_home_short">Accueil</string>
+    <string name="look_home_help">Comment Home affiche vos jeux : Grille, Ligne, Compact, Carrousel ou Couvertures. Maintenez le bouton Afficher sur Accueil pour choisir une mise en page.</string>
+    <string name="look_theme_help">Modifiez l\'arrière-plan et les couleurs sur les deux écrans. Les jeux gardent leur propre apparence.</string>
+    <string name="ui_language_name">Français</string>
+    <string name="ui_language_title">Langue de l\'application</string>
+    <string name="ui_language_picker">Langue de l\'application</string>
+    <string name="ui_language_system">Système par défaut</string>
+    <string name="ui_language_hint">Seule l\'interface de l\'application change. La langue du jeu reste la même.</string>
+    <string name="ui_language_busy">Attendez la fin du jeu ou de la construction avant de changer la langue de l\'application.</string>
+    <string name="ui_language_value">%1$s · %2$s</string>
+    <string name="look_theme_in_use">%1$s, en cours d\'utilisation</string>
+    <string-array name="look_theme_classic">
+        <item>Classique</item>
+        <item>Des cacahuètes dérivent sur les deux écrans. Suit le mode sombre d’Android.</item>
+    </string-array>
+    <string-array name="look_theme_black">
+        <item>Noir</item>
+        <item>Du vrai noir et rien ne bouge.</item>
+    </string-array>
+    <string-array name="look_theme_aurora">
+        <item>Aurore</item>
+        <item>Aurores boréales se déplaçant lentement sur les deux écrans.</item>
+    </string-array>
+    <string-array name="look_theme_contours">
+        <item>Contours</item>
+        <item>Les lignes d\'une carte, immobiles.</item>
+    </string-array>
+    <string-array name="look_theme_horizon">
+        <item>Horizon</item>
+        <item>Ciel au-dessus, collines en dessous. Les petites étoiles dérivent lentement.</item>
+    </string-array>
+    <string-array name="look_theme_paper">
+        <item>Papier</item>
+        <item>Lumière et calme, le même jour et la même nuit.</item>
+    </string-array>
+    <string-array name="look_theme_mono">
+        <item>Monochrome</item>
+        <item>Uniquement les gris, du blanc au noir. Rien ne bouge.</item>
+    </string-array>
+    <string-array name="look_theme_frost">
+        <item>Givre liquide</item>
+        <item>Verre dépoli, avec des formes lumineuses circulant lentement derrière lui.</item>
+    </string-array>
+    <string-array name="look_theme_iridescent">
+        <item>Irisé</item>
+        <item>Des couleurs qui changent comme une bulle de savon, lentement.</item>
+    </string-array>
+    <string-array name="look_theme_glass">
+        <item>Objectif</item>
+        <item>Panneaux de verre transparent qui courbent la lumière qui coule derrière eux.</item>
+    </string-array>
+    <string-array name="look_theme_gameart">
+        <item>Illustration du jeu</item>
+        <item>Le jeu sur lequel vous vous trouvez remplit les deux écrans, légèrement flous.</item>
+    </string-array>
+    <string-array name="look_theme_custom">
+        <item>Personnalisé</item>
+        <item>Votre propre image ou couleur, avec votre accent.</item>
+    </string-array>
+    <string-array name="look_theme_winter">
+        <item>Hiver</item>
+        <item>Édition limitée, hiver 2026. La neige tombe doucement sur les deux écrans.</item>
+    </string-array>
+    <string-array name="look_home_options">
+        <item>Grille</item>
+        <item>Ligne</item>
+        <item>Compacte</item>
+        <item>Carrousel</item>
+        <item>Couvertures</item>
+    </string-array>
+    <string name="look_search_empty">Recherchez par le nom d\'un paramètre, ce qu\'il fait, sa valeur ou un commutateur avancé.</string>
+    <string name="look_search_none">Rien ne correspond. Essayez un autre mot ou un mot correspondant à ce que fait le paramètre.</string>
+    <string name="look_back">Retour</string>
+    <string name="look_search_place">%1$s, %2$s</string>
+    <string name="look_theme_subtitle">Le fond, les couleurs et l\'apparence de chaque pièce. Les jeux ne changent jamais.</string>
+    <string name="look_theme_note">Un tap utilise le thème d\'un coup. Custom ouvre sa propre page. Classic est le look propre à l\'application.</string>
+    <string name="look_theme_import">Importer un thème depuis un fichier</string>
+    <string name="look_glass">Verre</string>
+    <string name="look_glass_unavailable">%1$s n\'a pas de fond permettant au verre de se plier.</string>
+    <string name="look_glass_description">Des panneaux de verre transparent qui courbent l\'arrière-plan de votre thème, une bague de mise au point coulissante et des ressorts souples.</string>
+    <string name="look_setup_step">Étape %1$s de %2$s</string>
+    <string name="look_setup_games_found">Jeux %1$s trouvés</string>
+    <string name="look_setup_summary">Dans les dossiers de jeu %1$d et les dossiers de mise à jour et DLC %2$d. Vous pourrez les modifier ultérieurement dans Paramètres.</string>
+    <string name="setting_frame_rate_cap_title">Limite de fréquence d\'images</string>
+    <string name="setting_frame_rate_title">Fréquence d\'images</string>
+    <string name="setting_frame_rate_cap_help">Définit la fréquence d\'images la plus élevée qu\'un jeu peut utiliser. Un capuchon inférieur économise la batterie et maintient l\'appareil au frais.</string>
+    <string name="setting_frame_rate_value">%1$d images par seconde</string>
+    <string name="setting_frame_rate_default">Par défaut</string>
+    <string name="setting_frame_rate_own">Le propre du jeu</string>
+    <string name="setting_frame_rate_description">%1$s, %2$s</string>
+</resources>

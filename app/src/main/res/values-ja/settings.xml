@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_choice_description">%1$s、%2$s</string>
+    <string name="setting_system">システムに従う</string>
+    <string name="setting_off">オフ</string>
+    <string name="setting_haptics_title">触覚フィードバック</string>
+    <string name="setting_haptics_help">Androidの触覚フィードバック設定に従うか、アプリ内の振動をオフにします。</string>
+    <string name="setting_haptics_system">Androidの触覚フィードバック設定に従います。タップするとアプリ内の振動をオフにします。</string>
+    <string name="setting_haptics_off">オフ。タップするとシステムの触覚フィードバック設定に戻します。</string>
+    <string name="setting_motion_title">アニメーション</string>
+    <string name="setting_motion_help">システムの設定に従うか、フェードと進捗表示のみにします。</string>
+    <string name="setting_motion_system">Androidの設定に従います。タップするとアニメーションを減らします。</string>
+    <string name="setting_motion_reduced">フェードと進捗表示のみ。タップするとシステムの設定に戻します。</string>
+    <string name="setting_sounds_title">効果音</string>
+    <string name="setting_sounds_help">移動、選択、ゲーム起動時に控えめな音を鳴らします。端末が消音中、またはタッチ操作音がオフのときは鳴りません。</string>
+    <string name="setting_sounds_off">オフ。タップするとアプリとゲーム内メニューの操作音を有効にします。</string>
+    <string name="setting_sounds_on">オン。タッチ操作音がオフのときや端末の消音中は鳴りません。</string>
+    <string name="setting_mix_audio_title">他のアプリの音声も再生</string>
+    <string name="setting_mix_audio_help">ゲーム中も音楽や動画を再生できます。ピクチャー イン ピクチャーにも対応します。着信時はゲーム音が中断されます。次のゲーム起動時に反映されます。</string>
+    <string name="setting_mix_audio_on">オン。ゲーム中も音楽や動画の再生を続けます。</string>
+    <string name="setting_mix_audio_off">オフ。ゲーム起動時に音楽や動画を一時停止します。</string>
+</resources>

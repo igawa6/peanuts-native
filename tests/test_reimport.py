@@ -2,11 +2,17 @@
 which failed job the build tries anyway by itself and which it stops and asks about; the pack folder's note (a pack whose game file was imported again is not
 up to date, a pack built without the DLC's shaders says how many); and the plan of an import again: which dumps go in, what is missing and where it was looked
 for, the free space for the new file beside the old one, and the words of its questions. The source checks say that the build keeps to them."""
+import os
 import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 JAVA = REPO / 'app/src'
@@ -49,7 +55,7 @@ public final class ReimportTest {
                 List<Reimport.Part> inside = new ArrayList<>(), found = new ArrayList<>();
                 for (int i = 5; i < a.length; i++) { Reimport.Part p = part(a[i]); (p.file == null ? inside : found).add(p); }
                 List<File> roots = new ArrayList<>();
-                for (String r : a[4].split(":")) if (!r.isEmpty()) roots.add(new File(r));
+                for (String r : a[4].split(java.io.File.pathSeparator)) if (!r.isEmpty()) roots.add(new File(r));
                 String[] c = a[3].split(";");
                 Reimport.Plan p = Reimport.plan(new File(a[1]), inside, found, c[0].equals("-") ? null : new File(c[0]), c.length > 1 ? FileChoice.parse(c[1]) : FileChoice.ALL, roots, Long.parseLong(a[2]));
                 System.out.println("missing=" + p.missing);
@@ -191,7 +197,7 @@ class Logic(unittest.TestCase):
         return d, out
 
     def plan(self, nup, free, chosen, roots, *parts):
-        out = self.java('plan', nup, free, chosen or '-', ':'.join(map(str, roots)), *parts)
+        out = self.java('plan', nup, free, chosen or '-', os.pathsep.join(map(str, roots)), *parts)
         return dict(l.split('=', 1) for l in out.split('\n'))
 
     def test_all_found(self):
@@ -354,7 +360,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('PackNote.markStale(p)', src)
 
     def test_sheet_and_card(self):
-        sheet = (JAVA / 'main/java/dev/peanuts/ui/GameSheet.java').read_text(encoding='utf-8')
+        sheet = with_labels((JAVA / 'main/java/dev/peanuts/ui/GameSheet.java').read_text(encoding='utf-8'))
         self.assertNotIn('makes the .nup and the pack again', sheet, 'Rebuild keeps the .nup')
         self.assertIn('"Import again…"', sheet)
         self.assertIn('PUi.confirmDanger(a, "Import again?", Reimport.confirm(p, t.name), "Import again"', sheet)
@@ -364,14 +370,14 @@ class Wiring(unittest.TestCase):
         self.assertIn('if (p.fitsWithoutOld()) b.setNeutralButton("Delete the old file first…", (d, w) -> PUi.confirmDanger(a, "Delete the old game file first?", Reimport.deleteFirst(p, t.name),', ask,
                       'deleting first is offered only when it makes room, and asks again with its risk')
         self.assertIn('PackNote.without(title.packDir)', sheet)
-        lib = (JAVA / 'main/java/dev/peanuts/ui/Library.java').read_text(encoding='utf-8')
+        lib = with_labels((JAVA / 'main/java/dev/peanuts/ui/Library.java').read_text(encoding='utf-8'))
         card = lib[lib.index('case BuildListener.ADDON_MISSING: {'):lib.index('case BuildListener.FILE_MISSING:')]
         self.assertIn('"Add a DLC folder"', card)
         self.assertIn('LibraryFolders.pick(a, dev.peanuts.folders.FolderKinds.ADDONS, false)', card, 'the picker of an update and DLC folder (#546)')
         self.assertIn('"Import again with DLC"', card)
         self.assertIn('PUi.confirmDanger(a, "Try anyway?"', card, 'Try anyway stays a choice, asked once')
         self.assertIn('r.replaceNup = s.replaceNup; r.deleteOldFirst = s.deleteOldFirst;', lib)
-        main = (JAVA / 'main/java/dev/peanuts/app/MainActivity.java').read_text(encoding='utf-8')
+        main = with_labels((JAVA / 'main/java/dev/peanuts/app/MainActivity.java').read_text(encoding='utf-8'))
         self.assertNotIn('Remakes the .nup', main)
 
     def test_control_command_is_documented(self):

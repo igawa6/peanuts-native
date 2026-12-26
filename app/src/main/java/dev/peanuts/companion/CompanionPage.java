@@ -1,5 +1,8 @@
 package dev.peanuts.companion;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -191,7 +194,7 @@ final class CompanionPage {
         if (++pollTick % (TEXT_POLL_MS / POLL_MS) == 0 || values.length() == 0) {
             Map<String, String> v = Bridge.values();
             StringBuilder sb = new StringBuilder();
-            if (v.isEmpty()) sb.append("waiting for the host…");
+            if (v.isEmpty()) sb.append(ui(context, R.string.screens_waiting_for_the_host));
             for (Map.Entry<String, String> e : v.entrySet()) sb.append(String.format("%-12s %s\n", e.getKey(), e.getValue()));
             values.setText(sb.toString());
         }

@@ -7,7 +7,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 ROOT = Path(__file__).resolve().parents[1]
 TOUCH = ROOT / 'app/src/main/java/dev/peanuts/touch'
@@ -54,7 +59,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('invalidate();', refresh)
         side = (VIEW.parent / 'SidePanel.java').read_text(encoding='utf-8')
         self.assertLess(side.index('t.refreshPrefs();'), side.index('t.opacityPct()'))   # the rows read the page's changes first
-        page = (VIEW.parent / 'TouchPage.java').read_text(encoding='utf-8')
+        page = with_labels((VIEW.parent / 'TouchPage.java').read_text(encoding='utf-8'))
         self.assertIn('"Reset the controls"', page)
         self.assertIn('this::resetSettings', page)
 
@@ -103,8 +108,8 @@ class Wiring(unittest.TestCase):
         self.assertIn('f[6 * i + 3] = cx[i] / w - (kind[i] == STICK && smode[stick[i]] != StickFloat.FIXED ? PARK : 0); f[6 * i + 4] = cy[i] / h; f[6 * i + 5] = r[i] / h;', t)
 
     def test_preview_opens_the_editor_full_screen_with_try(self):
-        t = VIEW.read_text(encoding='utf-8')
-        page = (VIEW.parent / 'TouchPage.java').read_text(encoding='utf-8')
+        t = with_labels(VIEW.read_text(encoding='utf-8'))
+        page = with_labels((VIEW.parent / 'TouchPage.java').read_text(encoding='utf-8'))
         # a tap on the preview opens Settings' editor full screen (after the move-over of an earlier layout, as Edit layout)
         self.assertIn('preview.onTap = () -> { if (!oldLayoutWaits()) TouchEditor.open(this, titleId); };', page)
         self.assertIn('if (e.getActionMasked() == MotionEvent.ACTION_UP && onTap != null) onTap.run();', t)
@@ -129,22 +134,22 @@ class Wiring(unittest.TestCase):
         self.assertIn('.putBoolean("large_size", true);', (VIEW.parent / 'TouchPage.java').read_text(encoding='utf-8'))   # Reset the controls
 
     def test_pnc_keeps_and_nearest_screen(self):
-        t = VIEW.read_text(encoding='utf-8')
-        page = (VIEW.parent / 'TouchPage.java').read_text(encoding='utf-8')
+        t = with_labels(VIEW.read_text(encoding='utf-8'))
+        page = with_labels((VIEW.parent / 'TouchPage.java').read_text(encoding='utf-8'))
         # a screen shape with no layout of its own draws the nearest one (another device's file) before the default, after the exact and the moved-in-groups ones
         self.assertIn('cs = GameLayouts.near(game, doc, prof, gameKey != null && !(editing && !forGame));', t)
         self.assertLess(t.index('if (legacy != null) {'), t.index('cs = GameLayouts.near('))
         self.assertLess(t.index('cs = GameLayouts.near('), t.index('placed = false; source = "the default";'))
         # a new look keeps a newer Peanuts' parts of the look, in the editor and on the Colors page
         self.assertIn('d.look = Colors.replace(d.look, look);', t)
-        self.assertIn('d.look = Colors.replace(d.look, look);', (VIEW.parent / 'TouchColors.java').read_text(encoding='utf-8'))
+        self.assertIn('d.look = Colors.replace(d.look, look);', with_labels((VIEW.parent / 'TouchColors.java').read_text(encoding='utf-8')))
         # a file of a later revision says what happens to what this version does not use
         self.assertIn('if (b.revision > Pnc.REVISION) m.append(" Made by a newer Peanuts: what this version does not use is kept and goes out again with Export.");', page)
         # a .pnc's designs replacing one of the player's own are named before anything changes
         self.assertIn('List<String> designs = Pnc.replacedDesigns(b, prefs().getAll());', page)
 
     def test_game_layouts_by_name(self):
-        t = VIEW.read_text(encoding='utf-8')
+        t = with_labels(VIEW.read_text(encoding='utf-8'))
         # in a game, This game / All games opens the layouts: for all games, or one of the game's own by name (Presets), Save as..., Remove
         self.assertIn('} else if (k == T_SCOPE) layoutsDialog();', t)
         self.assertIn('usePresets(Presets.use(s, names.get(k - 1)));', t)
@@ -173,11 +178,11 @@ class Wiring(unittest.TestCase):
         self.assertIn('b = atomic_load(&g_btn) | atomic_exchange(&g_latch, 0) | atomic_load(&g_cp_btn) | atomic_exchange(&g_cp_latch, 0);', hid)
 
     def test_editor_backdrop(self):
-        t = VIEW.read_text(encoding='utf-8')
-        game = (VIEW.parent / 'GameActivity.java').read_text(encoding='utf-8')
+        t = with_labels(VIEW.read_text(encoding='utf-8'))
+        game = with_labels((VIEW.parent / 'GameActivity.java').read_text(encoding='utf-8'))
         cap = (VIEW.parent / 'GameCapture.java').read_text(encoding='utf-8')
         bd = (VIEW.parent / 'EditorBackdrop.java').read_text(encoding='utf-8')
-        page = (VIEW.parent / 'TouchPage.java').read_text(encoding='utf-8')
+        page = with_labels((VIEW.parent / 'TouchPage.java').read_text(encoding='utf-8'))
         editor = (VIEW.parent / 'TouchEditor.java').read_text(encoding='utf-8')
         # a game's last frame is kept when it pauses (not for a turn of the screen), scaled down by PixelCopy, under its title ID only
         self.assertIn('if (started && !isChangingConfigurations() && controls != null) GameCapture.keepFrame(this, gameSurface, controls.pictureRect(), titleId());', game)
@@ -196,7 +201,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('if (b.backdrop != null && !EditorBackdrop.own(c, b.backdrop) && EditorBackdrop.OWN.equals(edits.get(EditorBackdrop.PREF)))', page)
 
     def test_look_and_colours(self):
-        t = VIEW.read_text(encoding='utf-8')
+        t = with_labels(VIEW.read_text(encoding='utf-8'))
         # every control drawn by the painter in its own colour and opacity when it has them (its bar's Look), else its colour from the layout's look and the
         # overall opacity; the editor's Colors button picks a preset or a saved design
         self.assertIn('int rgb = ct.color != null ? Colors.rgb(ct.color) : Colors.fill(doc.look, ct.id, accent);', t)
@@ -215,11 +220,11 @@ class Wiring(unittest.TestCase):
         self.assertIn('TouchEditor.arrange(this)', (VIEW.parent / 'MainActivity.java').read_text(encoding='utf-8'))
         self.assertIn('else if (k == T_COLORS) colorsDialog();', t)
         self.assertNotIn('Color.argb(alpha(0.35f), 0, 0, 0)', t)   # the fill before is gone
-        colors = (VIEW.parent / 'TouchColors.java').read_text(encoding='utf-8')
+        colors = with_labels((VIEW.parent / 'TouchColors.java').read_text(encoding='utf-8'))
         # the look stays in the layout for all games, its size and opacity in their own prefs
         self.assertIn('prefs().edit().putString(GameLayouts.ALL, d.write()).commit();', colors)
         # the file is on the page itself, for all games (not on a game's page), and no longer under Colors
-        page = (VIEW.parent / 'TouchPage.java').read_text(encoding='utf-8')
+        page = with_labels((VIEW.parent / 'TouchPage.java').read_text(encoding='utf-8'))
         self.assertNotIn('EXPORT', colors)
         self.assertNotIn('"Share"', colors)
         self.assertLess(page.index("if (titleId == null) {   // the editor's grid"), page.index('card(content, "Share")'))
@@ -245,11 +250,11 @@ class Wiring(unittest.TestCase):
         self.assertIn('android:name=".TouchColors"', (ROOT / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8'))
 
     def test_skins(self):
-        t = VIEW.read_text(encoding='utf-8')
+        t = with_labels(VIEW.read_text(encoding='utf-8'))
         android = VIEW.parent
         painter = (android / 'ControlsPainter.java').read_text(encoding='utf-8')
         skins = (android / 'Skins.java').read_text(encoding='utf-8')
-        page = (android / 'TouchSkins.java').read_text(encoding='utf-8')
+        page = with_labels((android / 'TouchSkins.java').read_text(encoding='utf-8'))
         zipsrc = (TOUCH / 'SkinZip.java').read_text(encoding='utf-8')
         # a skin is a setting for all games or a game's own, read as the others are; one that cannot be read draws as none
         self.assertIn('painter.skin = Skins.load(getContext(), p.getString(own(p, "skin"), ""));', t)
@@ -277,7 +282,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('SkinZip.Skin old = SkinZip.installed(root, s.folder) ? SkinZip.load(root, s.folder) : null;', page)
         self.assertIn('.setPositiveButton("Replace", (d, b) -> keep(s))', page)
         # the row on the page for all games and on a game's page, and the page itself
-        self.assertIn('skinRow = row("picture", "Skin", null, v -> TouchSkins.open(this, titleId, name))', (android / 'TouchPage.java').read_text(encoding='utf-8'))
+        self.assertIn('skinRow = row("picture", "Skin", null, v -> TouchSkins.open(this, titleId, name))', with_labels((android / 'TouchPage.java').read_text(encoding='utf-8')))
         self.assertIn('android:name=".TouchSkins"', (ROOT / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8'))
 
     def test_hide_like_the_settings_say(self):

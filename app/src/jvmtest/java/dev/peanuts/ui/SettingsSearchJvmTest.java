@@ -1,4 +1,4 @@
-// SettingsSearch on the JVM (tests/test_settings_search.py); prints "ok <n>" or throws
+// PEANUTS: SettingsSearch on the JVM (tests/test_settings_search.py); prints "ok <n>" or throws
 package dev.peanuts.ui;
 
 import java.util.ArrayList;
@@ -45,11 +45,13 @@ public final class SettingsSearchJvmTest {
         eq("[]", find("  "));
         // the title first: a title that starts with the words, then one that has them, then a row whose text has them
         eq("[Upscaler, Tester settings]", find("upscaler"));
-        eq("[Frame rate cap, Dynamic resolution, Frame generation options, Overlay]", find("frame rate"));   // the options' target frame rate
+        eq("[Frame rate cap, Dynamic resolution, Frame generation options, Overlay]", find("frame rate"));
         eq("[Keys]", find("prod.keys"));   // what it does
         eq("[Console language, Console mode, Keys, Firmware, Time of day, Users, Miis]", find("console"));   // a title first, then the section Console, then what the rows do
-        eq("[Console language]", find("language"));
-        eq("[GPU driver, Graphics driver notice, Readiness check, Graphics self-test, ADB control (debug)]", find("driver"));   // Smooth Experience's part (a title)
+        eq("[Console language, App language]", find("language"));
+        eq("[Console language]", find("console language"));
+        eq("[App language]", find("app language"));
+        eq("[GPU driver, Graphics driver notice, Readiness check, Graphics self-test, ADB control (debug)]", find("driver"));   // PEANUTS: Smooth Experience's part (a title)
         eq("[Free up space, Load NSP / XCI directly, Storage]", find("space"));
         eq("[Miis, amiibo, amiibo pictures, Firmware]", find("mii"));   // the firmware brings the Mii parts; amiibo has the letters too
         eq("[Upscaler]", find("sgsr"));   // its default

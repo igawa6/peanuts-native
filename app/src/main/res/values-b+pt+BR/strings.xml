@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="not_supported_yet">Ainda não compatível</string> <!-- the shared library and Prepare label -->
+    <!-- Cheats (a game whose profile has cheat files: Game settings › Game options, its Cheat files sheet, and the in-game panel's General tab; Cheats.java, CheatsUi.java) -->
+    <string name="cheats_title">Truques</string>
+    <string name="cheats_caution">Valores trapaceados são armazenados quando o jogo é salvo.</string>
+    <string name="cheats_off">Sem truques</string>
+    <string name="cheats_files_title">Arquivos de trapaça</string>
+    <string name="cheats_files_note">O próprio arquivo do jogo e os arquivos no formato Atmosphère que você importa para a compilação deste jogo</string>
+    <string name="cheats_shipped">%1$s (vem com o aplicativo)</string>
+    <string name="cheats_shipped_missing">O próprio arquivo do jogo: Prepare-se novamente para adicioná-lo ao pacote deste jogo</string>
+    <string name="cheats_import_file">Importar arquivo de truques…</string>
+    <string name="cheats_export">Exportar cheats…</string>
+    <string name="cheats_import_zip">Importar cheats…</string>
+    <string name="cheats_remove">Remover</string>
+    <string name="cheats_imported">%1$s importado. Seus cheats estão listados no painel do jogo desde o próximo início.</string>
+    <string name="cheats_refused">Não importado: %1$s</string>
+    <string name="cheats_zip_done">Arquivos de truques %1$d importados e as chaves de truques.</string>
+    <string name="cheats_exported">Cheats exportados.</string>
+</resources>

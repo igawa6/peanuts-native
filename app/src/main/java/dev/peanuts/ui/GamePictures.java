@@ -1,5 +1,8 @@
 package dev.peanuts.ui;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -87,21 +90,21 @@ public final class GamePictures {
 
     /** The group at the top of Game options (GamePage): Cover and Banner, each opening its choice */
     static void rows(Activity a, LinearLayout body, String id, Runnable again) {
-        PUi.add(body, PUi.section(a, "Pictures"), body.getChildCount() == 0 ? 6 : 18);
+        PUi.add(body, PUi.section(a, ui(a, R.string.label_pictures)), body.getChildCount() == 0 ? 6 : 18);
         LinearLayout card = PUi.add(body, PUi.listCard(a), 6);
         String cf = frontendOf(mark(from(a, id, "cover"))), bf = frontendOf(mark(from(a, id, "banner")));
         PUi.Setting cover = new PUi.Setting(a, "", "Cover", Haptics.on(Haptics.Word.TICK, v -> coverChoice(a, id, again)))
-                .value(cf != null ? "From " + cf : ownCover(a, id) ? "Your picture" : "From the game").chevron(a);
+                .value(cf != null ? ui(a, R.string.game_from, cf) : ownCover(a, id) ? ui(a, R.string.game_your_picture) : ui(a, R.string.game_from_the_game)).chevron(a);
         look(cover.view, "picture");
         card.addView(cover.view);
-        String where = ", behind both screens in Game art";
+        String where = ui(a, R.string.game_behind_both_screens_in_game_art);
         PUi.Setting banner = new PUi.Setting(a, "", "Banner", Haptics.on(Haptics.Word.TICK, v -> bannerChoice(a, id, again)))
-                .value(!banner(a, id).isFile() ? "None" : (bf != null ? "From " + bf : "Your picture") + where).chevron(a);
+                .value(!banner(a, id).isFile() ? ui(a, R.string.label_none) : (bf != null ? ui(a, R.string.game_from, bf) : ui(a, R.string.game_your_picture)) + where).chevron(a);
         look(banner.view, "screen_landscape");
         card.addView(banner.view);
         PUi.add(body, PUi.small(a, PeanutsPrefs.mediaDirs(a).isEmpty()
-                ? "Pictures from this device. They stay in the app and only change how the game is shown. Settings › Library › Add folder › Frontend pictures takes them from ES-DE or Cocoon."
-                : "Your frontend's pictures come first. A picture you choose here stays until you fetch from the frontend again."), 6);
+                ? ui(a, R.string.game_pictures_from_this_device_they_stay)
+                : ui(a, R.string.game_your_frontends_pictures_come_first_a)), 6);
     }
 
     /** A row in the game page's measures, with one of the app's icons (as CheatsPage's rows) */
@@ -124,10 +127,10 @@ public final class GamePictures {
     private static final String FETCH = "Fetch from the frontend again";
 
     private static void coverChoice(Activity a, String id, Runnable again) {
-        List<String> items = new ArrayList<>(Collections.singletonList("Choose a picture…"));
+        List<String> items = new ArrayList<>(Collections.singletonList(ui(a, R.string.game_choose_a_picture)));
         if (!PeanutsPrefs.mediaDirs(a).isEmpty()) items.add(FETCH);
-        if (ownCover(a, id)) items.add("From the game");
-        new Sheet(a).setTitle("Cover").setItems(items.toArray(new String[0]), (d, which) -> {
+        if (ownCover(a, id)) items.add(ui(a, R.string.game_from_the_game));
+        new Sheet(a).setTitle(ui(a, R.string.game_cover)).setItems(items.toArray(new String[0]), (d, which) -> {
             String w = items.get(which);
             if (which == 0) pick(a, id, REQ_COVER);
             else if (w.equals(FETCH)) fetch(a, id, true, again);
@@ -136,10 +139,10 @@ public final class GamePictures {
     }
 
     private static void bannerChoice(Activity a, String id, Runnable again) {
-        List<String> items = new ArrayList<>(Collections.singletonList("Choose a picture…"));
+        List<String> items = new ArrayList<>(Collections.singletonList(ui(a, R.string.game_choose_a_picture)));
         if (!PeanutsPrefs.mediaDirs(a).isEmpty()) items.add(FETCH);
-        if (banner(a, id).isFile()) items.add("Remove");
-        new Sheet(a).setTitle("Banner").setItems(items.toArray(new String[0]), (d, which) -> {
+        if (banner(a, id).isFile()) items.add(ui(a, R.string.cheats_remove));
+        new Sheet(a).setTitle(ui(a, R.string.game_banner)).setItems(items.toArray(new String[0]), (d, which) -> {
             String w = items.get(which);
             if (which == 0) pick(a, id, REQ_BANNER);
             else if (w.equals(FETCH)) fetch(a, id, false, again);
@@ -151,7 +154,7 @@ public final class GamePictures {
     private static void fetch(Activity a, String id, boolean cover, Runnable again) {
         boolean[] found = {false};
         work(a, () -> {
-            if (!found[0]) Toasts.makeText(a, "No " + (cover ? "cover" : "banner") + " for this game in your frontend yet.", Toast.LENGTH_LONG).show();
+            if (!found[0]) Toasts.makeText(a, ui(a, R.string.game_no_for_this_game_in_your, (cover ? "cover" : "banner")), Toast.LENGTH_LONG).show();
             if (again != null) again.run();
         }, () -> {
             LibraryScanner.Title game = null;
@@ -242,7 +245,7 @@ public final class GamePictures {
         pendingAgain = GamePage.again();
         PeanutsPrefs.pictureFor(a, id);   // Android may make the app anew while the picker shows
         try { a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), request); }
-        catch (android.content.ActivityNotFoundException e) { Toasts.makeText(a, "No app on this device can pick a picture.", Toast.LENGTH_LONG).show(); }
+        catch (android.content.ActivityNotFoundException e) { Toasts.makeText(a, ui(a, R.string.game_no_app_on_this_device_can), Toast.LENGTH_LONG).show(); }
     }
 
     /** MainActivity.onActivityResult through LibrarySettings.result: the picked picture becomes the game's cover or banner */
@@ -260,7 +263,7 @@ public final class GamePictures {
                 if (request == REQ_COVER) setCover(a, id, in); else setBanner(a, id, in);
                 mark(from(a, id, request == REQ_COVER ? "cover" : "banner"), "own");   // the player's own: the frontend's no longer replaces it
             }
-        }, "That file is not a picture this phone can read.");
+        }, ui(a, R.string.home_that_file_is_not_a_picture));
         return true;
     }
 

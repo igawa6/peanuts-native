@@ -82,7 +82,7 @@ class Wiring(unittest.TestCase):
 
     def test_settings(self):
         lib = (UI / 'LibrarySettings.java').read_text(encoding='utf-8')
-        self.assertIn('soundsRow = new PUi.Setting(a, "", "Sounds", v -> {', lib)
+        self.assertIn('soundsRow = SettingsText.SOUNDS.row(a, v -> {', lib)
         self.assertIn('Sounds.on(a, !Sounds.on(a));', lib)
         sections = (UI / 'SettingsSections.java').read_text(encoding='utf-8')
         self.assertIn('new Group("Feel", r("Haptics", "haptics"), r("Motion", "motion"), r("Sounds", "sound")),', sections)

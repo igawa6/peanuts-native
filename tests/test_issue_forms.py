@@ -5,7 +5,12 @@ Fails on what is wrong in the scripts: a form GitHub would refuse, a catalog tha
 log, an app word the forms name that the app no longer shows. Never fails because a game was added, removed or a version released: the
 written files are then only out of date, which .github/workflows/catalog.yml fixes on main; the test says so and skips.
 """
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 import importlib.util
 import json
 import unittest
@@ -309,7 +314,7 @@ class IssueForms(unittest.TestCase):
 
     def test_the_app_words_are_the_apps(self):
         files = list(JAVA.rglob('*.java')) + list((ROOT / 'app/src/main/res').glob('values*/strings.xml'))
-        app = '\n'.join(p.read_text(encoding='utf-8', errors='replace') for p in files)
+        app = '\n'.join(with_labels(p.read_text(encoding='utf-8', errors='replace')) for p in files)
         forms = '\n'.join(forms_mod.render(f) for f in self.forms.values())
         for w in APP_WORDS:
             self.assertTrue(w in forms, f'{w!r} is no longer in the forms: drop it from APP_WORDS')

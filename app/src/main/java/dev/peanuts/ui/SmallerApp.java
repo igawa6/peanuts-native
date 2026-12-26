@@ -1,5 +1,8 @@
 package dev.peanuts.ui;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -61,18 +64,17 @@ final class SmallerApp {
 
     private static void ask(Activity a, int built, long bytes) {
         Sheet.Body box = new Sheet.Body(a);
-        box.text((built == 1 ? "Your built game plays" : "Your " + built + " built games play") + " as before, also without internet.");
-        box.text("The app is smaller now: it no longer carries the shader lists of all games. A new build needs the game's build kit, a small file from Peanuts Native's "
-                + "releases on GitHub.");
-        box.note("Downloads run on Wi-Fi only. You can change it in Settings › App › Build kits.");
-        AlertDialog.Builder b = PUi.sheet(a, "Your games stay as they are", box)
-                .setPositiveButton("Download for my games, " + BuildLogBundle.size(bytes), (d, w) -> {
+        box.text(ui(a, R.string.build_as_before_also_without_internet, (built == 1 ? ui(a, R.string.build_your_built_game_plays) : ui(a, R.string.build_your_built_games_play, built))));
+        box.text(ui(a, R.string.build_the_app_is_smaller_now_it));
+        box.note(ui(a, R.string.build_downloads_run_on_wi_fi_only));
+        AlertDialog.Builder b = PUi.sheet(a, ui(a, R.string.build_your_games_stay_as_they_are), box)
+                .setPositiveButton(ui(a, R.string.build_download_for_my_games, BuildLogBundle.size(bytes)), (d, w) -> {
                     prefs(a).edit().putBoolean("answered", true).apply();
                     PeanutsPrefs.kitsAhead(a, "mine");
                     KitsAhead.allow(a, true);
                     KitsUi.download(a, null);   // the download in its dialog, not unseen (KitsUi.progress)
                 })
-                .setNegativeButton("Ask me when I build", (d, w) -> prefs(a).edit().putBoolean("answered", true).apply());
+                .setNegativeButton(ui(a, R.string.build_ask_me_when_i_build), (d, w) -> prefs(a).edit().putBoolean("answered", true).apply());
         b.show();
     }
 }

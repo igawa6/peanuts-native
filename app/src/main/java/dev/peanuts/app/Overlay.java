@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
@@ -56,7 +58,8 @@ final class Overlay {
     /** The master switch (Settings' Overlay sheet); the rest of the sheet is dev.peanuts.overlay.HudSettings.rows */
     static void rows(Context c, LinearLayout box, String masterNote) {
         CheckBox master = new CheckBox(c);
-        master.setText("Show the overlay over the game" + (masterNote != null ? masterNote : ""));
+        master.setId(R.id.overlay_master);
+        master.setText(ui(c, R.string.screens_show_the_overlay_over_the_game, (masterNote != null ? masterNote : "")));
         master.setChecked(Prefs.overlay(c));
         master.setOnCheckedChangeListener((v, on) -> Prefs.overlay(c, on));
         box.addView(master);
@@ -167,7 +170,7 @@ final class Overlay {
             if (k.capKHz <= 0) continue;
             line(s, (n++ == 0 ? "CPU " : "") + String.format(Locale.ROOT, "%.1f/%.1f", k.capKHz / 1e6, k.maxKHz / 1e6));
         }
-        if (n == 0) line(s, "CPU cap ?");
+        if (n == 0) line(s, ui(ctx, R.string.screens_cpu_cap_2));
         else s.append(" GHz");
     }
 
@@ -203,8 +206,8 @@ final class Overlay {
         if (fps && fresh) line(s, String.format(Locale.ROOT, "%.1f ms", rate[2]));
         String gen = fresh && (rate[3] == 1 || rate[3] == 2) ? FrameGenChoice.running(Native.frameGenBackend()) : null;   // the generator running (ZeroFG, LSFG), null: none named
         dev.peanuts.overlay.Hud.generator(gen);   // the table's FG row and the pill's rate name it too
-        if (fps && (rate[3] == 1 || rate[3] == 2)) line(s, gen != null ? gen : "FG");
-        if (fps && rate[3] < 0) line(s, "no FG");   // the one chosen could not run (the in-game panel's "Now:" line says why)
+        if (fps && (rate[3] == 1 || rate[3] == 2)) line(s, dev.peanuts.ui.AppText.display(ctx, gen != null ? gen : "FG"));
+        if (fps && rate[3] < 0) line(s, dev.peanuts.ui.AppText.display(ctx, "no FG"));   // the one chosen could not run (the in-game panel's "Now:" line says why)
         if (gpu && classic) {   // GPU load % and clock (Hud.gpuText)
             String gpuVal = dev.peanuts.overlay.Hud.gpuText(rate[5], fresh);
             if (!gpuVal.isEmpty()) line(s, "GPU " + gpuVal);
@@ -222,8 +225,9 @@ final class Overlay {
             line(s, MemText.app(rss));
             line(s, MemText.system(memTotal, memAvail));
             if (memLow) {
-                s.append(" low");
-                s.setSpan(new ForegroundColorSpan(DOT[2]), s.length() - 3, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                int start = s.length();
+                s.append(ui(ctx, R.string.screens_low));
+                s.setSpan(new ForegroundColorSpan(DOT[2]), start, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
         }
         return dev.peanuts.overlay.Hud.table(ctx, s, rate, fresh, level, mainCap(), batTemp, batLevel, charging, rss, memTotal, memAvail, memLow);   // every line at the overlay's one size (GameActivity.OVERLAY_SP): at 8 sp a smaller second size would no longer read   // the table style (Hud)

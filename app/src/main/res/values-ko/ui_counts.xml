@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="ui_seconds">
+        <item quantity="one">%1$s초</item>
+        <item quantity="other">%1$s초</item>
+    </plurals>
+    <plurals name="ui_saves">
+        <item quantity="one">%1$s 저장</item>
+        <item quantity="other">%1$s 저장</item>
+    </plurals>
+    <plurals name="ui_miis">
+        <item quantity="one">%1$s Mii, 모든 사용자가 공유</item>
+        <item quantity="other">%1$s Miis, 모든 사용자가 공유</item>
+    </plurals>
+    <plurals name="ui_found">
+        <item quantity="one">%1$s 게임 발견</item>
+        <item quantity="other">%1$s 게임 발견</item>
+    </plurals>
+    <plurals name="ui_scanning">
+        <item quantity="one">%1$s 폴더를 찾는 중…</item>
+        <item quantity="other">%1$s 폴더를 찾는 중…</item>
+    </plurals>
+    <plurals name="ui_scanned">
+        <item quantity="one">완료: 라이브러리에 %1$s 게임이 있습니다. 폴더를 다시 읽으려면 누르세요.</item>
+        <item quantity="other">완료: 라이브러리에 %1$s개의 게임이 있습니다. 폴더를 다시 읽으려면 누르세요.</item>
+    </plurals>
+    <plurals name="ui_cheats">
+        <item quantity="one">%1$s 치트</item>
+        <item quantity="other">%1$s 치트</item>
+    </plurals>
+    <plurals name="ui_mods">
+        <item quantity="one">%1$s 모드</item>
+        <item quantity="other">%1$s 모드</item>
+    </plurals>
+    <plurals name="ui_files">
+        <item quantity="one">%1$s 파일</item>
+        <item quantity="other">%1$s 파일</item>
+    </plurals>
+    <plurals name="ui_groups">
+        <item quantity="one">%1$s 그룹</item>
+        <item quantity="other">%1$s개 그룹</item>
+    </plurals>
+    <plurals name="ui_remove_items">
+        <item quantity="one">%1$s 항목을 제거하시겠습니까?</item>
+        <item quantity="other">%1$s 항목을 제거하시겠습니까?</item>
+    </plurals>
+    <plurals name="ui_phone_problems">
+        <item quantity="one">%1$s 전화 문제</item>
+        <item quantity="other">%1$s 전화 문제</item>
+    </plurals>
+    <plurals name="ui_miis_in_file">
+        <item quantity="one">%2$s는 %1$s Mii를 보유하고 있습니다.</item>
+        <item quantity="other">%2$s는 %1$s Miis를 보유하고 있습니다.</item>
+    </plurals>
+</resources>

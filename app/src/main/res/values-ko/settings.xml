@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_choice_description">%1$s, %2$s</string>
+    <string name="setting_system">시스템</string>
+    <string name="setting_off">꺼짐</string>
+    <string name="setting_haptics_title">햅틱</string>
+    <string name="setting_haptics_help">앱이 Android 터치 피드백 설정을 따를지 아니면 진동을 끌지 선택하세요.</string>
+    <string name="setting_haptics_system">Android 터치 피드백 설정을 따릅니다. 앱의 진동을 끄려면 탭하세요.</string>
+    <string name="setting_haptics_off">꺼짐. 시스템 터치 피드백 설정을 다시 따르려면 누르세요.</string>
+    <string name="setting_motion_title">모션</string>
+    <string name="setting_motion_help">Android 애니메이션 설정을 따르거나 페이드 및 진행 애니메이션만 유지하세요.</string>
+    <string name="setting_motion_system">Android 애니메이션 설정을 따릅니다. 움직임을 줄이려면 탭하세요.</string>
+    <string name="setting_motion_reduced">모션이 감소했습니다. 페이드 및 진행 애니메이션만 남습니다. 시스템 설정을 다시 따르려면 누르세요.</string>
+    <string name="setting_sounds_title">소리</string>
+    <string name="setting_sounds_help">탐색하고 선택하고 게임을 시작할 때 부드러운 소리를 재생합니다. 무음 모드와 Android 터치 사운드 설정은 계속 적용됩니다.</string>
+    <string name="setting_sounds_off">꺼짐. 앱과 게임 내 메뉴에서 소리를 활성화하려면 누르세요.</string>
+    <string name="setting_sounds_on">켜짐. 전화기가 무음이거나 Android 터치 사운드가 꺼져 있지 않으면 부드러운 소리가 들립니다.</string>
+    <string name="setting_mix_audio_title">다른 앱\' 사운드와 함께 플레이</string>
+    <string name="setting_mix_audio_help">PIP 비디오를 포함하여 게임과 함께 음악과 비디오를 계속 재생할 수 있습니다. 통화는 여전히 게임 오디오를 방해합니다. 변경 사항은 다음에 게임을 시작할 때 적용됩니다.</string>
+    <string name="setting_mix_audio_on">켜짐. 게임과 함께 음악이나 비디오가 계속 재생됩니다.</string>
+    <string name="setting_mix_audio_off">꺼짐. 게임을 시작하면 음악이나 비디오가 일시 중지됩니다.</string>
+</resources>

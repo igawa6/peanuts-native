@@ -103,6 +103,18 @@ class PrReady(unittest.TestCase):
         self.assertIn('1 merge commit(s) (', out)
         self.assertIn('the landing squashes them, so they need no rebase', out.split('warnings', 1)[1])
 
+    def test_current_upstream_branch_is_not_a_stacked_pr(self):
+        self.write('first.txt', 'first PR change\n'); self.commit('first PR change')
+        self.git('config', 'remote.origin.url', 'https://example.invalid/repo.git')
+        self.git('config', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*')
+        self.git('update-ref', 'refs/remotes/origin/pr', 'HEAD')
+        self.git('config', 'branch.pr.remote', 'origin')
+        self.git('config', 'branch.pr.merge', 'refs/heads/pr')
+        self.write('second.txt', 'follow-up change\n'); self.commit('follow-up change')
+        code, must, out = self.run_it()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn('built on origin/pr', must)
+
     def test_base_defaults_to_dev(self):
         self.assertEqual(self.run_it(None)[0], 2)   # no dev branch: name the base
         self.git('checkout', '-q', '-b', 'dev-0.1.10', 'base'); self.write('d.txt', 'dev\n'); self.commit('dev line', email='x@example.org')

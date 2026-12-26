@@ -34,6 +34,9 @@ public final class SettingsHelpJvmTest {
         // defaults as a fresh install shows them; none for a row that only opens or does something
         eq("SGSR 1", SettingsHelp.of("Upscaler").deflt);
         eq("60 fps", SettingsHelp.of("Frame rate cap").deflt);
+        eq(SettingsHelp.of("Frame rate cap"), SettingsHelp.of(SettingKeys.FRAME_RATE_CAP));
+        for (String key : new String[] {SettingKeys.HAPTICS, SettingKeys.MOTION, SettingKeys.SOUNDS, SettingKeys.MIX_AUDIO})
+            eq(SettingsHelp.of(SettingKeys.alias(key)), SettingsHelp.of(key));
         eq("System", SettingsHelp.of("GPU driver").deflt);
         eq("On", SettingsHelp.of("Bottom screen").deflt);
         eq("Off", SettingsHelp.of("Swap screens").deflt);

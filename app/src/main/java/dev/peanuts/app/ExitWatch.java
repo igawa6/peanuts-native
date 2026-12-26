@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
@@ -135,7 +137,7 @@ final class ExitWatch {
         return false;
     }
 
-    /** shared by game exit notices and pack retries. A PID can be reused, so take the first matching exit since the saved run. */
+    /** PEANUTS: shared by game exit notices and pack retries. A PID can be reused, so take the first matching exit since the saved run. */
     static ApplicationExitInfo exitInfo(Context c, String process, int pid, long start) {
         ActivityManager am = c.getSystemService(ActivityManager.class);
         if (am == null || pid <= 0 || start <= 0) return null;
@@ -181,7 +183,7 @@ final class ExitWatch {
         if (!ExitNotice.pending(rec)) return null;
         int pid = (int) num(rec.get("pid"));
         if (pid == android.os.Process.myPid() || pid > 0 && alive(c, pid)) return null;
-        ApplicationExitInfo e = exitInfo(c, c.getPackageName() + ":game", pid, num(rec.get("start")) - 1000);   // process-specific lookup
+        ApplicationExitInfo e = exitInfo(c, c.getPackageName() + ":game", pid, num(rec.get("start")) - 1000);   // PEANUTS: process-specific lookup
         if (e == null && waitForAndroid && !ExitNotice.selfExplained(rec)) return null;
         boolean bg = e != null && e.getImportance() > ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE;
         int reason = e == null ? ExitNotice.NONE : e.getReason(), status = e == null ? 0 : e.getStatus();
@@ -292,12 +294,12 @@ final class ExitWatch {
                 String siteUid = SiteLink.on() ? SiteLink.uidFor(a, rec.get("title")) : null;
                 boolean site = log != null && SiteSend.offered(siteUid);   // the button below is Share or send: say so
                 AlertDialog.Builder b = new dev.peanuts.ui.Sheet(a).setTitle(ExitNotice.TITLE).setMessage(site ? ExitNotice.siteWords(text) : text)
-                        .setPositiveButton("OK", null);
+                        .setPositiveButton(ui(a, R.string.label_ok), null);
                 FixOffer.add(a, b, fix, rec);
                 Runnable share = () -> dev.peanuts.ui.BuildLogUi.shareLog(a, rec.get("title"), rec.get("name"), log, () -> a.shareLog(log, dg != null && dg.isFile() ? dg : null));   // asks between this run and the game's build when it has one
-                if (log != null) b.setNeutralButton("Share log", (d, w) -> share.run());
-                if (site) b.setNeutralButton("Share or send", (d, w) -> showing = new dev.peanuts.ui.Sheet(a).setTitle("The log")   // peanuts-native.dev: Send report beside Share log (SiteSend)
-                        .setItems(new CharSequence[] {"Send report to peanuts-native.dev", "Share log"}, (d2, which) -> {
+                if (log != null) b.setNeutralButton(ui(a, R.string.setting_help_share_log_title), (d, w) -> share.run());
+                if (site) b.setNeutralButton(ui(a, R.string.diagnostics_share_or_send), (d, w) -> showing = new dev.peanuts.ui.Sheet(a).setTitle(ui(a, R.string.diagnostics_the_log))   // peanuts-native.dev: Send report beside Share log (SiteSend)
+                        .setItems(new CharSequence[] {ui(a, R.string.diagnostics_send_site_report), ui(a, R.string.setting_help_share_log_title)}, (d2, which) -> {
                             if (which == 1) { share.run(); return; }
                             SiteSend.Draft sd = new SiteSend.Draft();
                             sd.uid = siteUid;
@@ -313,7 +315,7 @@ final class ExitWatch {
                 if (v != null && (v.rule != null || err != null)) {
                     // What it means: the catalogue's cause with the technical line below it (small), or the log rule's meaning with its cause
                     String meaning = err != null ? err.cause : v.meaning, detail = err != null ? err.tech : v.cause;
-                    b.setNegativeButton("What it means", (d, w) -> {
+                    b.setNegativeButton(ui(a, R.string.diagnostics_what_it_means), (d, w) -> {
                         CharSequence msg = ExitNotice.meaningMessage(meaning, detail);
                         if (detail != null && !detail.isEmpty() && meaning != null && !meaning.isEmpty()) {
                             SpannableString ss = new SpannableString(msg);
@@ -324,9 +326,9 @@ final class ExitWatch {
                             }
                         }
                         AlertDialog.Builder mb = new dev.peanuts.ui.Sheet(a).setTitle(ExitNotice.MEANING_TITLE).setMessage(msg)
-                                .setPositiveButton("OK", null);
+                                .setPositiveButton(ui(a, R.string.label_ok), null);
                         FixOffer.add(a, mb, fix, rec);
-                        if (url != null) mb.setNegativeButton("More details", (d2, w2) -> a.openLink(url));
+                        if (url != null) mb.setNegativeButton(ui(a, R.string.diagnostics_more_details), (d2, w2) -> a.openLink(url));
                         showing = mb.show();
                     });
                 }
