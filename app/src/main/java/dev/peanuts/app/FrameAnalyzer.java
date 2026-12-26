@@ -68,7 +68,7 @@ final class FrameAnalyzer {
 
     private static void persist(Context c) {
         float avg = samples == 0 ? 0 : (float) (fpsSum / samples);
-        c.getSharedPreferences("peanuts", Context.MODE_PRIVATE).edit()
+        Prefs.of(c).edit()
                 .putString(PREFIX + "game", game)
                 .putLong(PREFIX + "samples", samples)
                 .putLong(PREFIX + "stutters", stutters)
@@ -81,7 +81,7 @@ final class FrameAnalyzer {
     }
 
     static void show(Activity a) {
-        android.content.SharedPreferences p = a.getSharedPreferences("peanuts", Context.MODE_PRIVATE);
+        android.content.SharedPreferences p = Prefs.of(a);
         long n = p.getLong(PREFIX + "samples", 0);
         LinearLayout body = new LinearLayout(a);
         body.setOrientation(LinearLayout.VERTICAL);
