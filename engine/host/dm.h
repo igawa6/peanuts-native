@@ -116,6 +116,8 @@ int dm_game_imports(const char *prefix);   // main or an NRO imports a symbol wh
 void *guest_sym(const char *name);
 void *guest_sym_next(const void *caller, const char *name);   // RTLD_NEXT lookup after caller's module (nn::ro::LookupNextSymbol)
 module_t *module_of(const void *p);
+// the process ID of the game: svcGetProcessId (hle_svc.c), pm:dmnt (hle_sf.c), and the applet resource user ID (hle_oe.c), which is the same number on the console
+#define DM_PROCESS_ID 0x80u
 // a run with an exlaunch-style hook module (loader.c hook_pack): the module arena is shared memory, so svcMapProcessMemory can make a writable view of code; a stand-in rtld
 // stands before main; svcQueryMemory answers whole free spans (hle_svc.c). 0 in every other run, which maps and answers as before
 extern int g_hook_pack;

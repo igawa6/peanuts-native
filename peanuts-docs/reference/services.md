@@ -54,6 +54,15 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** `hle_sf.c` takes over the SDK's HIPC client entry points (`InitializeHipcServiceResolution`, `ConnectToHipcService`, `SendSyncRequest`, `CloseClientSessionHandle` and the control requests `QueryPointerBufferSize`, `ConvertSessionToDomain`, `DuplicateSession(Ex)`): a service it serves (`olsc:u`) gets a host session, and every request on it succeeds with zeroed output, which reads as backup off for every user. Any other name is refused with a red line, as `sm` refuses a service nobody registered (`npns` was never connected). `DM_SF_TRACE=1` dumps each request.
 - **Found on:** [Animal Crossing: New Horizons](../../games/01006F8002326000/README.md) (SDK 20.5.4).
 
+### A Skyline-style hook module asks `pm:dmnt` for its own process
+
+- **Symptom:** a game built with a Skyline-style hook module (`subsdk9`) crashes right after `subsdk9: DT_INIT`, before its first frame: `[RED] sf: the game connects to service pm:dmnt itself, which the host does not serve`, `SendSyncRequest` lines on handles that are no host session, then `CRASH sig=11 addr=0x69 pc=subsdk9+0x313c` with x1=0xe401 and `last svc 0x73`.
+- **Cause:** the module needs a handle of the game's process for the process memory calls (0x73 to 0x78). One that does not know GetInfo 65001 asks `svcGetProcessId` (0x24) for its process ID and `pm:dmnt` for the handle: command 65000, which only Atmosphère's process manager has. The host's placeholder for 0x24 left the process's pseudo handle in x1, where the ID belongs, and `pm:dmnt` was refused. The module does not check that, sends its request on an unset session, and passes on whatever its handle variable held (0x77).
+- **Fix:** in every run `hle_svc.c` answers 0x24 for the pseudo handle with the game's process ID (`dm.h` `DM_PROCESS_ID`, the number the applet resource user ID already had). In a run with a hook module ([exlaunch hook modules](memory.md#exlaunch-hook-modules-need-the-whole-address-space-an-rtld-and-writable-views-of-code)) `hle_sf.c` serves `pm:dmnt`: command 65000 with that ID answers a copied handle, the pseudo handle 0xFFFF8001 that the host's process memory calls take, with the program ID and the SD card as its storage. Another ID gets 0x20F, any other command 0x1BA0A and one red line. A host session also answers the pointer buffer size query (HIPC message type 5, command 3) that libnx's client sends first. Other runs refuse `pm:dmnt` as before.
+- **Limits:** the module's code was not seen: the steps are read from the log's calls and libnx's client. Not run on a phone with the fix, so what the module does with the handle is open. The same log then has `svcMapProcessCodeMemory` (0x77), which the host answers with a placeholder.
+- **Found on:** [Xenoblade Chronicles X](../../games/0100453019AA8000/README.md) with a translation mod (issue #1900), from the player's log.
+- **Check:** `tests/test_hook_own_process.py` sends the module's calls and messages to `hle_svc.c` and `hle_sf.c`.
+
 ## SDK names that changed between versions
 
 ### Older SDK names for the same calls

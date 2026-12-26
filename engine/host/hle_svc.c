@@ -960,6 +960,12 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
     // a hook module's libnx seeds its random from this svc, so every pick of free address space was the same one, and its retry loop never ended (exlaunch)
     // gated by g_hook_pack: every other run keeps x0 = 0 (Result) and the tick in x1, as before
     case 0x1E: guest_clock_read_wait(); regs[1] = guest_ticks(); regs[0] = g_hook_pack ? regs[1] : 0; return 0;
+    // GetProcessId(out*, handle) → x1 = the ID, for this process's pseudo handle. A caller stores x1 as it comes back, so the placeholder gave it the handle for an ID.
+    // Any other handle: the placeholder, as before
+    case 0x24:
+        if ((uint32_t)regs[1] == 0xFFFF8001) { regs[0] = 0; regs[1] = DM_PROCESS_ID; return 0; }
+        if (!g_seen[num & 0xff]) { g_seen[num & 0xff] = 1; LOG("[RED] SVC %#x x0=%#llx x1=%#llx x2=%#llx (placeholder returns success)", num, regs[0], regs[1], regs[2]); }
+        regs[0] = 0; return 0;
     case 0x27: {  // OutputDebugString(str, len)
         if (g_flag.dbg) fprintf(stderr, "[guest] %.*s\n", (int)regs[1], (char *)regs[0]);
         regs[0] = 0; return 0;
