@@ -26,8 +26,8 @@ PRELUDE = r'''
 
 #define VLOG(fmt, ...) ((void)sizeof(printf(fmt, __VA_ARGS__)))
 typedef struct { uint64_t serial; nvn_texdesc d; nvn_texlayout L; uint8_t *mem; void *pool; } tex_t;
-typedef struct { int gpu_owned; } vka_img;
-static vka_img g_img; static int g_have_img, g_gpu_calls; static NVNcopyRegion g_gpu_r;
+typedef struct vka_img { int gpu_owned; struct vka_img *par; } vka_img;
+static vka_img g_img, g_parent; static int g_have_img, g_gpu_calls; static NVNcopyRegion g_gpu_r;
 static int vka_ok(void) { return 1; }
 static vka_img *vka_tex_acquire(uint64_t serial) { (void)serial; return g_have_img ? &g_img : NULL; }
 static void vka_tex_drop(vka_img *im) { (void)im; }
@@ -86,6 +86,18 @@ static void gpu(tex_t *t, NVNcopyRegion r, int x, int y, int w, int h) {
     }
     free(dst);
 }
+// A level child's gpu_owned follows its parent image; child 1 with parent 0 is read from storage
+static void parent_gpu(tex_t *t, NVNcopyRegion r, int child_gpu, int parent_gpu, int copy, int x, int y, int w, int h) {
+    size_t n = dst_size(t, r); uint8_t *dst = calloc(1, n);
+    g_img.gpu_owned = child_gpu; g_img.par = &g_parent; g_parent.gpu_owned = parent_gpu; g_have_img = 1; g_gpu_calls = 0;
+    gpb_read_texels(t, 0, 0, &r, dst, g_row, g_pitch);
+    g_img.par = NULL;
+    if (!copy) { if (g_gpu_calls || dst[0] == 0x77) { fprintf(stderr, "child used as GPU-written\n"); exit(5); } }
+    else if (g_gpu_calls != 1 || g_gpu_r.xoffset != x || g_gpu_r.yoffset != y || g_gpu_r.width != w || g_gpu_r.height != h) {
+        fprintf(stderr, "parent copy %d: %d,%d %dx%d\n", g_gpu_calls, g_gpu_r.xoffset, g_gpu_r.yoffset, g_gpu_r.width, g_gpu_r.height); exit(5);
+    }
+    free(dst);
+}
 
 int main(int argc, char **argv) {
     const char *c = argc > 1 ? argv[1] : "";
@@ -103,6 +115,8 @@ int main(int argc, char **argv) {
     else if (!strcmp(c, "gpu_bc_edge_clamped")) gpu(make(1, NVN_FORMAT_RGBA_DXT1, 0, 6, 6, 1, 0), (NVNcopyRegion){4, 4, 0, 4, 4, 1}, 4, 4, 2, 2);
     else if (!strcmp(c, "gpu_bc_unaligned_offset")) gpu(make(1, NVN_FORMAT_RGBA_DXT1, 0, 64, 64, 1, 0), (NVNcopyRegion){2, 0, 0, 4, 4, 1}, 0, 0, 0, 0);
     else if (!strcmp(c, "gpu_bc_partial_extent")) gpu(make(1, NVN_FORMAT_RGBA_DXT1, 0, 64, 64, 1, 0), (NVNcopyRegion){0, 0, 0, 6, 4, 1}, 0, 0, 0, 0);
+    else if (!strcmp(c, "gpu_parent_owned")) parent_gpu(make(1, NVN_FORMAT_RGBA8, 0, 64, 64, 1, 0), (NVNcopyRegion){3, 5, 0, 7, 0, 0}, 0, 1, 1, 3, 5, 7, 1);
+    else if (!strcmp(c, "gpu_child_not_owner")) parent_gpu(make(1, NVN_FORMAT_RGBA8, 0, 64, 64, 1, 0), (NVNcopyRegion){3, 5, 0, 7, 0, 0}, 1, 0, 0, 0, 0, 0, 0);
     else { fprintf(stderr, "unknown case %s\n", c); return 1; }
     return 0;
 }
@@ -110,7 +124,7 @@ int main(int argc, char **argv) {
 
 CASES = ['2d_x_past_width', '3d_z_past_depth', 'array_layer_past_layers', 'bc_x_past_width', '2d_huge_negative_x',
          'linear_negative_x', 'gpu_x_past_width', 'whole_level', 'linear_row', 'bc_partial_block_edge', 'gpu_aligned',
-         'gpu_bc_edge_clamped', 'gpu_bc_unaligned_offset', 'gpu_bc_partial_extent']
+         'gpu_bc_edge_clamped', 'gpu_bc_unaligned_offset', 'gpu_bc_partial_extent', 'gpu_parent_owned', 'gpu_child_not_owner']
 
 
 @unittest.skipUnless(shutil.which('cc'), 'needs a C compiler')

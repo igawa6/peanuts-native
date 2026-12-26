@@ -141,7 +141,7 @@ static VkDescriptorSet set_alloc(VkDescriptorSetLayout l) {
 static struct {
     int on, classic; VkRect2D area; uint32_t full_w, full_h, layers, samples; int area_cut;   // classic: begun as a VkRenderPass (DM_VK_CLASSIC_RP); area_cut: area narrowed by DM_VK_RP_AREA
     uint32_t ncolor; VkFormat cf[8]; uint8_t ckind[8]; VkFormat df, sf;
-    uint8_t c_load, c_dc; vka_img *catt[8];              // loaded colour targets & image-only DONT_CARE stores
+    uint8_t c_load, c_dc; vka_img *catt[8]; uint32_t catt_lv[8];   // loaded colour targets, their parent-image levels & image-only DONT_CARE stores
     vka_img *cim[8]; uint32_t clv[8], cl0[8], cnl_ci[8]; int nci;   // the colour attachments (DM_VK_NANSCAN); cnl_ci for subregion BC alias sync
     int bc_full; uint32_t bc_x0, bc_y0, bc_x1, bc_y1;   // union of draw write rects in this pass for BC alias sync
     p_set_rt rt; int has_rt;                             // the targets it was opened for: a later SET_RT of the same targets keeps it open
@@ -578,7 +578,7 @@ static uint8_t draw_rast_colors(vka_shader *const sh[VKA_NSTAGE], const vka_dsta
     for (int i = 0; i < 8; i++) if ((fo >> i & 1) && ((d->chmask.mask >> (4 * i)) & 0xf) && sh[1]->fcomp[i]) m |= (uint8_t)(1u << i);
     return m;
 }
-static uint8_t draw_img_alias_colors(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d, vka_img *const catt[8], int n);   // (below, after g_wk)
+static uint8_t draw_img_alias_colors(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d, vka_img *const catt[8], const uint32_t catt_lv[8], int n);   // (below, after g_wk)
 static int walk_has_rw_img(void);   // (below, after g_wk)
 static int rp_keeps_color_store(uint8_t rmask, uint8_t img_mask) {
     return vka_rp_keeps_color_store(R.c_load, R.c_dc, rmask, img_mask);
@@ -592,7 +592,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         if (same_targets && rp_area_fits(sc, has_sc, d, rt, has_rt)) {
             if (!R.c_dc && !rw_img) return 1;
             rmask = draw_rast_colors(sh, d);
-            if (rp_keeps_color_store(rmask, rw_img ? draw_img_alias_colors(sh, d, R.catt, (int)R.ncolor) : 0)) return 1;
+            if (rp_keeps_color_store(rmask, rw_img ? draw_img_alias_colors(sh, d, R.catt, R.catt_lv, (int)R.ncolor) : 0)) return 1;
         }
         vka_rp_end();
     }   // different targets or image-only store-op boundary ends the pass at its draw
@@ -642,7 +642,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         vka_tex_own(im, g_cb);   // (a zero-shared image gets memory of its own before it is drawn into: no pass is open here)
         VkImageView v = vka_view(im, f.view, nl > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT, lv, 1, l0, nl, NULL);
         if (!v) continue;
-        ca[i].imageView = v; R.cf[i] = f.view; R.ckind[i] = f.kind; R.catt[i] = im; samples = im->samples; fb_im[nfb] = im; fb_lv[nfb++] = lv; s_im[i] = im; s_lv[i] = lv; s_nl[i] = nl;
+        ca[i].imageView = v; R.cf[i] = f.view; R.ckind[i] = f.kind; R.catt[i] = im; R.catt_lv[i] = lv; samples = im->samples; fb_im[nfb] = im; fb_lv[nfb++] = lv; s_im[i] = im; s_lv[i] = lv; s_nl[i] = nl;
         R.cim[R.nci] = im; R.clv[R.nci] = lv; R.cl0[R.nci] = l0; R.cnl_ci[R.nci++] = nl;   // cnl_ci
         rt_peek("colour", i, t, im, lv, l0, nl);
         uint32_t lw = im->w >> lv ? im->w >> lv : 1, lh = im->h >> lv ? im->h >> lv : 1;
@@ -709,7 +709,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     }
     if (sp) sp = &sa;
     // loaded color attachment written only by shader imageStore uses DONT_CARE store
-    { uint8_t img_mask = rw_img ? draw_img_alias_colors(sh, d, R.catt, n) : 0;
+    { uint8_t img_mask = rw_img ? draw_img_alias_colors(sh, d, R.catt, R.catt_lv, n) : 0;
       if (img_mask) rmask = draw_rast_colors(sh, d);
       for (int i = 0; i < n; i++) {
           if (!ca[i].imageView) continue;
@@ -2209,8 +2209,9 @@ static void bc_sync_reads(vka_shader *const sh[VKA_NSTAGE], int keep_pass, const
 }
 
 
-// colour attachments written by shader imageStore (used with DONT_CARE store on TBDRs)
-static uint8_t draw_img_alias_colors(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d, vka_img *const catt[8], int n) {
+// colour attachments written by shader imageStore (used with DONT_CARE store on TBDRs). An exact image match stays as before; two different images
+// alias only when they share a level-child owner and name the same level in that parent image, so unrelated levels of one image do not match.
+static uint8_t draw_img_alias_colors(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d, vka_img *const catt[8], const uint32_t catt_lv[8], int n) {
     uint8_t m = 0;
     if (n <= 0) return 0;
     for (int st = 0; st < VKA_NSTAGE; st++) {
@@ -2218,9 +2219,14 @@ static uint8_t draw_img_alias_colors(vka_shader *const sh[VKA_NSTAGE], const vka
         const vka_res *r = g_wk.r[st];
         for (int j = 0; j < g_wk.n[st]; j++) {
             if (r[j].what != VKA_R_IMG || !(r[j].flags & (DMSH_VK_BF_RW | DMSH_VK_BF_ATOMIC)) || r[j].tid <= 0) continue;
-            vka_img *wi = vka_tex_id_img(r[j].tid, g_cb);
+            uint32_t wl = UINT32_MAX;
+            vka_img *wi = vka_tex_id_img_lv(r[j].tid, g_cb, &wl);
             if (!wi) continue;
-            for (int i = 0; i < n && i < 8; i++) if (catt[i] == wi) m |= (uint8_t)(1u << i);
+            const vka_img *ow = wi->par ? wi->par : wi;
+            for (int i = 0; i < n && i < 8; i++) if (catt[i]) {
+                const vka_img *oc = catt[i]->par ? catt[i]->par : catt[i];
+                if (catt[i] == wi || (oc == ow && catt_lv[i] < UINT32_MAX && wl < UINT32_MAX && catt_lv[i] == wl)) m |= (uint8_t)(1u << i);
+            }
         }
     }
     return m;
