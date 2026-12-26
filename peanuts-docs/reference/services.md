@@ -986,9 +986,16 @@ Most service calls can be found before they crash, before the first boot or the 
 
 - **Symptom:** the abort with no message (`SVC 0x15` / `0x1f` / `0x21` placeholders, then `Break` with `sm::Finalize` under `ShopServiceAccessServer::Proxy::Initialize`) from `ec::InitializeForShopServiceAccessors`, called from Unreal's `FOnlineSubsystemSwitch::Init` at the start of `nnMain`.
 - **Cause:** the shop service accessor library reaches the shop service.
-- **Fix:** the library init succeeds with nothing to set up, an accessor never initializes, and its async response is complete at once with no data (`hle_misc.c`); the accessor and response are stubbed whole because the SDK's destructor aborts unless `Finalize` succeeds. Also hooked: `ec::FinalizeForShopServiceAccessors`, the shop response's `Cancel` and `GetErrorCode`, and `ec::ShowShopSubscriptionDetails`.
+- **Fix:** the library init succeeds with nothing to set up, an accessor initializes with no session ([below](#a-shop-service-accessor-that-does-not-initialize-ends-the-game); it failed before), and its async response is complete at once with no data (`hle_misc.c`); the accessor and response are stubbed whole because the SDK's destructor aborts unless `Finalize` succeeds. Also hooked: `ec::FinalizeForShopServiceAccessors`, the shop response's `Cancel` and `GetErrorCode`, and `ec::ShowShopSubscriptionDetails`.
 - **Found on:** [DRAGON QUEST XI S](../../games/01006C300E9F0000/README.md) (SDK 7.3.2: the game then runs its opening movie at 30 fps); [DRAGON QUEST VII Reimagined](../../games/0100A9D01C446000/README.md) (SDK 19.3.1: `FinalizeForShopServiceAccessors`, `Cancel`, `GetErrorCode`, `ShowShopSubscriptionDetails`, found by the import list).
 - **Note:** the shop's `Show…` pages are under [System applets opened by `Show…` calls](#system-applets-opened-by-show-calls).
+
+### A shop service accessor that does not initialize ends the game
+
+- **Symptom:** `nnMain` returns under a second after its start, with no error line and no crash; the app goes back to its library.
+- **Cause:** the host answered `nn::ec::ShopServiceAccessor::Initialize` with a failure ([Shop service accessors](#shop-service-accessors)). The game makes its shop provider among its start-up steps and takes that failure as the step's, then undoes every step and returns. On a console that is offline the accessor initializes; it is its requests that fail.
+- **Fix:** `Initialize` succeeds for every game, with no session behind the accessor; a request is still never sent and its response holds nothing (`hle_misc.c`). `DM_EC_SHOP_INIT=0` gives the failing answer back.
+- **Found on:** Portal Knights (`0100437004170000`, update `v524288`, SDK 9.3.1, Keen Games' engine): `CommerceProviderNx` (`main+0x2d66d8`) is step 0x31 of the start-up step machine (`main+0xbc3c0`), which returned 0xe; found with `DM_PROBE` on the step functions.
 
 ### Offline purchased-item notifications
 
