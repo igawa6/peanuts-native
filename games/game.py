@@ -300,6 +300,8 @@ def header(g):
     if avl not in ('on', 'off'): sys.exit(f'{g.id}: avc_low_latency must be on or off: {avl}')   # PEANUTS
     auc = g.get('audio_clock', 'frames')   # PEANUTS: frames = the audio follower reads the game's pace from its presented frames (peanuts_audiosync.c); own = the game steps by measured time, none counted
     if auc not in ('frames', 'own'): sys.exit(f'{g.id}: audio_clock must be frames or own: {auc}')   # PEANUTS
+    lsp = g.get('lock_spin', '')   # Android: microseconds of ArbitrateLock spin, which the launcher passes as PN_LOCK_SPIN (hle_thread.c lock_spin; build.gradle lockSpinOf)
+    if lsp and not (lsp.isdigit() and lsp[0] != '0' and int(lsp) <= 200): sys.exit(f'{g.id}: lock_spin takes microseconds, 1 to 200: {lsp}')
     ikbd = g.get('ikb_appear_delay', '0')   # PEANUTS: Calc ticks between InlineKeyboard::Appear and prompting (hle_swkbd.c h_ikb_Appear); 0 = default (1 tick)
     if not ikbd.isdigit() or int(ikbd) > 120: sys.exit(f'{g.id}: ikb_appear_delay must be 0 (default 1 tick) to 120: {ikbd}')   # PEANUTS
     ikbwg = g.get('ikb_word_guard', 'off')   # PEANUTS: on/off (default off): fire UnsetUserWordInfo released callback only when SetUserWordInfo registered words (hle_swkbd.c)

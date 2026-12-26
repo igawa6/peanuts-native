@@ -699,7 +699,7 @@ public final class PnkImporterJvmTest {
         Files.createDirectories(seedsDirC.toPath());
         Files.writeString(new File(profDirC, "game.tsv").toPath(),
                 "title_id\t0x" + idA + "\nprogram_id\t0x" + idA + "\nname\tAlpha Game\nstatus\tplayable\n"
-                + "romfs_marker\tData/alpha.bin\nmem_reserve\t0x100000000\nmem_alias\t0x10000000\n"
+                + "romfs_marker\tData/alpha.bin\nmem_reserve\t0x100000000\nmem_alias\t0x10000000\nlock_spin\t50\n"
                 + "build\t0\t1.0.0\tmain=1111222233334444\n"
                 + "build\tv458752\t-\tmain=aaaabbbbccccdddd\n",
                 StandardCharsets.UTF_8);
@@ -716,6 +716,11 @@ public final class PnkImporterJvmTest {
         check(overlayRows.length == 3, "overlayWithBuilds rows");
         String[] alphaWithBuilds = overlayRows[1].split("\t", -1);
         check(buildsCol.equals(alphaWithBuilds[4]), "row[4] carries buildsColumnOf: " + alphaWithBuilds[4]);
+        check(alphaWithBuilds.length == 57, "a 57-column APK table: no lock_spin column to fill");
+        String[] wideCols = Arrays.copyOf(apkCols, 58);
+        wideCols[57] = "";
+        String[] alphaWide = PnkStore.overlayIndex(pnkRoot, String.join("\t", wideCols), row -> true).split("\n", -1)[1].split("\t", -1);
+        check("50".equals(alphaWide[57]), "row[57] carries the kit's lock_spin: " + alphaWide[57]);
 
         // The APK's folder of game A (its patches.py and patches.tsv, an older shader table), and kit A (signed, tier 0) placed over it. The format's
         // shader module is shaders/<set>/ (pnk-format KNOWN_MODULES): its tables reach the game's folder; the kit's compiled profile.bin and .toml files do not
