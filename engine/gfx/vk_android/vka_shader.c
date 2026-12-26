@@ -243,6 +243,7 @@ int vka_static(VkDeviceSize n, VkDeviceSize align, vka_span *out) {
 // reads report nothing (counted, logged)
 static PFN_vkCreateShaderModule g_csm_next; static PFN_vkDestroyShaderModule g_dsm_next;
 typedef struct { VkShaderModule early, late; int kind; } pfb_twin;
+static _Atomic size_t g_mod_bytes;   // the SPIR-V bytes of the library modules and twins made since the last vka_shader_drop_modules (a driver keeps a copy of them in each module)
 static pfb_twin *g_tw; static size_t g_ntw, g_twcap; static pthread_mutex_t g_twmu = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic uint64_t g_pfb_mods, g_pfb_sites, g_pfb_early, g_pfb_blind;
 static VkResult VKAPI_CALL csm_pfb(VkDevice d, const VkShaderModuleCreateInfo *ci, const VkAllocationCallbacks *a, VkShaderModule *m) {
@@ -267,7 +268,7 @@ static VkResult VKAPI_CALL csm_pfb(VkDevice d, const VkShaderModuleCreateInfo *c
         if (l) { c2.codeSize = ln * 4; c2.pCode = l; if (g_csm_next(d, &c2, a, &lm)) lm = VK_NULL_HANDLE; free(l); }
         pthread_mutex_lock(&g_twmu);
         if (lm && g_ntw == g_twcap) { size_t nc = g_twcap ? 2 * g_twcap : 256; pfb_twin *n = realloc(g_tw, nc * sizeof *n); if (n) { g_tw = n; g_twcap = nc; } }
-        if (lm && g_ntw < g_twcap) { g_tw[g_ntw++] = (pfb_twin){*m, lm, kind}; lm = VK_NULL_HANDLE; }
+        if (lm && g_ntw < g_twcap) { g_tw[g_ntw++] = (pfb_twin){*m, lm, kind}; lm = VK_NULL_HANDLE; atomic_fetch_add(&g_mod_bytes, ln * 4); }
         pthread_mutex_unlock(&g_twmu);
         if (lm || !l) {   // no twin: the module without the mode serves every pipeline (late tests: correct, slower)
             if (lm) g_dsm_next(d, lm, a);
@@ -337,20 +338,31 @@ VkShaderModule vka_shader_pfb_pick(VkShaderModule m, int a2c, int alpha_func) {
 // ---------- Shaders by key ----------
 typedef struct { uint64_t key; vka_shader *sh; const vka_shlib *lib; } shent;
 static shent *g_sh; static size_t g_shcap, g_shn;
-// the library modules of every shader destroyed (vka_shader_module makes one again at its next use). For the end of the preparing step (vka_pso.c
-// pp_prepare), which makes the modules of every program of the game to compile them into the driver's cache: tens of thousands, 1.2 GiB in Super Mario Odyssey,
-// of which a session draws with a few hundred. Only while no other thread makes pipelines, and no kept pipeline library is keyed by a module. A shader with
-// derived modules (retyped inputs or textures, a geometry claim, folded constants) is left as it is. Returns the modules destroyed
+// the library modules of every shader destroyed (vka_shader_module makes one again at its next use). For the preparing step (vka_pso.c pp_prepare), which makes
+// the modules of every program of the game to compile them into the driver's cache: tens of thousands, 1.2 GiB in Super Mario Odyssey, of which a session draws
+// with a few hundred. Only while no thread but the step's own makes pipelines, and no kept pipeline library is keyed by a module. The step's threads may be at
+// work: a shader one of them holds (vka_shader_hold) keeps its modules. A shader with derived modules (retyped inputs or textures, a geometry claim, folded
+// constants) is left as it is. Returns the modules destroyed
 size_t vka_shader_drop_modules(void) {
     size_t n = 0;
     pthread_mutex_lock(&g_mu);
+    atomic_store(&g_mod_bytes, 0);
     for (size_t i = 0; i < g_shcap; i++) {
         vka_shader *s = g_sh[i].sh;
-        if (!s || s->vin || s->fout || s->img || s->tex || s->gslink || s->gs_claim || s->frz[0] || s->frz[1]) continue;
+        if (!s || s->held || s->vin || s->fout || s->img || s->tex || s->gslink || s->gs_claim || s->frz[0] || s->frz[1]) continue;
         for (size_t v = 0; v < sizeof s->mods / sizeof *s->mods; v++) if (s->mods[v]) { vk.vkDestroyShaderModule(V.dev, s->mods[v], NULL); s->mods[v] = VK_NULL_HANDLE; n++; }
     }
     pthread_mutex_unlock(&g_mu);
     return n;
+}
+size_t vka_shader_module_bytes(void) { return atomic_load(&g_mod_bytes); }
+// A program's shaders held (on = 1) by a thread of the preparing step from before it reads their modules until the driver has compiled them, then let go (0).
+// Under the drop's lock: a drop either sees the hold, or is over before the thread reads a module, which it then finds gone and makes again. Counted, because
+// programs being compiled at the same time share shaders
+void vka_shader_hold(vka_shader *const sh[VKA_NSTAGE], int on) {
+    pthread_mutex_lock(&g_mu);
+    for (int i = 0; i < VKA_NSTAGE; i++) if (sh[i]) sh[i]->held += on ? 1 : -1;
+    pthread_mutex_unlock(&g_mu);
 }
 
 static size_t hslot(uint64_t k, size_t cap) { return (size_t)((k * 0x9E3779B97F4A7C15ull) >> 17) & (cap - 1); }
@@ -764,6 +776,7 @@ static VkShaderModule spv_module(const vka_shlib *L, const dmsh_vk_entry *e, con
     VkShaderModule mod = VK_NULL_HANDLE; VkResult r = vk.vkCreateShaderModule(V.dev, &ci, NULL, &mod);
     free(w);
     if (r) { snprintf(err, errn, "vkCreateShaderModule %d (variant %u of %016llx)", r, m->variant, (unsigned long long)key); *why = err; return VK_NULL_HANDLE; }
+    atomic_fetch_add(&g_mod_bytes, nb);
     return mod;
 }
 // PR #164: spv_module takes the variant itself now (above), so the one-line wrapper over spv_module_ is gone
@@ -817,15 +830,16 @@ vka_shader *vka_shader_remap(vka_shader *s, uint64_t map) {
 }
 VkShaderModule vka_shader_module(vka_shader *s, int variant) {
     if (variant < 0 || variant > VKA_MOD_CENTROID_INPUT) return VK_NULL_HANDLE;
-    if (s->mods[variant]) return s->mods[variant];
+    VkShaderModule have = __atomic_load_n(&s->mods[variant], __ATOMIC_ACQUIRE);   // (without the lock: another thread may be putting it there)
+    if (have) return have;
     const dmsh_vk_module *m = vka_shlib_module(s->lib, s->e, variant == VKA_MOD_CENTROID_INPUT ? DMSH_VK_MOD_UINT_MIXED : variant);
     if (!m) return VK_NULL_HANDLE;
     const char *why = NULL; char err[256];
     VkShaderModule mod = spv_module(s->lib, s->e, m, s->key, &why, err, sizeof err, NULL, variant);
     if (!mod) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("shader %016llx variant %d: %s", (unsigned long long)s->key, variant, why); return VK_NULL_HANDLE; }
     pthread_mutex_lock(&g_mu);
-    if (s->mods[variant]) { pthread_mutex_unlock(&g_mu); vk.vkDestroyShaderModule(V.dev, mod, NULL); return s->mods[variant]; }
-    s->mods[variant] = mod;
+    if ((have = s->mods[variant])) { pthread_mutex_unlock(&g_mu); vk.vkDestroyShaderModule(V.dev, mod, NULL); return have; }
+    __atomic_store_n(&s->mods[variant], mod, __ATOMIC_RELEASE);
     if (variant == VKA_MOD_CENTROID_INPUT) VLOG("pixel shader %016llx: input at location %d interpolated at the centroid (profile centroid_input)", (unsigned long long)s->key, vka_shader_centroid_loc(s->key));
     pthread_mutex_unlock(&g_mu);
     return mod;

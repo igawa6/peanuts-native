@@ -2263,7 +2263,9 @@ static int prog_parts(const lrec *lr) {
     memcpy(k.tex_u, lr->tex_u, sizeof k.tex_u); memcpy(k.tex_s, lr->tex_s, sizeof k.tex_s);
     if (k.fs_variant >= VKA_FS_RETYPE) return 0;   // (retyped by the targets' formats: not a state kept here)
     pstate *P = malloc(sizeof *P); int ok = 0;
+    vka_shader_hold(sh, 1);   // from here no drop (pp_drop_modules) takes the modules pstate_fill hands to the driver
     if (P && pstate_fill(P, sh, &lay, &k)) ok = gpl_link(P, &k, GPL_SHADERS) != VK_NULL_HANDLE;
+    vka_shader_hold(sh, 0);
     free(P);
     return ok;
 }
@@ -2328,6 +2330,19 @@ static void pp_mark(uint32_t upto) {   // the first upto programs of this step a
     atomic_store(&g_pairs_done, g_pp_base_pairs + (upto < np ? upto : np));
     atomic_store(&g_learn_done, g_pp_base_learn + (upto < np ? 0 : upto - np));
 }
+// The step's shader modules dropped (vka_shader_drop_modules), or 0 when one may be in use outside the step: a pipeline library kept by its modules' handles, or a
+// prewarm thread still inside the build it was in when the step paused them (skip: as vka_pwq_wait_quiesced; when set, nothing is waited for).
+// Done at a poll whenever PP_MODS_MB of SPIR-V became modules, not only at the end: a program needs its modules only while it is compiled, but a driver keeps each
+// module's SPIR-V until it is destroyed. Kept to the end they are the library's size: Monster Hunter Rise (102,345 programs, 63,111 shaders) was killed half way at
+// 5.4 GB. 256 MiB is a quarter of the memory the step leaves free (VKPG_MIN_AVAIL_MB), and at most 8,192 of the process's 65,530 memory maps (Android's allocator
+// gives a block over 64 KiB a map and a guard map). At Super Mario Odyssey's 75 kB a module it is 3,500 modules, so what programs near each other in the list
+// share is seldom made again, and the drop's walk over every shader is done once in some 1,700 programs
+enum { PP_MODS_MB = 256 };
+static size_t pp_drop_modules(const _Atomic int *skip) {
+    if (!vka_pwq_wait_quiesced(&g_pw_quiesce, skip)) return 0;
+    pthread_mutex_lock(&g_mu); int kept = g_lib[L_PRE].n || g_lib[L_FS].n || g_lib[L_PREFS].n; pthread_mutex_unlock(&g_mu);
+    return kept ? 0 : vka_shader_drop_modules();
+}
 static void pp_prepare(void) {
     if (!VKA_ENV("DM_VK_PSO_PREP", 1) || getenv("DM_GLSLC_CAPTURE") || !vka_init()) return;
     pc_open();
@@ -2348,8 +2363,10 @@ static void pp_prepare(void) {
     // Mario Odyssey. Leaving that thread to finish beside the game's start was tried (2026-11-20): the game crashed in its own code in one of two starts
     if (!up) { VRED_ONCE("preparing shaders: no thread could be started: nothing prepared"); return; }   // (nothing is marked made)
     vka_pwq_pause(&g_pw_quiesce);
+    static const _Atomic int nowait = 1; size_t dropped = 0;
     while (up) {
         usleep(200000);
+        if (vka_shader_module_bytes() > (size_t)PP_MODS_MB << 20) dropped += pp_drop_modules(&nowait);   // (not possible now: tried again at the next poll)
         uint32_t low = atomic_load(&g_pp_next); int live = 0;
         if (low > g_pp_total) low = g_pp_total;
         for (int i = 0; i < nt; i++) { uint32_t c = atomic_load(&g_pp_cur[i]); if (c != UINT32_MAX) { live = 1; if (c < low) low = c; } }
@@ -2377,9 +2394,7 @@ static void pp_prepare(void) {
     pthread_mutex_lock(&g_save_mu); pcl_save(1); pthread_mutex_unlock(&g_save_mu);
     // pause detached vk-prewarm workers during pp_prepare and wait only for any already-in-flight build
     // (at most one key on 1-slot Turnip, typically already 0), drop shader modules while quiesced, then resume prewarm
-    int quiesced = vka_pwq_wait_quiesced(&g_pw_quiesce, &g_pp_skip);
-    pthread_mutex_lock(&g_mu); int kept = g_lib[L_PRE].n || g_lib[L_FS].n || g_lib[L_PREFS].n; pthread_mutex_unlock(&g_mu);
-    size_t dropped = (kept || !quiesced) ? 0 : vka_shader_drop_modules();
+    dropped += pp_drop_modules(&g_pp_skip);
     vka_pwq_resume(&g_pw_quiesce);
     VLOG("preparing shaders: done, %u programs in %.1f s (%llu with their shader parts made, %llu of them in under 3 ms: found in the cache; %llu without: a shader the library lacks or the driver refused; %.0f ms of compiles over %d threads); "
          "%zu shader modules made for it dropped", made_to, (now_ns() - t0) / 1e9, (unsigned long long)atomic_load(&g_pp_made), (unsigned long long)atomic_load(&g_pp_quick), (unsigned long long)atomic_load(&g_pp_none),
