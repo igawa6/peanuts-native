@@ -209,7 +209,7 @@ final class BuildCheck {
         if (firstMod != null)
             return new Result(Kind.OTHER_BUILD, "The pack was made from another build of " + name + " (" + firstMod + " " + shortId(firstWant) + "…) than the one in the game "
                     + (Nup.isNup(game) ? ".nup" : "folder") + " (" + shortId(firstHave) + "…, " + Profile.versionName(parse(p.version))
-                    + "). Its code would crash with this game: Prepare again rewrites the game's code from this dump (a few minutes; shaders are kept).\n\nBuild IDs that differ: " + diff, diff.toString());
+                    + "). Its code would crash with this game: Prepare again makes the game's code and its shaders from this dump.\n\nBuild IDs that differ: " + diff, diff.toString());
         Profile prof = Profile.of(p.titleId);
         Map<Long, Map<String, String>> sup = prof == null ? Map.of() : prof.buildMap();
         if (!sup.isEmpty()) {
@@ -237,6 +237,26 @@ final class BuildCheck {
         RomfsCheck.Bad bad = RomfsCheck.check(prof, romfs, want.get("main"), parse(gv));   // build text in the player's words (0.1.8)
         if (bad != null) return new Result(Kind.ROMFS, bad.text, bad.detail);
         return OK;
+    }
+
+    /**
+     * Whether the pack was made from another build of the game than the version a job makes its pack from (DumpCheck.Result.version; for a program pack that
+     * program's newest package). Such a pack has nothing a job can keep: its shader library was made from the other version's files, so the code and the shaders
+     * are made again together. By the build IDs, as {@link #build}: the same code under another version number is the same build. The version numbers decide only
+     * when this version's modules cannot be read. False for a pack from before the build rows
+     */
+    static boolean otherVersion(Pack p, File game, long version) {
+        String v = p.program > 0 ? p.programSelector() : String.valueOf(version);
+        for (Map.Entry<String, String> e : builds(p).entrySet()) {
+            Mod nso = mod(game, v, e.getKey());
+            if (nso.error == null && !nso.exists()) return true;   // a module this version does not have
+            try {
+                if (!nsoBuildId(nso.head(0x60), nso.label).startsWith(e.getValue())) return true;
+            } catch (IOException ex) {
+                return parse(p.version) != version;
+            }
+        }
+        return false;
     }
 
     /** Whether a pack's build rows are a profile build row's (every module both name, by prefix: game.tsv keeps 16 bytes) */

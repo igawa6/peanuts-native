@@ -534,6 +534,7 @@ final class Ondevice {
             Pack pack;       // that pack, when it reads as this game's pack
             String build;    // PackCheck.blocking: why its code cannot run with this dump (unfinished, another game build), null when it fits
             Boolean code;    // PackCheck.code: its code is this APK's rewriter's (null: cannot tell)
+            boolean other;   // BuildCheck.otherVersion: made from another build of the game than the version Prepare takes from the dump
         }
 
         /**
@@ -575,6 +576,7 @@ final class Ondevice {
                             f.pack = p;
                             f.build = PackCheck.blocking(a, p, f.r.dump);
                             if (f.build == null) f.code = PackCheck.code(a, p, f.r.dump);
+                            f.other = BuildCheck.otherVersion(p, f.r.dump, f.r.version);
                         }
                     } catch (IOException e) {
                         // no usable pack: the whole job
@@ -626,17 +628,18 @@ final class Ondevice {
                 a.error(job.name() + " is being built now. Tap Pause on its card first, then try again.");   // build text in the player's words (0.1.8)
                 return;
             }
-            if (card && (f.pack == null || f.build != null)) return;   // an automatic update only updates the shaders of the card's own pack, when its code fits
+            if (card && (f.pack == null || f.build != null || f.other)) return;   // an automatic update only updates the shaders of the card's own pack, when its code fits; one of another version takes a whole job
             // A pack already there (the picked pack folder, else beside the dump): what fits is kept
             if (f.pack != null) {
                 File pd = f.packDir;
                 String lp = PackCheck.shaders(pd, r.titleId);
                 boolean kitChanged = dev.peanuts.build.PnkStore.changedSince(a, r.titleId, pd);   // a .pnk kit installed, updated or removed since this build: both steps again
-                boolean code = f.build != null || again && !Boolean.TRUE.equals(f.code) || kitChanged, shaders = lp != null || kitChanged;
+                boolean codeAsked = f.build != null || again && !Boolean.TRUE.equals(f.code) || kitChanged, shadersAsked = lp != null || kitChanged;
+                boolean both = f.other && (codeAsked || shadersAsked), code = codeAsked || both, shaders = shadersAsked || both;   // a pack of another version keeps neither, as in Prepare
                 if (!code && !shaders) { adopt(r, pd, false, false); return; }
                 Runnable redo = () -> adopt(r, pd, code, shaders);
                 if (start) { redo.run(); return; }
-                int delta = shaders ? deltaShaders(pd, r.titleId) : -1;
+                int delta = shaders && !both ? deltaShaders(pd, r.titleId) : -1;
                 String what = code && shaders ? (delta >= 0 ? "Converting the game's code takes a few minutes. " + shadersText(pd, r.titleId)   // build text in the player's words (0.1.8)
                                 : "Converting the game's code takes a few minutes. Then the app makes its shaders for this phone, " + ShaderLibs.jobMinutesText(Profile.of(r.titleId).shaderTotal) + ", in the background.")
                         : code ? "Converting the game's code takes a few minutes, in the background. The shaders are up to date."
