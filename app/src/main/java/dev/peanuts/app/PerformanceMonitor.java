@@ -115,7 +115,6 @@ final class PerformanceMonitor {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         ThermalGraph(Context c) { super(c); setMinimumHeight(dp(c, 100)); }
         void add(float value) {
-            if (!values.isEmpty() && Math.abs(values.peekLast() - value) < 0.05f) return;
             values.addLast(value);
             while (values.size() > HISTORY) values.removeFirst();
         }
