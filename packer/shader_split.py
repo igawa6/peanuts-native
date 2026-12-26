@@ -2787,9 +2787,17 @@ def raw_shaders(d, label, known=()):
             if struct.unpack_from('<QQQ', d, s + 16) == (0, control_len, code_len) and d[code:code + 4] == CS_MAGIC and code + code_len <= len(d):
                 code_of[c] = code
     built = adrp_targets(d, min(ctls) - 0x100000, max(ctls) + 0x100000) if any(c not in code_of for c in ctls) else {}
+    targets = set(rel.values())
     out, taken = [], []   # PEANUTS(upstream-candidate): taken: the control sections and code areas of the programs taken
     for c in ctls:
         nctl, n = struct.unpack_from('<I', d, c + 0x20)[0], struct.unpack_from('<I', d, c + 0x704)[0]
+        record = c - n - 0x14
+        if c not in code_of and record >= 0 and (record in targets or record in built):
+            # A record can store a padded control section. The inner header's
+            # length is the bytes the shader reader uses, not the record span.
+            stored_ctl = struct.unpack_from('<I', d, record + 4)[0]
+            shad = shader_readers.ssr_casc.shad_record(d, record, c + stored_ctl) if stored_ctl >= nctl else None
+            if shad and len(shad[1]) == n: code_of[c] = c - n
         ctl, why = d[c:c + nctl], 'no code area: no data record points at one, and the code builds the address of none right after or right before it'
         near = lambda k: min(abs(a - b) for a in built[k] for b in built[c])   # how close the code builds this code area's address to the control section's
         neigh = ((c + nctl + 15) & ~15, c - n)
@@ -4072,6 +4080,7 @@ def scan_blob(d, label, out, depth=0, left=None):
     if d[:4] == b'NDVE': out.extend(ndve_shaders(d, label)); return
     if shaders := sead_prim_shaders(d, label): out.extend(shaders); return
     if d[:len(TFXO)] == TFXO: out.extend(tfxo_shaders(d, label)); return
+    if d[:8] == shader_readers.ssr_casc.SHAD: out.extend(shader_readers.ssr_casc.shad_shaders(_SS, d, label)); return
     if d[:4] == b'MSHD': out.extend(mshd_shaders(d, label)); return
     if d[:4] == PGDAT and len(d) >= 0x1c and (mem := pgdat_members(d, label)) is not None:   # PlatinumGames
         for nm, m in mem: scan_blob(m, f'{label}/{nm}', out, depth + 1, left)
@@ -4117,7 +4126,7 @@ def pixel_input_cover(shaders):
     return cover
 
 # PEANUTS: Diablo III records contain one stage each; Big Ant's blob pairs its vertex and pixel shaders only per draw (AO Tennis 2: 178 vertex, 1,815 pixel, no pair table).
-SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@', '#BIGANT@') + shader_readers.SINGLE_STAGE   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
+SINGLE_STAGE = ('#GLSLC@', '#VIPER', '#UE', '#MTSPK@', '#MGFX@', '#NLG', '#PGSO', '#NNDX', '#RAW@', '#TFXO@', '#NEEDLE@', '#SNOWDROP@', '#PHYRE@', '#SUMO@', '#NVNSH@', '#D3@', '#BIGANT@', '#SHAD@') + shader_readers.SINGLE_STAGE   # sources whose every shader is a program of one stage: GLSLC outputs, Unreal's shader records, MT Framework's shader package (BNSH variations, Unity programs, MSHD and SDF pair theirs);
 # Unreal Engine 3's shader caches (ue3_shaders, '#UE3@'); MonoGame's effects, whose passes may name no vertex shader and keep the one bound (Celeste: 10 of its 13 effects draw through SpriteBatch's vertex shader, which is in main); Next Level Games'
 # archives (Luigi's Mansion 3 makes 5,317 programs of one stage each at boot); PlatinumGames' shader objects (Bayonetta 3: one stage each, pg_shader); control sections loose in main
 # (Advance Wars 1+2: Re-Boot Camp's Bink shaders, raw_shaders), which no file pairs; YEBIS's effect file (tfxo_shaders); and Sumo's Ninty_NX descriptors and NVNsh records, one stage
@@ -5725,6 +5734,7 @@ def scan_jobs(files, want=None, mains=(), nros=(), ue_archived=False):   # PEANU
     vc_jobs, vc2ks = shader_readers.ssr_vc2k.jobs(_SS, files, want)   # Visual Concepts 2K's archives (NBA 2K26: the 0A index over the .iff ZIPs and streams)
     by_head = [f for f in (files if want is None else [f for f in files if f[1] in want]) if f[0] not in vc2ks]   # the archives 0A names are vc_jobs' only
     # PEANUTS: Plan parallel jobs for selected Diablo III packages.
+    ca_jobs, cascs = shader_readers.ssr_casc.jobs(_SS, files)   # CASC archives use a separate manifest, even in a targeted scan
     d3_jobs, d3s = d3cpk_jobs(by_head)
     cr_jobs, cras = cra_jobs(by_head, nros=nros)
     zp_jobs, zips = zip_jobs(by_head)
@@ -5738,11 +5748,11 @@ def scan_jobs(files, want=None, mains=(), nros=(), ue_archived=False):   # PEANU
     tg_jobs, tgs = shader_readers.ssr_tiger.jobs(_SS, by_head)   # Tomb Raider: Definitive Edition's TAFS .tiger sets
     id_jobs, idcls = shader_readers.ssr_idcl.jobs(_SS, by_head)   # PEANUTS: DOOM Eternal's id Tech 7 IDCL v12 .resources archives
     # PEANUTS: Schedule package ranges alongside other split jobs.
-    big += pak_jobs + tr_jobs + ue_jobs + bd_jobs + arc_jobs + pz_jobs + ck_jobs + d3_jobs + cr_jobs + zp_jobs + ah_jobs + fb_jobs + pd_jobs + mv_jobs + tt_jobs + t2_jobs + bl_jobs + vc_jobs + tg_jobs + id_jobs   # PEANUTS: + mv_jobs, + tt_jobs, + id_jobs
+    big += pak_jobs + tr_jobs + ue_jobs + bd_jobs + arc_jobs + pz_jobs + ck_jobs + d3_jobs + ca_jobs + cr_jobs + zp_jobs + ah_jobs + fb_jobs + pd_jobs + mv_jobs + tt_jobs + t2_jobs + bl_jobs + vc_jobs + tg_jobs + id_jobs   # PEANUTS: + mv_jobs, + tt_jobs, + id_jobs
     ue_skip = ue_archived_files(files, uep) if ue_archived else set()   # PEANUTS
     if ue_skip and want is None:
         print(f'split: {len(ue_skip):,} Unreal paks and containers ({sum(os.path.getsize(p) for p in ue_skip) / 2**30:.1f} GB) are not read: their shaders are in the decoded shader code archives', flush=True)
-    files = [(p, r) for p, r in files if p not in ue_skip and not linkdata_jobs(p, r) and p not in vc2ks and p not in paks and p not in trp and p not in uep and p not in bdts and p not in arcs and p not in pkzs and p not in cpks and p not in d3s and p not in cras and p not in zips and p not in arhs and p not in fbs and p not in pdats and p not in mvgls and p not in tts and p not in t2s and p not in bls and p not in tgs and p not in idcls]   # PEANUTS: and mvgls, and tts, and idcls
+    files = [(p, r) for p, r in files if p not in ue_skip and not linkdata_jobs(p, r) and p not in vc2ks and p not in paks and p not in trp and p not in uep and p not in bdts and p not in arcs and p not in pkzs and p not in cpks and p not in d3s and p not in cascs and p not in cras and p not in zips and p not in arhs and p not in fbs and p not in pdats and p not in mvgls and p not in tts and p not in t2s and p not in bls and p not in tgs and p not in idcls]   # PEANUTS: and mvgls, and tts, and idcls
     if want is not None: big, files = [j for j in big if j[1] in want], [f for f in files if f[1] in want]
     return big, files
 
