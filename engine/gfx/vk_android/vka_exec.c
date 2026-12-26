@@ -752,6 +752,8 @@ static inline void chunk_check(void) {
         vka_rp_end(); chunk();
     }
 }
+static uint64_t g_join_sub;    // the number of the last joined submission (vka_rp_sub_join)
+void vka_draw_sub_join(void);  // vka_draw.c
 static uint64_t g_cur_fence;   // the fence of the submission being replayed, reserved before it (vka_worker.c); 0 = reserved at its commit
 uint64_t vka_retire_fence(void) { return vka_retire_at(g_cur_fence, vka_fence_last()); }   // (vka.h)
 // Commits without a signal (vka_qsched.h qs_commit: a part cut at a wait, or a submission replayed while a lower fence is parked): their completion effects wait here, in
@@ -782,6 +784,28 @@ static pop *carry_take(uint64_t fence, uint64_t signal, pop *ops, int *n) {
     free(ops); *n = tot; return all;
 }
 static uint64_t sub_commit(uint64_t reserved, int has_sig, uint64_t signal);
+// Joined submissions (DM_VK_SUB_JOIN, vka_worker.c): NVN only promises that the GPU starts on a queue's work at a flush, a present or a fenced sync, and some games submit
+// every few draws (Mario Party Superstars' minigames: 430 submissions for 264 draws a frame). Each one was a vkQueueSubmit and took a slot, so the replay waited for the
+// submission NSLOT before it. Here the next submission goes on in the open command buffer: the last one's end (without the queue submit) and the next one's begin (without
+// the slot). prev: the fence of the submission before it; its work completes with the signal of the commit that ends the batch. 0 = not possible now: commit first
+int vka_rp_sub_join(uint64_t prev, uint64_t fence, uint64_t serial, int origin_ll, uint64_t frame) {
+    if (!g_cb || vka_hung() || g_nx >= NCHUNK / 2 || g_sq_n >= SEGQ / 2 || g_rcg_n >= vka_rcg_per() / 2 || g_gate_next) return 0;
+    static uint64_t ops; int any = g_stat_ops != ops || g_n_sub != g_join_sub;
+    vka_rp_end(); oq_flush();
+    vka_gbar_settle(g_cb); vka_ub_flush(); vka_disp_settle(g_cb);
+    vka_tex_writeback(g_cb);
+    vka_tex_gw_commit(prev);
+    g_rc_subf[g_n_sub % 64].sub = g_n_sub; g_rc_subf[g_n_sub % 64].fence = prev; g_n_sub++; g_join_sub = g_n_sub;
+    vka_rp_queue_activate(serial); vka_rp_set_queue_origin(origin_ll);
+    vka_gp_sub_frame(frame); vka_exec_sub_frame(frame);
+    g_cur_fence = fence;
+    if (any) vka_barrier(g_cb);   // the work of the submissions before it
+    uint64_t tp0 = now_ns(); vka_tex_prepare(g_cb, fence); g_t_prep += now_ns() - tp0;
+    vka_barrier(g_cb);            // the re-uploads, before the draws that read them
+    vka_draw_sub_join();
+    ops = g_stat_ops;
+    return 1;
+}
 uint64_t vka_rp_sub_commit(uint64_t reserved) { uint64_t t0 = now_ns(), f = sub_commit(reserved, 0, 0); g_t_commit += now_ns() - t0; return f; }
 // The worker's commit with qs_commit's timeline value (0: no signal: its effects wait for the commit that signals past its fence)
 uint64_t vka_rp_sub_commit_sig(uint64_t reserved, uint64_t signal) { uint64_t t0 = now_ns(), f = sub_commit(reserved, 1, signal); g_t_commit += now_ns() - t0; return f; }
@@ -829,7 +853,7 @@ static uint64_t sub_commit(uint64_t reserved, int has_sig, uint64_t signal) {
     if (!r && !signal && g_slot[ks].vf) g_slot[ks].vf_on = 1;   // (no fence made: the slot waits for the timeline, as a signalled one)
     g_t_cm_sub += now_ns() - tc1;
     g_hrec[fence % NHREC].sub_ns = now_ns();
-    g_slot[(g_slot_i - 1) % NSLOT].fence = fence;
+    g_slot[(g_slot_i - 1) % NSLOT].fence = signal && signal < fence ? signal : fence;   // (joined submissions, the last one cut at a wait: the signal is the one before it)
     if (vka_nan_on() || vka_texstats_on()) vka_nan_commit(fence);
     vka_scratch_retire(fence);
     vka_memu_retire(fence);   // (mesh draws through compute: the submission's arena)

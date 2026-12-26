@@ -183,17 +183,47 @@ static void qs_note_cb(void *c, int what, const qs_sub *s) {
     else VLOG("GPU wait: queue %llu submission %llu goes on after %.2f ms (%s) after queue %llu submission %llu", (unsigned long long)s->serial, (unsigned long long)s->fence,
               (wns() - s->t_park) / 1e6, w, (unsigned long long)g_last_serial, (unsigned long long)g_last_fence);
 }
+// ---------- Joined submissions (vka_exec.c vka_rp_sub_join) ----------
+// DM_VK_SUB_JOIN=n (live; default 0 = off, as 1): up to n submissions in a row go to the queue as one. Only while more jobs wait: the batch is committed before the worker
+// waits for a job, before anything that is not a submission, when a CPU thread waits for a fence in it, before a gate, and while anything is parked or unsignalled (then
+// each submission is committed on its own, as before)
+int vka_rp_sub_join(uint64_t prev, uint64_t fence, uint64_t serial, int origin_ll, uint64_t frame);
+static struct { int open, n; uint64_t first, fence, sig, frame, serial; } g_bt;
+static int g_bt_run;   // a submission is being recorded
+static uint64_t g_bt_subs, g_bt_commits, g_bt_why[4];   // why: idle, a CPU wait, full or not joinable, another job
+static void bt_flush(int why) {
+    if (!g_bt.open) return;
+    g_bt.open = 0; g_bt_commits++; g_bt_why[why]++;
+    vka_rp_sub_commit_sig(g_bt.fence, g_bt.sig);
+    vka_qtrace(QT_COMMIT, g_bt.serial, g_bt.fence, g_bt.sig, 1, (uint32_t)vka_done(), (uint32_t)vka_fence_queued(), 0, NULL);
+}
+static int bt_wanted(void) { return g_bt.open && atomic_load(&g_cpu_nwait) > 0 && atomic_load(&g_cpu_want) >= g_bt.first; }
 static int qs_run_cb(void *c, qs_sub *s) {
     (void)c;
+    int max = VKA_ENV("DM_VK_SUB_JOIN", 0), can = max > 1 && !s->resumed && !s->hi && !g_qs.force && !g_qs.ndef && !qs_parked(&g_qs), joined = 0;
+    g_bt_subs++;
+    if (g_bt.open && can && g_bt.n < max && s->frame == g_bt.frame && !bt_wanted()) joined = vka_rp_sub_join(g_bt.fence, s->fence, s->serial, s->origin_ll, s->frame);
+    if (!joined) { bt_flush(2); g_bt.n = 0; g_bt.first = s->fence; g_bt.sig = 0; }
+    g_bt.open = 0;   // (this submission's own commit, or it stays open below)
+    if (!joined) {
     vka_rp_queue_activate(s->serial); vka_rp_set_queue_origin(s->origin_ll);
     vka_gp_sub_frame(s->frame); vka_exec_sub_frame(s->frame); vka_rp_sub_cont(s->resumed || s->hi > 0); vka_rp_sub_begin(s->fence);   // the texture prepare's GPU work belongs to this fence
-    int parked = 0;
+    }
+    int parked = 0; g_bt_run = joined;
     while (s->hi < s->nh) {
         int r = s->resumed ? vka_rp_resume(&s->cont, s->fence, &s->cont) : vka_rp_exec_pk(s->h[s->hi], s->fence, &s->cont);
         if (r) { s->resumed = 1; parked = 1; break; }
         s->resumed = 0; s->hi++;
     }
+    g_bt_run = 0;
     uint64_t sig = qs_commit(&g_qs, s->fence, !parked);
+    if (can && !parked && sig >= s->fence) {   // it stays open: the next one may go on in it
+        g_bt.open = 1; g_bt.n++; g_bt.fence = s->fence; g_bt.sig = sig; g_bt.frame = s->frame; g_bt.serial = s->serial;
+        qs_publish(); g_last_serial = s->serial; g_last_fence = s->fence;
+        return 0;
+    }
+    if (joined && !sig) sig = g_bt.sig;   // cut at a wait: the submissions before it in the command buffer are whole, and nothing older is unsignalled
+    g_bt_commits++;
     vka_rp_sub_commit_sig(s->fence, sig);
     vka_qtrace(QT_COMMIT, s->serial, s->fence, sig, !parked, (uint32_t)vka_done(), (uint32_t)vka_fence_queued(), 0, NULL);
     qs_publish();
@@ -204,6 +234,8 @@ static int qs_run_cb(void *c, qs_sub *s) {
 static int g_gate_on;
 static int qs_gate_cb(void *c, qs_sub *s, volatile uint32_t *w, uint32_t mode, uint32_t value) {
     (void)c; if (!g_gate_on) return 0;
+    if (g_bt_run) return 0;   // submissions before it are in the same command buffer, and the CPU may wait for them first: parked (cut there) instead
+    bt_flush(2);              // (asked before its replay: the gate holds the next queue submit, not the batch)
     if (vka_gate_banned(w)) { qs_gate_ban(&g_qs, w); return 0; }
     VkEvent ev = VK_NULL_HANDLE;
     uint64_t g = vka_gate_add(w, mode, value, s->fence, g_qs.park_ns, &ev);
@@ -297,6 +329,7 @@ static void *worker_main(void *arg) {
         int have = 0; job_t j = {0};
         for (;;) {
             if (g_qout != g_qin) { j = g_q[g_qout % NJOB]; have = 1; break; }
+            if (g_bt.open) { pthread_mutex_unlock(&g_mu); bt_flush(bt_wanted() ? 1 : 0); pthread_mutex_lock(&g_mu); continue; }   // nothing to join: the batch goes now
             int parked = qon && qs_parked(&g_qs);
             if (!parked) { pthread_cond_wait(&g_cv, &g_mu); continue; }
             if (g_kick) break;
@@ -307,6 +340,7 @@ static void *worker_main(void *arg) {
         }
         g_kick = 0;
         pthread_mutex_unlock(&g_mu);
+        if (have && j.kind != J_SUB && j.kind != J_WAIT) bt_flush(3);
         uint64_t t1 = wns(), c1 = have && j.kind == J_SUB ? thread_cpu_ns() : 0; g_idle_ns += t1 - t0;
         if (qon) qs_step(have);
         if (!have) continue;
@@ -317,6 +351,7 @@ static void *worker_main(void *arg) {
             q->w0kind = j.w0kind; q->w0word = j.w0word; q->w0mode = j.w0mode; q->w0value = j.w0value; q->w0fence = j.w0fence;
             vka_qtrace(QT_SUB, j.serial, j.fence, j.frame, (uint32_t)j.w0kind, j.w0mode, j.w0value, 0, j.w0word);
             qs_submit(&g_qs, q); qs_poll(&g_qs); qs_publish();
+            if (bt_wanted()) bt_flush(1);
         } else if (j.kind == J_SUB) {
             vka_rp_queue_activate(j.serial); vka_rp_set_queue_origin(j.origin_ll);
             vka_gp_sub_frame(j.frame); vka_exec_sub_frame(j.frame); vka_rp_sub_begin(j.fence);   // pass the reserved fence before any commands are recorded
@@ -343,7 +378,10 @@ static void *worker_main(void *arg) {
             VLOG("replay worker up to present %llu: busy %.1f ms a frame (submissions %.1f), idle %.1f; the game waited %.1f ms a frame for the worker",
                  (unsigned long long)j.ticket, g_busy_ns / 300e6, g_sub_ns / 300e6, g_idle_ns / 300e6, g_room_ns / 300e6);
             g_busy_ns = g_idle_ns = g_room_ns = g_sub_ns = 0;
-            if (qon) qs_stats(j.ticket); }
+            if (qon) qs_stats(j.ticket);
+            if (g_bt_subs && VKA_ENV("DM_VK_SUB_JOIN", 0) > 1) VLOG("joined submissions up to present %llu: %.1f of the game's a frame went to the queue in %.1f (DM_VK_SUB_JOIN=%d); batches ended a frame by: no job %.1f, a CPU wait %.1f, full or not joinable %.1f, a present or other job %.1f",
+                                (unsigned long long)j.ticket, g_bt_subs / 300.0, g_bt_commits / 300.0, VKA_ENV("DM_VK_SUB_JOIN", 0), g_bt_why[0] / 300.0, g_bt_why[1] / 300.0, g_bt_why[2] / 300.0, g_bt_why[3] / 300.0);
+            g_bt_subs = g_bt_commits = 0; memset(g_bt_why, 0, sizeof g_bt_why); }
         pthread_mutex_lock(&g_mu);
         g_qout++; if (j.kind == J_PRESENT) g_pres_out++;
         pthread_cond_broadcast(&g_cv);
