@@ -101,6 +101,16 @@ public final class ReadinessJvmTest {
         check(find(l, "GPU features").status == Readiness.Status.FAIL && find(l, "GPU features").message.contains("vkCreateInstance returned -9")
                 && find(l, "Vulkan 1.3 loader").status == Readiness.Status.PASS && Readiness.of(l, Readiness.Status.FAIL).size() == 1, "an error line: " + l);
 
+        // A picked driver that did not load: the phone's own driver answered, and the check says so (#2074, #2591); one that runs, or none picked, reads as before
+        Map<String, String> own = Readiness.merge(all, 14.66, 36), lost = Readiness.merge(all + "driver.requested=Turnip_T31v1\n", 14.66, 36);
+        Map<String, String> runs = Readiness.merge(all.replace("driver.custom=", "driver.custom=Turnip_T31") + "driver.requested=Turnip_T31\n", 14.66, 36);
+        check(Readiness.gpu(lost).endsWith(", the system's driver (custom driver Turnip_T31v1 did not load)") && Readiness.summary("X", lost, l).contains("Turnip_T31v1 did not load"), "a driver that did not load: " + Readiness.gpu(lost));
+        check(Readiness.gpu(runs).endsWith(", custom driver Turnip_T31") && Readiness.gpu(own).endsWith(", the system's driver"), "a driver that runs, and none picked: " + Readiness.gpu(runs));
+        check("Turnip_T31v1".equals(Readiness.notLoaded(lost)) && Readiness.notLoaded(runs) == null && Readiness.notLoaded(own) == null
+                && Readiness.notLoaded(Readiness.merge("driver.requested=X\nerror=vkCreateInstance returned -9\n", 15, 36)) == null, "notLoaded: only when a driver answered");
+        check(Readiness.notLoadedNote("T31v1", true).contains("The picked GPU driver (T31v1) did not load, so the phone's own driver ran") && Readiness.notLoadedNote("T31v1", true).contains("black")
+                && !Readiness.notLoadedNote("T31v1", false).contains("black") && !Readiness.notLoadedNote("T31v1", false).contains("System"), "the notice: " + Readiness.notLoadedNote("T31v1", false));
+
         // Status and the driver's environment
         check(Readiness.status("playable") == null && Readiness.status("") == null && Readiness.status("bring-up").status == Readiness.Status.WARNING, "status");
         String[] de = Readiness.driverEnv(List.of("DM_SAVE=/x", "DM_VK_DRIVER=/d/turnip", "DM_VK_HOOKDIR=/h", "DM_VK_DRIVER=system"));

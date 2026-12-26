@@ -7,7 +7,7 @@
 //   DM_VK_DRIVER=<path>.so  that library (its folder must hold whatever else it loads)
 //   unset, empty, "system"  the system libvulkan.so, as before
 // DM_VK_HOOKDIR overrides where the hook libraries are (by default the folder libnxhost.so was loaded from, inside the APK). Restart only (vka_ctl.c g_restart).
-// A driver that fails to load falls back to the system one, with a [RED] line saying why.
+// A driver that fails to load falls back to the system one, with a [RED] line saying why; one that only fails once the loader asks for it is found by vka_driver_check.
 #include "vka.h"
 #include <ctype.h>
 #include <dlfcn.h>
@@ -15,15 +15,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <unistd.h>
 
 #define ADRENOTOOLS_DRIVER_CUSTOM 1   // third_party/libadrenotools/include/adrenotools/priv.h
 typedef void *(*open_libvulkan_fn)(int dlopen_mode, int feature_flags, const char *tmp_lib_dir, const char *hook_lib_dir, const char *custom_driver_dir,
                                    const char *custom_driver_name, const char *file_redirect_dir, void **user_mapping_handle);
 
-static char g_tag[96];   // the custom driver in use (file-name safe), empty for the system's
+static char g_tag[96];     // the custom driver in use (file-name safe), empty for the system's
+static char g_asked[96];   // the driver DM_VK_DRIVER names, named the same way, in use or not
+static char g_so[1280];    // its library's path, and the file's device and inode (g_so_st, when g_so_ok)
+static struct stat g_so_st; static int g_so_ok;
 
 const char *vka_driver_tag(void) { return g_tag[0] ? g_tag : NULL; }
+const char *vka_driver_asked(void) { return g_asked[0] ? g_asked : NULL; }
 
 // "libraryName" from a driver folder's meta.json: the one string value the loader needs (a small JSON file; no parser for one key)
 static int meta_library(const char *dir, char *out, size_t cap) {
@@ -38,10 +44,14 @@ static int meta_library(const char *dir, char *out, size_t cap) {
     return !strchr(out, '/');
 }
 
-static void set_tag(const char *s) {
-    size_t n = 0;
-    for (; *s && n + 1 < sizeof g_tag; s++) g_tag[n++] = isalnum((unsigned char)*s) || *s == '-' || *s == '_' || *s == '.' ? *s : '_';
-    g_tag[n] = 0;
+// The driver's name: its folder's, else the library's
+static void set_asked(const char *drv) {
+    size_t l = strlen(drv), n = 0;
+    const char *sl = strrchr(drv, '/'); if (sl && sl > drv && l > 3 && !strcmp(drv + l - 3, ".so")) l = (size_t)(sl - drv);
+    while (l > 1 && drv[l - 1] == '/') l--;
+    const char *s = drv + l; while (s > drv && s[-1] != '/') s--;
+    for (; s < drv + l && n + 1 < sizeof g_asked; s++) g_asked[n++] = isalnum((unsigned char)*s) || *s == '-' || *s == '_' || *s == '.' ? *s : '_';
+    g_asked[n] = 0;
 }
 
 // Opened once per process: the readiness check (vka_readiness.c) may open it before the replay's vka_init does, and both get the same library (adrenotools would
@@ -86,6 +96,7 @@ void vka_driver_notes(void) { if (g_ubwc_note[0]) { VLOG("%s", g_ubwc_note); g_u
 static void *driver_open(void) {
     const char *drv = getenv("DM_VK_DRIVER");
     if (!drv || !*drv || !strcmp(drv, "system")) return NULL;
+    set_asked(drv);
     char dir[1024], name[256];
     size_t l = strlen(drv);
     if (l > 3 && !strcmp(drv + l - 3, ".so")) {
@@ -112,9 +123,37 @@ static void *driver_open(void) {
     if (!open_vk) { VRED("DM_VK_DRIVER: libnxadreno.so not loaded (%s): the system driver is used", dlerror()); return NULL; }
     void *lib = open_vk(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, NULL, hook, dir, name, NULL, NULL);
     if (!lib) { VRED("DM_VK_DRIVER: adrenotools could not load %s%s (hooks in %s; logcat tags adrenotools / hook_impl say why): the system driver is used", dir, name, hook); return NULL; }
-    const char *base = dir + strlen(dir) - 1; while (base > dir && base[-1] != '/') base--;   // the folder's name, else the library's
-    char b[128]; snprintf(b, sizeof b, "%.*s", (int)(dir + strlen(dir) - 1 - base), base);
-    set_tag(b[0] ? b : name);
+    memcpy(g_tag, g_asked, sizeof g_tag);   // until vka_driver_check
+    snprintf(g_so, sizeof g_so, "%s%s", dir, name); g_so_ok = !stat(g_so, &g_so_st);
     VLOG("custom GPU driver: %s%s (hooks in %s), pipeline cache vk_pipelines-%s" VKA_PCACHE_GEN ".bin", dir, name, hook, g_tag);
     return lib;
+}
+
+// A loader from adrenotools is no proof that the picked driver runs: the loader opens its driver later, by the time the first instance is made, and when Android cannot load
+// the custom one then (a library built for a newer Android: "cannot locate symbol"), the hook hands out the phone's own driver and tells only logcat (hook_impl.cpp
+// hook_android_dlopen_ext). A library the linker loaded stays mapped from its file, so the file is looked for in /proc/self/maps: by device and inode, or by its folder and
+// file name, for a file system whose maps show another device than stat does. 1 = mapped, 0 = not, -1 = cannot tell (no readable maps)
+static int driver_mapped(void) {
+    FILE *f = fopen("/proc/self/maps", "re"); if (!f) return -1;
+    const char *tail = strrchr(g_so, '/'); while (tail && tail > g_so && *--tail != '/') {}   // "/<folder>/<file>"
+    static char line[2048]; int r = -1;
+    while (r != 1 && fgets(line, sizeof line, f)) {
+        unsigned maj, min; unsigned long long ino; int at = 0;
+        if (sscanf(line, "%*s %*s %*s %x:%x %llu %n", &maj, &min, &ino, &at) != 3) continue;
+        const char *p = tail && at ? strstr(line + at, tail) : NULL; char end = p ? p[strlen(tail)] : 0;   // the name ends there, or " (deleted)" follows it
+        r = (g_so_ok && ino == g_so_st.st_ino && maj == major(g_so_st.st_dev) && min == minor(g_so_st.st_dev)) || (p && (!end || end == '\n' || end == ' '));
+    }
+    fclose(f); return r;
+}
+// Called once an instance has listed its devices: a picked driver that did not load gives its name up (vka_driver_tag), so everything named after the driver in use follows the
+// phone's own. Decided once per process; said at each call, since the readiness check's comes before the game's log is open
+void vka_driver_check(void) {
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; static int lost = -1, said;
+    pthread_mutex_lock(&mu);
+    if (lost < 0) lost = g_tag[0] && !driver_mapped();
+    if (lost) {
+        g_tag[0] = 0;
+        if (said++ < 4) VRED("DM_VK_DRIVER: %s did not load on this device (logcat tag hook_impl says why; often a driver built for a newer Android): the system driver is used", g_so);
+    }
+    pthread_mutex_unlock(&mu);
 }
