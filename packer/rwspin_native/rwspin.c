@@ -8,7 +8,7 @@
  * capstone's values (checked against capstone over every text word of four large modules and millions of random words: dm/tools/tests/test_rwspin.py and
  * docs/reference/rewriter.md). spin_rmw and spin_lock are decided here where every word they read has one of the encodings checked the same way (rmw_c,
  * lock_c). Any other word or sequence is asked from the Python through the callback (patch_nso.py spin_native_ask), which answers with patch_nso.py's own
- * functions; the answers are kept for the process.
+ * functions; the answers are kept for the process. spin_bare and SPIN_DMB, which the Python too reads from the bits, are bare_c and is_dmb: never asked.
  *
  * Registers: a set is 128 bits, bit 0-30 x0-x30, 31 sp, 32-63 v0-v31, 64 nzcv; the Python numbers any other name it meets from 65 on (spin_native_reg).
  * Interface: rws_new(text, text_end, touched words, data blocks, SPIN_QK, limits, callback) → state; rws_heads(state, heads, back-edges) → how many heads have a
@@ -482,6 +482,20 @@ static int lock_c(St *s, int64_t a, Seq *q)
     return 1;
 }
 
+/* spin_bare: the short form of a lock's acquire at a, ld(a)xr wA,[xN]; cbnz wA,a; st(l)xr wS,wK,[xN]; cbnz wS,a */
+typedef struct { uint8_t n, k, a, s; } Bare;
+static int bare_c(St *s, int64_t at, Bare *b)
+{
+    uint32_t ld = word_at(s, at), st = word_at(s, at + 8);
+    if ((ld & 0xFFFF7C00u) != 0x885F7C00u) return 0;
+    unsigned a = ld & 31, n = (ld >> 5) & 31, k = st & 31, r = (st >> 16) & 31;
+    if (word_at(s, at + 4) != (0x35FFFFE0u | a) || (st & 0xFFE07C00u) != 0x88007C00u || word_at(s, at + 12) != (0x35FFFFA0u | r)) return 0;
+    if (((st >> 5) & 31) != n || a == 31 || n == 31 || r == 31 || k == 31 || n == a || n == r || k == a || k == r) return 0;
+    b->n = (uint8_t)n; b->k = (uint8_t)k; b->a = (uint8_t)a; b->s = (uint8_t)r;
+    return 1;
+}
+static inline int is_dmb(uint32_t w) { return w == 0xD5033BBFu || w == 0xD5033FBFu; }   /* SPIN_DMB */
+
 /* spin_rmw (mode ASK_RMW) or spin_lock (ASK_LOCK) at a, from the Python */
 static int seq_at(St *s, int64_t a, int mode, Seq *out)
 {
@@ -530,6 +544,7 @@ static int spin_quick(St *s, int64_t T, int64_t hi, uint8_t *seen, int64_t *todo
 enum { N_BR = 1, N_PC, N_OK, N_STC, N_RMW, N_ACQ, N_REL, N_TST };
 typedef struct {
     int8_t kind, ld, base, nsucc, has_ud;
+    int8_t zero, zbase, dmb;   /* (bare) str wzr,[xN] and its base; a full barrier */
     int nins, pre;
     int64_t k, succ[2];
     RS uses, defs;
@@ -537,7 +552,7 @@ typedef struct {
 
 typedef struct {   /* one search's arrays, sized for its words */
     int64_t T, hi, nw;
-    Node *nodes; uint8_t *isnode, *bad, *inR, *R2, *back, *valid, *badback, *onpath;
+    Node *nodes; uint8_t *isnode, *bad, *inR, *R2, *back, *valid, *badback, *onpath, *freed, *plain;
     int64_t *todo; int ntodo;
     int64_t *inner; int ninner, capinner;
     int *pred, *predn, *predo;   /* predecessors: predo[i] .. predo[i] + predn[i] in pred */
@@ -574,7 +589,7 @@ static void prune(Srch *x, const uint8_t *ends, uint8_t *keep)
 }
 
 #define WALK_NO 1
-static int walk(St *s, Srch *x, int i, int *ver, DEnt *delta, int nd)
+static int walk(St *s, Srch *x, int i, int *ver, DEnt *delta, int nd, int fence)
 {
     if (++x->cnt1 > s->steps) return WALK_NO;
     Node *n = &x->nodes[i];
@@ -587,7 +602,13 @@ static int walk(St *s, Srch *x, int i, int *ver, DEnt *delta, int nd)
         if (j == nn) { dl[nn].lock = lock; dl[nn].base = n->base; dl[nn].ver = v; dl[nn].val = 0; nn++; }
         dl[j].val += n->k;
         if (lock && !(0 <= dl[j].val && dl[j].val <= 1)) return WALK_NO;
+    } else if (n->zero) {
+        int v = ver[(int)n->zbase], j;
+        for (j = 0; j < nn; j++) if (dl[j].lock && dl[j].base == n->zbase && dl[j].ver == v) break;
+        if (fence && j < nn && dl[j].val == 1) { dl[j].val = 0; x->freed[i] = 1; }
+        else x->plain[i] = 1;
     }
+    fence = n->dmb || (fence && (n->kind == N_OK || n->kind == N_BR || n->kind == N_PC) && !n->ld);
     int vb[128]; int *vv = ver;
     if (rs_any(n->defs)) {
         memcpy(vb, ver, sizeof vb); vv = vb;
@@ -603,7 +624,7 @@ static int walk(St *s, Srch *x, int i, int *ver, DEnt *delta, int nd)
             if (si >= 0 && x->inR[si]) {
                 if (x->onpath[si]) return WALK_NO;
                 x->onpath[si] = 1;
-                int r = walk(s, x, si, vv, dl, nn);
+                int r = walk(s, x, si, vv, dl, nn, fence);
                 x->onpath[si] = 0;
                 if (r) return r;
             }
@@ -614,12 +635,14 @@ static int walk(St *s, Srch *x, int i, int *ver, DEnt *delta, int nd)
 
 enum { R1_NONE = 0, R1_DICT = 1, R1_VARY = 2, R1_FAIL = -1 };
 
-/* spin_region1(T, bes, ban, stores) → R1_*; for R1_VARY the vary set is or-ed into ban */
-static int region1(St *s, Srch *x, uint8_t *ban, int stores)
+/* spin_region1(T, bes, ban, stores, bare) → R1_*; for R1_VARY the vary set is or-ed into ban */
+static int region1(St *s, Srch *x, uint8_t *ban, int stores, int bare)
 {
     int64_t T = x->T, hi = x->hi; int nw = (int)x->nw;
     memset(x->isnode, 0, (size_t)nw); memset(x->bad, 0, (size_t)nw); memset(x->back, 0, (size_t)nw);
     x->ninner = 0; x->ntodo = 0;
+    Bare ob = {0}, sb = {0};
+    int own = bare && T + 16 <= hi && bare_c(s, T, &ob);   /* the loop begins with its lock's load: only the store half is a node of its own */
     x->todo[x->ntodo++] = T;
     while (x->ntodo) {
         int64_t a = x->todo[--x->ntodo];
@@ -639,11 +662,18 @@ static int region1(St *s, Srch *x, uint8_t *ban, int stores)
         else if (lk.found) {
             n.kind = lk.kind == 1 ? N_ACQ : lk.kind == 2 ? N_REL : N_TST; n.base = lk.base; n.k = lk.kind == 1 ? 1 : lk.kind == 2 ? -1 : 0;
             n.nins = lk.nins; n.pre = lk.pre; n.uses = lk.uses; n.defs = lk.defs; n.has_ud = 1; n.succ[0] = a + 4 * lk.count; n.nsucc = 1;
+        } else if (bare && a != T && a + 16 <= hi && bare_c(s, a, &sb)) {
+            n.kind = N_ACQ; n.base = (int8_t)sb.n; n.k = 1; n.nins = 4; n.uses = rs_or(rs_bit(sb.n), rs_bit(sb.k)); n.defs = rs_or(rs_bit(sb.a), rs_bit(sb.s)); n.has_ud = 1;
+            n.succ[0] = a + 16; n.nsucc = 1;
+        } else if (own && a == T + 8) {
+            n.kind = N_ACQ; n.base = (int8_t)ob.n; n.k = 1; n.nins = 2; n.uses = rs_or(rs_bit(ob.n), rs_bit(ob.k)); n.defs = rs_bit(ob.s); n.has_ud = 1;
+            n.succ[0] = a + 8; n.nsucc = 1;
         } else if (stores && wd.st) {
+            n.zero = bare && (w & 0xFFFFFC1Fu) == 0xB900001Fu; n.zbase = wd.st_base;
             n.kind = N_STC; n.nins = 1; n.uses = rs_or(rs_bit(wd.st_base), wd.st_val >= 0 ? rs_bit(wd.st_val) : RS0); n.has_ud = 1; n.succ[0] = a + 4; n.nsucc = 1;
         } else {
             if (wd.kind == K_NONE) { x->bad[i] = 1; continue; }
-            n.nins = 1; n.ld = wd.ld;
+            n.nins = 1; n.ld = wd.ld; n.dmb = bare && is_dmb(w);
             if (wd.kind == K_BR) {
                 int64_t t = wd.has_tgt ? a + wd.tgt : spin_bt(w, a);
                 n.kind = N_BR; n.succ[0] = t; n.nsucc = 1;
@@ -669,6 +699,10 @@ static int region1(St *s, Srch *x, uint8_t *ban, int stores)
     for (int i = 0; i < nw; i++) if (x->isnode[i]) {
         if (in_inner(x, T + 4 * (int64_t)i)) return R1_NONE;
         for (int k = 0; k < x->nodes[i].nsucc; k++) if (in_inner(x, x->nodes[i].succ[k])) return R1_NONE;
+        if (own) for (int k = 0; k < x->nodes[i].nsucc; k++) {   /* a way into the loop's own lock past its load */
+            int64_t sa = x->nodes[i].succ[k];
+            if ((sa == T + 4 || sa == T + 8) && T + 4 * (int64_t)i != sa - 4) return R1_NONE;
+        }
     }
     /* predecessors (edges into T left out) */
     memset(x->predn, 0, sizeof(int) * (size_t)nw);
@@ -685,11 +719,15 @@ static int region1(St *s, Srch *x, uint8_t *ban, int stores)
         x->nodes[i].uses = v.r; x->nodes[i].defs = v.w; x->nodes[i].has_ud = 1;
     }
     /* walk: every path from T to a back-edge */
-    memset(x->badback, 0, (size_t)nw); memset(x->onpath, 0, (size_t)nw);
+    memset(x->badback, 0, (size_t)nw); memset(x->onpath, 0, (size_t)nw); memset(x->freed, 0, (size_t)nw); memset(x->plain, 0, (size_t)nw);
     x->cnt0 = x->cnt1 = 0;
     int ver[128]; memset(ver, 0, sizeof ver);
     x->onpath[0] = 1;
-    if (walk(s, x, 0, ver, NULL, 0)) return R1_NONE;
+    if (walk(s, x, 0, ver, NULL, 0, 0)) return R1_NONE;
+    for (int i = 0; i < nw; i++) if (x->freed[i]) {
+        if (x->plain[i]) return R1_NONE;   /* the release on one path only */
+        x->nodes[i].kind = N_REL;
+    }
     int anyvalid = 0;
     for (int i = 0; i < nw; i++) { x->valid[i] = x->back[i] && !x->badback[i]; anyvalid |= x->valid[i]; }
     if (!anyvalid) return R1_NONE;
@@ -736,25 +774,31 @@ static int region(St *s, int64_t T, const int64_t *bes, int nb)
     Srch x; memset(&x, 0, sizeof x);
     x.T = T; x.hi = hi; x.nw = nw;
     size_t z = (size_t)nw;
-    uint8_t *b = calloc(z, 11);
+    uint8_t *b = calloc(z, 12);
     x.nodes = calloc(z, sizeof(Node)); x.todo = malloc(sizeof(int64_t) * (2 * z + 4)); x.pred = malloc(sizeof(int) * 2 * z); x.predn = malloc(sizeof(int) * z);
     x.predo = malloc(sizeof(int) * z); x.stk = malloc(sizeof(int) * (2 * z + 2)); x.live = malloc(sizeof(RS) * z);
     int res = 0;
     if (!b || !x.nodes || !x.todo || !x.pred || !x.predn || !x.predo || !x.stk || !x.live) { res = -1; goto out; }
     x.isnode = b; x.bad = b + z; x.inR = b + 2 * z; x.R2 = b + 3 * z; x.back = b + 4 * z; x.valid = b + 5 * z; x.badback = b + 6 * z; x.onpath = b + 7 * z;
-    uint8_t *ban = b + 8 * z, *seen = b + 9 * z;
+    x.freed = b + 8 * z; x.plain = b + 9 * z;
+    uint8_t *ban = b + 10 * z, *seen = b + 11 * z;
     if (!spin_quick(s, T, hi, seen, x.todo)) goto out;
     /* the region without stores first: when it has one, spin_region returns a region either way */
-    int old = region1(s, &x, ban, 0);
+    int old = region1(s, &x, ban, 0, 0);
     if (old == R1_FAIL) { res = -1; goto out; }
     if (old == R1_DICT) { res = 1; goto out; }
-    int g = R1_NONE;
-    for (int it = 0; it < 8; it++) {
-        g = region1(s, &x, ban, 1);
-        if (g == R1_FAIL) { res = -1; goto out; }
-        if (g != R1_VARY) break;
+    int bare = 0; Bare q;
+    for (int64_t a = T; a + 16 <= hi && !bare; a += 4) bare = bare_c(s, a, &q);
+    for (int pass = 0; pass <= bare && !res; pass++) {   /* then once more with the short lock form, only where the loop has one: a region of either search is a region */
+        int g = R1_NONE;
+        memset(ban, 0, z);
+        for (int it = 0; it < 8; it++) {
+            g = region1(s, &x, ban, 1, pass);
+            if (g == R1_FAIL) { res = -1; goto out; }
+            if (g != R1_VARY) break;
+        }
+        res = g == R1_DICT;
     }
-    res = g == R1_DICT;
 out:
     free(b); free(x.nodes); free(x.todo); free(x.pred); free(x.predn); free(x.predo); free(x.stk); free(x.live); free(x.inner);
     return res;
@@ -809,6 +853,15 @@ EXPORT int rws_word(uint32_t w, int64_t *out)
     if (!dec(w, &v)) return 0;
     out[0] = v.kind; out[1] = v.is_b; out[2] = v.ld; out[3] = v.lock0; out[4] = v.st; out[5] = v.st_val; out[6] = v.st_base; out[7] = v.rw;
     out[8] = (int64_t)v.r.lo; out[9] = (int64_t)v.r.hi; out[10] = (int64_t)v.w.lo; out[11] = (int64_t)v.w.hi;
+    return 1;
+}
+
+/* spin_bare at a (tests): 1 and out = xN, xK, xA, xS, or 0 */
+EXPORT int rws_bare(void *p, int64_t a, int64_t *out)
+{
+    Bare b;
+    if (!bare_c(p, a, &b)) return 0;
+    out[0] = b.n; out[1] = b.k; out[2] = b.a; out[3] = b.s;
     return 1;
 }
 
