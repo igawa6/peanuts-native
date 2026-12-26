@@ -392,6 +392,8 @@ public final class MainActivity extends Activity {
         perf.addView(pacingRow.view);
         perf.addView(new Ui.Setting(this, "🌡️", "Thermal monitor", v -> PerformanceMonitor.show(this)).chevron(this)
                 .value("Live battery temperature, Android thermal status, headroom and temperature history. Monitoring only.").view);
+        perf.addView(new Ui.Setting(this, "🧠", "Memory Management", v -> MemoryManagement.show(this)).chevron(this)
+                .value("System RAM, app memory use, heap and Android memory pressure. Read-only monitor.").view);
         perf.addView(new Ui.Setting(this, "🧩", "Shader & Pipeline", v -> shaderPipeline()).chevron(this)
                 .value("Shader learning, pipeline compilation and Vulkan options.").view);
         perf.addView(ScreenMode.defaultRow(this).view);   // Console mode's default for every game
