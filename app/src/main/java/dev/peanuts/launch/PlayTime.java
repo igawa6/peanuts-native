@@ -158,6 +158,31 @@ public final class PlayTime {
     /** Every title's entry, keyed by its title ID in upper case (Home's covers); empty when nothing was played */
     public static Map<String, PlayLedger.Entry> all(Context c) { return PlayLedger.parse(read(file(c))); }
 
+    /** Clears one title's play time (and any pending session toast for it) from the ledger */
+    public static boolean clear(Context c, String titleId) {
+        if (titleId == null || titleId.isEmpty()) return false;
+        String key = titleId.toUpperCase(java.util.Locale.ROOT);
+        synchronized (LOCK) {
+            File f = file(c), tmp = new File(f.getPath() + ".tmp");
+            boolean removed = false;
+            try {
+                Map<String, PlayLedger.Entry> m = PlayLedger.parse(read(f));
+                removed = PlayLedger.clear(m, key);
+                if (removed) {
+                    Files.write(tmp.toPath(), PlayLedger.format(m).getBytes(StandardCharsets.UTF_8));
+                    Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                }
+            } catch (Exception e) { Log.w("peanuts", "PlayTime: clear " + f + ": " + e); }
+            File sf = sessionFile(c);
+            String s = read(sf);
+            if (s != null) {
+                String[] p = s.split("\t", 2);
+                if (p.length > 0 && p[0].equalsIgnoreCase(key)) sf.delete();
+            }
+            return removed;
+        }
+    }
+
     /** The game page's Played line ("3 h 5 min · last 20 Nov 2026"), or null when the game was never played with this app */
     public static CharSequence line(Context c, String titleId) {
         PlayLedger.Entry e = of(c, titleId);
