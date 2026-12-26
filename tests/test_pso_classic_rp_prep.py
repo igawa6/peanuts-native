@@ -93,6 +93,7 @@ static void *pp_main(void *a) { (void)a; return NULL; }
 static void pp_mark(uint32_t upto) { (void)upto; }
 static void pcl_save(int force) { (void)force; }
 static size_t vka_shader_drop_modules(void) { return 0; }
+static size_t vka_shader_module_bytes(void) { return 0; }
 static void usleep(unsigned usec) { (void)usec; }
 
 PREC_HASH
@@ -250,7 +251,7 @@ class ClassicRpPrepTests(unittest.TestCase):
         p_slurp = source.index('static void *pl_slurp(', p_pl)
         prec_hash = source[p_prec:p_pl]
         pl_add = source[p_pl:p_slurp]
-        p_pp = source.index('static void pp_prepare(void) {')
+        p_pp = source.index('enum { PP_MODS_MB')
         pp_prepare = source[p_pp:source.index('// The programs the game sets', p_pp)]
         p_ln = source.index('static void ln_miss_note(')
         ln_miss_note = source[p_ln:source.index('static gval *gfx_obtain(', p_ln)]
