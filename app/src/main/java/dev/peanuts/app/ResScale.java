@@ -21,7 +21,7 @@ final class ResScale {
 
     private static int index(int quarters) {
         for (int i = 0; i < QUARTERS.length; i++) if (QUARTERS[i] == quarters) return i;
-        return 2;   // anything else stored: 1x
+        return 3;   // anything else stored: 1x
     }
 
     /** The default for every game, in quarters (1x when nothing is chosen) */
