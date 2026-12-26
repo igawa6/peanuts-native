@@ -392,17 +392,12 @@ public final class MainActivity extends Activity {
         perf.addView(pacingRow.view);
         perf.addView(new Ui.Setting(this, "🌡️", "Thermal monitor", v -> PerformanceMonitor.show(this)).chevron(this)
                 .value("Live battery temperature, Android thermal status, headroom and temperature history. Monitoring only.").view);
-        boolean povaMode = "1".equals(AdvancedSettings.own(this, "DM_VK_PSO_SLOTS", null));
-        perf.addView(new Ui.Setting(this, "🚀", "Pova 7 Vulkan mode", null)
-                .toggle(this, povaMode, (b, on) -> AdvancedSettings.set(this, "DM_VK_PSO_SLOTS", null, on ? "1" : null))
-                .value("Limits concurrent pipeline compilation; shader warming may take longer. Takes effect on next game start.")
-                .view);
+        perf.addView(new Ui.Setting(this, "🧩", "Shader & Pipeline", v -> shaderPipeline()).chevron(this)
+                .value("Shader learning, pipeline compilation and Vulkan options.").view);
         perf.addView(ScreenMode.defaultRow(this).view);   // Console mode's default for every game
         perf.addView(ResScale.defaultRow(this).view);   // Resolution scale's default for every game
         perf.addView(new Ui.Setting(this, "🚀", "Use fast cores", null).toggle(this, Prefs.pinThreads(this), (b, on) -> Prefs.pinThreadsDefault(this, on))
                 .value("Experimental thread placement hint; may not improve every game.").view);
-        perf.addView(new Ui.Setting(this, "✨", "Learn shaders while playing", null).toggle(this, dev.peanuts.PeanutsPrefs.learnShaders(this), (b, on) -> dev.peanuts.PeanutsPrefs.learnShaders(this, on))
-                .value("For all games. A game can have its own choice in the in-game menu").view);
         // the Xbox button label swap row is removed (owner 2026-11-26; Prefs.dropXboxSwap)
         upsRow = new Ui.Setting(this, "🔍", "Upscaler", v -> pick("Upscaler", GameUpscaler.MODES, GameUpscaler.mode(this), w -> GameUpscaler.modeDefault(this, w))).chevron(this);
         perf.addView(upsRow.view);
@@ -1826,6 +1821,26 @@ public final class MainActivity extends Activity {
                     refreshSettings();
                     d.dismiss();
                 }).setNegativeButton("Cancel", null).show();
+    }
+
+    /** Global shader and Vulkan pipeline controls; these are existing host settings, grouped here to avoid duplicate switches. */
+    private void shaderPipeline() {
+        dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(this);
+        box.text("Shader learning");
+        box.row(new Ui.Setting(this, "✨", "Learn shaders while playing", null)
+                .toggle(this, dev.peanuts.PeanutsPrefs.learnShaders(this),
+                        (b, on) -> dev.peanuts.PeanutsPrefs.learnShaders(this, on))
+                .value("Learns shader data during gameplay for later use. A game can override this in its in-game menu.")
+                .view);
+        box.note("Learning may reduce repeated shader work in later sessions, but it does not guarantee that every first-use stutter disappears.");
+        box.text("Vulkan pipeline");
+        boolean enabled = "1".equals(AdvancedSettings.own(this, "DM_VK_PSO_SLOTS", null));
+        box.row(new Ui.Setting(this, "🚀", "Pova 7 Vulkan mode", null)
+                .toggle(this, enabled, (b, on) -> AdvancedSettings.set(this, "DM_VK_PSO_SLOTS", null, on ? "1" : null))
+                .value("Limits concurrent pipeline compilation on this device. Shader warming may take longer; applies on the next game start.")
+                .view);
+        box.note("This is a device-specific pipeline compilation setting, not a GPU overclock or a graphics-quality boost. Keep it off if you notice longer loading or worse results.");
+        Ui.sheet(this, "Shader & Pipeline", box).setPositiveButton("Done", null).show();
     }
 
     /** Frame generation's options for every game (Lsfg.optionRows: target, multiplier, LSFG's motion estimation), what the chosen generator needs, and the Lossless.dll found
