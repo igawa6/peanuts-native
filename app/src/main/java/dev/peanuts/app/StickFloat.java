@@ -9,7 +9,7 @@ package dev.peanuts.app;
  * the stick's centre and tilts the stick from there: no host change, every host build takes it.
  * A floated touch waits for its first move (settle()): once it moves it is the stick, and a tap, lifted before it moves, goes to the game's touchscreen where it came
  * down (no stick there for the host), also on a stick's own spot. So Floating and Hidden take no tap from the game.
- * Swipe (the right stick, a camera): the stick follows the finger's speed, not its place (swipe()), and goes back to the centre once the finger rests SWIPE_REST_MS.
+ * Swipe (the right stick, a camera): the stick follows how far the finger moves, not where it is, and the camera turns as far at every speed (Swipe).
  * Plain Java, no Android: packer/tests/test_android_sticks.py runs StickFloatJvmTest on it.
  */
 final class StickFloat {
@@ -29,10 +29,15 @@ final class StickFloat {
     static final float SWIPE_SCALE = 0.15f;
     /** The time SWIPE_SCALE is measured over: a frame at 60 Hz, in ms */
     static final float SWIPE_FRAME_MS = 1000 / 60f;
-    /** The shortest time between two events swipe() counts: event times are whole ms, so a shorter one says little */
-    static final long SWIPE_MIN_MS = 4;
-    /** Swipe: no movement for this long and the stick is back at its centre */
-    static final long SWIPE_REST_MS = 60;
+    /** The shortest and the longest time between two movements Swipe counts: event times are whole ms, so a shorter one says little; a longer one is a rest */
+    static final long SWIPE_MIN_MS = 4, SWIPE_MAX_MS = 60;
+    // shortcut: fixed too, no game says what its dead zone is. Raise SWIPE_LEAST if slow swipes do nothing in many games, lower it if they turn the camera in steps
+    /** The least tilt Swipe gives: past the host's dead spot (input_map.c STICK_DEAD, 0.1) and a small dead zone of the game's own */
+    static final float SWIPE_LEAST = 0.2f;
+    /** ... and for how long at least: a frame at 30 fps, so a game that reads the stick once a frame sees it */
+    static final long SWIPE_PULSE_MS = 33;
+    /** The most Swipe keeps for later, in ms of full tilt: the longest the camera turns on after the finger stopped or lifted */
+    static final float SWIPE_OWED_MS = 250;
     private StickFloat() {}
 
     /** The host's own hit test (input_map.c hit()): the control nearest in its radii within its grab (BUTTON_GRAB for a button, 1.3 for the D-pad, 1.4 for a stick), or -1, the
@@ -70,16 +75,73 @@ final class StickFloat {
 
     /** A waiting touch (see above), now (dx, dy) from where it came down, ms after: FLOAT once it has moved past slop (the stick, tilted from where it came down);
      *  lifted (up) before that, TAP within tapMs (the game's touchscreen gets the tap) or NONE later (a thumb that rested and lifted: nothing); else WAIT */
-    /** Swipe: the finger's movement (dx, dy, pixels) in the ms since it last moved as the stick's tilt (x right, y up, each -1..1, at most 1 long): sens × its movement
-     *  in a 60 Hz frame at that speed / (SWIPE_SCALE × r), r the stick's radius. By speed, not by event: a 120 Hz screen gives events half as long, and one that comes
-     *  late (a busy UI thread) holds more movement, and the tilt is the same. After a rest the time counts from when the stick went back to its centre */
-    static float[] swipe(float dx, float dy, long ms, float r, float sens) {
-        float k = sens * SWIPE_FRAME_MS / (Math.max(SWIPE_MIN_MS, Math.min(ms, SWIPE_REST_MS)) * SWIPE_SCALE * r), sx = dx * k, sy = -dy * k, m = (float) Math.hypot(sx, sy);
-        return m > 1 ? new float[] {sx / m, sy / m} : new float[] {sx, sy};
-    }
-
     static int settle(float dx, float dy, long ms, boolean up, float slop, long tapMs) {
         if (Math.hypot(dx, dy) > slop) return FLOAT;
         return !up ? WAIT : ms <= tapMs ? TAP : NONE;
+    }
+
+    /**
+     * Swipe, one stick: the finger's movement as the stick's tilt. A camera turns by tilt × time, so that is what a movement is worth: sens × SWIPE_FRAME_MS of full
+     * tilt for each SWIPE_SCALE × r the finger moved (r the stick's radius), at every speed and touch rate. Mostly the tilt is the finger's speed. What does not fit
+     * into that is owed and turned later: the part of a fast movement past full tilt, for SWIPE_OWED_MS at most, whether the finger goes on, stays down or lifts, and
+     * slow movements, which no game would see as a tilt of their own, added up until they make SWIPE_LEAST for SWIPE_PULSE_MS.
+     * The next finger goes on from what the last one left. Turning back drops it: the camera turns back with the finger at once.
+     * The stick is tilted for hold ms and no longer: after each call here the caller tells the host (tell()) and, hold not 0, calls rest() once that time is over.
+     * Whatever lets go of every finger calls rest() at once
+     */
+    static final class Swipe {
+        /** The stick's tilt now, x right, y up, at most 1 long */
+        float x, y;
+        /** How long that tilt lasts if nothing else comes, in ms, SWIPE_OWED_MS at most; 0: the stick is at its centre */
+        long hold;
+        private float ox, oy;   // tilt × ms the finger moved and the stick has not turned yet; below 0 in the finger's direction: the last tilt was held for too long
+        private long at;        // since when the stick is tilted as it is (event time)
+        private float fx, fy;   // where the finger was last, and when
+        private long ft;
+        private boolean first;  // the finger's next movement is its first
+        private boolean down;   // the host has this stick's pointer (tell)
+
+        /** A new finger, down at (px, py) at t: its movements count from there. The stick stays as it is */
+        void from(float px, float py, long t) { fx = px; fy = py; ft = t; first = true; }
+
+        boolean still(float px, float py) { return px == fx && py == fy; }
+
+        /** The finger moved to (px, py) at t (event times): the new tilt and its time */
+        void move(float px, float py, long t, float r, float sens) {
+            float k = sens * SWIPE_FRAME_MS / (SWIPE_SCALE * r), mx = (px - fx) * k, my = (fy - py) * k, ms = Math.max(SWIPE_MIN_MS, Math.min(t - ft, SWIPE_MAX_MS));
+            fx = px; fy = py; ft = t; first = false;
+            pay(t);
+            if (mx * x + my * y < 0) ox = oy = 0;   // turned back
+            float vx = mx / ms + ox / SWIPE_MAX_MS, vy = my / ms + oy / SWIPE_MAX_MS, v = (float) Math.hypot(vx, vy);   // the finger's speed, and what is owed on top
+            ox += mx; oy += my;
+            float o = (float) Math.hypot(ox, oy);
+            if (o > SWIPE_OWED_MS) { ox *= SWIPE_OWED_MS / o; oy *= SWIPE_OWED_MS / o; o = SWIPE_OWED_MS; }
+            boolean slow = v < SWIPE_LEAST;
+            if (vx * mx + vy * my <= 0 || slow && (ox * mx + oy * my <= 0 || hold == 0 && o < SWIPE_LEAST * SWIPE_PULSE_MS)) { x = y = 0; hold = 0; return; }   // nothing to turn, or too little yet
+            if (slow) { x = ox / o * SWIPE_LEAST; y = oy / o * SWIPE_LEAST; }
+            else { x = vx / Math.max(1, v); y = vy / Math.max(1, v); }
+            float owed = (ox * x + oy * y) / (x * x + y * y);   // ms at this tilt
+            hold = (long) Math.ceil(Math.min(SWIPE_OWED_MS, slow ? owed : Math.max(owed, ms + SWIPE_FRAME_MS)));   // the finger's next movement may come a frame late: the tilt stays until then
+        }
+
+        /** The finger lifted at (px, py): the stick stays tilted until what is owed is turned; nothing owed, it goes to its centre now */
+        void lift(float px, float py, long t, float r, float sens) {
+            if (first || (px - fx) * x + (fy - py) * y > 0) move(px, py, t, r, sens);   // a small step back as the finger leaves the glass is no turning back
+            pay(t);
+            float o = (float) Math.hypot(ox, oy), m = (float) Math.hypot(x, y);
+            if (m == 0 || ox * x + oy * y <= 0) { rest(); return; }
+            x = ox / o * m; y = oy / o * m;
+            hold = (long) Math.ceil(Math.min(SWIPE_OWED_MS, o / m));
+        }
+
+        /** What the stick turned since its tilt was last set is no longer owed */
+        private void pay(long t) { long had = Math.min(t - at, hold); ox -= x * had; oy -= y * had; at = t; }
+
+        /** The tilt's time is over, or every finger is let go: the centre, and nothing owed */
+        void rest() { x = y = ox = oy = 0; hold = 0; }
+
+        static final int NOTHING = -1, MOVE = 2, DOWN = 5, UP = 6;   // tell(): as MotionEvent's actions
+        /** What the host has to hear of this stick's own pointer: it is down only while the stick is tilted, so a stick at its centre holds nothing in the host */
+        int tell() { boolean was = down; down = hold > 0; return down ? was ? MOVE : DOWN : was ? UP : NOTHING; }
     }
 }

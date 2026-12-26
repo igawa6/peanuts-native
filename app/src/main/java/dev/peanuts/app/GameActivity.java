@@ -1907,6 +1907,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     void pause() {
         if (!started || paused) return;
         paused = true;
+        if (controls != null) controls.stopSwipe();   // before the game stops: it goes on with the camera at rest
         Native.lifecycle(4);
         Native.motionStop();
         if (padMotion != null) padMotion.pause();
