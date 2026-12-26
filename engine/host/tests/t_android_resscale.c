@@ -1,6 +1,7 @@
 // new file. Resolution scale (engine/gfx/vk_android/vka_resscale.h; vka_resscale.inc "Resolution scale"): the factor's parsing, image sizes, the rounding of
 // rectangles (touching rectangles still tile, a rectangle of the whole texture is the whole image, nothing leaves the image), the table of shapes kept at 1x, and
 // the scan of a translated module for the translator's scale code, on hand-made SPIR-V
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -97,6 +98,21 @@ static void t_deny(void) {
     free(t);
 }
 
+// ---- A colour table laid out as a strip stays at 1x (#870, #3146) ----
+// Unity's bake of one (LogLut / GetLutStripValue): a pixel's table coordinate from its position, the texture's size a constant. red(x, q): what it writes as red at pixel x of an image q/4
+// times as wide; read(q): the red the grading then looks up for black (the middle of the table's first texel, linear filter)
+static double red(int x, uint32_t q, int n) { double w = (double)n * n, u = (x + 0.5) / (w * q / 4.0), t = (u - 0.5 / w) * n; return (t - floor(t)) * n / (n - 1); }
+static double black(uint32_t q, int n) { double p = 0.5 * q / 4.0 - 0.5; int x = (int)floor(p); double f = p - x; if (x < 0) { x = 0; f = 0; } return red(x, q, n) * (1 - f) + red(x + 1, q, n) * f; }
+static void t_strip(void) {
+    CHECK(vkrs_strip_lut(1024, 32) && vkrs_strip_lut(256, 16) && vkrs_strip_lut(4096, 64) && vkrs_strip_lut(1089, 33) && vkrs_strip_lut(32, 1024), "colour tables: 16 to 64 a side, either way round");
+    CHECK(!vkrs_strip_lut(1920, 1080) && !vkrs_strip_lut(1280, 720) && !vkrs_strip_lut(1024, 1024) && !vkrs_strip_lut(1024, 64) && !vkrs_strip_lut(1024, 33) && !vkrs_strip_lut(512, 32),
+          "screens, squares and other strips are no table");
+    CHECK(!vkrs_strip_lut(0, 0) && !vkrs_strip_lut(1, 1) && !vkrs_strip_lut(4, 2) && !vkrs_strip_lut(64, 8) && !vkrs_strip_lut(65536, 256) && !vkrs_strip_lut(0, 32), "the ends of the mip and blur chains, and sizes out of range");
+    // why: at 1x black stays black, at every larger factor it turns red
+    CHECK(fabs(black(4, 32)) < 1e-9, "1x: black is black (%f)", black(4, 32));
+    for (uint32_t q = 5; q <= 8; q++) if (q != 7) CHECK(black(q, 32) > 0.4, "%u/4: the strip's first column wrapped, black reads as red %f", q, black(q, 32));
+}
+
 // ---- The module scan: SPIR-V by hand ----
 static unsigned SCAN(const uint32_t *w, size_t n, uint32_t b) { return vkrs_spv_scan(w, n, b, NULL); }   // #734
 typedef struct { uint32_t w[1024]; size_t n; } mod;
@@ -188,7 +204,7 @@ static void t_fetch_bindings(void) {
 }
 
 int main(void) {
-    t_parse(); t_dim(); t_px(); t_tile(); t_region(); t_deny(); t_scan(); t_fetch_bindings();   // #734
+    t_parse(); t_dim(); t_px(); t_tile(); t_region(); t_deny(); t_strip(); t_scan(); t_fetch_bindings();   // #734
     if (fails) { printf("t_android_resscale: %d FAILED\n", fails); return 1; }
     printf("t_android_resscale: ok\n");
     return 0;
