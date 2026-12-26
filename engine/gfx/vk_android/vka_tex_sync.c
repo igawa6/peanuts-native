@@ -840,6 +840,56 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // image retirement
     if (nw) vk.vkUpdateDescriptorSets(V.dev, (uint32_t)nw, w, 0, NULL);
     pthread_mutex_unlock(&g_tmu);
 }
+// buffer textures read as images, whose storage the GPU wrote in the submission being recorded (vka_tex_gw_rows). A buffer texture's rows are copied out of its
+// storage (tbuf_rows_copy) by the CPU, which cannot see a write the GPU has not finished: a game that clears such a buffer with a GPU copy and fills it later in the same
+// submission had its lit draws sample the *cleared* rows - Diablo II: Resurrected's light grid (serial 25, 65536x1 RGBA32F) emptied the ground's light for one frame every
+// time the game cleared it (games/0100726014352000). So a row image with a write still pending is refilled from guest memory by the GPU itself, before the draw pass that
+// samples it opens (a transfer cannot be recorded inside a pass). The list is small (light and instance lists) and kept under g_tmu, like the images it holds.
+static vka_img *g_bt[64]; static int g_nbt;
+void vka_tex_bt_add(vka_img *im) { if (g_nbt < 64) g_bt[g_nbt++] = im; }
+void vka_tex_bt_del(vka_img *im) { for (int i = 0; i < g_nbt; i++) if (g_bt[i] == im) { g_bt[i] = g_bt[--g_nbt]; return; } }
+static void bt_prune(void) {   // (an image freed without bt_del: drop the dead ones)
+    for (int i = 0; i < g_nbt; ) if (!g_bt[i] || !g_bt[i]->img) g_bt[i] = g_bt[--g_nbt]; else i++;
+}
+// Before the pass that may sample them opens: refill the rows of buffer textures whose storage has a GPU write the CPU cannot read yet. Returns the number refilled.
+int vka_tex_gw_rows(VkCommandBuffer cb) {
+    bt_prune();
+    if (!cb || !g_nbt || !g_ngw) return 0;
+    uint64_t done = vka_done(); int n = 0;
+    for (int i = 0; i < g_nbt; i++) {
+        vka_img *im = g_bt[i];
+        if (!im || !im->img || !im->mem || !im->w || !im->h || !im->f.bpb) continue;
+        uint64_t a = (uint64_t)(uintptr_t)im->mem, b = a + im->L.size, seq = 0;
+        for (int k = 0; k < g_ngw; k++) {   // the newest write into its storage that this submission's GPU work has not reached yet
+            gw_t *w = &g_gw[k];
+            if (w->fence && w->fence <= done) continue;
+            if (w->lo >= b || w->hi <= a) continue;
+            if (w->seq > seq) seq = w->seq;
+        }
+        if (!seq || im->gw_seen >= seq) continue;
+        size_t pitch = (size_t)im->w * (size_t)im->f.bpb;
+        if (!pitch) continue;
+        VkBuffer gb[64]; VkDeviceSize go[64]; uint32_t nr = 0, y = 0;
+        for (; y < im->h && y < 64; y++) {   // every row, where the storage's own memory can be a copy source
+            uint64_t o = (uint64_t)y * pitch, p = o < im->L.size ? im->L.size - o : 0;
+            if (p < pitch) break;
+            if (vka_gpu_addr_run(a + o, pitch, &gb[nr], &go[nr]) < pitch) break;
+            nr++;
+        }
+        if (!nr) continue;
+        if (!n++) vka_barrier(cb);   // (the first one orders the writes the copies read; the last one, below, the draws that read them)
+        for (uint32_t r = 0; r < nr; r++) {
+            VkBufferImageCopy c = {go[r], im->w, 1, {im->aspect, 0, 0, 1}, {0, (int32_t)r, 0}, {im->w, 1, 1}};
+            vk.vkCmdCopyBufferToImage(cb, gb[r], im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        }
+        // Only a copy of every row covers the write: when the loop stopped at the 64-row cap, at a partial last row or at
+        // memory that is not a copy source, the rows it left out must keep the upload vka_tex_prepare does for this write
+        // (im->gw_seen >= w->seq would skip it). Nothing is lost when the rows it did copy are uploaded again with them.
+        if (y == im->h) im->gw_seen = seq;
+    }
+    if (n) vka_barrier(cb);
+    return n;
+}
 // ---------- CPU texel reads (nvnTextureReadTexels, gpb_read_texels) ----------
 // The game reads a texture's texels into its own memory. Two sources:
 // - the GPU never wrote it: its guest storage holds the content, read (and de-swizzled) there;

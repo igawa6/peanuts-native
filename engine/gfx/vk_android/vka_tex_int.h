@@ -159,6 +159,8 @@ void same_note(vka_img *im, size_t lo, size_t hi, uint64_t st);
 void reup_note(vka_img *im, size_t lo, size_t hi);
 void reup_print(void);
 // vka_tex_sync.c
+void vka_tex_bt_add(vka_img *im);
+void vka_tex_bt_del(vka_img *im);
 void wb_queue_locked(vka_img *im);
 void wb_cancel_locked(vka_img *im);
 int tiled_wb_kind(const vka_img *im);
