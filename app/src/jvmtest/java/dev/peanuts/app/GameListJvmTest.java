@@ -322,6 +322,7 @@ public final class GameListJvmTest {
         File repo = new File(a[0]), run = new File(a[1]);
         String python = a[2];
         buildCheck(repo, run, python);
+        otherVersions(repo, run, python);
         layouts(repo, run, python);
         romfsChecks(repo, run, python);
         gameList(run);
@@ -345,6 +346,7 @@ public final class GameListJvmTest {
         check("Pack is for another build".equals(r.label()), r.label());
         check(r.detail.contains("main: pack " + id(2).substring(0, 16)) && r.detail.contains("game " + id(9).substring(0, 16)) && !r.detail.contains("sdk"), r.detail);
         check(r.message.contains("Build IDs that differ: main"), r.message);
+        check(r.message.contains("Prepare again makes the game's code and its shaders") && !r.message.contains("shaders are kept"), "the other version's shaders are not kept: " + r.message);
         Pack both = pack(new File(run, "pack2"), FIX_TID, "65536", "main=" + id(4), "sdk=" + id(5));
         r = BuildCheck.build(both, d1);
         check(r.kind == BuildCheck.Kind.OTHER_BUILD && r.detail.contains("main: pack " + id(4).substring(0, 16)) && r.detail.contains("sdk: pack " + id(5).substring(0, 16)) && r.detail.contains("updates/65536/exefs/sdk"), r.detail);
@@ -378,6 +380,62 @@ public final class GameListJvmTest {
         File baseOnly = new File(run, "BaseOnly");
         write(new File(baseOnly, "base/exefs/main"), nso(1, 4096));
         check((FIX_TID + ":0:" + id(1)).equals(BuildCheck.gameKey(baseOnly, FIX_TID)), "base-only key " + BuildCheck.gameKey(baseOnly, FIX_TID));
+    }
+
+    /**
+     * BuildCheck.otherVersion: a job that takes one version of the dump keeps neither code nor shaders of a pack made from another one (Prepare's step 3 and
+     * Ondevice.checked). By build IDs, for a folder and its .nup; and it ends: the pack that job makes is of the job's version
+     */
+    static void otherVersions(File repo, File run, String python) throws Exception {
+        File root = new File(run, "versions");
+        // the player took another update: 65536 (main 2) before, 131072 (main 9) now, each over the same base
+        File was = dump(new File(root, "Update 65536"), 2), now = new File(root, "Update 131072");
+        version(new File(now, "base"), FIX_TID, 1, true);
+        version(new File(now, "updates/131072"), FIX_TID, 9, true);
+        File wasNup = nup(repo, was, new File(root, "was.nup"), python), nowNup = nup(repo, now, new File(root, "now.nup"), python);
+        for (File[] d : new File[][] {{was, now}, {wasNup, nowNup}}) {
+            String tag = d[1].getName();
+            File dir = new File(root, "pack of " + tag);
+            Pack p = pack(dir, FIX_TID, "65536", "main=" + id(2), "sdk=" + id(3));
+            check(!BuildCheck.otherVersion(p, d[0], 65536), tag + ": the pack is of the version it was made from");
+            check(BuildCheck.otherVersion(p, d[1], 131072) && !BuildCheck.build(p, d[1]).ok(), tag + ": another update: its shaders are made again too");
+            p = pack(dir, FIX_TID, "131072", "main=" + id(9), "sdk=" + id(3));   // what the job's pack step writes: its version, and that version's build IDs
+            check(!BuildCheck.otherVersion(p, d[1], 131072), tag + ": made again once, it fits");
+            check(BuildCheck.otherVersion(p, d[0], 65536), tag + ": back to the first update: made again");
+        }
+        // one version number, another main; and one main, another sdk
+        Pack p = pack(new File(root, "pack-ids"), FIX_TID, "65536", "main=" + id(2), "sdk=" + id(3));
+        check(BuildCheck.otherVersion(p, dump(new File(root, "Same number"), 9), 65536), "the same version number with another main");
+        check(BuildCheck.otherVersion(pack(new File(root, "pack-sdk"), FIX_TID, "65536", "main=" + id(2), "sdk=" + id(5)), was, 65536), "another sdk");
+        check(BuildCheck.otherVersion(pack(new File(root, "pack-sub"), FIX_TID, "65536", "main=" + id(2), "subsdk1=" + id(6)), was, 65536), "a module this version does not have");
+        // a dump with both versions still plays the base's pack, but a job takes the update from it: nothing of the base's is kept
+        Pack base = pack(new File(root, "pack-base"), FIX_TID, "0", "main=" + id(1), "sdk=" + id(3));
+        check(base.gameVersion(was).equals("0") && BuildCheck.otherVersion(base, was, 65536) && !BuildCheck.otherVersion(base, was, 0), "both versions in one dump");
+        // the same code under another version number is the same build
+        File renumbered = new File(root, "Renumbered");
+        version(new File(renumbered, "updates/196608"), FIX_TID, 2, true);
+        check(!BuildCheck.otherVersion(p, renumbered, 196608), "the same build IDs under another number");
+        // the modules cannot be read: the version numbers decide
+        File bad = new File(root, "bad.nup");
+        byte[] b = Files.readAllBytes(wasNup.toPath());
+        b[0x20] ^= 1;   // the TOC's SHA-256
+        Files.write(bad.toPath(), b);
+        check(!BuildCheck.otherVersion(p, bad, 65536) && BuildCheck.otherVersion(p, bad, 131072), "a .nup that cannot be read");
+        // a pack from before the build rows: as before, only its code is judged
+        File old = new File(root, "pack-old");
+        pack(old, FIX_TID, "65536", "main=" + id(2));
+        write(new File(old, "pack.tsv"), new String(Files.readAllBytes(new File(old, "pack.tsv").toPath()), StandardCharsets.UTF_8).replaceAll("(?m)^build\t.*\n", ""));
+        check(BuildCheck.builds(Pack.read(old)).isEmpty() && !BuildCheck.otherVersion(Pack.read(old), now, 131072), "a pack without build rows");
+        // a program pack: its own program's code, whatever program 0's version is
+        File two = dump(new File(root, "Two programs"), 2);
+        version(new File(two, "updates/65536/program1"), "0100000000AB0001", 7, true);
+        String[] ids = {id(7), id(8)};
+        for (int i = 0; i < 2; i++) {
+            File dir = new File(root, "pack-program" + i);
+            pack(dir, "0100000000AB0001", "65536", "main=" + ids[i], "sdk=" + id(3));
+            write(new File(dir, "pack.tsv"), new String(Files.readAllBytes(new File(dir, "pack.tsv").toPath()), StandardCharsets.UTF_8) + "program\t1\n");
+            check(BuildCheck.otherVersion(Pack.read(dir), two, 65536) == (i == 1), "program 1, main " + ids[i]);
+        }
     }
 
     /** PackCheck.build is BuildCheck.build's message (PackCheck itself needs Android: its one line is repeated here) */

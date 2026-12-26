@@ -238,6 +238,10 @@ final class Prepare {
                 String fix = Kits.fix(c, id, packDir);
                 boolean kitFix = Kits.asks(fix), kitCode = Kits.FIX_BUILD.equals(fix) || Kits.FIX_CODE.equals(fix), kitShaders = Kits.FIX_BUILD.equals(fix) || Kits.FIX_SHADERS.equals(fix);
                 boolean code = blocking != null || noOrig(packDir) || Boolean.FALSE.equals(Upstream.packCode(c, pack, dumpR)) || kitCode || !GenericProfile.fresh(c, id, packDir), sh = shaders != null || stale || needsShaderRepair(packDir, id) || kitShaders;
+                // ...and neither is kept when the pack was made from another version of the game than this job's (the player took another update): its library has
+                // that version's shaders, and the two versions' would be mixed in one pack (#2736, #1771)
+                boolean other = (code || sh) && Upstream.packOtherVersion(pack, dumpR, version);
+                if (other) code = sh = true;
                 job = Upstream.jobAdopt(r, packDir, code, sh);
                 if (program > 0) Upstream.jobProgram(job, program);
                 Upstream.jobSave(job);
@@ -249,7 +253,7 @@ final class Prepare {
                     return packDir;
                 }
                 log("prepare: redoing " + (code ? "code " : "") + (sh ? "shaders " : "") + "of " + packDir + (blocking != null ? " (" + blocking + ")" : "") + (shaders != null ? " (" + shaders + ")" : "")
-                        + (stale ? " (the game file was imported again)" : "") + (kitFix ? " (a newer build kit: " + fix + ")" : ""));
+                        + (stale ? " (the game file was imported again)" : "") + (other ? " (the build is of another version of the game)" : "") + (kitFix ? " (a newer build kit: " + fix + ")" : ""));
             }
         }
         if (job == null) {
