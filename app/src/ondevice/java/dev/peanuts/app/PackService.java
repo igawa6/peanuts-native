@@ -1786,7 +1786,7 @@ public final class PackService extends Service {
     /**
      * the stop when the last split left files out (its "unreadable:" lines, splitSkipped), said for why they were not read: the phone ran out of memory, the
      * rewrite beside the split failed (so the game's own decoder had no modules: every compressed file goes, and the split can end with no shader at all), the
-     * game's decoder could not unpack them, else a file that may be damaged. Null when the split left nothing out. Sets failure. Used by emptySplit too: a split
+     * game's decoder could not unpack them or stopped itself, else a file that may be damaged. Null when the split left nothing out. Sets failure. Used by emptySplit too: a split
      * that read nothing because its files could not be read is not a dump without shaders
      */
     private String splitUnread(Job j) {
@@ -1818,8 +1818,16 @@ public final class PackService extends Service {
             return "the game file is damaged: " + empty.size() + " of the parts the split read have no data (first: " + empty.get(0) + "). Copy or dump the game again, then import it again";
         }
         // files compressed with the game's own decoder that the app could not run are the app's limit, not a damaged dump (Pokemon Legends: Arceus's 678 GFPAK archives)
-        String dec = null;
-        for (String w : skipped) if (w.contains("own decoder") || w.contains("host failed on a")) { dec = w; break; }
+        String dec = null, gone = null;
+        int stops = 0;
+        for (String w : skipped) {
+            if (w.contains(PrepareText.UNPACKER_STOPPED)) { stops++; if (gone == null) gone = w; }   // names the decoder too, but it refused nothing
+            else if (dec == null && (w.contains("own decoder") || w.contains("host failed on a"))) dec = w;
+        }
+        if (dec == null && gone != null) {
+            failure = PrepareText.unpackerStopped(Job.STEP_TEXT[java.util.Arrays.asList(Job.STEPS).indexOf("split")], stops, "Not unpacked: " + String.join("\n", skipped) + "\n" + log);
+            return "the unpacker stopped before it could read " + stops + (stops == 1 ? " compressed file" : " compressed files") + " of " + j.name() + " (" + gone + "): this says nothing about the dump";
+        }
         if (dec != null) {
             // Retry runs the same decoder on the same files: nothing to offer but the log, for a later app version (2026-11-24: Retry was offered, and the card
             // ended in the tool's own line, "the game's decoder in the Mac host failed on a 284517 1729136 byte stream; ---- host output ----")

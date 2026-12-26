@@ -3009,6 +3009,9 @@ def smash_arc_shaders(path, rel, ents, out):
 
 _OODLE = None
 _OODLE_OOZ = False   # _OODLE is the ooz worker
+_OODLE_AT, _OODLE_ON = 0, False   # where in its output the current stream's part starts (oodle_said), and whether it answered the stream before
+_OODLE_LOST: dict = {}   # per decoder (True: the ooz worker): why each of its processes so far ended without answering one stream (oodle_red); None once one has answered
+OODLE_TRIES = 3   # so many of them, and the decoder does not run here: the streams after them fail at once instead of starting a process each (GitHub #3625: 57,326 files)
 def ooz_cannot(comp):
     """An Oodle stream whose first block is LZNA (decoder type 5) or Bitknit (11): the ooz worker has neither decoder (third_party/ooz/unoodle.cpp) and refuses it"""
     return len(comp) >= 2 and (comp[0] & 0x0F) == 0x0C and (comp[1] & 0x7F) in (5, 11)
@@ -3019,12 +3022,14 @@ def oodle_ask(comp, n):
     (the NSP script sets both for a game with Trinity packs, Oodle PKZ or GFPAK entries, or legacy Unreal paks, profile_guess.py shader_sources). → (the decoded bytes or None, the host is gone)
     A stream the ooz worker cannot decode (ooz_cannot) goes to the game's own decoder where there is one (ooz_split.game_decoder): a running ooz worker is closed for it, and the
     game's decoder then takes the streams after it too. Without a game decoder (the PC builder) nothing changes: the ooz worker refuses the stream, as before"""
-    global _OODLE, _OODLE_OOZ
+    global _OODLE, _OODLE_OOZ, _OODLE_AT, _OODLE_ON
     import ooz_split
     own = ooz_cannot(comp) and ooz_split.game_decoder()
     if own and _OODLE is not None and _OODLE_OOZ: oodle_close()
     if _OODLE is None:
         import tempfile
+        lost = _OODLE_LOST.get(not own and ooz_split.argv() is not None) or ()
+        if len(lost) >= OODLE_TRIES: red(f'{lost[-1]} (not started again for a {len(comp)} → {n} byte stream: {len(lost)} times in a row it ended before it decoded anything)')
         host, mods = os.environ.get('DM_OODLE_HOST'), os.environ.get('DM_OODLE_MODULES')
         # PEANUTS begin: on the phone there is no host executable: the title's host library in a worker process, as for an Unreal game's shader archives (ue_ondevice.py DeviceOodle;
         # PackService sets DM_UE_HOST, DM_UE_HOST_LIB and DM_UE_MODULES for the split step). Pokemon Legends: Arceus's 678 GFPAK archives stopped the build there without it
@@ -3038,42 +3043,44 @@ def oodle_ask(comp, n):
             argv = shlex.split(dev) + ['-I', '-c', ue_ondevice.HOST_CODE, lib, dmods]
         elif not host or not mods: red('Oodle- or LZ5-compressed game files: set DM_OODLE_HOST (the Mac host, make -C engine/host GAME=<id> dmhost) and DM_OODLE_MODULES (the rewritten modules) to decode them with the game\'s own decoder')
         else: argv = [host, mods]
-        _OODLE_OOZ = bool(ooz)
+        _OODLE_OOZ, _OODLE_AT, _OODLE_ON = bool(ooz), 0, False
         err = tempfile.TemporaryFile()
         _OODLE = (subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, env=dict(os.environ, DM_OODLE_SERVE='1')), err)
         # PEANUTS end
     p, err = _OODLE
+    if _OODLE_ON: _OODLE_AT = os.fstat(err.fileno()).st_size
     try:
         p.stdin.write(struct.pack('<QQ', len(comp), n)); p.stdin.write(comp); p.stdin.flush()
         got = struct.unpack('<Q', p.stdout.read(8))[0]
     except (BrokenPipeError, struct.error): got = None
+    _OODLE_ON = got in (0, n)
+    if _OODLE_ON: _OODLE_LOST[_OODLE_OOZ] = None
     if got == n: return p.stdout.read(n), False
     return None, got != 0   # 0: the decoder refused the stream, and the host goes on
 
-def oodle_said():   # what the host wrote so far
+def oodle_said():   # what the host wrote for the stream it was asked last (for its first one, or when it is gone since: with its start-up)
     assert _OODLE
-    _OODLE[1].seek(0)
+    _OODLE[1].seek(_OODLE_AT)
     return _OODLE[1].read().decode(errors='replace')
 
-def empty_block(comp):
-    """For a compressed block the decoder refused: why, when the block is empty in the file, else ''. A stream that starts with 16 zeros is none of these formats' (the
-    game's Oodle: "first byte is zero"), so the file has a hole there: it was copied or written in part. The words after the file's name are damaged()'s, which the
-    app's card looks for (PrepareText.DAMAGED; GitHub #2706: 390 packages of one container were called a format the app cannot unpack)"""
-    z = len(comp) - len(bytes(comp).lstrip(b'\0'))
-    if z < min(16, len(comp)) or not comp: return ''
-    return f'the game file is damaged: a compressed block of {len(comp)} bytes has no data (' + ('all of it' if z == len(comp) else f'its first {z} bytes') + ' zeros)'
+GUARD_PAGE = 'the decoder left its buffers'   # unoodle.cpp fault(): the ooz worker decoded, and this stream ended it
 
-def oodle_red(comp, n) -> NoReturn:
+def oodle_red(comp, n, gone) -> NoReturn:
+    """The stream was not decoded: gone = the decoder's process ended (oodle_ask). Only then does the next stream start another one: a process that refused a stream goes on,
+    and starting the game's host again for each file it cannot take is a whole start-up each (GitHub #2706: 322 in one split)"""
     import ooz_split
-    said = oodle_said()[-3000:]
-    oodle_close()   # PEANUTS(upstream-candidate): restart a dead worker (e.g. unoodle guard page) so later files in the same job are not poisoned
-    if why := empty_block(comp): red(why)
-    who = f'the ooz worker ({ooz_split.name()}; not the game\'s own decoder)' if _OODLE_OOZ else 'the game\'s own decoder (run by the app\'s host)'   # PEANUTS: the message names the decoder that failed; the host runs on a phone as on a Mac
-    red(f'{who} failed on a {len(comp)} → {n} byte stream; ---- host output ----\n' + said)   # PEANUTS: who
+    end, empty = uepak.process_end(_OODLE[0]) if gone and _OODLE else '', uepak.empty_block(comp)
+    who = f'the ooz worker ({ooz_split.name()}; not the game\'s own decoder)' if _OODLE_OOZ else uepak.OodleHost.who   # PEANUTS: the message names the decoder that failed; the host runs on a phone as on a Mac
+    why = uepak.decode_failed(who, comp, n, said := oodle_said(), end)
+    if end:
+        oodle_close()
+        lost = _OODLE_LOST.setdefault(_OODLE_OOZ, [])
+        if lost is not None and not empty and GUARD_PAGE not in said: lost.append(why.split('; ---- host output ----')[0])
+    red(empty or why)
 
 def oodle(comp, n):
-    s, _ = oodle_ask(comp, n)
-    if s is None: oodle_red(comp, n)
+    s, gone = oodle_ask(comp, n)
+    if s is None: oodle_red(comp, n, gone)
     return s
 
 def oodle_supposed(comp, n):
@@ -3083,9 +3090,9 @@ def oodle_supposed(comp, n):
     if gone:
         import ooz_split
         said = oodle_said()
-        if ooz_split.argv() and 'the decoder left its buffers' in said:   # PEANUTS(upstream-candidate): a false-positive probe hit unoodle's guard page; restart cleanly and return None
+        if ooz_split.argv() and GUARD_PAGE in said:   # PEANUTS(upstream-candidate): a false-positive probe hit unoodle's guard page; restart cleanly and return None
             oodle_close(); return None
-        if 'no streaming decoder to find' not in said: oodle_red(comp, n)
+        if 'no streaming decoder to find' not in said: oodle_red(comp, n, gone)
     return s
 
 def trinity_shaders(path, rel, packs, out):
@@ -3107,9 +3114,9 @@ def trinity_shaders(path, rel, packs, out):
                     # (None) fails every file after it: that ends the range as before
                     data, gone = oodle_ask(d[st:st + sz], n)
                     if data is None:
-                        if gone: oodle_red(d[st:st + sz], n)
+                        if gone: oodle_red(d[st:st + sz], n, gone)
                         import hashlib
-                        empty = empty_block(d[st:st + sz])
+                        empty = uepak.empty_block(d[st:st + sz])
                         said = [l for l in oodle_said().splitlines() if 'OODLE ERROR' in l or 'DM_OODLE_SERVE: request' in l][-2:]
                         why = (f'{label}: the game\'s own decoder (run by the app\'s host) failed on a {sz} → {n} byte stream at {st:#x} of the file (sha256 {hashlib.sha256(d[st:st + sz]).hexdigest()[:16]})'
                                + ''.join('; ' + l.strip() for l in said))
@@ -5348,7 +5355,7 @@ def main():
             out, paths = split_once()
             why = ooz_check(out, paths, mains) if ooz_split.fallback() else None   # without a game decoder (the PC builder) pack_android.py checks the keys, as before
         except (Exception, SystemExit) as e:   # red() is a SystemExit; an interrupt (KeyboardInterrupt: the app's stop) is not caught
-            if isinstance(e, MemoryError) or not ooz_split.fallback(): raise
+            if isinstance(e, MemoryError) or uepak.EMPTY in str(e) or not ooz_split.fallback(): raise   # (EMPTY: no decoder reads a block without data)
             why = str(e) if isinstance(e, OozDiffers) else 'the split stopped: ' + (str(e).removeprefix('[RED] ') if isinstance(e, SystemExit) else f'{type(e).__name__}: {e}')[:500]
         if why is None: return save(out, paths)
         oodle_close()
@@ -5883,4 +5890,4 @@ def write_outputs(t, pkg, mapout, factsout, pairsout, psopairsout):
 if __name__ == '__main__':
     import nso
     try: main()
-    except nso.Error as e: red(str(e))   # a damaged code module
+    except (nso.Error, uepak.EmptyBlock) as e: red(str(e))   # a damaged code module, or a damaged game file
