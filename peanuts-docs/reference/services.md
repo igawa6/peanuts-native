@@ -562,6 +562,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** A set-up is kept per vendor, product and name (`PadSetup.key`, so a genuine Pro and a clone of the same name do not share one); under AYN's IDs it is kept by the name alone (`PadSetup.sentKey`), and `PadPrefs` keeps a copy there of the set-up the controller has when it comes directly and takes the re-sent copy's when that one changed last, so both ways in find the same set-up. `PadSetup.defaultParts` starts a Nintendo-style drawing (Pro, Joy-Con) under AYN's IDs with its letters in place, as for a Pro that comes directly. Tests: `ControllerPageJvmTest`.
 - **Found on:** an AYN Thor (Android 13), a Switch Pro Controller registered through Android's uinput with its real name and IDs (`getevent`: A, B, X, Y arrive as `BTN_SOUTH`, `BTN_EAST`, `BTN_NORTH`, `BTN_WEST` connected first, as `BTN_EAST`, `BTN_SOUTH`, `BTN_NORTH`, `BTN_WEST` connected second). With a real Bluetooth controller: an Xbox Wireless Controller (045e:0b22, Bluetooth) comes as "Xbox Wireless Controller" under 2020:0111 (`dumpsys input`); only its keyboard and consumer-control devices keep 045e:0b22.
 
+<!-- the left stick and the D-pad swapped -->
+### A controller's D-pad could not be its left stick
+
+- **Symptom:** (Android) on a handheld whose stick sits below its D-pad, or in a game made for eight directions, a player wants the two swapped and finds no setting for it: the button mapping moves buttons only, so the D-pad cannot be the left stick, nor the stick the D-pad ([GitHub issue #1672](https://github.com/igawa6/peanuts-native/issues/1672)).
+- **Cause:** `nxin_pad_out_sticks` (`engine/host/android/input_map.c`) makes a controller's state for the game, and knew one way only: keys and the hat are buttons, the stick axes are sticks.
+- **Fix:** Controllers › Sticks › **Swap with the D-pad**, per controller model, off by default (`PadSetup.swapLeft`, stored and sent in the number of the inverted axes as `NXIN_SWAP_LEFT`, 4). The swap comes last, after the button map, so a D-pad that sends other keys and was set up through the map is swapped too. A direction tilts the left stick all the way, a diagonal stays on the circle. The stick presses the D-pad in eight even directions above half its way past the player's dead zone and lets go below 0.4 of it, as the triggers do; `DM_PAD_ANTI_DEADZONE` does not count for it. The log's `own setup` line says `left stick and D-pad swapped`. Without the setting the game gets the same as before. Tests: `tests/test_swap_left_stick.py`, `t_android_input` (`t_swap`), `ControllersJvmTest`.
+- **Found on:** a Retroid Pocket Duo, as its owner asks for it. Not yet run on a device.
+
 <!-- a controller without a Select button -->
 ### A controller whose left menu button Android calls Back had no −
 

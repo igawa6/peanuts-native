@@ -156,6 +156,11 @@ Each connected gamepad is a player of its own. The quick menu's **Controllers > 
 
 **A wired controller Android does not recognise.** Some controllers in their Xbox mode on a cable (GameSir's, for one) are not a gamepad to Android on every phone. In a game Peanuts reads such a controller itself, its rumble too: Android first asks whether Peanuts may use it; tick **Always open Peanuts Native** and it is not asked again (plugging it in during a game then pauses the game for a moment). The launcher's screens and the **Controllers** page do not see it yet. Over Bluetooth, pick the controller's DS4 (PlayStation) mode if it has one: Android drives that mode with rumble, which its Android mode lacks.
 
+## Swap the left stick and the D-pad
+- **What it does:** **Controllers > Sticks**, on the **Left stick** card: **Swap with the D-pad** makes the stick the D-pad in games, and the D-pad the left stick. For a game with eight directions, or a device whose stick sits where you would like the D-pad.
+- **What to expect:** kept for this controller model and used in every game. Opened from a running game, it applies when you return to it. The D-pad moves the stick all the way or not at all. The stick presses a direction from about half its way, eight in all. The menus of Peanuts Native and the on-screen controls stay as they are.
+- **Default:** off. **Reset** on the Sticks page turns it off too.
+
 ## Invert the right stick
 - **What it does:** **Controllers > Sticks**, on the **Right stick** card: **Invert up / down** and **Invert left / right** turn that direction over in games, for a camera that moves the wrong way for you.
 - **What to expect:** kept for this controller model and used in every game. Opened from a running game, it applies when you return to it. The circle on the page keeps showing the stick as you push it. The on-screen right stick has its own switches: **On-screen controller > Feel**.
