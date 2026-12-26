@@ -1702,6 +1702,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         usbPads.start();
         if (resumedNow) { Native.lifecycle(3); rotationWatch.resume(); } else rotationWatch.now();   // resumed before the start, onResume did not follow the turns (#811) or set host g_resumed
         if (resumedNow && !paused) { Native.motionStart(); padMotion.resume(); }   // the screen was resumed before the game started (onResume then did nothing): the sensors start here
+        // Home or the screen off while the start waited (the readiness check, the mods): onStop had no host to tell, and the game would run on behind the home screen.
+        // Not a build's preparation boot (ShaderCapture): silent and on no player's save, it runs on with the screen off as the build does, and the build ends it
+        if (stopped && !dev.peanuts.build.ShaderCapture.active(this)) Native.lifecycle(1);
         audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         // Settings › App › Extras › Play with other apps' sound (PeanutsPrefs.mixAudio, off by default; #819). On: no audio focus, so the game plays
         // beside a video in picture-in-picture or music, and only a phone call interrupts it, through the audio mode (AudioFocus.interrupts), which also ends an
@@ -1973,6 +1976,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     @Override public void onTopResumedActivityChanged(boolean top) { super.onTopResumedActivityChanged(top); topResumed = top; if (top) dev.peanuts.companion.Companion.gameOnTop(this); else if (started) pinStart(); }   // back in front (Recents may have moved it to another display): the game goes back to its display, the companion where it belongs (#183)
     @Override protected void onStart() {
         super.onStart();
+        if (!started) { stopped = false; hostInBackground = false; }   // back before the game started: it starts on the screen, and there is nothing to pause
         if (!started) return;
         // back from the background: stays suspended (4 before 2, so the host never lets it run in between) until the tap
         long ctlAt = controllersOpenAt; controllersOpenAt = 0;   // back from the Controllers page the game menu opened: no pause, unless the page went to the background or it is long ago
@@ -2035,7 +2039,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         super.onPause();
     }
     @Override protected void onStop() {
-        if (started) { stopped = true; if (!isChangingConfigurations()) hostInBackground = true; Native.lifecycle(1); }
+        stopped = true;   // also before the start, which can end while the screen is away: hostSetup() then tells the host
+        if (!isChangingConfigurations()) hostInBackground = true;
+        if (started) Native.lifecycle(1);
         if (!isChangingConfigurations()) dev.peanuts.companion.Companion.away();   // Home or another app is in front: the companion's window leaves the second display (a Presentation outlives its activity's stop)
         super.onStop();
     }
