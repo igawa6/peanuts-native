@@ -167,6 +167,13 @@ static void pn_wait_mark(uint64_t a, uint8_t why) {
 
 static void pn_pass_end_queued(void);
 static void pn_pass_end(void) {
+    // A cheat that turned itself off in this pass writes nothing of it: a hook queued before its code cave was refused would send the game into whatever the cave's place
+    // holds until the next pass put it back
+    for (int i = 0; i < g_ncheat && i < CHEAT_MAX; i++) if (g_pn_owns[i] && g_cheat[i].dead) pn_release(i, 1);
+    for (int k = 0; k < g_pn_nq; k++) {
+        pn_rec *r = pn_rec_get(g_pn_q[k].addr, 0);
+        if (r && (r->pend & ~r->uni)) { uint32_t b = pn_bits((uint8_t)(r->pend & ~r->uni)); g_pn_q[k].word = (g_pn_q[k].word & ~b) | (r->orig & b); }
+    }
     // A word whose last queued value is what main holds needs no write (one cheat put back what another of the same pass writes again: "Restore Code" left on
     // beside the cheat it restores): without this filter such a pair would cost a stop every pass
     int n = 0;
@@ -279,7 +286,7 @@ static void pn_pass_end_queued(void) {
             pn_rec *rr = pn_rec_get(g_pn_q[k].addr, 0);
             if (!rr) continue;
             for (int i = 0; i < g_ncheat && i < CHEAT_MAX; i++)
-                if (rr->own[i]) cheat_kill(&g_cheat[i], "main's code page at main+0x%llX cannot be made writable (%s)", (unsigned long long)(rr->addr - (uint64_t)(uintptr_t)g_main_mod->base), strerror(bad_errno));
+                if (rr->own[i]) { char where[48]; addr_name(rr->addr, where, sizeof where); cheat_kill(&g_cheat[i], "the code page at %s cannot be made writable (%s)", where, strerror(bad_errno)); }
             rr->pend = 0;
         }
     }

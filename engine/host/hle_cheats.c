@@ -180,6 +180,7 @@ static void alias_setup(void) {
 
 // The cheats list, the toggles and one VM pass at a time
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+#include "hle_cheat_layout.h"   // the modules as the console lays them out
 #include "../peanuts/peanuts_cheats.h"   // code cheats on Android, written with the game's threads stopped (its bodies: peanuts_cheats.inc, at the end)
 
 // ---------- the dry run (dm_cheat_preview): what a cheat would write, nothing written ----------
@@ -506,7 +507,7 @@ static int mem_read(uint64_t addr, uint64_t len, uint64_t *out) {
     if (w.kind == WH_HEAP) { if (dm_guest_heap_read(addr, &v, len)) return -1; }
     else if (w.kind == WH_GUEST) { if (guest_page_read(addr, &v, len)) return -1; }
     else memcpy(&v, (void *)(uintptr_t)addr, len);
-    if (PN_CODE && w.kind == WH_MAIN) pn_code_read(addr, len, &v);   // the words this pass queued for main's code read as written
+    if (PN_CODE && (w.kind == WH_MAIN || w.kind == WH_MODULE)) pn_code_read(addr, len, &v);   // the words this pass queued for a module's code read as written
     *out = v;
     return 0;
 }
@@ -517,37 +518,57 @@ static int mem_read(uint64_t addr, uint64_t len, uint64_t *out) {
 // output) or one of another build, and then no text word can be shown to be the game's own
 static uint32_t (*g_changed)[2];   // {offset, length} runs
 static int g_nchanged, g_changed_state;   // state 0 not read yet, 1 read, -1 missing or wrong
+static struct { uint32_t (*run)[2]; int n, state; } g_changed_sub[CHL_MAX];   // the same for a subsdk a cheat writes code into, by its place in g_cl; read when the first one does
 
-static void changed_load(void) {
-    if (g_changed_state) return;
-    g_changed_state = -1;
-    char p[1100]; snprintf(p, sizeof p, "%s/main.changed.tsv", dm_main_dir());
+static int changed_read(const char *dir, const module_t *m, uint32_t (**runs)[2], int *nruns) {   // m's list: 1, or -1 (missing, of another build)
+    char p[1100]; snprintf(p, sizeof p, "%s/%s.changed.tsv", dir, m->name);
     FILE *f = fopen(p, "r");
-    if (!f) { LOG("[RED] cheats: no %s (the modules come from an older rewriter): code writes are refused; rewrite them with packer/patch_nso.py", p); return; }
-    char line[256], bid[40] = ""; int cap = 0; unsigned long off, len;
+    if (!f) { LOG("[RED] cheats: no %s (the modules come from an older rewriter): code writes are refused; rewrite them with packer/patch_nso.py", p); return -1; }
+    char line[256], bid[40] = ""; int cap = 0, n = 0; unsigned long off, len; uint32_t (*run)[2] = NULL;
     while (fgets(line, sizeof line, f)) {   // NOLINT(clang-analyzer-unix.BlockInCriticalSection): a file load under the cheats lock; the per-frame pass only trylocks it, so a load never stalls a frame
         if (sscanf(line, "# BUILD_ID %39s", bid) == 1) continue;
         if (sscanf(line, "%lx %lx", &off, &len) != 2) continue;
-        if (g_nchanged == cap) {
+        if (n == cap) {
             cap = cap ? cap * 2 : 1024;
-            uint32_t (*grown)[2] = realloc(g_changed, (size_t)cap * sizeof *g_changed);
-            if (!grown) { fclose(f); g_nchanged = 0; return; }   // state -1: code writes stay refused
-            g_changed = grown;
+            uint32_t (*grown)[2] = realloc(run, (size_t)cap * sizeof *run);
+            if (!grown) { fclose(f); free(run); return -1; }   // code writes stay refused
+            run = grown;
         }
-        g_changed[g_nchanged][0] = (uint32_t)off; g_changed[g_nchanged][1] = (uint32_t)len; g_nchanged++;
+        run[n][0] = (uint32_t)off; run[n][1] = (uint32_t)len; n++;
     }
     fclose(f);
-    if (strcasecmp(bid, g_main_mod->build_id)) { LOG("[RED] cheats: %s is for build %s, not main's %s: code writes are refused", p, bid, g_main_mod->build_id); g_nchanged = 0; return; }
-    g_changed_state = 1;
-    LOG("cheats: %d runs of text words the rewriter changed or moved (code writes into them are refused)", g_nchanged);
+    if (strcasecmp(bid, m->build_id)) { LOG("[RED] cheats: %s is for build %s, not %s's %s: code writes are refused", p, bid, m->name, m->build_id); free(run); return -1; }
+    *runs = run; *nruns = n;
+    LOG("cheats: %s: %d runs of text words the rewriter changed or moved (code writes into them are refused)", m->name, n);
+    return 1;
+}
+static void changed_load(void) { if (!g_changed_state) g_changed_state = changed_read(dm_main_dir(), g_main_mod, &g_changed, &g_nchanged); }
+
+// The first of n changed runs that [off, off + len) overlaps, or -1 (the runs are sorted and never overlap each other)
+static int changed_hit(uint32_t (*run)[2], int n, uint64_t off, uint64_t len) {
+    int lo = 0, hi = n;
+    while (lo < hi) { int mid = (lo + hi) / 2; if ((uint64_t)run[mid][0] + run[mid][1] <= off) lo = mid + 1; else hi = mid; }
+    return lo < n && run[lo][0] < off + len ? lo : -1;
 }
 
-// The first changed run that [off, off + len) overlaps, or -1 (the runs are sorted and never overlap each other)
-static int changed_hit(uint64_t off, uint64_t len) {
-    int lo = 0, hi = g_nchanged;
-    while (lo < hi) { int mid = (lo + hi) / 2; if ((uint64_t)g_changed[mid][0] + g_changed[mid][1] <= off) lo = mid + 1; else hi = mid; }
-    return lo < g_nchanged && g_changed[lo][0] < off + len ? lo : -1;
+// The game's modules as the console lays them out (hle_cheat_layout.h): main, then subsdk0, subsdk1, ... as far as each number is loaded. A subsdk can be left out of a run (the
+// games table's `modules`), and then nothing after the gap has a known place; whether one is missing between the last subsdk and sdk cannot be told here, so sdk is not in it.
+// None (g_ncl 0: an address is main's base plus the offset, a cheat's code goes in as it is) when main's own size there cannot be read. Built at each load of a cheat file
+static chl_mod g_cl[CHL_MAX]; static int g_ncl;
+static void layout_load(void) {
+    g_ncl = 0;
+    uint64_t at = 0;
+    for (int k = 0; k < CHL_MAX; k++) {
+        char name[16]; module_t *m = NULL;
+        if (k) snprintf(name, sizeof name, "subsdk%d", k - 1); else snprintf(name, sizeof name, "main");
+        for (int i = 0; i < g_nmod && !m; i++) if (!g_mod[i].nro && g_mod[i].base && !strcmp(g_mod[i].name, name)) m = &g_mod[i];
+        uint64_t n = m ? chl_size(m->base, m->size) : 0;
+        if (!n || ((n + 0x3FFF) & ~0x3FFFull) != m->key_page_off) return;   // (the rewriter puts the key page on the first 16 KiB page after the module's bss)
+        g_cl[g_ncl++] = (chl_mod){at, n, (uint64_t)(uintptr_t)m->base, (int)(m - g_mod)};
+        at += n;
+    }
 }
+static int layout_at(const module_t *m) { for (int k = 0; k < g_ncl; k++) if (&g_mod[g_cl[k].mod] == m) return k; return -1; }   // m's place in it, -1 none
 
 // Cheats writing into main's image (dmnt's WriteCheatProcessMemoryUnsafe on this host). Only the Switch's own image is
 // a cheat's: [0, key page), text, read-only data, data and bss; the key page, the frame step page and the patch areas
@@ -562,7 +583,8 @@ static int changed_hit(uint64_t off, uint64_t len) {
 //     signed code, which can never be made writable
 // Data is written through the alias too when there is one, else directly (those pages are read + write). The checks
 // run in a dry run too (main_write_check, before the description), so the preview says the write would stop the cheat
-static uint64_t main_rx_end(void) { static long pg; if (!pg) pg = getpagesize(); if (pg < 0x4000) pg = 0x4000;   /* loader.c seals the text to 16 KB on every platform, a 4 KB phone too */ return (g_main_mod->text_end + pg - 1) & ~(uint64_t)(pg - 1); }
+static uint64_t mod_rx_end(const module_t *m) { static long pg; if (!pg) pg = getpagesize(); if (pg < 0x4000) pg = 0x4000;   /* loader.c seals the text to 16 KB on every platform, a 4 KB phone too */ return (m->text_end + pg - 1) & ~(uint64_t)(pg - 1); }
+static uint64_t main_rx_end(void) { return mod_rx_end(g_main_mod); }
 static int main_write_check(cheat_t *c, uint64_t addr, uint64_t len) {
     module_t *m = g_main_mod; uint64_t off = addr - (uint64_t)(uintptr_t)m->base;
     if (off + len > m->key_page_off) {
@@ -574,13 +596,36 @@ static int main_write_check(cheat_t *c, uint64_t addr, uint64_t len) {
             cheat_kill(c, "%s", "code write without the writable alias of main");
             return -1;
         }
-        int k = g_changed_state == 1 ? changed_hit(off, len) : -2;
+        int k = g_changed_state == 1 ? changed_hit(g_changed, g_nchanged, off, len) : -2;
         if (k == -2) { cheat_kill(c, "code write refused: no rewriter list of changed words (main.changed.tsv) for this build"); return -1; }
         if (k >= 0) {
             cheat_kill(c, "writes main+0x%llX, which the rewriter changed or moved (main+0x%X..+0x%X)", (unsigned long long)off,
                        g_changed[k][0], g_changed[k][0] + g_changed[k][1]);
             return -1;
         }
+    }
+    return 0;
+}
+// The same for the text of a subsdk the console's layout places (its free end is where cheat files keep their code caves): 0 the write may go in, -1 the cheat is off
+static int sub_write_check(cheat_t *c, int k, uint64_t off, uint64_t len) {
+    const module_t *m = &g_mod[g_cl[k].mod];
+    if (!g_changed_sub[k].state) g_changed_sub[k].state = changed_read(dm_module_dir(), m, &g_changed_sub[k].run, &g_changed_sub[k].n);
+    if (g_changed_sub[k].state != 1) { cheat_kill(c, "code write refused: no rewriter list of changed words (%s.changed.tsv) for this build", m->name); return -1; }
+    int h = changed_hit(g_changed_sub[k].run, g_changed_sub[k].n, off, len);
+    if (h < 0) return 0;
+    const uint32_t *r = g_changed_sub[k].run[h];
+    cheat_kill(c, "writes %s+0x%llX, which the rewriter changed or moved (%s+0x%X..+0x%X)", m->name, (unsigned long long)off, m->name, r[0], r[0] + r[1]);
+    return -1;
+}
+// The whole words of a cheat's code write at offset off of the layout's module k, aimed at where the modules stand here (hle_cheat_layout.h chl_aim): 0, or -1 with the cheat off
+static int code_aim(cheat_t *c, int k, uint64_t off, uint64_t len, uint64_t *val) {
+    for (uint64_t b = (4 - (off & 3)) & 3; b + 4 <= len; b += 4) {
+        uint32_t w = (uint32_t)(*val >> (8 * b)), nw; int64_t to;
+        if (!chl_aim(g_cl, g_ncl, k, off + b, w, &nw, &to)) {
+            cheat_kill(c, "code at %s+0x%llX goes to main%c0x%llX, which has no place here", g_mod[g_cl[k].mod].name, (unsigned long long)(off + b), to < 0 ? '-' : '+', (unsigned long long)(to < 0 ? -to : to));
+            return -1;
+        }
+        *val = (*val & ~(0xFFFFFFFFull << (8 * b))) | (uint64_t)nw << (8 * b);
     }
     return 0;
 }
@@ -632,7 +677,9 @@ static void value_text(const cheat_t *c, unsigned width, uint64_t v, char *out, 
 static void cheat_write(cheat_t *c, uint64_t addr, uint64_t len, uint64_t val) {
     where_t w;
     if (where_get(addr, len, &w)) { cheat_fail(c, "write", addr, "not mapped"); return; }
-    if (w.kind == WH_MODULE) {   // another module: only what the loader mapped writable (loader.c map_image). Refused: the
+    int lk = w.kind == WH_MAIN || w.kind == WH_MODULE ? layout_at(w.mod) : -1;   // its place in the console's layout
+    int sub_code = w.kind == WH_MODULE && lk > 0 && PN_CODE && addr - w.base < mod_rx_end(w.mod);   // a subsdk's text: written as main's is
+    if (w.kind == WH_MODULE && !sub_code) {   // another module: only what the loader mapped writable (loader.c map_image). Refused: the
                                  // code and read-only data before data_off (read + execute), the key page (read-only), and the
                                  // patch area, which with patch_off >= 0 lies after the key page up to the image's end, page
                                  // rounded down as the loader sealed it read + execute: a memcpy into any of these is a SIGBUS
@@ -646,6 +693,8 @@ static void cheat_write(cheat_t *c, uint64_t addr, uint64_t len, uint64_t val) {
         }
     }
     if (w.kind == WH_MAIN && main_write_check(c, addr, len)) return;
+    if (sub_code && sub_write_check(c, lk, addr - w.base, len)) return;
+    if (lk >= 0 && (sub_code || (w.kind == WH_MAIN && addr - w.base < main_rx_end())) && code_aim(c, lk, addr - w.base, len, &val)) return;
     if (g_dry) {
         char where[48], now[48], new_[48]; uint64_t cur = 0;
         addr_name(addr, where, sizeof where);
@@ -665,7 +714,8 @@ static void cheat_write(cheat_t *c, uint64_t addr, uint64_t len, uint64_t val) {
         // The heap write happens under the memory lock (dm_guest_heap_write), so a concurrent SetHeapSize cannot shrink it
         // out from under the copy; it only refuses if the span shrank since the check a moment ago: a failed access as ever
         case WH_HEAP: bad = dm_guest_heap_write(addr, &val, len) != 0; break;
-        case WH_MODULE: dm_guest_write_prepare((void *)(uintptr_t)addr, (size_t)len); memcpy((void *)(uintptr_t)addr, &val, len); break;
+        case WH_MODULE: if (sub_code) { pn_code_write(c, addr, len, val); break; }
+            dm_guest_write_prepare((void *)(uintptr_t)addr, (size_t)len); memcpy((void *)(uintptr_t)addr, &val, len); break;
         default: bad = guest_page_write(addr, &val, len) != 0; break;
     }
     if (bad) cheat_fail(c, "write", addr, "page not mapped writable");
@@ -711,6 +761,18 @@ static uint64_t region_base(int m) {
         case 4: return 0;
         default: return g_main_mod ? (uint64_t)(uintptr_t)g_main_mod->base : 0;
     }
+}
+
+// The address of offset rel in region m. In main's region an offset past main's end is another module's, at the console's distance (hle_cheat_layout.h): a cheat file that keeps its
+// code in subsdk0 writes it to main + that distance, which here was some other place of the module, or of main's key page and patch area. Past the modules with a known place
+// the address is 0, which no access reaches (a failed access, as an unmapped page is on the console)
+static uint64_t region_addr(int m, uint64_t rel) {
+    uint64_t b = region_base(m);
+    if ((m >= 1 && m <= 4) || !g_ncl || rel < g_cl[0].size || (int64_t)rel < 0) return b + rel;
+    int k = chl_find(g_cl, g_ncl, rel);
+    if (k >= 0) return g_cl[k].host + (rel - g_cl[k].off);
+    static int said; if (!said++) LOG("cheats: main+0x%llX lies past %s on the console, in a module with no known place here: not reached (first case)", (unsigned long long)rel, g_mod[g_cl[g_ncl - 1].mod].name);
+    return 0;
 }
 
 // The named region must have its base right now: a cheat that names the heap (region 1) before the game's first
@@ -805,7 +867,7 @@ static int vm_run(cheat_t *c) {
         switch (in.op) {
             case 0: {   // static store: base + rel + reg[r] (the bounds check is the span check inside cheat_write)
                 if (!region_ready(c, in.m)) return -1;
-                cheat_write(c, region_base(in.m) + in.rel + g_reg[in.r], in.t, in.val & width_mask(in.t));
+                cheat_write(c, region_addr(in.m, in.rel + g_reg[in.r]), in.t, in.val & width_mask(in.t));
             } break;
             case 8: case 0xC4: case 1: {   // key-press conditionals (8, C4) / memory conditional (1): depth counted like the reference, before the verdict
                 depth++;
@@ -825,7 +887,7 @@ static int vm_run(cheat_t *c) {
                     // (counted by cheat_read) compares against 0, as peanuts-docs/reference/cheats.md has it ("opcodes 1 and C0
                     // compare against 0")
                     uint64_t src = 0;
-                    cheat_read(c, region_base(in.m) + in.rel + (in.flags ? g_reg[in.x] : 0), in.t, &src);
+                    cheat_read(c, region_addr(in.m, in.rel + (in.flags ? g_reg[in.x] : 0)), in.t, &src);
                     met = cond_met(in.c, src & width_mask(in.t), in.val & width_mask(in.t));
                 }
                 if (!met) { idx += len; if (vm_skip(c, ins, nins, &idx, &depth, 1)) return -1; continue; }   // block (else too) skipped
@@ -835,8 +897,8 @@ static int vm_run(cheat_t *c) {
                 depth++;
                 uint64_t want = 0, got = g_reg[in.s] & width_mask(in.t);
                 switch (in.o) {
-                    case 0: if (!region_ready(c, in.m)) return -1; cheat_read(c, region_base(in.m) + in.rel, in.t, &want); break;
-                    case 1: if (!region_ready(c, in.m)) return -1; cheat_read(c, region_base(in.m) + g_reg[in.x], in.t, &want); break;
+                    case 0: if (!region_ready(c, in.m)) return -1; cheat_read(c, region_addr(in.m, in.rel), in.t, &want); break;
+                    case 1: if (!region_ready(c, in.m)) return -1; cheat_read(c, region_addr(in.m, g_reg[in.x]), in.t, &want); break;
                     case 2: cheat_read(c, g_reg[in.r] + in.rel, in.t, &want); break;
                     case 3: cheat_read(c, g_reg[in.r] + g_reg[in.x], in.t, &want); break;
                     case 4: want = in.val; break;
@@ -865,10 +927,10 @@ static int vm_run(cheat_t *c) {
             case 5: {   // register = the width bytes of one address (fixed, by register, or region + register, the reference's four forms)
                 uint64_t addr, v0 = 0;
                 switch (in.flags) {
-                    case 0: if (!region_ready(c, in.m)) return -1; addr = region_base(in.m) + in.rel; break;
+                    case 0: if (!region_ready(c, in.m)) return -1; addr = region_addr(in.m, in.rel); break;
                     case 1: addr = g_reg[in.r] + in.rel; break;
                     case 2: addr = g_reg[in.x] + in.rel; break;
-                    default: if (!region_ready(c, in.m)) return -1; addr = region_base(in.m) + g_reg[in.x] + in.rel; break;
+                    default: if (!region_ready(c, in.m)) return -1; addr = region_addr(in.m, g_reg[in.x] + in.rel); break;
                 }
                 // The reference reads the T bytes straight into the register's storage (little-endian): a load narrower
                 // than 8 bytes replaces the low T bytes and keeps the upper ones, it does not zero-extend
@@ -936,9 +998,9 @@ static int vm_run(cheat_t *c) {
                     case 0: addr = g_reg[in.r]; break;
                     case 1: addr = g_reg[in.r] + g_reg[in.x]; break;
                     case 2: addr = g_reg[in.r] + in.rel; break;
-                    case 3: if (!region_ready(c, in.m)) return -1; addr = region_base(in.m) + g_reg[in.r]; break;
-                    case 4: if (!region_ready(c, in.m)) return -1; addr = region_base(in.m) + in.rel; break;
-                    default: if (!region_ready(c, in.m)) return -1; addr = region_base(in.m) + g_reg[in.r] + in.rel; break;
+                    case 3: if (!region_ready(c, in.m)) return -1; addr = region_addr(in.m, g_reg[in.r]); break;
+                    case 4: if (!region_ready(c, in.m)) return -1; addr = region_addr(in.m, in.rel); break;
+                    default: if (!region_ready(c, in.m)) return -1; addr = region_addr(in.m, g_reg[in.r] + in.rel); break;
                 }
                 cheat_write(c, addr, in.t, g_reg[in.s] & width_mask(in.t));
                 if (in.flags) g_reg[in.r] += in.t;
@@ -972,7 +1034,7 @@ static int value_less(const cheat_t *c, unsigned width, uint64_t a, uint64_t b) 
 static void nd_step(cheat_t *c) {
     unsigned w = type_width(c->type);
     if (!w || !region_ready(c, c->nd_region)) return;
-    uint64_t addr = region_base(c->nd_region) + c->nd_off, cur = 0;
+    uint64_t addr = region_addr(c->nd_region, c->nd_off), cur = 0;
     if (cheat_read(c, addr, w, &cur)) return;
     if (!c->nd_have) { c->nd_max = cur; c->nd_have = 1; return; }
     if (value_less(c, w, cur, c->nd_max)) cheat_write(c, addr, w, c->nd_max);
@@ -1807,6 +1869,7 @@ static void load_all(void) {
         if (g_alias) LOG("cheats: writable alias of main mapped");
         else LOG("cheats: no writable alias of main on Android yet (plat_mem_alias, peanuts-docs/development/android/PORTING.md): cheats write data only");
     }
+    if (g_main_mod) layout_load();   // where the console puts what follows main
     if (g_alias || PN_CODE) changed_load();   // which text words a code write must leave alone (only where code can be written at all)   // || PN_CODE, Android writes code too
     parse_file(g_path);
     meta_load(g_path);
@@ -2015,8 +2078,9 @@ int dm_cheat_preview(int i, char *out, size_t cap) {
     else if (c->nd) {
         unsigned w = type_width(c->type); uint64_t cur = 0; char where[48], now[48], mx[48];
         uint64_t base = c->nd_region == 0 ? (g_main_mod ? (uint64_t)(uintptr_t)g_main_mod->base : 0) : region_base(1);
-        addr_name(base + c->nd_off, where, sizeof where);
-        if (!base || peek(base + c->nd_off, w, &cur)) dry_line("%s: not mapped right now", where);
+        uint64_t at = region_addr(c->nd_region, c->nd_off);
+        addr_name(at, where, sizeof where);
+        if (!base || peek(at, w, &cur)) dry_line("%s: not mapped right now", where);
         else {
             value_text(c, w, cur, now, sizeof now);
             if (c->on && c->nd_have) { value_text(c, w, c->nd_max, mx, sizeof mx); dry_line("%s: %s now, kept at least %s (the highest seen)", where, now, mx); }

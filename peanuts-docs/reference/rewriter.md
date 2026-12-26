@@ -46,6 +46,14 @@ To enroll a cut for any game's own module:
   - FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition: the 1.0.1 cheatslips file, anchored on the cartridge's `main`, compiles to exactly the hand-verified +0x43680 on 1.0.3 (12 of 12 cheats, 4 of 4 references each). The 1.0.3 file (5 ASM cheats with a code cave, 7 stat cheats, Mog's fatigue) compiles back to identical writes on 1.0.3 and to all 18 entries on the cartridge's build (code sites: 4 exact, 3 by body digest, 2 by window).
   - [13 Sentinels: Aegis Rim](../../games/01003FC01670C000/README.md#cheats): a 1.10 Ryujinx list compiles back to identical writes and to 1.00, where every site lies 0x330 lower and the hook site was found by its body digest.
 
+### A cheat that keeps its code in another module crashes the game (code caves past main)
+
+- **Symptom:** a cheat that works on a console or in an emulator closes the game here as soon as its code runs; the log has `[RED] cheat "…": write at guest address … fails (code, read-only data, key page or patch area of module subsdk0)` and then `code words written`, and the crash comes back to an address in subsdk0.
+- **Cause:** the console maps main, subsdk0, subsdk1, ... one right after the other. Cheat files use that: the hook in main branches to main + X, past main's end, where the cheat has put its code in the free end of subsdk0's text. Here each module also carries a key page and a patch area, so main + X was another place of subsdk0. The write there was refused, but the hook had gone in, and it sent the game into whatever stood at that place.
+- **Fix:** every game (`hle_cheat_layout.h`, `hle_cheats.c`): an offset past main's end is resolved in the console's layout (each module's size from its MOD0 header, the rule `packer/xmod.py` uses for code mods), a cheat may write the text of the subsdks placed there (never a word the rewriter changed, `<module>.changed.tsv`), and an instruction of its code that reaches into another module is encoded again for the distance here. A cheat turned off in the middle of a pass no longer leaves the words it had queued. What differs from a console is in [cheats.md](cheats.md#what-this-host-does-differently).
+- **Check:** `t_cheats.c`, the case "a code cave in subsdk0" (`make -C engine/host/tests GAME=<id> peanuts-cheats`); `tests/test_cheat_layout.py` checks the layout and the encoding against `packer/xmod.py` and 20,000 random instructions.
+- **Found on:** Monster Hunter Stories 2 (`0100E21011446000`, GitHub issue igawa6/peanuts-native #3393) and Xenoblade Chronicles 3 and X (#2378). Not run with a game yet.
+
 ### Build-gated stubs without a frame clock
 
 - **Symptom:** a verified main build needs one instruction replaced by a short sequence that does not fit at its address (a branch to code in the patch area), with no frame pacing. Written as `patches.tsv` `step_*` rows, the build gets `FPS_STATE_OFF` in its fixups and a reserved state page, which can move the patch area.
