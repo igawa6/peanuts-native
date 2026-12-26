@@ -100,6 +100,35 @@ static unsigned bands_check(const nvn_texdesc *d, unsigned level, unsigned layer
     free(st); free(only); free(full); free(part);
     return n;
 }
+// 3D cells (nvn_deswizzle_bands3d): each cell deswizzled from a storage that holds only that cell's bytes equals the same rows and slices of the whole level (the Vulkan
+// replay's sparse 3D uploads: a cell read from anywhere else is a whole volume through staging again, or another cell's texels)
+static unsigned bands3d_check(const nvn_texdesc *d, unsigned level, unsigned layer) {
+    uint32_t brows, bslices; uint64_t cbytes, base; uint32_t rb, rows, slices, bpb; unsigned th, td;
+    if (nvn_deswizzle_bands3d(d, level, &brows, &bslices, &cbytes) || nvn_deswizzle_geom(d, level, layer, &rb, &rows, &slices, &base, &th, &td, &bpb)) return 0;
+    nvn_texlayout L; nvn_tex_layout(d, &L);
+    uint32_t nyb = (rows + brows - 1) / brows, nzg = (slices + bslices - 1) / bslices, nb = nyb * nzg;
+    uint64_t loff = nvn_tex_level_offset(d, level), llen = (level + 1 < (d->levels ? d->levels : 1) ? nvn_tex_level_offset(d, level + 1) : L.layer_size) - loff;
+    CHECK((uint64_t)nb * cbytes <= llen && llen - (uint64_t)nb * cbytes < 0x10000,   // the cells tile the level (its last may run into the sparse tile rounding)
+          "N3 format %#x %ux%ux%u flags %#x level %u: %u cells of %llu bytes in a level of %llu", d->format, d->width, d->height, d->depth, d->flags, level, nb,
+          (unsigned long long)cbytes, (unsigned long long)llen);
+    size_t pitch = rb, nlin = pitch * rows * slices, nst = L.size;
+    uint8_t *st = malloc(nst), *only = malloc(nst), *full = malloc(nlin), *part = malloc(nlin);
+    for (size_t i = 0; i < nst; i++) st[i] = rnd();
+    nvn_deswizzle(d, level, layer, st, full, pitch);
+    for (uint32_t k = 0; k < nb; k++) {
+        uint64_t o = base + (uint64_t)k * cbytes, e = o + cbytes < nst ? o + cbytes : nst;
+        memset(only, 0, nst); memcpy(only + o, st + o, e - o); memset(part, 0xCD, nlin);
+        uint32_t y0 = k % nyb * brows, y1 = y0 + brows < rows ? y0 + brows : rows;
+        uint32_t z0 = k / nyb * bslices, z1 = z0 + bslices < slices ? z0 + bslices : slices;
+        int ok = !nvn_deswizzle_rows_z(d, level, layer, only, part, pitch, y0, y1, z0, z1);
+        for (uint32_t z = z0; z < z1 && ok; z++)
+            ok = !memcmp(part + ((size_t)z * rows + y0) * pitch, full + ((size_t)z * rows + y0) * pitch, (size_t)(y1 - y0) * pitch);
+        CHECK(ok, "N3 cell %u (rows [%u,%u) slices [%u,%u)) of format %#x %ux%ux%u flags %#x pkg %#x level %u reads outside its bytes", k, y0, y1, z0, z1, d->format,
+              d->width, d->height, d->depth, d->flags, d->pkg_block_h, level);
+    }
+    free(st); free(only); free(full); free(part);
+    return nb;
+}
 static void bands_shapes(void) {
     // Mario Kart World's sparse arrays: 6144x6144 RGBA8 x2 (0x26 is not in this table's formats: RGBA8 0x25), 8192x8192 ASTC 8x8 (0x8E) at its coarser levels; packed and sparse layouts
     nvn_texdesc ds[] = {{4, 0x25, 0x20, 0, 1536, 1536, 2, 4, 0, 0}, {4, 0x25, 0, 0, 1536, 1536, 2, 4, 0, 0}, {4, 0x8E, 0x20, 0, 2048, 2048, 3, 6, 0, 0}, {1, 0x7D, 0x20, 0, 1024, 1024, 1, 5, 0, 0},
@@ -108,8 +137,27 @@ static void bands_shapes(void) {
     for (unsigned i = 0; i < sizeof ds / sizeof *ds; i++) { nvn_texlayout L; nvn_tex_layout(&ds[i], &L);
         for (unsigned l = 0; l < ds[i].levels; l++) n += bands_check(&ds[i], l, L.layers - 1); }
     nvn_texdesc d3 = {2, 0x25, 0, 0, 64, 64, 8, 2, 0, 0}; uint32_t br; uint64_t bb;
-    CHECK(nvn_deswizzle_bands(&d3, 0, &br, &bb) == -1, "N a 3D texture has bands");
-    printf("  N %u bands: each read from its own bytes only\n", n);
+    CHECK(nvn_deswizzle_bands(&d3, 0, &br, &bb) == -1, "N a 3D texture has 2D bands");
+    // 3D cells: Metroid Prime 4's light volumes scaled down (sparse BC6H / BC1, the standard tile: 16 block rows x 16 slices a cell), a depth that is no multiple of
+    // the group and a width the tiled levels pad, a plain 3D texture, packaged block shapes (with and without the SPARSE flag), and mip tails where tileD shrinks
+    nvn_texdesc d3s[] = {{2, 0x50, 0x20, 0, 256, 256, 128, 5, 0, 0}, {2, 0x42, 0x20, 0, 256, 256, 128, 1, 0, 0}, {2, 0x50, 0x20, 0, 256, 256, 100, 2, 0, 0},
+                         {2, 0x42, 0x20, 0, 300, 256, 100, 1, 0, 0}, {2, 0x25, 0, 0, 100, 37, 20, 3, 0, 0}, {2, 0x25, 0, 0, 128, 128, 32, 3, 0, 0x13},
+                         {2, 0x25, 0x20, 0, 128, 128, 32, 3, 0, 0x13}};
+    unsigned n3 = 0;
+    for (unsigned i = 0; i < sizeof d3s / sizeof *d3s; i++) for (unsigned l = 0; l < d3s[i].levels; l++) n3 += bands3d_check(&d3s[i], l, 0);
+    uint32_t bs; CHECK(nvn_deswizzle_bands3d(&ds[0], 0, &br, &bs, &bb) == -1, "N a 2D texture has 3D cells");
+    // Prime 4's volumes at their own size, geometry only (no 414 MiB allocation): 768x768x736, 12 x 46 cells, tiling the level exactly
+    static const struct { int fmt; uint64_t cell, size; } p4[2] = {{0x50, 768ull << 10, 414ull << 20}, {0x42, 384ull << 10, 207ull << 20}};
+    for (int c = 0; c < 2; c++) {
+        nvn_texdesc d = {2, p4[c].fmt, 0x20, 0, 768, 768, 736, 1, 0, 0}; nvn_texlayout L; nvn_tex_layout(&d, &L);
+        uint32_t brows, bslices; uint64_t cbytes;
+        int rc = nvn_deswizzle_bands3d(&d, 0, &brows, &bslices, &cbytes);
+        uint32_t nb = rc ? 0 : (192 + brows - 1) / brows * ((736 + bslices - 1) / bslices);
+        CHECK(!rc && brows == 16 && bslices == 16 && cbytes == p4[c].cell && nb == 552 && (uint64_t)nb * cbytes == p4[c].size && L.size == p4[c].size,
+              "N Prime 4 format %#x: cells of %u rows x %u slices / %llu bytes, %u of them, storage %llu", p4[c].fmt, brows, bslices,
+              (unsigned long long)cbytes, nb, (unsigned long long)L.size);
+    }
+    printf("  N %u bands and %u 3D cells: each read from its own bytes only\n", n, n3);
 }
 // Tiles (the Vulkan replay's sparse residency images, vk_android/vka_sparse.c): in each tiled level of a sparse texture, 64 KB tile (tx, ty) of tw x th texels (nvn_tex_sparse_tiles)
 // is stored in bytes [(ty * tiles across + tx) * 64 KB, + 64 KB) from the level and layer's start, and a band is one row of tiles (the replay binds a tile per mapped page)
