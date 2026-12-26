@@ -275,6 +275,8 @@ class LauncherDigest(unittest.TestCase):
     def test_game_fatal_text_is_not_a_failure(self):
         cases = [
             ('[dm] [game] src/tool/File.hx:91: FATAL : Could not read save file.\n[dm] [nvn] frame 60', '0'),
+            ('[dm] [fs] romfs: /storage/emulated/0/Switch/SWORD ART ONLINE FATAL BULLET.nsp\n[dm] [nvn] frame 60', '0'),
+            ('[dm] game: FATAL FRAME: Maiden of Black Water\n[dm] [nvn] frame 60', '0'),
             ('[dm] FATAL TSD layout mismatch', '1'),
             ('FATAL open main.patched.bin', '1'),
             ('[dm] [game] fine\nCRASH sig=11 pc=0x1234', '1'),

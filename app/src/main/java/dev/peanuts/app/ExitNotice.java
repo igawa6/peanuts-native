@@ -89,7 +89,7 @@ final class ExitNotice {
         if (!pending(rec)) return null;
         String st = rec.get("state"), log = logTail == null ? "" : logTail;
         boolean gpu = log.contains("GPU hang") || log.contains("VK_ERROR_DEVICE_LOST") || log.contains("device lost");
-        boolean crashLine = log.contains("CRASH sig="), fatal = log.contains("FATAL ");
+        boolean crashLine = log.contains("CRASH sig="), fatal = hostFatal(log);
         boolean oomLine = log.toLowerCase(Locale.ROOT).contains("out of memory");
         // What the player did or an update: no notice
         if (reason == USER_REQUESTED || reason == USER_STOPPED || reason == PACKAGE_UPDATED || reason == PACKAGE_STATE_CHANGE) return null;
@@ -118,6 +118,14 @@ final class ExitNotice {
             case NONE: case UNKNOWN: case OTHER: case FREEZER: case DEPENDENCY_DIED: case INITIALIZATION_FAILURE: default:
                 return fatal ? FATAL : UNKNOWN_TEXT;
         }
+    }
+
+    /** Only a leading host fatal line ("[dm] FATAL " from die() or "FATAL ") counts, not game output or game titles/paths containing "FATAL". */
+    private static boolean hostFatal(String log) {
+        for (String line : log.split("\n")) {
+            if (line.startsWith("[dm] FATAL ") || line.startsWith("FATAL ")) return true;
+        }
+        return false;
     }
 
     /** The notice's text: the game's name and the sentence, then where to find the details */

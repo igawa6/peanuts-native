@@ -67,6 +67,9 @@ public final class LogChoiceJvmTest {
         long oend = at("2026-11-20 21:45:00");
         eq("Crashed yesterday at 21:45 after 45 min", LogChoice.runLine(older, oend, "x\n[nxhost] CRASH sig=11 pc=0x1234\n", stopped, false, now, Z), "a crash line");
         eq("Ended with an error yesterday at 21:45 after 45 min", LogChoice.runLine(older, oend, "FATAL unimplemented svc\n", stopped, false, now, Z), "a FATAL line");
+        eq("Ended with an error yesterday at 21:45 after 45 min", LogChoice.runLine(older, oend, "[dm] FATAL unimplemented svc\n", stopped, false, now, Z), "a [dm] FATAL line");
+        eq("Ended yesterday at 21:45 after 45 min", LogChoice.runLine(older, oend, "[dm] [game] File.hx:91: FATAL : Could not read save file.\n", none, false, now, Z), "game's own FATAL text is not a host error");
+        eq("Ended yesterday at 21:45 after 45 min", LogChoice.runLine(older, oend, "[dm] [fs] romfs: /Switch/SWORD ART ONLINE FATAL BULLET.nsp\n", none, false, now, Z), "game path containing FATAL is not a host error");
         eq("Ended yesterday at 21:45 after 45 min", LogChoice.runLine(older, oend, "frame 100\n", none, false, now, Z), "nothing said: ended");
         eq("Ended yesterday at 21:45 after 45 min", LogChoice.runLine(older, oend, "frame 100\n", running, true, now, Z), "the record's running state is not an older run's");
         eq("Ended today at 14:00", LogChoice.runLine("x.log", at("2026-11-21 14:00:00"), "", none, false, now, Z), "no start in the name: no length");
