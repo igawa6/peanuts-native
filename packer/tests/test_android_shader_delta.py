@@ -510,6 +510,7 @@ class Launcher(unittest.TestCase):
         old = pack / 'shaders/v-66d1dd2cd5ff'; write_lib(old / 'dmsh_vk.lib', '66d1dd2cd5ff', shaders=sh); (old / 'inputs.tsv').write_text('game\t040074A01BF12000\ninputs\t5dd843bed8d1\n')
         mac = self.tmp / 'mac.lib'; write_lib(mac, cur, abi=abi, shaders=sh)
         o, n = delta.sha256_file(old / 'dmsh_vk.lib'), delta.sha256_file(mac)
+        own = old / 'dmsh_vk_own.lib'; write_lib(own, '66d1dd2cd5ff', abi=abi, shaders=sh[:1])   # the installed version's own shaders (own_shaders.py), of the same ABI
         self.assertEqual(self.java('restamp', pack, GAME, cur, abi, f'66d1dd2cd5ff:{o}:{"0" * 64}'), 'none', 'a copy that is not the Mac library is never taken')
         self.assertFalse((pack / f'shaders/v-{cur}').exists() or (pack / f'shaders/.restamp-{cur}').exists(), 'and leaves nothing behind')
         self.assertEqual(self.java('restamp', pack, GAME, cur, abi, f'66d1dd2cd5ff:{"0" * 64}:{n}'), 'none', 'an older library that is not the one compared')
@@ -518,6 +519,7 @@ class Launcher(unittest.TestCase):
         new = pack / f'shaders/v-{cur}'
         self.assertEqual((new / 'dmsh_vk.lib').read_bytes(), mac.read_bytes(), 'the Mac library byte for byte')
         self.assertEqual((new / 'inputs.tsv').read_text(), (old / 'inputs.tsv').read_text())
+        self.assertEqual((new / 'dmsh_vk_own.lib').read_bytes(), own.read_bytes(), 'its own shaders go along')
         self.assertTrue((old / 'dmsh_vk.lib').is_file(), 'the older library stays')
         self.assertEqual(self.java('restamp', pack, GAME, cur, abi, f'66d1dd2cd5ff:{o}:{n}'), 'none', 'once only: this version has its library')
         self.assertEqual(self.java('restamp', pack, GAME, cur, abi, ''), 'none')

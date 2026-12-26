@@ -1077,6 +1077,51 @@ public final class PackService extends Service {
     }
 
 
+    /**
+     * The second half of the shaders step of a build made with Try anyway (peanuts-docs/development/android/SHADERS.md "Shaders of a version the profile does not
+     * know"): own_shaders.py translates the shaders of the split that the profile does not list into a library beside the game's, with the step's environment as it
+     * is (step). The tool does nothing for a main build the profile lists. Its log is its own (own-shaders.log): shaders.log's counts (Tail, "shaders_missing" and
+     * "shaders_failed") stay those of the profile's shaders. Whatever happens here, the game's library is made and the build goes on; an attempt that ended with this
+     * process (own-shaders.started is still there) is not made again by the job that resumes. false: stopped or paused, the step runs again
+     */
+    private boolean ownShaders(Job j, File split, String mains, File lib) throws IOException {
+        File game = new File(lib, "v-" + BuildConfig.NX_DMSH_VK_CHAIN + "/" + dev.peanuts.build.ShaderUpgrade.LIB), own = new File(game.getParentFile(), ShaderLibs.OWN);
+        File started = new File(j.dir(), "own-shaders.started"), log = new File(new File(j.dir(), "logs"), "own-shaders.log");
+        own.delete();   // of a run before
+        if (!j.tryAnyway()) return true;
+        if (started.exists()) {
+            started.delete();
+            stepLog(j, "shaders: the shaders only this game version has are left out: making them ended the packer's process before");
+            return true;
+        }
+        if (autoReason != null || stopReason != null) return false;
+        long done = j.stepTotal(j.current());   // the step's count stays that of the game's library (the launcher's count of prepared shaders)
+        int code = PackEngine.INTERRUPTED;
+        Tail tail = null;
+        try {
+            started.createNewFile();
+            Files.write(log.toPath(), ("== " + Prefs.buildTag(this) + ": " + OWN_SHADERS + "\n").getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+            tail = new Tail(j, "shaders", log, false);
+            tail.start();
+            inTool = true;
+            code = engine.run(OWN_SHADERS, new String[] {split.getPath(), game.getPath(), mains}, log.getPath());
+        } catch (IOException | RuntimeException e) {
+            code = -1;
+            Log.w(TAG, "own shaders", e);
+        } finally {
+            inTool = false;
+            if (tail != null) tail.finish();
+            if (held) unhold();
+            started.delete();
+        }
+        if (done > 0) j.stepProgress("shaders", done, done, "");
+        if (code == PackEngine.INTERRUPTED) return false;
+        stepLog(j, "shaders: the shaders only this game version has: " + (code != 0 ? "left out, the tool ended with code " + code : own.isFile() ? "made (" + (own.length() >> 10) + " KB)" : "none added") + " (" + log.getName() + ")");
+        return true;
+    }
+
+    private static final String OWN_SHADERS = "engine/peanuts/reuse/own_shaders.py";
+
     // the shaders files mods bring (dev.peanuts.mods.ModShaders, peanuts-docs/development/android/SHADERS.md "Shaders a mod brings")
     private static volatile boolean modShadersRunning;
     /**
@@ -1567,6 +1612,7 @@ public final class PackService extends Service {
             failure = PrepareText.toolStopped(Job.STEP_TEXT[i], code, why, log.getPath());
             return s + " stopped with code " + code + (why != null ? ": " + why.replaceFirst("^\\[RED\\] ", "") : "") + " (log: " + log + ")";
         }
+        if (s.equals("shaders") && !checking && !engine.simulated() && !ownShaders(j, split, upMain, lib)) return "interrupted";
         if (s.equals("pack") && !checking) {   // the marker of a library with kept shaders goes into the pack with it (CheckDue.copyMarker, review M3)
             String lv = "v-" + BuildConfig.NX_DMSH_VK_CHAIN + "/" + dev.peanuts.build.ShaderUpgrade.LIB;
             int n = dev.peanuts.build.CheckDue.copyMarker(new File(j.shaderCache(), lv), new File(pack, "shaders/" + lv));
@@ -1875,9 +1921,13 @@ public final class PackService extends Service {
         private long pos;
         private final StringBuilder partial = new StringBuilder();
         private final PrepareText.StopReason stop = new PrepareText.StopReason();
+        private final boolean counts;   // false: the tool's progress only, not its counts of missing and failed shaders (ownShaders)
 
-        Tail(Job j, String step, File log) {
+        Tail(Job j, String step, File log) { this(j, step, log, true); }
+
+        Tail(Job j, String step, File log, boolean counts) {
             super("nxpack-tail");
+            this.counts = counts;
             this.j = j;
             this.step = step;
             this.log = log;
@@ -1930,6 +1980,8 @@ public final class PackService extends Service {
                     changed = true;
                 } else if (line.startsWith(HELD_LINE)) {   // the tool is held now (holdTaken, #803)
                     holdTaken(j);
+                } else if (!counts) {
+                    continue;
                 } else if (step.equals("shaders") && (m = BUILT.matcher(line)).find()) {   // the library's summary line: shaders that did not translate or validate (Try anyway writes the library without them)
                     long of = Long.parseLong(m.group(1));
                     j.shadersFailed(of - Long.parseLong(m.group(2)), of);

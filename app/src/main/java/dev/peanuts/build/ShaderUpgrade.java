@@ -212,6 +212,26 @@ public final class ShaderUpgrade {
         Result(int code, File from, String line, String why) { this.code = code; this.from = from; this.line = line; this.why = why; }
     }
 
+    /** ShaderLibs.OWN, beside a library: the shaders only the installed game version has */
+    static final String OWN = "dmsh_vk_own.lib";
+
+    /**
+     * Copies the installed version's own shaders from beside the library an upgrade started from to beside the new one: the host opens them only there. As they are,
+     * an older version's: the host reads them while they carry its ABI, as it plays an older library. Another ABI's stay behind, and a failed copy leaves nothing: the
+     * next build of the game makes them again
+     */
+    static void carryOwn(File lib, File target, String abi) {
+        File own = new File(lib.getParentFile(), OWN), to = new File(target.getParentFile(), OWN), part = new File(to.getPath() + ".tmp");
+        Header h = header(own);
+        if (h == null || !h.abi.equals(abi) || usable(to) < own.length() + MARGIN) return;
+        try {
+            Files.copy(own.toPath(), part.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            Files.move(part.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            part.delete();
+        }
+    }
+
     /** The free space where the new library goes (its nearest folder that exists) */
     static long usable(File target) {
         File d = target.getParentFile();
@@ -248,7 +268,10 @@ public final class ShaderUpgrade {
             tmp.delete();
             int u = tool.run(new String[] {lib.getPath(), target.getPath()});
             String bad = u == UPGRADED ? verify(target, titleId, current, abi, inputs) : null;
-            if (u == UPGRADED && bad == null) return new Result(UPGRADED, lib, summary(read(log)), "");
+            if (u == UPGRADED && bad == null) {
+                carryOwn(lib, target, abi);
+                return new Result(UPGRADED, lib, summary(read(log)), "");
+            }
             if (bad != null) target.delete();   // whatever it is, the launcher must not take it for this version's library
             tmp.delete();
             if (made) { new File(dir, "inputs.tsv").delete(); dir.delete(); }   // a folder this run made: the tool's stamp beside it goes too, then the folder when empty
