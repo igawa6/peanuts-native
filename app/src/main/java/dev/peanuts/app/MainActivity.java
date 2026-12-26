@@ -397,6 +397,8 @@ public final class MainActivity extends Activity {
                 .value("Quick global presets for lower GPU load, balanced play or native-resolution quality.").view);
         perf.addView(new Ui.Setting(this, "📊", "Stutter Analyzer", v -> FrameAnalyzer.show(this)).chevron(this)
                 .value("Frame time, GPU time, FPS and stutter samples from the latest game session.").view);
+        perf.addView(new Ui.Setting(this, "🧪", "Shader Cache Status", v -> ShaderCacheStatus.show(this)).chevron(this)
+                .value("Last observed pipeline warm-up state; cache contents are not directly exposed by every host.").view);
         perf.addView(new Ui.Setting(this, "🌡️", "Thermal monitor", v -> PerformanceMonitor.show(this)).chevron(this)
                 .value("Live battery temperature, Android thermal status, headroom and temperature history. Monitoring only.").view);
         perf.addView(new Ui.Setting(this, "🧠", "Memory Management", v -> MemoryManagement.show(this)).chevron(this)
