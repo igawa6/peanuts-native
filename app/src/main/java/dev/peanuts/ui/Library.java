@@ -183,7 +183,7 @@ public final class Library {
     private final Map<String, Cover> coverOf = new HashMap<>();   // the covers showing, by title ID
     private static final int PANE = 320;
     private List<Row> showNow = Collections.emptyList();   // the games the last render showed, in their order (the jump by letter)
-    private int[] stateCounts = new int[3];   // the last render's Ready, Build needed and Not Supported Yet counts: which chips L/R step through
+    private int[] stateCounts = new int[4];   // the last render's Ready, Build needed and Not Supported Yet counts, and how many All left out: which chips L/R step through
     private String find = "";
     private boolean showHidden;   // the "Hidden: N missing games · Show/Hide" toggle (found in review): off by default, so a hidden card needs an explicit tap to reveal
     private final Map<String, TextView> tiles = new HashMap<>();   // the tiles of the covers showing, by title ID (icons land while they show)
@@ -623,6 +623,8 @@ public final class Library {
                 if (!listed.add(x.launch.getPath())) continue;
                 Upstream.addToList(a, x.launch, x.packDir, x.titleId, x.name);
             }
+            Map<String, dev.peanuts.launch.PlayLedger.Entry> played = dev.peanuts.launch.PlayTime.all(a);
+            for (LibraryScanner.Title x : t) if (x.status == LibraryScanner.Status.NO_PROFILE) x.mine = mine(a, x, played);
             // the games show as soon as the folders are read; the companion catalog (network: a slow or failing GitHub held the whole library empty for a minute)
             // follows in its own post, and only its badges wait for it
             UI.post(() -> {
@@ -965,7 +967,7 @@ public final class Library {
     String chosenTitle() { return chosenId; }
     boolean hiddenShown() { return showHidden; }
     boolean scanningNow() { return scanning; }
-    int gamesShown() { return rows().size(); }   // Home's All: Settings › Library › Rescan says the same number
+    int gamesShown() { return rows().size(); }   // Home's All: Settings › Library › Rescan says the same number (with the games that All leaves out: leftOut)
     LibraryScanner.Title title(String titleId) { return titleFor(titleId); }
 
     /** Sets the filter chip and the Find text (null: as it is) and draws Home again; the Building filter exists only while something builds (render puts All back) */
@@ -1445,17 +1447,19 @@ public final class Library {
         if (building == 0) ScreensOff.hide();   // nothing builds any more: the screens come back by themselves
         int all = rows.size(), ready = 0, toBuild = 0, noProfile = 0;
         List<Row> bl = new ArrayList<>(), rd = new ArrayList<>(), bd = new ArrayList<>(), np = new ArrayList<>();
+        Set<Row> left = new HashSet<>();   // what All leaves out: nothing while Hide unsupported games is off
         for (Row r : rows) {
             boolean shown = find.isEmpty() || r.name().toLowerCase(Locale.ROOT).contains(find.toLowerCase(Locale.ROOT));
             if (isBuilding(r)) { if (shown) bl.add(r); continue; }   // the other filters never show it
             switch (r.status()) {
                 case READY: ready++; if (shown) rd.add(r); break;
                 case BUILD: toBuild++; if (shown) bd.add(r); break;
-                default: noProfile++; if (shown) np.add(r);
+                default: noProfile++; if (leftOut(r)) left.add(r); if (shown) np.add(r);
             }
         }
-        boolean[] chipsOn = HomeFilters.chips(building, ready, toBuild, noProfile);   // no "Build needed 0", and no "All 12" beside "Ready 12"
-        stateCounts = new int[] {ready, toBuild, noProfile};
+        all -= left.size();
+        boolean[] chipsOn = HomeFilters.chips(building, ready, toBuild, noProfile, left.size());   // no "Build needed 0", and no "All 12" beside "Ready 12"
+        stateCounts = new int[] {ready, toBuild, noProfile, left.size()};
         filter = HomeFilters.shown(filter, chipsOn);   // a chosen filter whose last game left it goes back to All, as Building does
         Collections.sort(bl, (x, y) -> Integer.compare(buildRank(x), buildRank(y)));   // upstream's Prepare first, like its card, then the build, the queue in its order, what stopped
         playTimes = dev.peanuts.launch.PlayTime.all(a);   // once per render: Sort by play time and the bottom screen's card of a focused cover
@@ -1463,6 +1467,7 @@ public final class Library {
         String sort = PeanutsPrefs.librarySort(a);
         Comparator<Row> order = LibrarySort.order(sort, Row::name, Row::used, this::added, this::playMs);
         List<Row> allRows = LibrarySort.all(bl, rd, bd, np, order, PeanutsPrefs.librarySortGrouped(a));   // sorts rd, bd and np too
+        if (find.isEmpty()) allRows.removeAll(left);   // Find finds them all the same
         List<Row> show = new ArrayList<>();   // the cover grid: one grid, the filters are the sections (the Building filter shows the full cards instead)
         switch (filter) {
             case BUILDING: break;
@@ -1616,6 +1621,7 @@ public final class Library {
         }
 
         if (show.isEmpty() && !find.isEmpty()) noHit();   // Find matched nothing: a sentence and Clear, not an empty page
+        else if (show.isEmpty() && !left.isEmpty()) onlyLeftOut(left.size());
         else if (HomeViews.shelf(view)) shelf(show);
         else if (view == HomeViews.COMPACT) {
             splitStart();
@@ -2031,7 +2037,7 @@ public final class Library {
         boolean pcShows = ondeviceCard != null && !(b != null && b.failed && b.step.equals("prepare"));   // as render(): a build stopped in Prepare shows its own card only
         boolean buildCard = b != null && !(b.step.equals("prepare") && pcShows && !b.failed);
         boolean hasBuilding = pcShows || buildCard || !queueWaiting().isEmpty() || !queueStopped().isEmpty();
-        int next = HomeFilters.step(filter, HomeFilters.chips(hasBuilding ? 1 : 0, stateCounts[0], stateCounts[1], stateCounts[2]), d);
+        int next = HomeFilters.step(filter, HomeFilters.chips(hasBuilding ? 1 : 0, stateCounts[0], stateCounts[1], stateCounts[2], stateCounts[3]), d);
         if (next == filter) return;
         Haptics.play(v, Haptics.Word.CLICK);
         filter = next;
@@ -3163,6 +3169,47 @@ public final class Library {
         if (!any || d == null || d.getVisibility() != View.VISIBLE) return;
         View room = new View(a);
         box.addView(room, new LinearLayout.LayoutParams(1, d.room()));
+    }
+
+    /** Whether All leaves out this unsupported game (Settings › Library › Hide unsupported games, GitHub issue #3162); Not Supported Yet and Find still have it */
+    private boolean leftOut(Row r) {
+        return HomeFilters.leftOut(PeanutsPrefs.hideUnsupported(a), r.game != null, r.title != null && r.title.mine, pnkUpdates.containsKey(r.id().toUpperCase(Locale.ROOT)));
+    }
+
+    /**
+     * Whether the player has something of a scanned game this app does not support (any more): the file or folder the app made of its NSP/XCI, a pack in any of the
+     * places a build writes, play time, or a save. Only looked for, never read: whether it still starts does not matter here (looks at files: off the main thread)
+     */
+    private static boolean mine(Context c, LibraryScanner.Title t, Map<String, dev.peanuts.launch.PlayLedger.Entry> played) {
+        if (t.base.isNup() || t.base.isDirect() || LibraryWalk.workPack(t.home, t.titleId) != null) return true;
+        if (new File(dev.peanuts.app.AppStorage.pack(c, t.titleId), "pack.tsv").isFile()) return true;
+        for (File dir : PeanutsPrefs.buildGameDirs(c, t.titleId)) if (new File(dir, "pack/pack.tsv").isFile()) return true;
+        return played.containsKey(t.titleId.toUpperCase(Locale.ROOT)) || dev.peanuts.app.GamePagePort.hasSave(c, t.titleId, t.base.file.getPath());
+    }
+
+    /** All leaves out every game there is: why Home is empty, where that is set, and the games on a tap */
+    private void onlyLeftOut(int n) {
+        LinearLayout c = new LinearLayout(a);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView t = PUi.body(a, HomeFilters.leftOutLine(n)), s = PUi.small(a, "Hide unsupported games is on in Settings › Library.");
+        t.setGravity(Gravity.CENTER);
+        s.setGravity(Gravity.CENTER);
+        c.addView(t, PUi.fill());
+        PUi.add(c, s, 6);
+        Button show = PUi.button(a, n == 1 ? "Show it" : "Show them", PUi.Kind.TONAL, v -> {
+            Haptics.play(v, Haptics.Word.CLICK);
+            filter = NO_PROFILE;
+            focusGrid = true;
+            animateNext = true;
+            render();
+        });
+        show.setOnKeyListener(shoulders);
+        focusRing(show, PUi.col(a, R.color.pn_tint));
+        track(show, "left_out", null);
+        PUi.add(c, show, 12, PUi.wrap());
+        PUi.add(box, c, 32);
+        if (firstCover == null) firstCover = show;
     }
 
     /** Find matched nothing: a sentence and Clear instead of an empty page */
