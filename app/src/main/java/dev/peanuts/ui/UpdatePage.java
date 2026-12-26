@@ -51,9 +51,19 @@ public final class UpdatePage extends Activity {
     /** Settings › App › Check for updates, About */
     public static boolean checkNow(Activity a, Updates.Source src) {
         source = src;
-        if (Updates.phase() == Updates.Phase.NONE || Updates.phase() == Updates.Phase.FOUND || Updates.phase() == Updates.Phase.FAILED && Updates.failedIn() == Updates.Phase.CHECKING) Updates.check(a, src);
+        if (Updates.phase() == Updates.Phase.NONE || Updates.phase() == Updates.Phase.FOUND || over()) Updates.check(a, src);
         open(a);
         return true;
+    }
+
+    /**
+     * Failed, and only a new check leads on: the check itself failed, or this release's file is gone or cannot be installed. Not a failure with a way on of its own
+     * (Go on, or Install, also after Android's block): a check that then fails too would take its button away
+     */
+    private static boolean over() {
+        if (Updates.phase() != Updates.Phase.FAILED) return false;
+        Problem.Why why = Updates.problem().why;
+        return Updates.failedIn() == Updates.Phase.CHECKING || why.next == Problem.Next.PAGE && why != Problem.Why.BLOCKED;
     }
 
     static void open(Activity a) { a.startActivity(new Intent(a, UpdatePage.class)); }
@@ -341,8 +351,8 @@ public final class UpdatePage extends Activity {
 
     private void failed(Offer o, Problem p) {
         words(p.why.title, p.text);
-        boolean check = Updates.failedIn() == Updates.Phase.CHECKING, install = Updates.failedIn() == Updates.Phase.INSTALLING;
-        if (!check && !install && Updates.done() > 0 && Updates.done() < Updates.total()) progress();
+        boolean check = over(), install = Updates.failedIn() == Updates.Phase.INSTALLING;
+        if (Updates.failedIn() == Updates.Phase.RUNNING && Updates.done() > 0 && Updates.done() < Updates.total()) progress();
         Runnable again = check ? () -> { if (source != null) Updates.check(this, source); } : install ? () -> Updates.install(this) : () -> Updates.download(this, false);
         String word = check ? "Check again" : install ? "Install" : Updates.done() > 0 ? "Go on" : "Try again";
         View page = o != null && o.page != null ? other("Open release page", () -> Updates.openPage(this)) : null;
@@ -350,7 +360,7 @@ public final class UpdatePage extends Activity {
             case ANYWAY: buttons(main("Download now", () -> Updates.download(this, true)), other("Not now", this::finish)); break;
             case STORAGE: buttons(main("Open storage", () -> Updates.openStorage(this)), other(word, again)); break;
             case AGAIN: buttons(main("Download again", () -> Updates.download(this, false)), page); break;
-            case PAGE: buttons(page != null ? main("Open release page", () -> Updates.openPage(this)) : main(word, again), p.why == Problem.Why.BLOCKED ? other("Install", again) : null); break;
+            case PAGE: buttons(page != null ? main("Open release page", () -> Updates.openPage(this)) : main(word, again), page != null ? other(word, again) : null); break;
             default:
                 if (p.why == Problem.Why.NOT_ALLOWED) buttons(main("Open Android settings", () -> Updates.openPermission(this)));
                 else if (p.why == Problem.Why.BUILD_RUNS) buttons(main("Install", again), other("Open Builds", this::builds));
