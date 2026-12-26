@@ -89,6 +89,7 @@ final class Prepare {
     private volatile BuildPercent percent = BuildPercent.prepareOnly();
     private volatile Link link;   // set on the main thread (bind, unbind), read by the build's thread (the stall rule, runEnded)
     private volatile String logId;   // the game whose build log (BuildLog) this run's lines go to
+    private volatile File game;   // the game files this run or check is of (countedWith)
 
     Prepare(Context c) { this.c = c.getApplicationContext(); }
 
@@ -110,6 +111,7 @@ final class Prepare {
      */
     File run(File dump, String titleId, File destination, boolean consent, Progress p) throws IOException {
         logId = titleId;
+        game = dump;
         try {
             return run0(dump, titleId, destination, consent, p);
         } catch (ReflectiveOperationException e) {
@@ -323,6 +325,7 @@ final class Prepare {
                 p.on(percent.prepared(SystemClock.elapsedRealtime()), "Build finished");
                 Object j = Upstream.jobRead(file);
                 note(Upstream.jobPack(j), o);
+                noteAbsent(Upstream.jobPack(j), id, o);
                 Upstream.addGame(c, j);
                 return Upstream.jobPack(j);
             }
@@ -432,10 +435,36 @@ final class Prepare {
     }
 
     /**
+     * ...and how many shaders Try anyway left out of its library because the game files do not have them (job.json's "shaders_missing"), so that {@link #needsShaderRepair}
+     * does not ask for them after every build (#2675). After note: the shaders that failed have their row then
+     */
+    private void noteAbsent(File pack, String titleId, JSONObject job) {
+        org.json.JSONArray a = job.optJSONArray("shaders_missing");
+        if (a == null) return;   // the shaders step did not run (a code-only redo): the row stays with the library
+        try {
+            int lacks = a.optLong(0) > 0 ? RuntimeShaderMap.missingStatic(Kits.tables(c, titleId), titleId, library(pack)) : 0;
+            PackNote.absent(pack, a.optLong(0), a.optLong(1), lacks, countedWith(Upstream.packRead(pack)));
+        } catch (IOException | ReflectiveOperationException | RuntimeException e) { log("prepare: the shaders the game files do not have were not noted: " + e); }
+    }
+
+    /**
+     * What a count of shaders the game files do not have holds for: this app (another one's split may find more of them), the game build the pack is of, and the
+     * game files: a .nup by its size, a dump folder by its add-ons (one replaced outside the app has no import to mark the pack)
+     */
+    private String countedWith(Object pack) throws ReflectiveOperationException {
+        String[] addons = game == null ? null : new File(game, "dlc").list();
+        return "app " + dev.peanuts.app.BuildConfig.VERSION_NAME + " " + dev.peanuts.app.BuildConfig.NX_COMMIT + ", " + Upstream.get(pack, "version") + " " + Upstream.get(pack, "builds")
+                + ", " + (game != null && game.isFile() ? game.length() + " bytes" : (addons == null ? 0 : addons.length) + " add-ons");
+    }
+
+    private static File library(File pack) { return new File(pack, "shaders/v-" + dev.peanuts.app.BuildConfig.NX_DMSH_VK_CHAIN + "/dmsh_vk.lib"); }
+
+    /**
      * Whether a built game's pack fits this app as it is, as a build of it would find (Build all that need it, issue #348): not of a game file imported again
      * since, main.orig.bin there, its code and shaders this app's ({@link #current}). A pack that cannot be judged counts as fitting: it is not offered
      */
     boolean upToDate(File packDir, File dump, String titleId) {
+        game = dump;
         try { return packDir == null || !packDir.isDirectory() || !PackNote.stale(packDir) && !noOrig(packDir) && current(packDir, dump, titleId); }
         catch (IOException | RuntimeException e) { return true; }
     }
@@ -474,12 +503,14 @@ final class Prepare {
     /** A valid version header alone accepted old packs whose decoder silently omitted a whole shader group (issue #78). */
     private boolean needsShaderRepair(File pack, String titleId) throws IOException {
         if (PackNote.without(pack) != null) return false;   // the player's explicit choice to build without add-on content
-        File library = new File(pack, "shaders/v-" + dev.peanuts.app.BuildConfig.NX_DMSH_VK_CHAIN + "/dmsh_vk.lib");
+        File library = library(pack);
         if (!library.isFile()) return false;   // the normal version check already rebuilds it
+        String with;
         try {
             Object p = Upstream.packRead(pack);
             @SuppressWarnings("unchecked") java.util.List<String> builds = (java.util.List<String>) Upstream.get(p, "builds");
             if (!RuntimeShaderMap.matchesBuild(Kits.tables(c, titleId), titleId, builds)) return false;
+            with = countedWith(p);
         } catch (IOException e) {   // no tables to compare with: a check that cannot be made never stops a build
             log("prepare: the shaders of " + titleId + " were not compared with its kit (" + e.getMessage() + ")");
             return false;
@@ -495,6 +526,11 @@ final class Prepare {
         long[] failed = PackNote.failed(pack);
         if (missing > 0 && failed != null && missing <= failed[0]) {
             log("prepare: " + missing + " required static shaders are absent from " + titleId + ", the ones its last build could not make: kept as it is");
+            return false;
+        }
+        // nor the ones the game files do not have, which Try anyway left out: every build of the same files leaves them out again (#2675)
+        if (missing > 0 && PackNote.leftOut(pack, missing, with)) {
+            log("prepare: " + missing + " required static shaders are absent from " + titleId + ", the ones its last build did not find in the game files: kept as it is");
             return false;
         }
         if (missing > 0) log("prepare: " + missing + " required static shaders are absent from " + titleId + ": rebuilding shaders");

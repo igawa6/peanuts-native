@@ -2208,6 +2208,15 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Check:** `tests/test_reimport.py` (`test_shaders_the_translator_could_not_make`, `test_shaders_that_failed_are_no_library_to_repair`). Not run on a device.
 - **Found on:** [Hogwarts Legacy](../../games/0100F7E00C70E000/README.md) 1.0.5, 2 of 65,047 shaders (GitHub issue #1818).
 
+### A card asks to build again for shaders the game files do not have (Android)
+
+- **Symptom:** a build made with Try anyway ends ready and the game plays, but the card asks to build again. Each build starts with "prepare: 2834 required static shaders are absent from 0100E95004038000: rebuilding shaders", and its shaders step says again that 2834 shaders "are not in the package".
+- **Cause:** Try anyway writes the library without the shaders the split did not find in the game files, and the job counts them (`job.json` `shaders_missing`), but the pack's note kept only the ones the translator could not make ([A card asks to build again for shaders the translator cannot make](#a-card-asks-to-build-again-for-shaders-the-translator-cannot-make-android)). The card's check (`Prepare.needsShaderRepair`) took the others for a cut library, and a build of the same files cannot find them.
+- **Fix:** the note (`peanuts-pack.tsv`, `PackNote`) gets an `absent` row when a build finishes: how many of the shaders the check counts were not in the game files. The check takes a library that lacks no more than the `absent` and `failed` rows say. The row holds only for the app version, the game build and the game files it was counted with (a `.nup` by its size, a dump folder by its number of add-ons), and an import again drops it, so each of these makes the shaders once more. A job whose shaders step did not run keeps the row; one that found every shader removes it.
+- **Open:** it compares counts, not keys, as the `failed` row does. A pack built before the row asks once more. Why the split does not find the shaders is not part of this: for Pikmin 4 the table is the union of two versions and its rows do not say which version has them.
+- **Check:** `tests/test_try_anyway_ends.py` runs the check and the note from `Prepare.java` on a JVM. Not run on a device.
+- **Found on:** [Xenoblade Chronicles 2](../../games/0100E95004038000/README.md) 2.1.0, 2,834 of 15,572 shaders (files of its add-ons), and [Pikmin 4](../../games/0100B7C00933A000/README.md) 2.0.0, 9,898 of 25,677 (GitHub issue #2675).
+
 ### An older library of another ABI plays while the update runs (Android)
 
 - **Symptom:** (Android) after an APK whose `DMSH_VK_ABI` moved, a pack that holds only an older library of the game (`shaders/v-d64f157175fd/` and older) cannot be played until the shader update has finished: the card waits for the update instead of "Ready · updating shaders", and a run logs `[RED] no shader library at … and none of another version with this host's ABI 228b73bd10f6: nothing is drawn`.
