@@ -1,5 +1,6 @@
 // which draws are not skipped while their pipeline is made in the background (engine/gfx/vk_android/vka_psosync.h vkps_why; vka_draw.c draw_body): a draw
-// into a small target (a layered one up to 128 a side), a draw that writes memory, the size limits' edges, and that every other draw stays skipped
+// into a small target (a layered one up to 128 a side), a draw that writes memory, a draw into a block-compressed target the engine copies back at the pass end,
+// the size limits' edges, and that every other draw stays skipped
 #include <stdio.h>
 #include <string.h>
 #include "../../gfx/vk_android/vka_psosync.h"
@@ -9,6 +10,7 @@ static int fails;
 
 static vkps_draw draw(uint32_t w, uint32_t h, int writes) { vkps_draw d = {0}; d.w = w; d.h = h; d.writes = writes; return d; }
 static vkps_draw layered(uint32_t w, uint32_t h, uint32_t layers) { vkps_draw d = draw(w, h, 0); d.layers = layers; return d; }   // a cube map or array
+static vkps_draw copied_back(uint32_t w, uint32_t h) { vkps_draw d = draw(w, h, 0); d.copyback = 1; return d; }   // a block-compressed target drawn through its shadow (bcrt_attach)
 
 int main(void) {
     // One thread initialising storage buffers can publish counters to the CPU before the next dispatch.
@@ -63,14 +65,29 @@ int main(void) {
     d = layered(128, 128, 1); CHECK(vkps_why(&d) == 0, "128x128, one layer");
     d = layered(65, 65, 1); CHECK(vkps_why(&d) == 0, "65x65, one layer");
     d = layered(64, 64, 1); CHECK(vkps_why(&d) == VKPS_SMALL, "64x64, one layer");
+    // Block-compressed targets drawn through their shadow and copied back into the texture at the pass end (bcrt_attach): kept at any size
+    d = copied_back(64, 128); CHECK(vkps_why(&d) == VKPS_COPYBACK, "the 64x128 shadow of a 256x512 BC3 target (Mario Golf's Mii compressor)");
+    d = copied_back(128, 128); CHECK(vkps_why(&d) == VKPS_COPYBACK, "the 128x128 shadow of a 512x512 BC3 target");
+    d = copied_back(256, 512); CHECK(vkps_why(&d) == VKPS_COPYBACK, "a 256x512 copied-back target");
+    d = copied_back(1920, 1080); CHECK(vkps_why(&d) == VKPS_COPYBACK, "a full-size copied-back target");
+    d = copied_back(65, 64); CHECK(vkps_why(&d) == VKPS_COPYBACK, "copied back, just over the small size");
+    d = copied_back(0, 0); CHECK(vkps_why(&d) == VKPS_COPYBACK, "a copied-back target of unknown size");
+    // The same sizes without the flag stay skipped: an ordinary 64x128 or 128x128 per-frame target is not kept
+    d = draw(64, 128, 0); CHECK(vkps_why(&d) == 0, "64x128 not copied back");
+    d = draw(256, 512, 0); CHECK(vkps_why(&d) == 0, "256x512 not copied back");
     // Draws that write memory, whatever the target
     d = draw(1280, 720, 1); CHECK(vkps_why(&d) == VKPS_WRITES, "writes memory");
     d = draw(0, 0, 1); CHECK(vkps_why(&d) == VKPS_WRITES, "writes memory, no target (the rasterizer off)");
     d = draw(65, 64, 1); CHECK(vkps_why(&d) == VKPS_WRITES, "writes memory, just over the small size");
     d = layered(256, 256, 6); d.writes = 1; CHECK(vkps_why(&d) == VKPS_WRITES, "writes memory, a large cube");
+    d = copied_back(256, 512); d.writes = 1; CHECK(vkps_why(&d) == VKPS_WRITES, "writes memory, a copied-back target");
     d = draw(16, 16, 1); CHECK(vkps_why(&d) == VKPS_SMALL, "both apply: the small target is the reason");
-    CHECK(VKPS_SMALL != 0 && VKPS_WRITES != 0 && VKPS_SMALL != VKPS_WRITES, "the reasons are apart and not 0");
-    CHECK(strcmp(vkps_name(VKPS_SMALL), vkps_name(VKPS_WRITES)) && strcmp(vkps_name(0), vkps_name(VKPS_SMALL)) && strcmp(vkps_name(0), vkps_name(VKPS_WRITES)), "the reasons' names differ");
+    d = copied_back(16, 16); CHECK(vkps_why(&d) == VKPS_SMALL, "small and copied back: the small target is the reason");
+    d = layered(128, 128, 6); d.copyback = 1; CHECK(vkps_why(&d) == VKPS_SMALL, "a small layered copied-back target: the small target is the reason");
+    d = layered(256, 256, 6); d.copyback = 1; CHECK(vkps_why(&d) == VKPS_COPYBACK, "a large copied-back cube");
+    CHECK(VKPS_SMALL != 0 && VKPS_WRITES != 0 && VKPS_COPYBACK != 0 && VKPS_SMALL != VKPS_WRITES && VKPS_SMALL != VKPS_COPYBACK && VKPS_WRITES != VKPS_COPYBACK, "the reasons are apart and not 0");
+    CHECK(strcmp(vkps_name(VKPS_SMALL), vkps_name(VKPS_WRITES)) && strcmp(vkps_name(VKPS_SMALL), vkps_name(VKPS_COPYBACK)) && strcmp(vkps_name(VKPS_WRITES), vkps_name(VKPS_COPYBACK))
+          && strcmp(vkps_name(0), vkps_name(VKPS_SMALL)) && strcmp(vkps_name(0), vkps_name(VKPS_WRITES)) && strcmp(vkps_name(0), vkps_name(VKPS_COPYBACK)), "the reasons' names differ");
     printf(fails ? "t_android_psosync: %d FAILED\n" : "t_android_psosync: ok\n", fails);
     return fails != 0;
 }
