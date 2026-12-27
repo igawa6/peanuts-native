@@ -33,6 +33,7 @@ int nvn_tex_follow(void) { return 1; }
 uint64_t nvn_new_serial(void) { static uint64_t n; return ++n; }
 static int g_marked, g_ended, g_kept;
 void gpb_tex_cpu_written(const tex_t *t) { (void)t; }
+void gpb_tex_explicit_write(const tex_t *t, int mark_cpu) { (void)t; (void)mark_cpu; }
 void gpb_tex_flushed(const tex_t *t) { (void)t; g_marked++; }
 static nvn_hmap g_own;
 static int holds(uintptr_t o, uint64_t s) { const tex_t *t = (const tex_t *)o; return t->magic == MAGIC('T', 'E', 'X', 0) && t->serial == s; }

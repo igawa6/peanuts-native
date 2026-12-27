@@ -317,12 +317,23 @@ void redo_forget_locked(vka_img *im) {   // (g_tmu held) im is about to be freed
     for (int i = 0; i < g_nredo; i++) if (g_redo[i] == im) g_redo[i] = NULL;
     im->cpu_dirty = 0;
 }
-static void rw_fallback_whole_locked(vka_img *im);
 void gpb_tex_cpu_written(const tex_t *t) {
     pthread_mutex_lock(&g_tmu);
     smap_ent *e = map_get(t->serial);
     if (!e) { cpuw_take(t->serial, 1); tf_mark_mode0(t->serial); }
     else if (e->im) { tf_img_mode0(e->im); rw_fallback_whole_locked(e->im); }
+    pthread_mutex_unlock(&g_tmu);
+}
+void gpb_tex_explicit_write(const tex_t *t, int mark_cpu) {
+    if (!t) return;
+    pthread_mutex_lock(&g_tmu);
+    smap_ent *e = map_get(t->serial);
+    vka_img *im = e ? e->im : NULL;
+    tex_cpu_write_inval_locked(t, im, 1);
+    if (mark_cpu) {
+        if (!e) { cpuw_take(t->serial, 1); tf_mark_mode0(t->serial); }
+        else if (im) { tf_img_mode0(im); rw_fallback_whole_locked(im); }
+    }
     pthread_mutex_unlock(&g_tmu);
 }
 
@@ -456,7 +467,7 @@ static uint32_t rw_coalesce_limit(const vka_img *im) {
     if (lim > 2048) lim = 2048;
     return (uint32_t)lim;
 }
-static void rw_fallback_whole_locked(vka_img *im) {
+void rw_fallback_whole_locked(vka_img *im) {
     // Schedule whole-image upload from guest storage and drop any queued region writes for dst/im so vka_tex_prepare's drain (after g_redo) cannot overwrite it with older bytes.
     vka_img *dst = im->par ? im->par : im;
     redo_add_locked(dst);
@@ -513,6 +524,16 @@ void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const
     pthread_mutex_lock(&g_tmu);
     smap_ent *e = map_get(t->serial);
     vka_img *im = e ? e->im : NULL;
+    uint32_t d0 = t->d.depth ? t->d.depth : 1;
+    uint32_t layers = t->d.target == NVN_TEXTURE_TARGET_CUBEMAP ? 6u :
+                      t->d.target == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY ? 6u * d0 :
+                      (t->d.target == NVN_TEXTURE_TARGET_1D_ARRAY || t->d.target == NVN_TEXTURE_TARGET_2D_ARRAY) ? d0 : 1u;
+    int nz0 = r->depth ? r->depth : 1;
+    int whole = level == 0 && layer0 == 0 && t->d.levels <= 1 &&
+                !r->xoffset && !r->yoffset && !r->zoffset &&
+                r->width == (int)t->d.width && r->height == (int)t->d.height &&
+                nz0 == (int)layers;
+    tex_cpu_write_inval_locked(t, im, whole);
     if (!im) {
         cpuw_take(t->serial, 1); tf_mark_mode0(t->serial);
         pthread_mutex_unlock(&g_tmu);

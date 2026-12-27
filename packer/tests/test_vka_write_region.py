@@ -17,9 +17,11 @@ PRELUDE = r'''
 #include <string.h>
 
 enum { ST_ZERO = 0, ST_FILL = 1, ST_TRACK = 2 };
+enum { NVN_TEXTURE_TARGET_1D_ARRAY = 4, NVN_TEXTURE_TARGET_2D_ARRAY = 5, NVN_TEXTURE_TARGET_CUBEMAP = 8, NVN_TEXTURE_TARGET_CUBEMAP_ARRAY = 9 };
 #define VLOG(...) ((void)0)
 
 typedef struct { uint8_t kind, bw, bh, bpb; } vka_fmt;
+typedef struct { int target; uint32_t width, height, depth, levels; } nvn_texdesc;
 typedef struct { uint64_t size; } nvn_texlayout;
 typedef struct vka_img {
     uint64_t serial;
@@ -36,7 +38,7 @@ typedef struct vka_img {
     uint8_t tf, tf_key;
     uint8_t sb_ok;   // PEANUTS: DM_VK_REUP_SAME (vka_tex_upload.c same_skip)
 } vka_img;
-typedef struct { uint64_t serial; } tex_t;
+typedef struct { uint64_t serial; nvn_texdesc d; } tex_t;
 typedef struct { int32_t xoffset, yoffset, zoffset, width, height, depth; } NVNcopyRegion;
 typedef struct { uint64_t serial; vka_img *im; } smap_ent;
 
@@ -48,6 +50,13 @@ static uint64_t g_cpuw[MAX_SMAP];
 static int g_ncpuw;
 
 static void redo_forget_locked(vka_img *im);
+void rw_fallback_whole_locked(vka_img *im);
+static int g_inval_calls, g_last_whole;
+static void tex_cpu_write_inval_locked(const tex_t *t, vka_img *self_im, int whole) {
+    (void)t; (void)self_im;
+    g_inval_calls++;
+    g_last_whole = whole;
+}
 static void tf_mark_mode0(uint64_t s) { (void)s; }   // (texture follow: vka_tex.c, outside the functions under test)
 static void tf_img_mode0(vka_img *im) { if (im->par) im = im->par; im->tf = 0; }
 static void tf_img_untracked(vka_img *im) { im->tf = im->tf_key = 0; }
@@ -153,7 +162,7 @@ int main(void) {
     // 1. Small region writes below threshold queue properly and release refs cleanly on drain.
     {
         vka_img *im = make_img(10, 64, 64, 64 * 64 * 4);
-        tex_t t = {10};
+        tex_t t = {10, {0}};
         for (int i = 0; i < 10; i++) write_px(&t, im, i, 2, 0x1000u + (uint32_t)i);
         assert(im->rw_pend == 10 && im->refs == 11 && im->wt == 1 && im->track == 0 && !im->cpu_dirty);
         drain_prepare();
@@ -167,7 +176,7 @@ int main(void) {
     {
         vka_img *im = make_img(20, 1024, 512, 2u << 20);
         assert(rw_coalesce_limit(im) == 128);
-        tex_t t = {20};
+        tex_t t = {20, {0}};
         for (int i = 0; i < 5000; i++) {
             int x = i % 1024, y = i / 1024;
             write_px(&t, im, x, y, 0xa0000000u + (uint32_t)i);
@@ -186,7 +195,7 @@ int main(void) {
     {
         vka_img *a = make_img(30, 64, 64, 64 * 64 * 4);
         vka_img *b = make_img(31, 64, 64, 64 * 64 * 4);
-        tex_t ta = {30}, tb = {31};
+        tex_t ta = {30, {0}}, tb = {31, {0}};
         write_px(&ta, a, 0, 0, 0x11111111u);
         for (int i = 0; i < 3; i++) write_px(&tb, b, i, 1, 0x5500u + (uint32_t)i);
         assert(a->rw_pend == 1 && b->rw_pend == 3 && g_nreg_writes == 4);
@@ -224,7 +233,7 @@ int main(void) {
     // 4. Pool drop path (drop_refs=0 + redo_forget_locked in unref_locked) frees cleanly with zero ASan leaks/UAF.
     {
         vka_img *im = make_img(40, 64, 64, 64 * 64 * 4);
-        tex_t t = {40};
+        tex_t t = {40, {0}};
         for (int i = 0; i < 5; i++) write_px(&t, im, i, 0, (uint32_t)i);
         assert(im->rw_pend == 5 && im->refs == 6);
         rw_cancel_locked(im, 0);
@@ -234,7 +243,7 @@ int main(void) {
         unref_locked(im);
 
         vka_img *im2 = make_img(41, 64, 64, 64 * 64 * 4);
-        tex_t t2 = {41};
+        tex_t t2 = {41, {0}};
         gpb_tex_cpu_written(&t2);
         assert(im2->cpu_dirty == 1 && im2->refs == 1 && g_nredo == 1 && g_redo[0] == im2);
         map_del_im(im2);
@@ -250,7 +259,7 @@ int main(void) {
         assert(rw_coalesce_limit(im) == 64);
         im->refs++;
         map_put(51, im);
-        tex_t t1 = {50}, t2 = {51};
+        tex_t t1 = {50, {0}}, t2 = {51, {0}};
         for (int i = 0; i < 70; i++) write_px(&t1, im, i, 0, 0x7700u + (uint32_t)i);
         assert(im->cpu_dirty == 1 && im->rw_pend == 0 && im->refs == 2);
         map_del(50);
@@ -271,7 +280,7 @@ int main(void) {
     {
         vka_img *atlas = make_img(60, 1024, 1024, 85u << 20);
         assert(rw_coalesce_limit(atlas) == 2048);
-        tex_t t = {60};
+        tex_t t = {60, {0}};
         for (int i = 0; i < 500; i++) write_px(&t, atlas, i % 1024, i / 1024, (uint32_t)i);
         assert(atlas->rw_pend == 500 && !atlas->cpu_dirty && atlas->refs == 501);
         for (int i = 500; i < 2049; i++) write_px(&t, atlas, i % 1024, i / 1024, (uint32_t)i);
@@ -293,7 +302,7 @@ int main(void) {
         child->par = par;
         par->refs++;
         map_put(71, child);
-        tex_t tp = {70}, tc = {71};
+        tex_t tp = {70, {0}}, tc = {71, {0}};
         write_px(&tp, par, 5, 0, 0x12345678u);   // stale region write queued on par
         assert(par->rw_pend == 1 && par->refs == 3);
         ((uint32_t *)par->mem)[5] = 0xabcdef01u;  // newer pixel written to storage before fallback
@@ -311,7 +320,7 @@ int main(void) {
     {
         vka_img *im = make_img(80, 8, 6, 8 * 6 * 4);
         im->f = (vka_fmt){0, 4, 4, 8};
-        tex_t t = {80};
+        tex_t t = {80, {0}};
         uint8_t blk[64] = {0};
         NVNcopyRegion whole = {4, 0, 0, 4, 4, 1}, edge = {0, 4, 0, 4, 2, 1}, off = {2, 0, 0, 4, 4, 1}, part = {0, 0, 0, 2, 4, 1};
         gpb_tex_write_region(&t, 0, 0, &whole, blk, 0, 0);
@@ -324,6 +333,26 @@ int main(void) {
         assert(im->rw_pend == 0 && im->cpu_dirty == 1 && im->refs == 1);
         drain_prepare();
         map_del(80);
+        unref_locked(im);
+    }
+
+    // 9. Explicit CPU writes and whole vs partial region writes notify tex_cpu_write_inval_locked.
+    {
+        vka_img *im = make_img(90, 64, 64, 64 * 64 * 4);
+        tex_t t = {90, {0, 64, 64, 1, 1}};
+        uint8_t *full_px = calloc(64 * 64, 4);
+        NVNcopyRegion part = {0, 0, 0, 1, 1, 1}, full = {0, 0, 0, 64, 64, 1};
+        g_inval_calls = 0; g_last_whole = -1;
+        gpb_tex_write_region(&t, 0, 0, &part, full_px, 0, 0);
+        assert(g_inval_calls == 1 && g_last_whole == 0);
+        gpb_tex_write_region(&t, 0, 0, &full, full_px, 0, 0);
+        assert(g_inval_calls == 2 && g_last_whole == 1);
+        drain_prepare();
+        gpb_tex_explicit_write(&t, 1);
+        assert(g_inval_calls == 3 && g_last_whole == 1 && im->cpu_dirty == 1);
+        drain_prepare();
+        free(full_px);
+        map_del(90);
         unref_locked(im);
     }
 
