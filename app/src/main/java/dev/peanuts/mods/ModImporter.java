@@ -90,7 +90,8 @@ public final class ModImporter {
             if (pickAddOn > 0) { layout.addOns.put(pickAddOn, layout.romfs); layout.romfs = null; }
             // Folders for the SD card alone are read only by a mod's code (Cobalt's mods for Fire Emblem Engage). Without a plugin of their own or such a mod for
             // the game, nothing ever reads them: a game mod in a layout this does not know went in there and stayed at "Next start" (#2602)
-            if (layout.root == null && layout.exefsPatches == null && layout.addOns.isEmpty() && !layout.sdcard.isEmpty() && !hasNro(staging)
+            boolean hasSkyline = !layout.skylineNros.isEmpty() || layout.skylinePluginsDir != null;
+            if (layout.root == null && layout.exefsPatches == null && layout.addOns.isEmpty() && !hasSkyline && !layout.sdcard.isEmpty() && !hasNro(staging)
                     && ModStore.list(modsRoot, titleId).stream().noneMatch(m -> m.hasCode() || m.hasNros())) {
                 List<String> names = new ArrayList<>();
                 for (File d : layout.sdcard) names.add(d.getName());
@@ -142,6 +143,16 @@ public final class ModImporter {
                 if (layout.cheats != null && layout.cheats.isDirectory() && hasFiles(layout.cheats)) copyTree(layout.cheats, new File(dest, "cheats"), progress);
                 for (Map.Entry<Integer, File> e : layout.addOns.entrySet()) copyTree(e.getValue(), new File(dest, "aoc/" + e.getKey() + "/romfs"), progress);   // ModStore.Mod.addOnRomfs
                 for (File sd : layout.sdcard) copyTree(sd, new File(new File(dest, "sdcard"), sd.getName()), progress);   // SD card files (ModStore.Mod.sdcard)
+                if (layout.skylinePluginsDir != null && layout.skylinePluginsDir.isDirectory()) {
+                    copyTree(layout.skylinePluginsDir, new File(dest, "romfs/skyline/plugins"), progress);
+                }
+                if (!layout.skylineNros.isEmpty()) {
+                    File plugDir = new File(dest, "romfs/skyline/plugins");
+                    Files.createDirectories(plugDir.toPath());
+                    for (File nro : layout.skylineNros) {
+                        Files.copy(nro.toPath(), new File(plugDir, nro.getName()).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+                    }
+                }
                 if (carried != null) PortInstall.carry(layout.root, dest);
             }
             if (!new File(dest, "romfs").isDirectory() && !new File(dest, "exefs").isDirectory() && !new File(dest, "exefs_patches").isDirectory()
@@ -184,6 +195,20 @@ public final class ModImporter {
         String mismatchedTitleId;   // set only for the Atmosphère case when contents/<TID> doesn't match the game
         final java.util.TreeMap<Integer, File> addOns = new java.util.TreeMap<>();   // add-on index → the romfs folder made for that add-on (#633)
         List<File> sdcard = new ArrayList<>();   // the folders of an SD card's root beside atmosphere/ (Cobalt's engage/): the mod's SD card files
+        File skylinePluginsDir;                  // standalone skyline/plugins/ folder without romfs/ wrapper
+        List<File> skylineNros = new ArrayList<>();   // standalone Skyline plugin .nro files at staging root
+    }
+
+    /** Standalone Skyline plugin NROs at root (*.nro, excluding SD-card mod plugin.nro) */
+    private static List<File> rootSkylineNros(File dir) {
+        List<File> out = new ArrayList<>();
+        File[] kids = dir == null ? null : dir.listFiles(File::isFile);
+        if (kids != null) for (File k : kids) {
+            String n = k.getName().toLowerCase(Locale.ROOT);
+            if (n.endsWith(".nro") && !n.equals("plugin.nro")) out.add(k);
+        }
+        out.sort(null);
+        return out;
     }
 
     /** an SD card's root folders other than atmosphere/ (and a zip's own __MACOSX or dotfolders), each with something in it: what a mod's code reads from
@@ -217,8 +242,20 @@ public final class ModImporter {
     }
 
     private static Layout detect(File staging, String titleId) {
+        // Many Switch mod archives wrap their SD card root in a single sdmc/ folder (sdmc/atmosphere/..., sdmc/<folder>/...)
+        File[] topDirs = staging.listFiles(File::isDirectory);
+        File sdmc = null;
+        int realTop = 0;
+        if (topDirs != null) for (File d : topDirs) {
+            String n = d.getName();
+            if (n.startsWith(".") || n.equalsIgnoreCase("__MACOSX")) continue;
+            if (n.equalsIgnoreCase("sdmc")) sdmc = d;
+            realTop++;
+        }
+        if (realTop == 1 && sdmc != null) return detect(sdmc, titleId);
         Layout l = detectHere(staging, titleId);
-        if (l != null && (l.root != null || l.exefsPatches != null || !l.addOns.isEmpty() || l.mismatchedTitleId != null)) return l;
+        if (l != null && (l.root != null || l.exefsPatches != null || !l.addOns.isEmpty() || l.mismatchedTitleId != null
+                || l.skylinePluginsDir != null || !l.skylineNros.isEmpty())) return l;
         // a download unpacked into a folder of its own once more (<name>/<name>/atmosphere/..., even beside a README or __MACOSX): the one real folder
         // inside is the mod. Without this its atmosphere/ went in as SD card files, where no mod kit knows them and no check of its code reaches (CTGP Deluxe 1.1.1)
         File[] dirs = staging.listFiles(File::isDirectory);
@@ -231,7 +268,8 @@ public final class ModImporter {
         }
         if (nDirs == 1) {
             Layout in = detect(only, titleId);
-            if (in != null && (in.root != null || in.exefsPatches != null || !in.addOns.isEmpty() || in.mismatchedTitleId != null)) return in;
+            if (in != null && (in.root != null || in.exefsPatches != null || !in.addOns.isEmpty() || in.mismatchedTitleId != null
+                    || in.skylinePluginsDir != null || !in.skylineNros.isEmpty())) return in;
         }
         return l;
     }
@@ -339,8 +377,21 @@ public final class ModImporter {
                 return l;
             }
             if (nCandidates == 0 && !l.addOns.isEmpty()) return l;   // add-on files alone: named after the picked zip or folder, not a title ID
+            // Standalone Skyline plugin layout: skyline/plugins/*.nro without a romfs/ wrapper
+            File skyPlugs = new File(new File(staging, "skyline"), "plugins");
+            if (nCandidates == 0 && skyPlugs.isDirectory() && hasNro(skyPlugs)) {
+                l.skylinePluginsDir = skyPlugs;
+                return l;
+            }
             // no game folder at all, only an SD card's root: a mod for a mod with code, which a console's player extracts to the card (Cobalt's mods: engage/mods/<name>/)
             if (nCandidates == 0 && !(l.sdcard = sdcardFolders(staging)).isEmpty()) return l;
+        }
+        // Standalone Skyline plugin .nro file(s) at staging root (e.g. libnro_hook.nro)
+        List<File> rootNros = rootSkylineNros(staging);
+        if (!rootNros.isEmpty()) {
+            Layout l = new Layout();
+            l.skylineNros.addAll(rootNros);
+            return l;
         }
         return null;
     }

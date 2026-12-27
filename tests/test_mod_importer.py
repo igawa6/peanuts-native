@@ -256,6 +256,32 @@ public final class ModImporterTest {
         self.assertTrue((self.mod_dir('CTGP-DX') / 'romfs' / 'Pack01' / 'data.arc').is_file())
         self.assertTrue((self.mod_dir('CTGP-DX') / 'exefs_patches' / 'anti_desync' / '1.ips').is_file())
 
+    def test_sdmc_wrapper_unwraps_atmosphere_layout(self):
+        tid = self.title
+        self.write(f'sdmc/atmosphere/contents/{tid}/romfs/skyline/plugins/libtest.nro')
+        self.write('sdmc/ultimate/mods/MyMod/fighter/a.bin')
+        out = self.run_import('WrappedSDMC')
+        self.assertEqual(out, 'ok: WrappedSDMC code')
+        self.assertTrue((self.mod_dir('WrappedSDMC') / 'romfs' / 'skyline' / 'plugins' / 'libtest.nro').is_file())
+        self.assertTrue((self.mod_dir('WrappedSDMC') / 'sdcard' / 'ultimate' / 'mods' / 'MyMod' / 'fighter' / 'a.bin').is_file())
+
+    def test_standalone_skyline_plugins_folder(self):
+        self.write('skyline/plugins/libnro_hook.nro')
+        out = self.run_import('NroHook')
+        self.assertEqual(out, 'ok: NroHook code')
+        self.assertTrue((self.mod_dir('NroHook') / 'romfs' / 'skyline' / 'plugins' / 'libnro_hook.nro').is_file())
+        self.assertFalse((self.mod_dir('NroHook') / 'sdcard').exists())
+
+    def test_standalone_root_skyline_nro_and_ignores_plugin_nro(self):
+        self.write('libparam_config.nro')
+        out = self.run_import('ParamConfig')
+        self.assertEqual(out, 'ok: ParamConfig code')
+        self.assertTrue((self.mod_dir('ParamConfig') / 'romfs' / 'skyline' / 'plugins' / 'libparam_config.nro').is_file())
+        # Bare plugin.nro alone (an ARCropolis/SD-card mod plugin) is not treated as a standalone Skyline plugin
+        self.staging = Path(tempfile.mkdtemp(prefix='modimp_bare_'))
+        self.write('plugin.nro')
+        self.assertTrue(self.run_import('BarePlugin').startswith('error: '))
+
     def test_atmosphere_mismatched_title_id_is_rejected(self):
         self.write('atmosphere/contents/0100000000000099/romfs/x.bin')
         out = self.run_import()
