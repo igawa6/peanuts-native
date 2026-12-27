@@ -730,6 +730,7 @@ def finish_with(S, key, w, job, c1, data):
     if not hmma: S.loop_pool_search(m)   # the raw helpers' pool table search one loop of one step (vk_android_spv.py loop_pool_search)
     S.buffer_textures_split(m)   # a buffer texture's combined image and sampler of Dim Buffer → a texel buffer (vk_android_spv.py)
     S.nonuniform_arrays(m)   # PEANUTS: a descriptor array read at a computed index marked NonUniform (vk_android_spv.py nonuniform_arrays)
+    S.ubo_const_lanes(m)   # a uniform buffer index known whatever the inputs (an LDC's component at a 16-aligned record) as its constant (vk_android_spv.py ubo_const_lanes)
     binds = [classify(stage, r, res, m) for r in m.resources()]
     storage_slots(stage, binds, res)
     try: place(stage, binds, m)

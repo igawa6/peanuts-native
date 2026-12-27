@@ -81,7 +81,7 @@ available = LIB is not None
  P_PROMOTE_LOCALS, P_LOOP_POOL_SEARCH, P_BUFFER_TEXTURES_SPLIT, P_NONUNIFORM_ARRAYS, P_RESOURCES, P_SET_BINDING, P_IMAGE_ATOMIC, P_IMAGE_WRITES, P_CACHE_RAW_LOADS,
  P_INIT_OUTPUTS, P_IO, P_PER_PRIMITIVE_INPUTS, P_GL_DEPTH, P_HAS_SPEC_ID, P_ALPHA_TEST, P_INT_OUTPUTS, P_CONST_WRITTEN_OUTPUTS, P_RETYPE_OUTPUTS, P_SHUFFLE_PRECHECK,
  P_INTEGER_ONLY_INPUTS, P_PRIVATE_VIEWPORT_MASK, P_CAPS, P_EXTS, P_INT_TYPE, P_SCALAR_OF, P_BLOCK_ROWS, P_FUNCTIONS_NAMED, P_SUBGROUP_USED, P_TESS_MODES_SET,
- P_INS_WORDS, P_NINS, P_IO_LOCATIONS) = range(1, 40)
+ P_INS_WORDS, P_NINS, P_IO_LOCATIONS, P_UBO_CONST_LANES) = range(1, 41)
 NONE = 0xFFFFFFFF
 
 
@@ -172,6 +172,7 @@ def promote_locals(m): m.call(P_PROMOTE_LOCALS)
 def loop_pool_search(m): return m.call(P_LOOP_POOL_SEARCH)
 def buffer_textures_split(m): return m.call(P_BUFFER_TEXTURES_SPLIT)
 def nonuniform_arrays(m): return m.call(P_NONUNIFORM_ARRAYS)
+def ubo_const_lanes(m): return m.call(P_UBO_CONST_LANES)
 def cache_raw_loads(m, tables): return m.call(P_CACHE_RAW_LOADS, len(tables))
 def init_outputs(m, extra_locations=()): m.call(P_INIT_OUTPUTS, *sorted(set(extra_locations))); return m.res()
 def gl_depth(m, spec_id): return bool(m.call(P_GL_DEPTH, spec_id))
