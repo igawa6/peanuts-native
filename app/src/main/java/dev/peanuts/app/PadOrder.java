@@ -129,7 +129,22 @@ final class PadOrder {
         return (atConnect(p, chosen, tv) || p.external && rank(p, chosen, tv) == BUILT_IN && !controller()) && join(p, false);
     }
 
-    void removed(int id) { pads.remove(id); playing.remove(id); used.remove(id); }
+    void removed(int id) {
+        Pad gone = pads.remove(id);
+        playing.remove(id);
+        used.remove(id);
+        // The Players screen can leave the handheld on a spare player. Cancel
+        // keeps that order even if all external controllers have gone.
+        if (gone == null || !gone.external || !gone.full || holderOfFirst() != null) return;
+        Pad handheld = null;
+        for (Pad p : pads.values()) {
+            if (own(p)) {
+                if (handheld != null) return;
+                handheld = p;
+            } else if (p.external && p.full) return;
+        }
+        if (handheld != null && playing.contains(handheld.id)) takeFirst(handheld, false);
+    }
 
     /** Whether the device's events go to the host: it has a player */
     boolean plays(int id) { return playing.contains(id); }

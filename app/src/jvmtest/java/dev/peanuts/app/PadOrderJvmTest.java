@@ -194,6 +194,29 @@ public final class PadOrderJvmTest {
         o.start(Arrays.asList(XIAOMI, GAMESIR));
         o.choose("d-uinput");
         check(h.player(3) == 0 && h.player(22) == 1 && o.plays(3), "a silent device chosen: player 1");
+        // The game joined two controllers, then the handheld claimed player 3.
+        // Canceling the next join screen leaves the previous assignments in force.
+        for (boolean firstLeaves : new boolean[] {true, false}) {
+            h = new Slots(); o = new PadOrder(h, "", false);
+            o.start(Arrays.asList(ODIN, GAMESIR, XBOX));
+            h.owner[0] = GAMESIR.id; h.owner[1] = XBOX.id; h.owner[2] = ODIN.id;
+            int a = firstLeaves ? GAMESIR.id : XBOX.id;
+            int b = firstLeaves ? XBOX.id : GAMESIR.id;
+            h.release(a); o.removed(a);
+            check(h.player(ODIN.id) == 2 && h.player(b) == (firstLeaves ? 1 : 0), "keep the other controller's player");
+            h.release(b); o.removed(b);
+            check(h.player(ODIN.id) == 0 && h.owner[2] == -1, "last controller gone: handheld takes player 1");
+        }
+
+        h = new Slots(); o = new PadOrder(h, "d-gamesir", false);
+        o.start(Arrays.asList(ODIN, GAMESIR));
+        h.release(GAMESIR.id); o.removed(GAMESIR.id);
+        check(h.player(ODIN.id) == 0, "paired controller gone: handheld takes player 1");
+        o.connected(GAMESIR);
+        check(h.player(GAMESIR.id) == 0 && h.player(ODIN.id) == 1, "preferred controller returns");
+        h.release(ODIN.id); o.removed(ODIN.id);
+        check(h.player(GAMESIR.id) == 0, "keep an occupied player 1");
+
         System.out.println("ok");
     }
 }
