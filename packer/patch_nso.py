@@ -2371,6 +2371,7 @@ FS_STATE_OFF = 0
 RENDER_SCALE = 0   # 1 = the build has a render-scale stub (state +0x10): the fixups table says so (RENDER_SCALE), and the iOS launcher offers the setting (dm/games/settings.tsv)
 OOT_PATCHES = 0
 LIMIT_STATE = 0    # expose the selected host limit without enabling whole-vsync pacing
+LIMIT_GATE = None  # a profile's limit gate (FrameStep.limit_gate)
 USE_FS_STATE = 0   # 1 = a stub reads ctx.state (or sets render_scale / limit_only); omit FPS_STATE_OFF for helper-only stubs
 if FS_CLOCK:
     FS_STATE_OFF = KEY_PAGE_OFF + 0x4000
@@ -2392,6 +2393,7 @@ class _FsCtx:   # tracks whether a build's FRAME_STEP stubs read the frame-step 
     def __init__(self):
         self.here, self.emit, self.site, self.put = here, emit, fs_site, fs_put
         self.render_scale = self.oot_patches = self.limit_only = self.used_state = 0
+        self.limit_gate = None   # (main offset of a byte, hold fps): a limit above hold applies only while the byte is not 0 (hle_fpslock.c gate_apply)
         self.counter = lambda reg, off: emit_registered_gate('cntpct', reg, off)
         self.build_id = MOD.build_id.hex()
     @property
@@ -2401,6 +2403,7 @@ class _FsCtx:   # tracks whether a build's FRAME_STEP stubs read the frame-step 
 if FS_STATE_OFF:   # the build's stubs (FRAME_STEP of its patch file)
     use_area(0); fs = _FsCtx()
     FRAME_STEP[BUILD_ID](fs); RENDER_SCALE = fs.render_scale; OOT_PATCHES = fs.oot_patches; LIMIT_STATE = fs.limit_only
+    LIMIT_GATE = fs.limit_gate
     USE_FS_STATE = fs.used_state or RENDER_SCALE or LIMIT_STATE   # a patches.py FRAME_STEP may still never read the page: no FPS_STATE_OFF for it
     # step_* rows: reserving the page (FS_CLOCK, from nso_match.py reads_state) and naming it to the host (USE_FS_STATE, from what the stubs did) agree
     assert not hasattr(FRAME_STEP[BUILD_ID], 'reads_state') or FRAME_STEP[BUILD_ID].reads_state == bool(USE_FS_STATE), 'frame step reads_state'
@@ -2978,6 +2981,7 @@ with open(P('fixups.tsv'), 'w', encoding='utf-8', newline='\n') as f:
     if FS_STATE_OFF and USE_FS_STATE:
         key = 'FPS_LIMIT_STATE_OFF' if LIMIT_STATE else 'FPS_STATE_OFF'
         f.write(f'# {key}\t{FS_STATE_OFF:#x}\n')
+    if LIMIT_GATE: f.write(f'# FPS_LIMIT_GATE_OFF\t{LIMIT_GATE[0]:#x}\n# FPS_LIMIT_GATE_HOLD\t{LIMIT_GATE[1]:#x}\n')   # hle_fpslock.c gate_apply
     if OOT_PATCHES: f.write('# OOT_PATCHES\t1\n')
     if UE_SELF[0]: f.write(f'# UE_MALLOC_SELF\t{UE_SELF[0]:#x}\n# UE_MALLOC_SELF_PTR\t{UE_SELF[1]:#x}\n')   # what the cut constructor would have published (ue_malloc.self_stores)
     if UE_TLS: f.write(f'# UE_TLS_ALLOC\t{UE_TLS[0]:#x}\n# UE_TLS_FREE\t{UE_TLS[1]:#x}\n')   # the thread-local allocator pair over the cut object (ue_malloc.tls_pair)

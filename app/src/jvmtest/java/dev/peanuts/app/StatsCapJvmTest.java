@@ -64,6 +64,24 @@ public final class StatsCapJvmTest {
         check(!FrameRateCaps.savedIn(xml, "fps_cap@0100F7E00C70E000", 0), "another value is not the pick");
         check(!FrameRateCaps.savedIn(xml, "fps_cap@01006F8002326000", 0), "another game's key is not the pick");
         check(!FrameRateCaps.savedIn(null, "fps_cap@010065301A2E0000", 0), "a file not read holds nothing");
+        // fps_high_restart (column 57): a rate above 60 only at the start, and a start at 60 as a game with no frame rate rows
+        Profile live = line("0100000000000005", "live 120", "60", "", "120", "60,120", ""), fixed = line("0100000000000005", "restart 120", "60", "", "120", "60,120", "");
+        fixed.highRestart = true;
+        String[] cols = new String[58];
+        java.util.Arrays.fill(cols, "");
+        cols[0] = "0100000000000005"; cols[1] = "restart 120"; cols[2] = "0"; cols[3] = "x"; cols[4] = "v0"; cols[57] = "1";
+        check(Profile.parse(String.join("\t", cols)).get(0).highRestart && !live.highRestart, "fps_high_restart is column 57, off without it");
+        check(!live.fpsRestart(0, 120) && !live.fpsRestart(120, 0), "without the key 60 and 120 change live");
+        check(fixed.fpsRestart(0, 120) && fixed.fpsRestart(120, 0) && !fixed.fpsRestart(0, 0) && !fixed.fpsRestart(120, 120), "with it both ways wait for a restart");
+        Profile thirty = line("0100000000000005", "restart 120", "60", "", "120", "30,60,120", "");
+        thirty.highRestart = true;
+        check(!thirty.fpsRestart(0, 30) && !thirty.fpsRestart(30, 0) && thirty.fpsRestart(30, 120) && thirty.fpsModeTarget(30) == 30, "30 and 60 still change live, by the engine's target");
+        check(thirty.highRestartEnv(30, 120).toString().equals("[DM_FPS_TARGET=30, DM_FPS_LIMIT=0, DM_PRESENT_INTERVAL=game, DM_PRESENT_HZ=60, DM_VSYNC_HZ=60]"), "the 30 start");
+        check(fixed.fpsRestart(0, 90) && fixed.fpsRestart(FrameRateCaps.GAME_OWNED, 0), "a 90 Hz display's 90 and Game owned too");
+        check(fixed.highRestartEnv(0, 120).toString().equals("[DM_FPS_TARGET=60, DM_FPS_LIMIT=0, DM_PRESENT_INTERVAL=game, DM_PRESENT_HZ=60, DM_VSYNC_HZ=60]"), "the 60 start");
+        check(fixed.highRestartEnv(120, 120).toString().equals("[DM_FPS_TARGET=0, DM_FPS_LIMIT=120, DM_PRESENT_INTERVAL=display, DM_PRESENT_HZ=120, DM_VSYNC_HZ=120]"), "the 120 start");
+        check(fixed.highRestartEnv(FrameRateCaps.onScreen(120, 60), 60).equals(fixed.highRestartEnv(0, 120)), "a stored 120 on a 60 Hz display is the 60 start");
+        check(fixed.highRestartEnv(FrameRateCaps.onScreen(120, 90), 90).get(1).equals("DM_FPS_LIMIT=90"), "a stored 120 on a 90 Hz display runs at 90");
         System.out.println("ok");
     }
 }

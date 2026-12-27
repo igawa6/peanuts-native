@@ -688,6 +688,13 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Found on:** [Hyrule Warriors: Definitive Edition](../../games/0100AE00096EA000/README.md), update 1.0.1, on an AYN Thor with Turnip 27.0.0-R2.
 - **Check:** No profile opts in yet. The Android `main` rewrite outputs for Hyrule Warriors: Age of Calamity 1.3.0 (with a frame step) and Super Mario Bros. Wonder 1.2.1 (without one) match `dev` at `9fd22cd8` byte for byte, except for `build_src.sha256`. The earlier rewriter was kept in `packer/rewriter_equiv/patch_nso.py.f9d6c1b9b897` so existing packs stayed current, until the Unity 2018 ThreadedStreamBuffer rule went on for every Unity 2018 module and changed the output there (the copy went then).
 
+### A cap above 60 that only some scenes can take
+
+- **Symptom:** a game whose stubs step its main scenes by measured time (`limit_only`) still counts frames elsewhere: at a cap above 60 its menus and result screens run fast.
+- **Cause:** the selected cap applies everywhere. The stubs see one value, so they cannot leave the frame-counted scenes at 60 without game code that knows the scene.
+- **Fix:** a profile's `FRAME_STEP` callback can set `ctx.limit_gate = (offset, fps)`: a byte of `main` (its offset) that is not 0 while a scene that takes the higher cap runs. The rewriter writes it to the fixups table (`FPS_LIMIT_GATE_OFF`, `FPS_LIMIT_GATE_HOLD`). While the byte is 0, `hle_fpslock.c` (`gate_apply`) holds a selected cap above `fps` at `fps`, both for the limiter and for the value the stubs read (`FPS_LIMIT_STATE_OFF`); `gate_track` rewrites that value when the byte changes and logs `frame limit <n> fps open` or `held at the gate's rate outside its scenes`. Caps at or under `fps` and games without a gate are unchanged. The gate needs `limit_only` (the stubs must read the held value).
+- **Check:** `engine/host/tests/t_fpslock.c` `limit_gate_check` (held while the byte is 0, open while it is 1, held again, a cap at the hold rate untouched). No profile opts in yet.
+
 ### Per-submission costs on the replay thread in a game that submits many times a frame (Android)
 
 - **Symptom:** (Android) Rhythm Heaven Groove's RPG mode, which hands over about 24 to 46 small submissions a frame, runs below 60 fps with the replay thread busy; a `simpleperf` profile of the replay thread puts about 14 % in `vka_fence_post` (most of it the futex call of a condition-variable wake) and about 5 % in `vka_up_throttle` (the driver's timeline query).

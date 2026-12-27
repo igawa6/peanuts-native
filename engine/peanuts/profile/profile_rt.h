@@ -106,6 +106,7 @@ typedef struct {
     uint32_t ikb_appear_delay;   // game.tsv ikb_appear_delay (hle_swkbd.c h_ikb_Appear)
     uint32_t ikb_word_guard;   // game.tsv ikb_word_guard (hle_swkbd.c h_ikb_UnsetWords)
     uint32_t audio_clock_own;   // game.tsv audio_clock own (peanuts.c peanuts_tick: the audio follower counts no frames)
+    uint32_t audio_follow_off;   // game.tsv audio_follow off (peanuts.c pn_as_game_off: the sound keeps its own speed)
     uint32_t depth_mode;   // game.tsv depth_mode: 0 not set, 1 gl (near = -w), 2 zero (near = 0) (vka_pso.c pcl_open, the first launch's shader parts)
     uint32_t mem_fileback;   // game.tsv mem_fileback on (vka_mem.c fb_kinds)
     uint32_t pool_giveback_async;   // game.tsv pool_giveback async (vka_mem.c giveback_async)
@@ -113,6 +114,8 @@ typedef struct {
     uint64_t centroid_input[16];   // game.tsv centroid_input: pixel shader key, input location, two words a row (vka_shader.c centroid_input)
     uint32_t nd16_pass_end;   // game.tsv d16_pass_end rows (vka_draw.c d16_pass_end)
     uint64_t d16_pass_end[8];   // game.tsv d16_pass_end: pixel shader keys (vka_draw.c d16_pass_end)
+    uint32_t movie_video_outputs;   // game.tsv movie_video_outputs, 0 = the host's count (hle_movie.c)
+    uint32_t movie_eos_last;   // game.tsv movie_eos_time last (hle_movie.c md_eos_pts)
 // END GENERATED: struct-fields
 } dm_game_profile_t;
 

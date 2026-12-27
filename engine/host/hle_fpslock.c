@@ -587,14 +587,35 @@ int dm_thermal_capped(void);
 #ifndef DM_TEST_THERMAL
 __attribute__((weak)) int dm_thermal_capped(void) { return 0; }   // nvn_present.c; host unit tests have no graphics layer (t_fpslock has its own)
 #endif
+// A profile's limit gate (its fixups' FPS_LIMIT_GATE_OFF and FPS_LIMIT_GATE_HOLD, loader.c): a limit above HOLD applies only while the guest byte at main + OFF
+// is not 0 (a rhythm game: a song is playing); otherwise the limit is HOLD. No gate (every other game): the limit as selected
+__attribute__((weak)) const volatile uint8_t *dm_fps_limit_gate; __attribute__((weak)) int dm_fps_limit_gate_hold;
+static int gate_apply(int l) {
+    if (!dm_fps_limit_gate || dm_fps_limit_gate_hold <= 0 || l <= dm_fps_limit_gate_hold) return l;
+    return *dm_fps_limit_gate ? l : dm_fps_limit_gate_hold;
+}
+// 1 while the gate holds a higher selected limit at its rate (the in-game panel says so instead of a rate the game cannot take)
+int dm_fps_limit_gated(void) { int l = atomic_load(&g_fps_limit); if (l < 0) l = fps_limit_start(); return gate_apply(l) != l; }
+// Every frame, with the selected limit (before the thermal hold): when the gate opens or closes, the stubs' word (dm_fps_limit_state) follows, since
+// dm_fps_step_fold writes it only at the start and on a limit change (a limit set at the start, in a menu, would otherwise stay 60 for the session)
+static void gate_track(int sel) {
+    if (!dm_fps_limit_gate || dm_fps_limit_gate_hold <= 0 || sel <= dm_fps_limit_gate_hold) return;
+    int h = !*dm_fps_limit_gate;
+    static _Atomic int was = -1;
+    if (atomic_exchange(&was, h) == h) return;
+    LOG("main: frame limit %d fps %s (the profile's limit gate)", sel, h ? "held at the gate's rate outside its scenes" : "open");
+    if (dm_fps_limit_state) __atomic_store_n(dm_fps_limit_state, (uint32_t)(h ? dm_fps_limit_gate_hold : sel), __ATOMIC_RELAXED);
+}
 static int limit_raw(void) {
     int l = atomic_load(&g_fps_limit); if (l < 0) l = fps_limit_start();
+    gate_track(l);
     static _Atomic int held; int hot = dm_thermal_capped(), h = hot && l > 30;
     if (atomic_exchange(&held, h) != h) {
         if (h) LOG("main: frame limit %d fps held at 30 while the device is hot (thermal cap; DM_THERMAL_CAP=0 turns it off)", l);
         else if (!hot) LOG("main: frame limit %d fps again (thermal cap over)", l);
     }
     if (h) l = 30;
+    l = gate_apply(l);
     return fpslocker_effective(l > 0 ? l : 0);
 }
 // A game with a frame step (the rewriter's stubs, a state page: loader.c) steps its game time by the vsyncs the host hands it each frame (nvn_present.c fstep_tick). The limiter
@@ -614,6 +635,7 @@ void dm_fps_step_fold(void) {
     if (dm_fps_limit_state) {
         int limit = atomic_load(&g_fps_limit);
         if (limit < 0) limit = fps_limit_start();
+        limit = gate_apply(limit);   // the patch's stubs see the gated limit (outside the gate's scenes: the original code)
         __atomic_store_n(dm_fps_limit_state, (uint32_t)limit, __ATOMIC_RELAXED);
     }
     if (!dm_fps_state) return;

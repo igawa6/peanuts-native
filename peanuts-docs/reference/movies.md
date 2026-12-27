@@ -132,6 +132,15 @@ The SDK's movie library (`movie::Decoder`, `movie::Extractor`), which the host t
 - **Check:** `t_movie_avc` (`engine/host/tests`) runs the drain through `md_pump` with synthetic pictures, with all output slots free and with two, and checks the SPS reader (POC types, scaling lists, chroma formats, truncated input). The game's `smoke.tsv` lets its intro finish without a skip press. On the Mac from a fresh save, the host before this fix never closed the intro's decoder in 180 s; the drain alone (with the old reorder depth of 4) and the drain with POC type 2's depth of 0 both had all 1,141 pictures out and the decoder closed, and the latter's screenshot shows Golden Playhouse.
 - **Open:** CRI hands the decoder zero timestamps, so the reorder queue, sorted by time, cannot reorder a CRI stream that has B-frames; none has been found yet. Catherine's later story movies and its movies on the iPhone have not been checked one by one.
 
+### An end-of-stream output timed before the pictures
+
+- **Symptom:** a movie plays to its last pictures and the game stays there; the decoder is never stopped. `DM_MOVIE_TRACE=1`: the output with flags 0x4 has time 0.
+- **Cause:** the player keeps its outputs in a list sorted by time (`main+0x6fbdd4`) and drops them from the front as they are shown. It sends the end-of-stream packet with time 0, the host gave the output that ends the stream that time, and it went ahead of the pictures still to be shown: never filled, never dropped, and everything behind it waited.
+- **Fix:** the profile key `movie_eos_time last` (`hle_movie.c` `md_eos_pts`): that output's time is never before the last picture's. Off by default: which time the console gives it is not known, and the other players were checked with the packet's.
+- **Check:** `t_movie_avc` `drain` with `eos_last` (needs VideoToolbox, not run for this change). On the phone, the logo: 136 pictures, then Stop and the opening movie.
+- **Open:** checked with one game on one phone (Galaxy S20 FE, Turnip T30). If the console is found to give that output the last picture's time, `last` should be the default and the key goes. To recheck, take the key out of the profile: the logo plays and the game stays on it while the key is needed.
+- **Found on:** Project DIVA Mega Mix (`01001CC00FA1A000`, 1.0.6, SDK 8.3.2).
+
 ## Output slots
 
 ### Output slot counts per decoder kind
@@ -165,6 +174,14 @@ A decoder hands out as many outputs as it has slots, and while every slot is tak
 - **Cause:** this player also holds every output it is offered (16 of 16 video, 59 of 64 audio), so how far its extractor can get ahead of the picture on screen is the video slots plus the 4 queued packets. With 8 video slots that was 0.4 s, and the audio behind the next video packet, whose clock the player follows, ran dry: 86 pictures in 25 s. With 16 or 32 slots all 1,960 play at 30 fps.
 - **Fix:** a video decoder now has 16 (`MD_NOUT_VIDEO`); a slot is allocated when first used, so the 8 more cost 24 MB of NV12 at 1080p only in a player that holds them all.
 - **Found on:** [Animal Crossing: New Horizons](../../games/01006F8002326000/README.md) (the in-flight movie `Movie/OpeningMovie.webm`, VP9 1080p and Vorbis through `movie::Extractor`).
+
+### A player that waits for its list of pictures to get short
+
+- **Symptom:** a movie freezes about half a second in (a logo that fades in from black stays black) while its sound may play on, and the game keeps presenting frames. With `DM_MOVIE_TRACE=1` the last `GetOutputBuffer` of the stream comes early, with every output slot taken and none asked for again.
+- **Cause:** the game's own player (`main+0x6f8f00`..`0x6fc300`) copies pictures into 8 buffers and keeps the copied and the waiting ones in one list; once a frame it wakes the thread that copies only with 7 or fewer in it (`main+0x6fb564`). The host's decoder offered 16 outputs, so the list never got that short: 17 pictures, then nothing.
+- **Fix:** the profile key `movie_video_outputs` (`hle_movie.c`, the constructor): the decoder offers that many. With the picture on screen in the list too, at most 6 let this player go on; 4 leave it more pictures in hand (the longest wait between two in its 60 fps opening: 118 ms with 6, 93 ms with 4). Not set, a decoder keeps 16 ([Video output slots: how far the extractor gets ahead](#video-output-slots-how-far-the-extractor-gets-ahead)).
+- **Open:** the console's count for a stream is its NVDEC component's and is not known, so this is a key and not a new default. Checked with two movies of one game on one phone (Galaxy S20 FE, Turnip T30). A second game that needs fewer outputs is a reason to look for the console's count again; with that count in the host the key goes. To recheck, take the key out of the profile: the Sega logo stays black while the key is needed.
+- **Found on:** Project DIVA Mega Mix (`01001CC00FA1A000`, 1.0.6, SDK 8.3.2: the Sega logo, 1920x1080, and the opening movie, 1280x720 at 60 fps, both H.264 High with AAC).
 
 ### AAC decoders offer at most 32 outputs
 

@@ -57,6 +57,8 @@ int main(void) {
     printf("push_desc_qcom_old_off=%d\n", (int)DM_GAME_PUSH_DESC_QCOM_OLD_OFF);
     printf("avc_low_latency=%d\n", (int)DM_GAME_AVC_LOW_LATENCY);
     printf("movie_nv12_colorspace=%d\n", (int)DM_GAME_MOVIE_NV12_COLORSPACE);
+    printf("movie_video_outputs=%d\n", (int)DM_GAME_MOVIE_VIDEO_OUTPUTS);
+    printf("movie_eos_last=%d\n", (int)DM_GAME_MOVIE_EOS_LAST);
     printf("sb_gw=%d\n", (int)DM_GAME_SB_GW);
     printf("image_raw32=%d\n", (int)DM_GAME_IMAGE_RAW32);
     printf("tbuf_copy_off=%d\n", (int)DM_GAME_TBUF_COPY_OFF);
@@ -66,6 +68,7 @@ int main(void) {
     printf("ikb_appear_delay=%d\n", (int)DM_GAME_IKB_APPEAR_DELAY);
     printf("ikb_word_guard=%d\n", (int)DM_GAME_IKB_WORD_GUARD);
     printf("audio_clock_own=%d\n", (int)DM_GAME_AUDIO_CLOCK_OWN);
+    printf("audio_follow_off=%d\n", (int)DM_GAME_AUDIO_FOLLOW_OFF);
     printf("depth_mode=%d\n", (int)DM_GAME_DEPTH_MODE);
     printf("mem_fileback=%d\n", (int)DM_GAME_MEM_FILEBACK);
     printf("pool_giveback_async=%d\n", (int)DM_GAME_POOL_GIVEBACK_ASYNC);
