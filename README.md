@@ -103,12 +103,13 @@ After an app update, rebuilding every game is strongly recommended: hold the cov
 - **Mods & Cheats**: hold the cover, then **Mods & Cheats**. Add cheats or mods from a file, zip or folder; each one
   has its own switch, also in the in-game panel's **Mods** tab. A mod that changes the game's code gets its own build,
   and **Play** waits for it, so a modded save never opens without its mod.
-- **Saves**: back up, restore, import and **Delete save data** on the game's **Saves** tab.
+- **Saves**: back up, restore, import and **Delete save data** on the game's **Saves** tab. Only the saves sit in a save folder: the app's lock files
+  are in a hidden `.peanuts` folder beside them, and the working copy a game makes while it runs (`.work`) is removed once it has stopped.
 - **Saves folder**: Settings › Library › Add folder › **Saves** puts every game's save in one folder you pick, each in a
   folder named after its title ID (`0100…`), so a sync app such as Syncthing can reach them. Your saves are copied there first
   (nothing is deleted), and a game with a different save in each place asks which one to keep. **Turn off** copies them back
   the same way. A game with its own save folder (its **Folders**) keeps that one. Needs All files access. Beside each save the app
-  keeps working files that a sync app should leave out: `*.lock`, `*.work`, `*.new`, `*.re`, `*.restore`, `*.restore-set`, `*.old`,
+  keeps working files that a sync app should leave out: the hidden `.peanuts` folder (its locks and trash), `*.work`, `*.new`, `*.re`, `*.restore`, `*.restore-set`, `*.old`,
   `*.pend1`, `*.pend2` and `.*.copying` (in Syncthing, the folder's Ignore Patterns).
 
 A game can also be built on a computer and copied to the device. On Windows and Linux,
