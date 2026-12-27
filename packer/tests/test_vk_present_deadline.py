@@ -83,6 +83,7 @@ _Atomic uint64_t dm_present_ns;   // hle_thread.c: DM_HITCH_DUMP's clock
 static uint64_t test_now, queue_delay, wait_delay, deadline;
 static int submit_error, hung, submitted, presented, unlocked;
 int nxhost_fps_limit_get(void);
+static int host_cap_fps(void) { return nxhost_fps_limit_get(); }   // vka_present.c: the frame limit, or a cap an engine limiter holds (vka_pace.h vka_pace_host_cap, t_android_pace.c)
 static uint64_t now_ns(void) { return test_now; }
 static int vka_hung(void) { return hung; }
 #define VKA_ENV(k, fallback) (fallback)
