@@ -168,8 +168,8 @@ final class InGamePeanuts {
                 if (limited()) {
                     int saved = fps == 60 ? 0 : fps, hz = Prefs.displayMaxHz(a);   // a limited game's 60 is saved as 0 (FrameRateCaps.normalize)
                     if (keep) Prefs.fpsCap(a, id, saved);
-                    Native.fpsLimitSet(FrameRateCaps.limitRate(saved, hz));
                     Profile p = Profile.of(id);
+                    if (p == null || !p.highRestart) Native.fpsLimitSet(FrameRateCaps.limitRate(saved, hz));   // fps_high_restart: no host limit up to 60 (GameActivity.holdNow)
                     if (p != null && p.usesFpsModeTarget()) Native.fpsCapSet(p.fpsModeTarget(FrameRateCaps.onScreen(saved, hz)));
                 } else {
                     if (keep) Prefs.fpsCap(a, id, fps);

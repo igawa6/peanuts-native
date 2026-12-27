@@ -368,7 +368,8 @@ def reloc_program_check(ops, blocks):
 def frame_step_program(ops, blocks=None):
     """A FRAME_STEP function (ctx) from a main's step_* rows (read_patch_table): each row one call of the ctx a patches.py frame step gets (patch_nso.py "Frame step in
     whole vsyncs"): site → ctx.site, label → the patch area's position (ctx.here()), word → ctx.emit, adrp → ctx.emit(ADRP to the state page or a module offset),
-    b / bl → ctx.emit(B / BL to a module offset or a label), put → ctx.put (b:<label> items a branch from that word to the label), render_scale → ctx.render_scale = 1.
+    b / bl → ctx.emit(B / BL to a module offset or a label), put → ctx.put (b:<label> items a branch from that word to the label), render_scale → ctx.render_scale = 1,
+    limit_only → ctx.limit_only = 1 (the state word is the selected frame limit), limit_gate → ctx.limit_gate (a limit above fps only while a byte of main is not 0).
     Moved code (nso_asm.py relocate): reloc_block → its words relocated from where they were written to the patch area here; reloc_alias → an address of that code
     that is a label instead (code of the frame step itself); reloc_site → ctx.site, a stub that runs the site's new word when the frame step is on (state +0, the
     target fps, not 0) and its original word when it is off, both relocated, x16, x17 and the flags kept, then ctx.put of a branch to the stub. Every row's size is
@@ -403,6 +404,8 @@ def frame_step_program(ops, blocks=None):
             elif k in ('b', 'bl'): ctx.emit(B(ctx.here(), at[op[1]] if isinstance(op[1], str) else op[1]) | (0x80000000 if k == 'bl' else 0))
             elif k == 'put': ctx.put(op[1], [B(op[1] + 4 * i, at[x]) if isinstance(x, str) else x for i, x in enumerate(op[2])], op[3])
             elif k == 'render_scale': ctx.render_scale = 1
+            elif k == 'limit_only': ctx.limit_only = 1
+            elif k == 'limit_gate': ctx.limit_gate = op[1:]
             elif k == 'reloc_block':
                 ws = next(wi); start = next(si)
                 assert ctx.here() == start, f'frame step block: at {ctx.here():#x}, not {start:#x}'
@@ -427,7 +430,7 @@ def frame_step_program(ops, blocks=None):
     # whether the stubs read the frame step state page (an adrp of it, a render-scale stub, a step_reloc_site's on/off test): only then does the rewriter reserve
     # the page and name it to the host (patch_nso.py "Frame step in whole vsyncs"); rows that never read it are stubs without a frame clock, written through the
     # same byte-checked sites and patch area (a build-gated code fix that does not fit at its site)
-    frame_step.reads_state = any(op[0] in ('render_scale', 'reloc_site') or (op[0] == 'adrp' and op[2] is None) for op in ops)
+    frame_step.reads_state = any(op[0] in ('render_scale', 'reloc_site', 'limit_only') or (op[0] == 'adrp' and op[2] is None) for op in ops)
     return frame_step
 
 
@@ -490,7 +493,7 @@ def read_patch_table(path, builds=None, modules=None):
             fmt = True; continue
         want = {'cut': 5, 'obs': 5, 'capability': 2, 'variant_cut': 6, 'match': (2, 4), 'match_function': 2, 'match_cut': 4, 'variant_rows': 5, 'variant_pin': 3,
                 'step_site': 3, 'step_label': 2, 'step_word': 3, 'step_adrp': 4, 'step_b': 3, 'step_put': 4, 'step_render_scale': 1,
-                'step_bl': 3, 'step_reloc_block': 4, 'step_reloc_alias': 3, 'step_reloc_site': 5, 'rule': (2, 3)}
+                'step_bl': 3, 'step_reloc_block': 4, 'step_reloc_alias': 3, 'step_reloc_site': 5, 'step_limit_only': 1, 'step_limit_gate': 3, 'rule': (2, 3)}
         if k == 'binding':
             if not c: bad(n, 'binding without fields')
             e = {}
@@ -596,6 +599,14 @@ def read_patch_table(path, builds=None, modules=None):
             elif k == 'step_render_scale':
                 if st['scale']: bad(n, 'step_render_scale repeated')
                 st['scale'] = True; st['ops'].append(('render_scale',))
+            elif k == 'step_limit_only':
+                once(n, ('step_limit_only', b)); st['ops'].append(('limit_only',))
+            elif k == 'step_limit_gate':
+                once(n, ('step_limit_gate', b))
+                if not re.fullmatch(r'[1-9][0-9]{1,2}', c[2]): bad(n, f'rate {c[2]!r}: frames a second, 10 to 999')
+                if not any(op[0] == 'limit_only' for op in st['ops']): bad(n, 'step_limit_gate without a step_limit_only row above it')
+                if not re.fullmatch(r'0x[1-9a-f][0-9a-f]*', c[1]): bad(n, f'offset {c[1]!r}: 0x and lower-case hex digits')
+                st['ops'].append(('limit_gate', int(c[1], 16), int(c[2])))
             elif k == 'step_reloc_block':
                 rel, digest = c[1], c[2]
                 if not re.fullmatch(r'[0-9A-Za-z_][0-9A-Za-z_.-]*(?:/[0-9A-Za-z_][0-9A-Za-z_.-]*)*', rel) or '..' in rel.split('/'):

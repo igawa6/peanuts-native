@@ -66,6 +66,7 @@
 
 typedef struct {
     pthread_mutex_t mu;                          // guards the queues and slots below
+    int64_t last_pts; int eos_last;              // last_pts: the highest time of an H.264 picture given out since Start / Flush; eos_last: the profile's movie_eos_time last (md_eos_pts)
     int type, fmt, mode, nout;                   // nout: output slots, MD_NOUT_VIDEO for video, MD_NOUT_AAC for AAC, MD_NOUT for Vorbis (see the constructor)
     int out_align;                               // SDK 3's GetOutputBufferSize puts an alignment in its second output where later SDKs put the mode; 0 = the mode (h_movie_Decoder3)
     void **evc;                                  // the client's DecoderEvents: {input, output, format, error} EventType*, read at signal time as the SDK does (md_event)
@@ -520,6 +521,10 @@ static void md_pump_async(mdec_t *d) {   // decode what is queued on the decoder
     if (!d->pk_on) { md_pump(d); return; }
     pthread_mutex_lock(&d->pkm); d->pk_go = 1; pthread_cond_signal(&d->pkc); pthread_mutex_unlock(&d->pkm);
 }
+// The time of the output that ends an H.264 stream: the end-of-stream packet's. With the profile's movie_eos_time last it is never before the last picture's: a player that keeps its
+// outputs sorted by time and sends that packet with time 0 (Project DIVA Mega Mix, main+0x6fbdd4) puts the output ahead of the pictures it still has to show and never gets past it
+static int64_t md_eos_pts(const mdec_t *d, int64_t pts) { return d->eos_last && pts < d->last_pts ? d->last_pts : pts; }
+static void md_seen_pts(mdec_t *d) { if (d->jpts_out > d->last_pts) d->last_pts = d->jpts_out; }
 // while packets are queued and an output slot is free, decode the head packet, until the queue is empty or every slot is taken; signal the input / output events by the result
 static void md_pump(mdec_t *d) {
     dm_host_lock(&d->dmu);
@@ -531,7 +536,8 @@ static void md_pump(mdec_t *d) {
             d->out[s].used = 1; pthread_mutex_unlock(&d->mu);
             d->jslot = s; d->jflush = 1; md_job(d, MDJ_TAKE); int got = d->jgot;
             dm_host_mutex_lock(&d->mu);
-            d->out[s].pic = got; d->out[s].pts = got ? d->jpts_out : d->drain_pts; d->out[s].flags = got ? 0 : 4; d->outq[d->noutq++] = s;
+            if (got) md_seen_pts(d);
+            d->out[s].pic = got; d->out[s].pts = got ? d->jpts_out : md_eos_pts(d, d->drain_pts); d->out[s].flags = got ? 0 : 4; d->outq[d->noutq++] = s;
             if (!got) d->avc_drain = 0;
             pthread_mutex_unlock(&d->mu);
             md_pump_ev(d, 1); // nxnative 75c1a8cf (video decoder on its own thread)
@@ -549,7 +555,7 @@ static void md_pump(mdec_t *d) {
             d->out[s].used = 1; pthread_mutex_unlock(&d->mu);
             d->jslot = s; d->jflush = 0; md_job(d, MDJ_TAKE); int got = d->jgot;
             dm_host_mutex_lock(&d->mu);
-            if (got) { d->out[s].pic = 1; d->out[s].pts = d->jpts_out; d->out[s].flags = 0; d->outq[d->noutq++] = s; d->avc_ahead++; }
+            if (got) { md_seen_pts(d); d->out[s].pic = 1; d->out[s].pts = d->jpts_out; d->out[s].flags = 0; d->outq[d->noutq++] = s; d->avc_ahead++; }
             else d->out[s].used = 0;
             pthread_mutex_unlock(&d->mu);
             if (got) { md_pump_ev(d, 1); continue; }
@@ -575,7 +581,8 @@ static void md_pump(mdec_t *d) {
         dm_host_mutex_lock(&d->mu);
         d->infree[d->ninfree++] = pk.in;
         int ready = got || eos;   // an end-of-stream packet without a picture still yields an output to carry the flag back
-        if (ready) { d->out[slot].pic = got; d->out[slot].pts = got && avc ? d->jpts_out : pk.pts; d->out[slot].flags = more ? pk.flags & ~4u : pk.flags; d->outq[d->noutq++] = slot; }
+        if (got && avc) md_seen_pts(d);
+        if (ready) { d->out[slot].pic = got; d->out[slot].pts = got && avc ? d->jpts_out : avc && eos ? md_eos_pts(d, pk.pts) : pk.pts; d->out[slot].flags = more ? pk.flags & ~4u : pk.flags; d->outq[d->noutq++] = slot; }
         else d->out[slot].used = 0;
         if (more) { d->avc_drain = 1; d->drain_pts = pk.pts; }
         int ineos = d->in_eos;
@@ -613,7 +620,11 @@ HLE_FORCE("_ZN5movie7DecoderC1ENS_11DecoderTypeENS_19DecoderOutputFormatENS_11De
     // offered (16 of 16 video, 59 of 64 audio), so how far its extractor gets ahead of the picture on screen is the video slots plus the 4 queued packets. With 8 that was 0.4 s, and the
     // audio behind the next video packet, whose clock the player follows, ran dry: 86 pictures in 25 s, a black screen with a loading icon. With 16 (or 32) all 1,960 play at 30 fps.
     // A video slot is allocated when first used, so the 8 more cost a greedy player 24 MB of NV12 at 1080p (64 MB as RGBA)
-    d->nout = !audio ? MD_NOUT_VIDEO : type == MD_TYPE_AAC ? MD_NOUT_AAC : MD_NOUT;
+    // Fewer for a player that waits for its own list of outputs to get short (the profile's movie_video_outputs): Project DIVA Mega Mix's wakes the thread that copies pictures out only
+    // with 7 or fewer in it, shown and waiting together (main+0x6fb564), so with 16 waiting its movies froze after 17 pictures
+    d->nout = !audio ? (DM_GAME_MOVIE_VIDEO_OUTPUTS ? DM_GAME_MOVIE_VIDEO_OUTPUTS : MD_NOUT_VIDEO) : type == MD_TYPE_AAC ? MD_NOUT_AAC : MD_NOUT;
+    d->eos_last = DM_GAME_MOVIE_EOS_LAST;
+    if (!audio && (DM_GAME_MOVIE_VIDEO_OUTPUTS || d->eos_last)) LOG("[movie] video decoder: %d outputs, end-of-stream time %s (the profile's)", d->nout, d->eos_last ? "not before the last picture's" : "the packet's");
     for (int i = 0; i < MD_NIN; i++) { d->in[i] = malloc(MD_INCAP); d->infree[i] = i; }
     d->ninfree = MD_NIN;
     /*75c1a8cf*/ pthread_mutex_init(&d->pkm, NULL); pthread_cond_init(&d->pkc, NULL);
@@ -722,7 +733,7 @@ static void md_reset(mdec_t *d, int close) {
     // control thread flushes to loop an activity preview, and sends them after the flush (SendInputBufferForDecode claims them back). Those are withheld for a while (h_movie_AcqIn)
     uint64_t now = now_ns();
     for (int i = 0; i < MD_NIN; i++) { d->infree[i] = i; d->instale[i] = d->inown[i] ? now : 0; d->inown[i] = 0; }
-    d->ninfree = MD_NIN; d->noutq = 0; d->npend = 0; d->avc_drain = 0; d->in_eos = 0; d->hold_n = 0; d->vb_prev = 0;
+    d->ninfree = MD_NIN; d->noutq = 0; d->npend = 0; d->last_pts = 0; d->avc_drain = 0; d->in_eos = 0; d->hold_n = 0; d->vb_prev = 0;
     // a flush keeps each slot's last picture: the same game reads an output it acquired before the flush right after it (a black frame in the loop otherwise)
     for (int i = 0; i < MD_NOUT; i++) { d->out[i].used = 0; d->out[i].cli = 0; d->out[i].rnd = 0; if (close) d->out[i].pic = 0; }
     pthread_mutex_unlock(&d->mu);

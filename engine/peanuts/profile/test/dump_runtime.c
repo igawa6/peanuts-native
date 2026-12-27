@@ -61,6 +61,8 @@ int main(int argc, char **argv) {
     printf("push_desc_qcom_old_off=%d\n", (int)p->push_desc_qcom_old_off);
     printf("avc_low_latency=%d\n", (int)p->avc_low_latency);
     printf("movie_nv12_colorspace=%d\n", (int)p->movie_nv12_colorspace);
+    printf("movie_video_outputs=%d\n", (int)p->movie_video_outputs);
+    printf("movie_eos_last=%d\n", (int)p->movie_eos_last);
     printf("sb_gw=%d\n", (int)p->sb_gw);
     printf("image_raw32=%d\n", (int)p->image_raw32);
     printf("tbuf_copy_off=%d\n", (int)p->tbuf_copy_off);
@@ -70,6 +72,7 @@ int main(int argc, char **argv) {
     printf("ikb_appear_delay=%d\n", (int)p->ikb_appear_delay);
     printf("ikb_word_guard=%d\n", (int)p->ikb_word_guard);
     printf("audio_clock_own=%d\n", (int)p->audio_clock_own);
+    printf("audio_follow_off=%d\n", (int)p->audio_follow_off);
     printf("depth_mode=%d\n", (int)p->depth_mode);
     printf("mem_fileback=%d\n", (int)p->mem_fileback);
     printf("pool_giveback_async=%d\n", (int)p->pool_giveback_async);

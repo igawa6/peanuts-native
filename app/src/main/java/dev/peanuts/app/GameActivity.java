@@ -704,8 +704,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     void holdNow(int pick) {
         Integer v = heldNow(pick);
         if (v == null) return;
-        Native.fpsLimitSet(limitRate(v));   // at most the display's highest rate
         Profile p = Profile.of(titleId());
+        if (p == null || !p.highRestart) Native.fpsLimitSet(limitRate(v));   // at most the display's highest rate; fps_high_restart: a start up to 60 has no host limit, the engine's target below holds the rate
         if (p != null && p.usesFpsModeTarget()) Native.fpsCapSet(p.fpsModeTarget(onScreen(v)));   // the native engine mode with the live cap
     }
     private String settingsEnv(String id, Pack pack, List<String> env) {   // pass the pack build for FPSLocker selection
@@ -729,6 +729,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (env.contains("DM_VK_TU_FLUSHALL=1")) env.add("TU_DEBUG=flushall");
         // DM_VK_IR3_NOPREAMBLE=1 (a game option) is IR3_SHADER_DEBUG=nopreamble for the same reason: Turnip's shader compiler reads it once, at its first device
         if (env.contains("DM_VK_IR3_NOPREAMBLE=1")) env.add("IR3_SHADER_DEBUG=nopreamble");
+        // DM_VK_TU_NO_LRZ_FC=1 (a game option) is TU_DEBUG=nolrzfc the same way: Turnip keeps its low-resolution depth but clears it without the fast clear. With both options
+        // on, one line holds both flags (the last TU_DEBUG line is the one Turnip gets)
+        if (env.contains("DM_VK_TU_NO_LRZ_FC=1")) env.add(env.contains("DM_VK_TU_FLUSHALL=1") ? "TU_DEBUG=flushall,nolrzfc" : "TU_DEBUG=nolrzfc");
         // DM_VK_BAR_SPLIT=1 (a game option; an option can only say 1) is DM_VK_BAR_KEEP=0: the replay ends the draw pass at every game barrier. A DM_VK_BAR_KEEP
         // line of env.txt or the game's settings comes later and wins
         if (env.contains("DM_VK_BAR_SPLIT=1")) env.add("DM_VK_BAR_KEEP=0");
@@ -771,6 +774,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             env.add("DM_PRESENT_INTERVAL=game"); env.add("DM_PRESENT_HZ=60"); env.add("DM_VSYNC_HZ=60"); env.add("DM_FPS_DECOUPLE=0");
         } else if (prof != null && !prof.fpsPlan120.isEmpty()) {
             env.addAll(prof.fpsModeEnv(fpsModeAtStart));
+        } else if (prof != null && prof.highRestart) {
+            env.addAll(prof.highRestartEnv(fpsModeAtStart, capDisplayHz(Prefs.paceMax(id))));
         } else if (Prefs.paced(id)) {   // speed follows the measured rate: presents on the host's own tick at the display's refresh rate, no interval locking, and a frame limit (Prefs.PACE_CAPS)
             int pace = Prefs.paceCap(this, id);
             env.add("DM_PRESENT_INTERVAL=display"); env.add("DM_PRESENT_HZ=" + displayHz()); env.add("DM_FPS_TARGET=0"); env.add("DM_FPS_LIMIT=" + limitRate(pace));

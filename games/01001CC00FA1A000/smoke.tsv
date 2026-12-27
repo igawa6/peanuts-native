@@ -1,0 +1,7 @@
+# Android: fresh save through the warnings and logos, the opening movie (A skips it), the autosave notice, the two new-feature pages and Main Menu > Rhythm Game > Arcade Mode into the first-run tutorial song (Levan Polkka); every screen on the way takes A (Samsung Galaxy S20 FE, Turnip T30, 2026-12-16: frame 5,908-5,945 at 110 s in 3 runs, the same pictures at 60 and 105 s)
+android_save	new
+android_keys	16:A,20:A,24:A,28:A,32:A,36:A,40:A,44:A,48:A,52:A,56:A,60:A,64:A,68:A,72:A,76:A
+android_secs	120
+android_reach	5000@110
+android_window	95	15
+android_shots	60,105
