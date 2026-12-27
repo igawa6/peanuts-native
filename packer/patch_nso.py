@@ -569,18 +569,23 @@ def site_br(ins, base, count):
         emit(B(here(), base + 4 * i))
     return start
 
-def site_br_tab(ins, targets):
+def site_br_tab(ins, targets, preserve_nzcv=False):
     """Offset-table br x18 (ldrsw x18,[xB,x18,lsl #2]; add x18,x18,xB): target = table base + signed entry; the table is constant, so all targets are read at rewrite time.
-    x16 = guest x18, compared with each target in turn (adrp + add put the target address in x17); on a match restore x16 / x17 and jump to the original target; no match → brk (the original bounds check already stops out-of-range indices)"""
+    x16 = guest x18, compared with each target in turn (adrp + add put the target address in x17); on a match restore x16 / x17 (and NZCV when preserve_nzcv is set) and jump to the original target; no match → brk (the original bounds check already stops out-of-range indices)"""
     start = here()
     emit(STUR(16, 31, -16)); emit(STUR(17, 31, -24))   # as in site_br: save x16 / x17 to the red zone before borrowing
+    if preserve_nzcv:
+        emit(0xd53b4200 | 17); emit(STUR(17, 31, -32))   # mrs x17, nzcv; save flags before CMPR clobbers them
     emit_tp(16); emit_slot_addr(16, 17, 'K18'); emit(LDRX(16, 16))
     uniq = sorted(set(targets))
+    pad_bytes = 20 if preserve_nzcv else 12
     pads = here() + 4 * (4 * len(uniq) + 1)
     for k, t in enumerate(uniq):
-        emit(ADRP(17, here(), t)); emit(ADDI(17, 17, t & 0xFFF)); emit(CMPR(16, 17)); emit(BEQ(here(), pads + 12 * k))
+        emit(ADRP(17, here(), t)); emit(ADDI(17, 17, t & 0xFFF)); emit(CMPR(16, 17)); emit(BEQ(here(), pads + pad_bytes * k))
     emit(BRK(0x18))
     for t in uniq:
+        if preserve_nzcv:
+            emit(LDUR(17, 31, -32)); emit(0xd51b4200 | 17)   # restore NZCV before restoring x17
         emit(LDUR(16, 31, -16)); emit(LDUR(17, 31, -24)); emit(B(here(), t))
     return start
 
@@ -1872,6 +1877,134 @@ def masked_table(insl, j, fa, fb):
     if not all(fa <= t < fb and t in at for t in tgt): return None
     print(f'jump table {insl[j].address:x}: {n} entries from a masked index (masked_table)')
     return tgt
+def jump_masked_eq_group(insl, j, *, protected=None):
+    """Recover sibling offset tables with a shared equality exit and one later base initializer per loop.
+    The W-register mask zero-extends the index, and equality removes the highest index from the load.
+    If requested, return the allowed incoming edges separately for validation after all tables are known.
+    """
+    dispatch = ('mvn', 'and', 'cmp', 'b.eq', 'ldrsw', 'add', 'mov', 'br')
+
+    def contiguous(start, end):
+        return 0 <= start < end <= len(insl) and all(
+            insl[k].address == insl[start].address + 4 * (k - start) for k in range(start + 1, end))
+
+    def branch_to(p):
+        if p.mnemonic.startswith(('b.', 'bc.')) or p.mnemonic in ('b', 'bl', 'cbz', 'cbnz', 'tbz', 'tbnz'):
+            operand = p.operands[-1]
+            if operand.type == ARM64_OP_IMM: return operand.imm
+        return None
+
+    def shape(k):
+        return tuple(p.mnemonic for p in insl[k - 7:k + 1]) == dispatch
+
+    if j < 7 or not shape(j) or insl[j].op_str != 'x18': return None
+    exit_at = branch_to(insl[j - 4])
+    addresses = {p.address: k for k, p in enumerate(insl)}
+    if exit_at not in addresses: return None
+
+    incoming = {}
+    siblings = []
+    for k, p in enumerate(insl):
+        dest = branch_to(p)
+        if dest is not None:
+            incoming.setdefault(dest, set()).add(p.address)
+        if k >= 7 and p.mnemonic == 'br' and p.op_str == 'x18':
+            # Keep malformed siblings with the same guard destination in the candidate group.
+            same_exit = insl[k - 4].mnemonic == 'b.eq' and branch_to(insl[k - 4]) == exit_at
+            same_load = shape(k) and insl[k - 3].op_str == insl[j - 3].op_str
+            if same_exit or same_load: siblings.append(k)
+    if len(siblings) < 2 or siblings[0] != j: return None
+
+    def reg_norm(name):
+        name = {'fp': 'x29', 'lr': 'x30'}.get(name, name)
+        return 'x' + name[1:] if len(name) > 1 and name[0] == 'w' and name[1:].isdigit() else name
+
+    def returns_from(target):
+        # A table can also select a shared return block outside the loops.
+        start = addresses[target]
+        for k in range(start, len(insl)):
+            p = insl[k]
+            if p.address != target + 4 * (k - start): return False
+            if p.mnemonic == 'ret' and p.op_str.strip().lower() in ('', 'x30', 'lr'): return True
+            if any(p.group(g) for g in (CS_GRP_JUMP, CS_GRP_CALL, CS_GRP_RET, CS_GRP_INT, CS_GRP_IRET)):
+                return False
+        return False
+
+    ro, size = MOD.segments[1]
+    result, edges, bases, return_targets = {}, {}, {}, set()
+    group_count = None
+    for k in siblings:
+        if not shape(k) or not contiguous(k - 13, k + 4): return None
+        entry, header, select, enter, pick = insl[k - 12:k - 7]
+        head, mask_ins, check, guard, load, add, restore, br = insl[k - 7:k + 1]
+        step, reset, loop = insl[k + 1:k + 4]
+        match = re.fullmatch(r'(x\d+), \[(x\d+), (x\d+), lsl #2\]', load.op_str)
+        if not match: return None
+        idx, base, subscript = match.groups()
+        if idx != subscript or len({idx, base, 'x18'}) != 3: return None
+        widx, wbase = 'w' + idx[1:], 'w' + base[1:]
+        mask = re.fullmatch(rf'{widx}, {widx}, #(0x[0-9a-f]+|[0-9]+)', mask_ins.op_str)
+        if not mask or head.op_str != f'{widx}, {widx}': return None
+        count = int(mask[1], 0)
+        if not count or count & (count + 1) or check.op_str != f'{widx}, #{mask[1]}': return None
+        if group_count is None: group_count = count
+        if count != group_count: return None
+        if branch_to(guard) != exit_at or add.op_str != f'x18, {idx}, {base}': return None
+        if not re.fullmatch(rf'{widx}, w\d+', restore.op_str): return None
+
+        if entry.mnemonic != 'mov' or not re.fullmatch(rf'{widx}, w\d+', entry.op_str): return None
+        if insl[k - 13].mnemonic not in ('b', 'br', 'ret'): return None
+        if (header.mnemonic, select.mnemonic, enter.mnemonic, pick.mnemonic) != ('cmp', 'csel', 'b', 'mov'):
+            return None
+        if branch_to(enter) != head.address or pick.op_str != f'{widx}, {select.op_str.split(", ")[0]}':
+            return None
+        if (step.mnemonic, reset.mnemonic, loop.mnemonic) != ('add', 'mov', 'b'): return None
+        if reset.op_str != restore.op_str or branch_to(loop) != header.address: return None
+        if any(reg_norm(p.reg_name(r)) == base for p in (select, step) for r in p.regs_access()[1]):
+            return None
+
+        predecessors = incoming.get(header.address, set()) - {loop.address}
+        if len(predecessors) != 1: return None
+        end = addresses[predecessors.pop()]
+        if end <= k + 5 or not contiguous(end - 2, end + 1): return None
+        page, low, back = insl[end - 2:end + 1]
+        if (page.mnemonic, low.mnemonic, back.mnemonic) != ('adrp', 'add', 'b'): return None
+        offset = re.fullmatch(rf'{base}, {base}, #(0x[0-9a-f]+|[0-9]+)', low.op_str)
+        if not page.op_str.startswith(base + ', ') or not offset: return None
+        tb = page.operands[1].imm + int(offset[1], 0)
+        if tb % 4 or not ro <= tb or tb + 4 * count > min(ro + size, len(IMG)): return None
+        targets = [tb + delta for (delta,) in struct.iter_unpack('<i', memoryview(IMG)[tb:tb + 4 * count])]
+
+        # Find the initializer's entry block. Landing anywhere before ADRP still runs both writers.
+        start = end - 2
+        while start > k + 4 and insl[start - 1].address + 4 == insl[start].address:
+            p = insl[start - 1]
+            if any(p.group(g) for g in (CS_GRP_JUMP, CS_GRP_CALL, CS_GRP_RET, CS_GRP_INT, CS_GRP_IRET)):
+                break
+            start -= 1
+        local = {entry.address, pick.address, head.address, step.address, insl[start].address}
+        if head.address not in targets or exit_at not in targets: return None
+        if any(t not in addresses for t in targets): return None
+        escapes = set(targets) - local - {exit_at}
+        if any(not returns_from(t) for t in escapes): return None
+        return_targets.update(escapes)
+
+        allowed = {header.address: {back.address, loop.address}, head.address: {enter.address}}
+        for p in (*insl[k - 12:k + 4], low, back):
+            direct = allowed.get(p.address, set())
+            if not incoming.get(p.address, set()) <= direct or p.address in edges: return None
+            edges[p.address] = (direct, br.address if p.address in local else None)
+        result[br.address] = targets
+        bases[br.address] = tb
+
+    if any(not return_targets.issubset(targets) for targets in result.values()): return None
+    if exit_at in edges or any(t in edges and edges[t][1] != br for br, targets in result.items() for t in targets):
+        return None
+    if protected is not None: protected.update(edges)
+    print('masked equality jump tables: ' + ', '.join(f'{at:x}={tb:x}' for at, tb in bases.items()))
+    return result
+
+
 def jump_masked_pred(insl, j):
     """The offset-table form whose bounds check is on a masked copy of the index made in the block itself, while the index register was masked in the one block that branches here
     (FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition 1.0.0 main+0x2d103cc: and x6,x17,#0x7ff; ubfx w18,w17,#0xb,#2; cbz w18,#0x2d103b8 at main+0x2d1024c, then at main+0x2d103b8
@@ -2145,11 +2278,15 @@ def analyse_fn(fa, fb):
     insl = disasm_fn(fa, fb)
     ws = find_windows(insl)
     done, tails, rets = set(), [], []
+    masked_eq_group, masked_eq_edges = {}, {}
     scheduled_dispatches = {}  # PEANUTS(upstream-candidate): return dispatch windows to the parent
     for wseg in ws:
         done |= {x.address for x in wseg}
     for j, ins in enumerate(insl):
         if ins.mnemonic == 'br' and ins.op_str == 'x18':
+            if ins.address in masked_eq_group:
+                tabjumps[ins.address] = masked_eq_group[ins.address]
+                continue
             base = width = None
             # 16 instructions back, as for the offset-table form: Hades main+0x1135d0 has six vector moves between the add and the br, which put its adr x18 nine back
             ctx = insl[max(0, j - 16):j]
@@ -2184,6 +2321,11 @@ def analyse_fn(fa, fb):
                         tgt, scheduled_dispatches[ins.address] = scheduled
                 if not tgt: tgt = jump_guarded_paths(insl, j)   # PEANUTS(upstream-candidate): the same bounds check on each path into the load, the index copied before them all
                 if not tgt: tgt = masked_table(insl, j, 0, len(IMG))   # DRAGON BALL FighterZ 1.33 main+0x252b78: the bound on a masked copy, the index masked again from the source
+                if not tgt:
+                    group = jump_masked_eq_group(insl, j, protected=masked_eq_edges)
+                    if group and ins.address in group:
+                        masked_eq_group.update(group)
+                        tgt = group[ins.address]
                 assert tgt, f'jump table {ins.address:x}'
                 tabjumps[ins.address] = tgt; continue
             jumps[ins.address] = (base, width)
@@ -2205,12 +2347,14 @@ def analyse_fn(fa, fb):
         if x.mnemonic in ('b', 'bl', 'cbz', 'cbnz', 'tbz', 'tbnz') or x.mnemonic.startswith('b.'):
             assert x.operands[-1].imm not in rmid, f'branch into retry block {x.address:x}'
     jl, tl = list(dict.items(jumps))[own_j:], list(dict.items(tabjumps))[own_t:]   # this function's tables, in the order found (dict.items: not a read Tracked notes)
-    return [[x.address for x in w] for w in ws], rets, rmid, tails, jl, tl, getattr(jumps, 'read', False) or getattr(tabjumps, 'read', False), scheduled_dispatches  # PEANUTS(upstream-candidate)
+    return [[x.address for x in w] for w in ws], rets, rmid, tails, jl, tl, getattr(jumps, 'read', False) or getattr(tabjumps, 'read', False), scheduled_dispatches, masked_eq_edges  # PEANUTS(upstream-candidate)
 progress('functions')   # PEANUTS(upstream-candidate): analyse_fn in workers, what crosses functions here (above)
 scheduled_dispatches = {}  # PEANUTS(upstream-candidate): merge worker results before global validation
+masked_eq_edges = {}
 for (fa, fb), r in zip(funcs, in_parallel(analyse_fn, funcs, 'functions')):
     if r[6]: r = analyse_fn(fa, fb)   # it read the jump tables: again with every earlier function's (jumps, tabjumps are this process's now)
-    wl, rets, rmid, tails, jl, tl, _, scheduled = r  # PEANUTS(upstream-candidate)
+    wl, rets, rmid, tails, jl, tl, _, scheduled, eq_edges = r  # PEANUTS(upstream-candidate)
+    masked_eq_edges.update(eq_edges)
     scheduled_dispatches.update(scheduled)  # PEANUTS(upstream-candidate)
     ws = [[dis(struct.unpack_from('<I', IMG, a)[0], a) for a in w] for w in wl]
     for wseg in ws:
@@ -2235,7 +2379,12 @@ if far_into:   # functions analysed in pieces (pieces above): their far b / bl, 
 for end, head in scheduled_dispatches.items():
     assert not any(head < t <= end for targets in tabjumps.values() for t in targets), f'jump table enters scheduled dispatch {end:x}'
     assert not any(base <= end and base + 4 * width > head + 4 for base, width in jumps.values()), f'jump table enters scheduled dispatch {end:x}'
-if scheduled_dispatches:
+if masked_eq_edges:
+    for at, targets in tabjumps.items():
+        assert all(t not in masked_eq_edges or masked_eq_edges[t][1] == at for t in targets), f'jump table {at:x} enters a masked equality loop'
+    for at, (base, width) in jumps.items():
+        assert not any(base <= t < base + 4 * width for t in masked_eq_edges), f'jump table {at:x} enters a masked equality loop'
+if scheduled_dispatches or masked_eq_edges:
     protected = {at for end, head in scheduled_dispatches.items() for at in range(head + 4, end + 4, 4)}
     # A direct branch or call in another function can also bypass the guard.
     for start, end in CODE_RANGES:
@@ -2247,6 +2396,8 @@ if scheduled_dispatches:
             else: continue
             target = at + 4 * ((disp ^ sign) - sign)
             assert target not in protected, f'branch {at:x} enters scheduled dispatch at {target:x}'
+            assert target not in masked_eq_edges or at in masked_eq_edges[target][0], f'branch {at:x} enters masked equality loop at {target:x}'
+if scheduled_dispatches:
     print('scheduled offset jump tables: ' + ', '.join(f'{at:x}' for at in scheduled_dispatches))
 
 def put_branch(at, to): struct.pack_into('<I', IMG, at, B(at, to))
@@ -2264,7 +2415,7 @@ for n_site, a in enumerate(sorted(kinds)):
     if k == 'x18':
         m = ins.mnemonic
         if m == 'br' and a in tailcalls: st = site_br_call(ins); stat('br_call')
-        elif m == 'br': st = site_br_tab(ins, tabjumps[a]) if a in tabjumps else site_br(ins, *jumps[a]); stat('br')
+        elif m == 'br': st = site_br_tab(ins, tabjumps[a], preserve_nzcv=(a in masked_eq_edges)) if a in tabjumps else site_br(ins, *jumps[a]); stat('br')
         elif m in ('cbz', 'cbnz', 'tbz', 'tbnz'): st = site_cond(ins); stat('cond')
         elif m in ('adr', 'adrp'): st = site_pcrel(ins); stat('pcrel')
         elif m == 'blr': st = site_blr(ins); stat('blr')

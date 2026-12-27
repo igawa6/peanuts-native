@@ -415,6 +415,14 @@ To enroll a cut for any game's own module:
 - **Found on:** DARK SOULS: REMASTERED 1.0.3 (`main` `df3766a2bb651a3e822828abf10b6f7b`: `KEY_PAGE_OFF` `0x55ec000`, `FPS_STATE_OFF` `0x55f0000`, bumped `PATCH_OFF` `0x5600000`).
 - **Check:** `packer/tests/test_framestep_state_page.py` rewrites a synthetic NSO whose `KEY_PAGE_OFF` lands at `0xc000`, verifying `PATCH_OFF` stays `0x10000` without `FRAME_STEP` and advances to `0x20000` (`FPS_STATE_OFF` `0x10000`) with `FRAME_STEP`.
 
+### Grouped masked-equality jump tables with forward base initializers
+
+- **Symptom:** `patch_nso.py` stops with `AssertionError: jump table <addr>` on the first sibling of a seven-way switch loop, while existing `jump_offsets()` silently mis-parses the remaining six siblings using the preceding sibling's table base and eight entries instead of seven.
+- **Cause:** each loop dispatches via `mvn wI, wI; and wI, wI, #7; cmp wI, #7; b.eq exit; ldrsw xI, [xB, xI, lsl #2]; add x18, xI, xB; mov wI, wS; br x18` whose `adrp xB; add xB, xB, #lo; b header` initializer sits after the `br x18` in address order. The first sibling has no preceding `adrp`, and each subsequent sibling finds the previous sibling's forward initializer instead of its own.
+- **Fix:** add a function-local grouped fallback (`jump_masked_eq_group`) invoked only after `masked_table` fails, resolving each sibling's forward initializer by its branch destination into the loop header, verifying base preservation (including `fp`/`lr` aliases), guard/entry integrity, rodata bounds, and target validity across the whole group, and preserving NZCV across `site_br_tab` (`preserve_nzcv=True`) for those sites only. Existing recognizers and previously successful modules remain byte-for-byte unchanged (`packer/rewriter_equiv/patch_nso.py.1521c8b2659c`).
+- **Found on:** Sayonara Wild Hearts 1.3.3 (`010010A00A95E000`, `main` `623fbc879bf27443be6570312d1218ae`, dispatches `0x3c60b0..0x3c62f0`).
+- **Check:** `packer/tests/test_jump_copies.py` (`MaskedEqualityGroup`) covers grouped recovery, legacy misreads, unchanged legacy matches, negative sibling/alias/bounds checks, and `site_br_tab(..., preserve_nzcv=True)`; `packer/tests/test_rewriter_equiv.py` and `tests/test_rewrite_forks.py` verify byte-for-byte equivalence against `patch_nso.py.1521c8b2659c`.
+
 ## Rewriter performance
 
 ### Parallel scans preserve rewrite output

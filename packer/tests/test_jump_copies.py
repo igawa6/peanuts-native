@@ -8,7 +8,9 @@ import struct
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 # instruction groups for scheduled dispatch checks.
 from capstone import (Cs, CS_ARCH_ARM64, CS_MODE_ARM, CS_GRP_CALL, CS_GRP_INT, CS_GRP_IRET, CS_GRP_JUMP, CS_GRP_RET)
@@ -16,7 +18,7 @@ from capstone.arm64 import ARM64_OP_IMM
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
-from nso_asm import ADRP, ADDI, ADDR, B, BEQ, BLR, BR, NOP
+from nso_asm import ADRP, ADDI, ADDR, B, BEQ, BLR, BR, BRK, CMPR, LDRX, LDUR, NOP, STUR
 
 # patch_nso.py is a command-line program whose top level loads and rewrites an image.
 # Compile its actual recognition functions without executing that driver.
@@ -25,7 +27,7 @@ IMG = bytearray(0x5000); tabjumps = {}; jumps = {}   # the globals the recognize
 # load the scheduled resolver and its instruction groups.
 scope = {'re': re, 'struct': struct, 'ARM64_OP_IMM': ARM64_OP_IMM, 'IMG': IMG, 'tabjumps': tabjumps, 'jumps': jumps,
          **{name: value for name, value in globals().items() if name.startswith('CS_GRP_')}}
-exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('num', 'copied_base', 'table_base', 'table_cands', 'forward_table_base', 'check_before_copy', 'jump_offsets', 'jump_adr_offsets', 'jump_zero_extended', 'jump_masked_pred', 'jump_masked_not', 'jump_scheduled_offsets', 'jump_guarded_paths')], type_ignores=[]), str(TOOLS / 'patch_nso.py'), 'exec'), scope)   # jump_guarded_paths
+exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('num', 'copied_base', 'table_base', 'table_cands', 'forward_table_base', 'check_before_copy', 'jump_offsets', 'jump_adr_offsets', 'jump_zero_extended', 'jump_masked_pred', 'jump_masked_not', 'jump_scheduled_offsets', 'jump_guarded_paths', 'jump_masked_eq_group', 'site_br_tab', 'analyse_fn')], type_ignores=[]), str(TOOLS / 'patch_nso.py'), 'exec'), scope)   # jump_guarded_paths
 
 
 def mov(dst, src, wide=True): return (0xaa0003e0 if wide else 0x2a0003e0) | src << 16 | dst
@@ -172,6 +174,187 @@ class ForwardBase(unittest.TestCase):
             self.assertIsNone(self.run_site(self.words()))
         struct.pack_into('<i', IMG, self.TABLE, self.TARGETS[0] - self.TABLE)
         self.assertIsNone(self.run_site(self.words(w8=ADRP(17, 32, 0x5000))))
+
+
+class MaskedEqualityGroup(unittest.TestCase):
+    # Seven independent loop bodies, with their 8th words deliberately readable as code targets.
+    BASES = (0x4070, 0x40e0, 0x4038, 0x40a8, 0x4000, 0x40c4, 0x4054)
+
+    def setUp(self):
+        self.md = Cs(CS_ARCH_ARM64, CS_MODE_ARM)
+        self.md.detail = True
+        self.image = bytearray(len(IMG))
+        self.mod = SimpleNamespace(segments=((0, 0x4000), (0x4000, 0x1000)))
+        globals_patch = patch.dict(scope, IMG=self.image, MOD=self.mod)
+        globals_patch.start()
+        self.addCleanup(globals_patch.stop)
+
+    def fixture(self, n=7):
+        words = [NOP, NOP, NOP]
+        equality_exit = 12 + n * 96 + 32
+        shared_return = equality_exit + 4
+        dispatches, inits, targets = [], [], {}
+        for i, table in enumerate(self.BASES[:n]):
+            entry = 4 * len(words)
+            header, head, dispatch = entry + 4, entry + 20, entry + 48
+            step = dispatch + 4
+            init = entry + (96 if i == n - 1 else 64)
+            page = init + 20
+            dispatches.append(dispatch)
+            inits.append(page)
+            words += [
+                mov(13, 10, False), 0x6b0c02bf, 0x1a89c1d1, B(head - 8, head),
+                mov(13, 17, False), 0x2a2d03ed, 0x120009ad, 0x71001dbf,
+                BEQ(head + 12, equality_exit), 0xb8ad7a0d, ADDR(18, 13, 16), mov(13, 9, False), BR(18),
+                0x0b0f02b5, mov(13, 9, False), B(step + 8, header),
+            ]
+            if i == n - 1:
+                words += [NOP] * 7 + [B(init - 4, equality_exit)]
+            words += [NOP] * 5 + [ADRP(16, page, table), ADDI(16, 16, table & 0xfff), B(page + 8, header)]
+            targets[dispatch] = [head, head - 4, equality_exit, entry, step, init, shared_return]
+            struct.pack_into('<7i', self.image, table, *(t - table for t in targets[dispatch]))
+        # Populate only unused 8th words. For adjacent tables the next table's first word
+        # also decodes as a plausible in-function address relative to the preceding base.
+        for table in self.BASES[:n]:
+            if table + 28 not in self.BASES[:n]:
+                struct.pack_into('<i', self.image, table + 28, shared_return - table)
+        words[2] = B(8, inits[0] - 20)
+        words += [RET, RET, NOP, NOP, RET]
+        return words, dispatches, inits, targets
+
+    def decode(self, words):
+        return list(self.md.disasm(struct.pack(f'<{len(words)}I', *words), 0))
+
+    def analyse(self, ins, group):
+        skipped = ('jump_adr_offsets', 'tail_call', 'jump_bytes_far', 'jump_masked_pred', 'jump_masked_not',
+                   'jump_zero_extended', 'jump_scheduled_offsets', 'jump_guarded_paths', 'masked_table')
+        with patch.dict(scope, {name: lambda *args: None for name in skipped},
+                        os=os, MAIN_PID=os.getpid(), scheduled_bounds={}, func_of=lambda at: (0, 4 * len(ins)),
+                        disasm_fn=lambda *args: ins, find_windows=lambda _: [], jumps={}, tabjumps={},
+                        jump_masked_eq_group=group):
+            return dict(scope['analyse_fn'](0, 4 * len(ins))[5])
+
+    def test_group_replaces_all_legacy_misreads(self):
+        words, sites, inits, expected = self.fixture()
+        ins = self.decode(words)
+        self.assertEqual([(page - br) // 4 for page, br in zip(inits, sites)], [9] * 6 + [17])
+        self.assertIsNone(scope['jump_offsets'](ins, sites[0] // 4))
+        for previous, site in zip(sites, sites[1:]):
+            with self.subTest(site=site):
+                legacy = scope['jump_offsets'](ins, site // 4)
+                self.assertEqual(legacy[:7], expected[previous])
+                self.assertEqual(len(legacy), 8)
+                self.assertIn(legacy[-1], range(0, 4 * len(words), 4))
+        with self.assertRaisesRegex(AssertionError, f'jump table {sites[0]:x}'):
+            self.analyse(ins, lambda *args, **kwargs: None)
+        self.assertEqual(scope['jump_masked_eq_group'](ins, sites[0] // 4), expected)
+        self.assertEqual(self.analyse(ins, scope['jump_masked_eq_group']), expected)
+
+    def test_legacy_success_does_not_invoke_the_fallback(self):
+        words, sites, _, _ = self.fixture(1)
+        table = self.BASES[0]
+        words[:2] = [ADRP(16, 0, table), ADDI(16, 16, table & 0xfff)]
+        ins = self.decode(words)
+        legacy = scope['jump_offsets'](ins, sites[0] // 4)
+        self.assertEqual(len(legacy), 8)
+
+        def unexpected(*args, **kwargs):
+            self.fail('a legacy success must not invoke grouped recovery')
+
+        self.assertEqual(self.analyse(ins, unexpected), {sites[0]: legacy})
+
+    def test_rejects_the_whole_group_when_one_sibling_is_invalid(self):
+        _, sites, inits, _ = self.fixture()
+        site, page = sites[-1], inits[-1]
+        header = site - 44
+        changes = {
+            'wrong initializer destination': (page + 8, B(page + 8, header - 4)),
+            'base clobber': (site + 4, ADDI(16, 16, 1) & 0x7fffffff),
+            'call on loop path': (site + 4, BLR(0)),
+            'mismatched mask': (site - 20, 0x71000dbf),
+            'guard bypass': (8, B(8, site - 12)),
+            'initializer bypass': (8, B(8, page + 4)),
+        }
+        for case, (at, word) in changes.items():
+            with self.subTest(case=case):
+                words, *_ = self.fixture()
+                words[at // 4] = word
+                self.assertIsNone(scope['jump_masked_eq_group'](self.decode(words), sites[0] // 4))
+        words, *_ = self.fixture()
+        at = 4 * len(words)
+        table = self.BASES[-1]
+        words += [ADRP(16, at, table), ADDI(16, 16, table & 0xfff), B(at + 8, header)]
+        self.assertIsNone(scope['jump_masked_eq_group'](self.decode(words), sites[0] // 4))
+
+    def test_rejects_x29_and_x30_base_clobbers(self):
+        # Capstone prints x29/x30 in op_str but reports fp/lr in reg_name().
+        for base_reg in (29, 30):
+            with self.subTest(base_reg=f'x{base_reg}'):
+                words, sites, inits, expected = self.fixture()
+                for site, page in zip(sites, inits):
+                    # Replace table base register x16 with x29 or x30 in ldrsw, add, adrp, add.
+                    load_i = (site - 12) // 4
+                    add_i = (site - 8) // 4
+                    page_i = page // 4
+                    low_i = (page + 4) // 4
+                    table = self.BASES[sites.index(site)]
+                    words[load_i] = 0xb8a07800 | (13 << 16) | (base_reg << 5) | 13
+                    words[add_i] = ADDR(18, 13, base_reg)
+                    words[page_i] = ADRP(base_reg, page, table)
+                    words[low_i] = ADDI(base_reg, base_reg, table & 0xfff)
+                self.assertEqual(scope['jump_masked_eq_group'](self.decode(words), sites[0] // 4), expected)
+                # Clobber base_reg on the final sibling's step instruction (64-bit add x29/x30, x29/x30, x15).
+                step_i = (sites[-1] + 4) // 4
+                words[step_i] = ADDR(base_reg, base_reg, 15)
+                self.assertIsNone(scope['jump_masked_eq_group'](self.decode(words), sites[0] // 4))
+
+    def test_site_br_tab_preserves_nzcv_only_when_requested(self):
+        targets = [0x100, 0x104]
+        for preserve in (False, True):
+            with self.subTest(preserve_nzcv=preserve):
+                emitted = []
+                base = 0x2000
+                env = {
+                    'here': lambda: base + 4 * len(emitted),
+                    'emit': emitted.append,
+                    'emit_tp': lambda reg: emitted.append(NOP),
+                    'emit_slot_addr': lambda r1, r2, slot: emitted.append(NOP),
+                    'ADRP': ADRP, 'ADDI': ADDI, 'B': B, 'BEQ': BEQ, 'BRK': BRK,
+                    'CMPR': CMPR, 'LDRX': LDRX, 'LDUR': LDUR, 'STUR': STUR,
+                }
+                with patch.dict(scope, env):
+                    start = scope['site_br_tab'](None, targets, preserve_nzcv=preserve)
+                self.assertEqual(start, base)
+                ins = list(self.md.disasm(struct.pack(f'<{len(emitted)}I', *emitted), base))
+                text = [f'{p.mnemonic} {p.op_str}'.strip() for p in ins]
+                if preserve:
+                    self.assertIn('mrs x17, nzcv', text)
+                    self.assertEqual(text.count('msr nzcv, x17'), len(targets))
+                    self.assertEqual(text.index('mrs x17, nzcv'), 2)
+                    self.assertEqual(text[3], 'stur x17, [sp, #-0x20]')
+                    # Every cmp/b.eq jumps to a landing pad that restores NZCV before restoring x16/x17 and branching.
+                    for p in ins:
+                        if p.mnemonic == 'b.eq':
+                            pad_idx = (p.operands[0].imm - base) // 4
+                            self.assertEqual(text[pad_idx:pad_idx + 4], [
+                                'ldur x17, [sp, #-0x20]', 'msr nzcv, x17',
+                                'ldur x16, [sp, #-0x10]', 'ldur x17, [sp, #-0x18]',
+                            ])
+                else:
+                    self.assertNotIn('mrs x17, nzcv', text)
+                    self.assertNotIn('msr nzcv, x17', text)
+
+    def test_rejects_truncated_rodata_and_invalid_targets(self):
+        words, sites, _, _ = self.fixture()
+        ins = self.decode(words)
+        table = max(self.BASES)
+        self.mod.segments = ((0, 0x4000), (0x4000, table - 0x4000 + 24))
+        self.assertIsNone(scope['jump_masked_eq_group'](ins, sites[0] // 4))
+        self.mod.segments = ((0, 0x4000), (0x4000, 0x1000))
+        for target in (sites[0] - 28, sites[-1] - 12, sites[-1] + 1):
+            with self.subTest(target=target):
+                struct.pack_into('<i', self.image, self.BASES[-1] + 4, target - self.BASES[-1])
+                self.assertIsNone(scope['jump_masked_eq_group'](ins, sites[0] // 4))
 
 
 class IndexCopiedBeforeCheck(unittest.TestCase):
