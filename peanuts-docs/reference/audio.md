@@ -277,6 +277,14 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 
 `DM_AUDIO=1 DM_AUDIO_MUTE=1` takes the real Core Audio path with the output silenced, and `DM_OE_SCRIPT="bg=1@60,bg=0@66"` runs the same sequence as the iOS lifecycle callbacks (focus, audio take-over, guest clock freeze, graphics suspend). Send `dmhost` `SIGSTOP` / `SIGCONT` between the two to imitate iOS suspending the process. The silent sink that stands in while in the background does not make up the time the process was suspended (it used to pull seconds' worth at once and log hundreds of underruns).
 
+### Silent after a long sleep: the shared endpoint froze (Android)
+
+- **Symptom:** the game runs on after hours of sleep but stays silent until it is restarted or headphones are plugged in. The log repeats `[RED] audio #0: the device has not called back for 2204 ms while playing (stream lost/error)` and `AudioUnit restarted` every few seconds for each output.
+- **Cause:** audioserver plays every shared AAudio stream of the app through one MMAP endpoint, which lives until the last stream on it is closed. After the sleep that endpoint accepts opens and starts but moves no frame: `dumpsys media.aaudio` shows the same `framesTransferred` in every sample. A suspend only stopped the streams, and the watchdog reopened each output on its own schedule, so with two outputs one stream was always open and every retry got the frozen endpoint back. Headphones change the device, which makes a new endpoint.
+- **Fix:** a suspend closes the streams of all outputs, stopped ones included, and the resume opens new ones (`aa_drop`, `hle_audio.c`). When an output is silent again after a restart, the watchdog closes every output's stream before it opens one (`aa_drop_all`), for an endpoint that freezes during play.
+- **Found on:** [FINAL FANTASY RESONANCE](../../games/0100606026F12000/README.md) on an AYN Odin 3 (Android 15), two outputs.
+- **Check:** `t_audio_frozen` plays two outputs through a stand-in endpoint that freezes: without the fix they stay silent. On the Odin 3, unplugged, 0.2.3 was silent after sleeps of 31 h and 4 h 46 min; 0.2.3 with the fix played after 13 h 46 min (system driver) and 3 h 14 min (Turnip v27.0.0-R4-patched), with no `[RED] audio` line. The freeze during play was only seen in the test.
+
 ### Several outputs at once (`audio #N`)
 
 - **Symptom:** combined numbers mislead: one fully fed output plus one fed by nobody look like "every other callback underruns, 2.0 blocks queued".
