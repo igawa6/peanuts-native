@@ -1,0 +1,8 @@
+# Phone-only boot smoke route (CONTRIBUTING.md, "The smoke route"): fresh save through startup, intro FMV, and into the frontend menus.
+# Based on AYN Thor (Adreno 740, Turnip Mr Purple T30) log: frame 908 at 16.54 s, frame 1394 at 25.12 s, frame 1933 at 34.26 s.
+# Interactive DM_REC gameplay inputs are not recorded yet.
+android_save	new
+android_secs	60
+android_reach	1800@45
+android_window	20	20
+android_shots	35,55
