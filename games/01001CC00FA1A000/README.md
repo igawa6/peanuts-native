@@ -1,5 +1,6 @@
 # Hatsune Miku: Project DIVA Mega Mix (`01001CC00FA1A000`)
 
+<!-- games table row: sdk=8.3.2 | engine=Sega's own -->
 <!-- PEANUTS: a Peanuts Native profile and note (Banana Native has none for this title). -->
 
 Update 1.0.6 (v393216). SDK 8.3.2, Sega's own engine with NVN graphics, 64-bit. Modules `main`, `subsdk0` (GLSLC), `subsdk1` (movie), `subsdk2` (NVN) and `sdk`.
@@ -100,6 +101,16 @@ The panel's 120 Hz mode (the phone's own setting) costs frames in a heavy song: 
 - At 120 Hz the frames are uneven on this phone: Two-Sided Lovers still runs at 60 fps, but only 52-57 % of its frames stay up for two refreshes, the others for one or three, and the player saw hitches. Android shows some finished frames one refresh late. At 60 Hz nearly all frames stay up for one refresh, so set the phone's motion smoothness to Standard. On the Motorola Signature 99.7 % of 23,678 frames stayed up for two refreshes at 120 Hz (T31), so this is not every phone.
 - Sound: 1 to 6 underruns a run, all in the first 2,000 device callbacks (about 4 s after the sound starts, long before a song); none in a song.
 
+### 120 fps
+
+Opt-in: Frame rate cap 120, from the next start (`fps_high_restart`). Songs run up to 120 fps; menus and results stay at 60, where the game counts frames (`step_limit_gate`, a byte of `main` that is 1 during a song).
+
+- **How:** the game corrects its step by its measured frame rate, but never steps by less than a whole 60 fps frame. 15 sites in `main` (`patches.tsv`, this build only) step by the measured time while the limit is above 60. At 60 and below each runs the original instruction.
+- **At 60 nothing changes:** the patched code and the original gave the same results in 67,500 emulated cases (limits 0, 30 and 60), and a start at 60 passes the same frame rate settings as this profile without the rows.
+- **Why not live:** switching in a song needs the 120 start's settings (display interval, the display's tick, a host limit) at 60 too. One night of runs did not prove those equal to the original.
+- **Checked** (2026-12-27, Galaxy S20 FE, Turnip T30, `main` `179265bd`, Two-Sided Lovers whole with no input, one run each): from a 120 start the menus and results hold 60 and the song runs at a median of 80 fps (72 to 104 over 5 s windows; the GPU is the limit); from a 60 start 59.9 fps. A rate picked in the song waits for the next start. No crash or GPU hang. An earlier 120 song from a hot phone (43 C) ran at 62 to 64 fps and was stopped at 45 C.
+- **Earlier builds of the same patch:** the Motorola Signature (Turnip T30) ran the songs mostly at 100 to 120 fps. Judging at 120 (S20 FE, T31v2, scripted presses): Two-Sided Lovers the same as at 60 (573 COOL, same score); Unhappy Refrain 814 COOL and 1 MISS, at 60 812 COOL, 2 GOOD and 1 MISS.
+- **Not checked:** judging at 120 in other songs or on another phone, the Qualcomm system driver. Hibana's close-up of Miku shows a double picture: the game's own blend of frames, there at 60 too.
 ## Sound
 
 The song and its notes keep real time whatever the frame rate: Two-Sided Lovers lasts 186.7 to 187.0 s at 50, 57 and 60 fps. The host's audio follower slows the sound by up to 1 % when frames are late, so the music fell behind the notes and a steady tone at the start wavered: `audio_follow off` ([what was measured](../../peanuts-docs/reference/audio.md#a-rhythm-games-music-falls-behind-its-notes)).
