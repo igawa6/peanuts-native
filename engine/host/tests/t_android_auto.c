@@ -50,10 +50,10 @@ int main(void) {
     CHECK((v = val(r, n, "DM_VK_MESH_PREPASS_SKIP")) && !strcmp(v, "1"), "Qualcomm with mesh shaders: prepass cut");
     // ... a profile without those keys and a device without the mesh extension: only GS fill (and partial pushes, #503)
     n = vka_auto_rules(&(vka_auto_in){.driver_id = VKA_DRV_QCOM, .memu = 1}, r, 16);
-    CHECK(n == 5 && val(r, n, "DM_VK_GS_FILL") && (v = val(r, n, "DM_VK_PUSH_DELTA")) && !strcmp(v, "1"), "Qualcomm, no mesh extension, empty profile: GS fill, push delta, declared image formats off, scaled vertex formats converted and no subgroup pinning only (%d)", n);   // #503, DM_VK_IMG_DECL, DM_VK_VIN_SCALED_CVT, DM_VK_SUBGROUP_PIN
+    CHECK(n == 5 && val(r, n, "DM_VK_GS_FILL") && (v = val(r, n, "DM_VK_PUSH_DELTA")) && !strcmp(v, "1"), "Qualcomm, no mesh extension, empty profile: GS fill, push delta, declared image formats for IMAGE textures only, scaled vertex formats converted and no subgroup pinning only (%d)", n);   // #503, DM_VK_IMG_DECL, DM_VK_VIN_SCALED_CVT, DM_VK_SUBGROUP_PIN
     CHECK((v = val(r, n, "DM_VK_SUBGROUP_PIN")) && !strcmp(v, "0"), "Qualcomm: subgroup sizes not pinned (its compiler crashes on pinned compute subgroup shaders)");
     CHECK((v = val(r, n, "DM_VK_VIN_SCALED_CVT")) && !strcmp(v, "1"), "Qualcomm: integers read as floats converted in the vertex shader");
-    CHECK((v = val(r, n, "DM_VK_IMG_DECL")) && !strcmp(v, "0"), "Qualcomm: shader images not viewed in their declared format");
+    CHECK((v = val(r, n, "DM_VK_IMG_DECL")) && !strcmp(v, "2"), "Qualcomm: shader images viewed in their declared format for NVN_TEXTURE_FLAGS_IMAGE textures only");
 
     // Qualcomm before 512.800: prewarm off, vertex input in the pipeline (only where the device has the dynamic state)
     n = vka_auto_rules(&(vka_auto_in){.driver_id = VKA_DRV_QCOM, .qcom_old = 1, .vin_dyn_ext = 1, .memu = 1}, r, 16);
@@ -66,7 +66,9 @@ int main(void) {
     CHECK(!val(r, n, "DM_VK_VIN_DYN"), "old Qualcomm without the extension: nothing to turn off");
     // push descriptors off for layouts only with the profile's push_desc_qcom_old off (#888); a profile without it keeps them on, as before the switch
     CHECK(!val(r, n, "DM_VK_PUSH_DESC"), "old Qualcomm, profile without push_desc_qcom_old: push descriptors stay on");
-    CHECK(n == 9 && (v = val(r, n, "DM_VK_DEPTH_ONLY_BLEND")) && !strcmp(v, "1") && val(r, n, "DM_VK_DESC_LOCK"), "old Qualcomm, empty profile: 9 rules with the depth-only blend and the descriptor lock, got %d", n);   // DM_VK_DEPTH_ONLY_BLEND, DM_VK_DESC_LOCK (prewarm, dynamic filter, depth-only blend, descriptor lock, GS fill, declared image formats off, scaled vertex formats converted, no subgroup pinning, push delta)
+    // DM_VK_DEPTH_ONLY_BLEND, DM_VK_DESC_LOCK (prewarm, dynamic filter, depth-only blend, descriptor lock,
+    // GS fill, declared image formats for IMAGE textures only, scaled vertex formats converted, no subgroup pinning, push delta)
+    CHECK(n == 9 && (v = val(r, n, "DM_VK_DEPTH_ONLY_BLEND")) && !strcmp(v, "1") && val(r, n, "DM_VK_DESC_LOCK"), "old Qualcomm, empty profile: 9 rules with the depth-only blend and the descriptor lock, got %d", n);
     int n0 = n;
     n = vka_auto_rules(&(vka_auto_in){.driver_id = VKA_DRV_QCOM, .qcom_old = 1, .memu = 1, .prof_push_desc_off = 1}, r, 16);
     CHECK((v = val(r, n, "DM_VK_PUSH_DESC")) && !strcmp(v, "0") && n == n0 + 1, "old Qualcomm, push_desc_qcom_old off: push descriptors off for layouts (%d rules, %d without)", n, n0);

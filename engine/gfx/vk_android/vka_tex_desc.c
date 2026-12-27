@@ -1333,6 +1333,13 @@ int vka_tex_id_buffer(int id, uint64_t *addr, uint32_t *elems, int *format) {
     pthread_mutex_unlock(&g_tmu);
     return r;
 }
+int vka_tex_id_has_nvn_image(int id) {
+    pthread_mutex_lock(&g_tmu);
+    const treg_ent *te = treg_lookup(id);
+    int r = id > 0 && te->t.serial && (te->t.d.flags & NVN_TEXTURE_FLAGS_IMAGE) != 0;
+    pthread_mutex_unlock(&g_tmu);
+    return r;
+}
 int vka_tex_id_storage_pending(int id) {
     pthread_mutex_lock(&g_tmu);
     const treg_ent *te = treg_lookup(id);

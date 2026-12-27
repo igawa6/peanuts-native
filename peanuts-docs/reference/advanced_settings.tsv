@@ -418,7 +418,7 @@ DM_VK_I64_ADDR_LOWER	developer	Graphics			text			both
 DM_VK_I64_SPV_DIR	internal	Diagnostics			text			both						test harness
 DM_VK_IMGMEM	developer	Memory			text			both						
 DM_VK_IMG_DEAD	developer	Memory			text			both						
-DM_VK_IMG_DECL	developer	Graphics			text		0 with Qualcomm's driver, 1 with others	both						
+DM_VK_IMG_DECL	developer	Graphics			text		2 with Qualcomm's driver (IMAGE textures only), 1 with others	both						
 DM_VK_IMG_DECL_REMAKE	developer	Graphics			text			both						
 DM_VK_IMG_DUMP	developer	Diagnostics			text			both						
 DM_VK_IMG_FAMILY	developer	Memory			text		1: on for every game; 0 each image its own memory	both						
