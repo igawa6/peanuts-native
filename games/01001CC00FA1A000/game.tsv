@@ -45,13 +45,11 @@ audio_follow	off
 baseline	3
 
 # ---- Frame rate ----
-# 60 is the default; 120 is opt-in, from the next start, and runs in songs only (patches.tsv: above a 60 limit the game steps by measured time; its limit gate holds the menus at 60)
+# 60 is the default; 120 is opt-in and runs in songs only (patches.tsv: above a 60 limit the game steps by measured time; its limit gate holds the menus at 60)
 present_interval	display
 fps_limit	60
 fps_modes	60,120
 fps_limit_max	120
-# a start at 60 keeps the settings the game had without these rows (README.md, "120 fps")
-fps_high_restart	1
 
 # ---- Options ----
 option	DM_VK_TU_NO_LRZ_FC	Missing blocks fix	Keeps parts of the stage and the singers from turning black in some songs. Turnip only. Restart the game to apply.	restart
