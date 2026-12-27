@@ -662,4 +662,5 @@ PN_NEXTENDO_PIN	internal	Game			text			both						test hook: no effect on a phone
 PN_NEXTENDO_SERVER	internal	Game			text			both						test hook: no effect on a phone
 PN_NEXTENDO_TOKEN	internal	Game			text			both						the launcher's alone; an env.txt line is dropped
 PN_ONLINE	internal	Game			text			both						the launcher's alone; an env.txt line is dropped
+PN_ONLINE_OCW	internal	Game			text			both						the launcher's alone; an env.txt line is dropped
 PN_SHADERWATCH	developer	Graphics			text		off	both						
