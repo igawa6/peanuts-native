@@ -428,6 +428,7 @@ DM_VK_IMG_LIMIT_MB	advanced	Memory	Texture cache limit	the game is killed for me
 DM_VK_IMG_PSI	advanced	Memory	Memory pressure guard	textures reload and stutter although the phone has free memory (Off gives the older behaviour)	toggle	Off=0;On=1	On: the texture cache shrinks when Android stalls on memory	both						
 DM_VK_IMG_RESERVE_MB	developer	Memory			text			both						
 DM_VK_IMG_RETYPE	developer	Memory			text			both						
+DM_VK_IMG_SLOTS	developer	Graphics			text			both						
 DM_VK_IMG_SPV	internal	Diagnostics			text			both						test harness
 DM_VK_IMG_UPGRADE	developer	Memory			text			both						
 DM_VK_INSTANCE	advanced	Performance	Instanced draws		toggle			game		Game settings > Instanced draws				
