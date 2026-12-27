@@ -24,7 +24,7 @@ import java.util.List;
  * phone, inside Build, after Prepare:
  * <ol>
  * <li>the non-exported GameActivity starts in internal preparation mode, with an opaque progress screen, isolated save data, no input, sound or companion;</li>
- * <li>its boot is watched until the folder holds the missing count of .glslc files (or {@link #CAPTURE_MS} pass), then the ":game" process is ended;</li>
+ * <li>its boot is watched until the folder holds every .glslc file the shader map names (or {@link #CAPTURE_MS} pass), then the ":game" process is ended;</li>
  * <li>&lt;work&gt;/ondevice/env.txt gets the same line for the packer's tools (PackService reads it; shader_split.py reads DM_GLSLC_CAPTURE), the job's split, shaders
  *     and pack steps are set back to pending, and Prepare resumes it: the split finds the captured outputs, the shaders step keeps the library's translated shaders
  *     (DMSH_VK_DELTA_FROM) and translates the new ones, the pack is written again.</li>
@@ -82,6 +82,9 @@ final class RuntimeShaders {
         return RuntimeShaderMap.missing(Kits.tables(c, titleId), titleId, library);
     }
 
+    /** The files a complete capture of the title has (RuntimeShaderMap.captureFiles) */
+    static int captureFiles(Context c, String titleId) throws IOException { return RuntimeShaderMap.captureFiles(Kits.tables(c, titleId), titleId); }
+
     /** The buttons the title's capture boot presses (RuntimeShaderMap.captureKeys), "" for none or an APK without the profile */
     static String captureKeys(Context c, String titleId) {
         try { return RuntimeShaderMap.captureKeys(Kits.tables(c, titleId), titleId); }
@@ -96,10 +99,11 @@ final class RuntimeShaders {
     }
 
     /**
-     * Captures the game's run-time shaders when the capture folder holds fewer than {@code need}; returns true when the folder has enough afterwards.
+     * Captures the game's run-time shaders when the capture folder holds fewer files than the {@code need} shaders missing; returns true when it has enough afterwards.
+     * The start is watched until the folder holds {@code files}, a complete capture: a file can hold two shaders, and which ones come first is not known.
      * {@code game} and {@code pack} are the prepared input and pack; {@code cancelled} ends the wait early.
      */
-    boolean capture(String titleId, File work, File game, File pack, int need, Prepare.Progress p, java.util.function.BooleanSupplier cancelled) throws IOException {
+    boolean capture(String titleId, File work, File game, File pack, int need, int files, Prepare.Progress p, java.util.function.BooleanSupplier cancelled) throws IOException {
         File dir = captureDir(work);
         if (captured(dir) >= need) return true;
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Finishing graphics setup could not make its folder. " + Prepare.RETRY_SHARE + "\n" + dir);
@@ -123,23 +127,23 @@ final class RuntimeShaders {
                 int have = captured(dir);
                 boolean alive = gameAlive();
                 seen |= alive;
-                if (have >= need) { p.on(100, "Finishing graphics setup"); break; }
+                if (have >= files) { p.on(100, "Finishing graphics setup"); break; }
                 // The game's side said why it cannot start, or its process was over before this look (#3400: 0.85 s after its start): neither is a start that
                 // is still to come, and waiting for one lost the reason
                 if (ShaderCapture.error(dir).isFile()) break;
                 if (!seen) seen = ended(began);
                 long t = SystemClock.elapsedRealtime() - t0;
-                if (seen && !alive) { Log.w(TAG, "capture: the game ended with " + have + " of " + need); break; }
+                if (seen && !alive) { Log.w(TAG, "capture: the game ended with " + have + " of " + files); break; }
                 if (!seen && t > START_MS) throw new IOException("Finishing graphics setup could not start the game. " + Prepare.RETRY_SHARE);
-                if (t > CAPTURE_MS) { Log.w(TAG, "capture: " + have + " of " + need + " after " + t / 1000 + " s"); break; }
-                p.on((int) Math.min(95, 5 + have * 90L / Math.max(1, need)), String.format(java.util.Locale.ROOT, "Finishing graphics setup: %,d of %,d", have, need));
+                if (t > CAPTURE_MS) { Log.w(TAG, "capture: " + have + " of " + files + " after " + t / 1000 + " s"); break; }
+                p.on((int) Math.min(95, 5 + have * 90L / Math.max(1, files)), String.format(java.util.Locale.ROOT, "Finishing graphics setup: %,d of %,d", have, files));
             }
         } finally {
             endGame();   // also on cancellation, a start failure or timeout
         }
         File error = ShaderCapture.error(dir);
         if (error.isFile()) throw new IOException(ShaderCapture.failed(new String(Files.readAllBytes(error.toPath()), StandardCharsets.UTF_8)));
-        return captured(dir) >= need;
+        return captured(dir) >= files;
     }
 
     /** Points the packer's tools at the capture folder and sets the job back to its split step, so Prepare resumes it from there */

@@ -33,6 +33,7 @@ public final class RuntimeShaderMapTest {
         try {
             if (args.length == 6 && args[0].equals("still-missing")) System.out.println(RuntimeShaderMap.stillMissing(Integer.parseInt(args[1]), Integer.parseInt(args[2]), Integer.parseInt(args[3]), Integer.parseInt(args[4]), Integer.parseInt(args[5])));   // PEANUTS
             else if (args.length == 2 && args[1].equals("all-runtime")) System.out.println(RuntimeShaderMap.allRuntime(new File(args[0])));   // PEANUTS
+            else if (args.length > 2 && args[2].equals("capture-files")) System.out.println(RuntimeShaderMap.captureFiles(new FileInputStream(args[0]), args[1]));
             else if (args.length > 2 && args[2].equals("capture-keys")) System.out.println("[" + RuntimeShaderMap.captureKeys(new FileInputStream(args[0]), args[1]) + "]");
             else if (args.length > 3 && args[3].equals("runtime-files")) System.out.println(RuntimeShaderMap.missingRuntime(new File(args[0]), new File(args[2])));
             else if (args.length > 4) System.out.println(RuntimeShaderMap.matchesBuild(new FileInputStream(args[0]), args[1], java.util.Arrays.asList(args[4].split(","))));
@@ -116,6 +117,12 @@ public final class RuntimeShaderMapTest {
         entries = {'games/other/shader_map.tsv': 'vs_runtime.bin\t0\tvertex\t1234\t/glslc_capture/one.glslc\n',
                    'games/target/shader_map.tsv': '# /glslc_capture/ignored.glslc\nvs_runtime.bin\t0\tvertex\t1234\tmain\n'}
         self.assertEqual(self.detect(entries, 'target'), 'false')
+
+    def test_capture_files_are_sources_not_shaders(self):
+        """A GLSLC output with a program's two stages is one file of the capture; another variation in the same file is no file more"""
+        rows = [('vs', '1', 'a.glslc#GLSLC@0x0#var'), ('ps', '2', 'a.glslc#GLSLC@0x0#var'), ('ps', '3', 'a.glslc#GLSLC@0x40'), ('cs', '4', 'b.glslc#GLSLC@0x0')]
+        text = ''.join(f'{s}_runtime.bin\t0\tx\t{k}\t/glslc_capture/{f}\n' for s, k, f in rows) + 'vs_file.bin\t0\tvertex\t5\t/base/file\n'
+        self.assertEqual(self.detect({'games/target/shader_map.tsv': text}, 'target', library='capture-files'), '2')
 
     def test_missing_profile_is_an_error(self):
         self.assertTrue(self.detect({'README': 'no profiles'}, 'target').startswith('error: '))
