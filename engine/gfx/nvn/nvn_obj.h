@@ -85,6 +85,7 @@ typedef struct {
     int64_t copy_row, copy_img;          // the last SetCopyRowStride / SetCopyImageStride recorded (0: none, tightly packed), for the bytes a buffer ↔ texture copy names (nvn_record.c copy_span)
     uint64_t mem_size;                   // GetCommandMemorySize: used + free as of the last segment switch (AddCommandMemory, a host-lent segment, a lent room's tail given back), then fixed until the next one, as on NVN.
                                          // One aligned store per switch: a thread reading it while another records into the buffer sees a steady value (nvn_cmdmem.c, at GetCommandMemorySize)
+    uint64_t ix;                         // which host-side notes belong to the recording in progress (nvn_cmdmem.c cmd_index_note); a number the host checks, never a pointer: the game owns this memory
 } cmd_t;                                                                                   FITS(cmd_t, NVNcommandBuffer);
 
 // ---------- State objects (defaults follow the NVN / GL defaults) ----------
