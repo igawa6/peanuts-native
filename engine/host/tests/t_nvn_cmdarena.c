@@ -86,6 +86,27 @@ int main(void) {
     int ok = 1; for (int k = 0; k < 400; k++) ok &= l1[k] == 0x41 && l2[k] == 0x42; for (int k = 0; k < 200; k++) ok &= gl[k] == 0x43;
     CHECK(ok, "lists overwritten in the reopen case");
 
+    // 5. Splatoon 3: each material's list is recorded into a 512-byte chunk of the game's own, and the last records do not fit (the callback adds nothing).
+    // The overflow takes a room (nvn_cmdarena_small_overflow, cmd_alloc_keep), and the END gives the room's tail back: 4,000 such lists take a few chunks, where a
+    // 256 KB host segment each took 1 GB. Each list's bytes stay where they were written
+    CHECK(nvn_cmdarena_small_overflow(1, 64, ROOM) && nvn_cmdarena_small_overflow(2, ROOM - 16, ROOM), "a small overflow inside a recording takes a room");
+    CHECK(!nvn_cmdarena_small_overflow(0, 64, ROOM) && !nvn_cmdarena_small_overflow(1, ROOM - 15, ROOM), "outside a recording or past a room: a host segment");
+    static uint8_t guest[4000][512]; uint8_t *tails[4000]; unsigned ch5 = chunks, b5 = back;
+    for (int i = 0; i < 4000; i++) {
+        cmdbuf m = {guest[i], guest[i] + sizeof guest[i], 2};
+        memset(m.cur, 0x50, 480); m.cur += 480; m.recording = 1;   // the records that fit the game's chunk
+        size_t need = 64 + JUMP;
+        CHECK(m.cur + need > m.end && nvn_cmdarena_small_overflow(m.recording, need, ROOM), "list %d: the overflow is not a small one", i);
+        int lane = nvn_cmdarena_lane_pick(&A); uint8_t *p = nvn_cmdarena_take(&A, lane, ROOM);   // cmdarena_room
+        if (!p) { uint8_t *mm = made[nmade++] = malloc(CHUNK); chunks++; nvn_cmdarena_add(&A, lane, mm, CHUNK); p = nvn_cmdarena_take(&A, lane, ROOM); }
+        memset(m.cur, 0x7A, JUMP); m.cur = p; m.end = p + ROOM;   // the JUMP into the room
+        tails[i] = rec(&m, 64, i & 0xff); end_rec(&m);
+    }
+    CHECK(back - b5 == 4000, "overflow rooms given back at the END: %u of 4000", back - b5);
+    CHECK(chunks - ch5 <= 4000 * 64 / CHUNK + 2 * NVN_CMDARENA_LANES, "4000 overflowing lists took %u chunks of %u KB", chunks - ch5, CHUNK >> 10);
+    ok = 1; for (int i = 0; i < 4000; i++) for (int k = 0; k < 64; k++) ok &= tails[i][k] == (i & 0xff);
+    CHECK(ok, "an overflowing list's records overwritten by a later list");
+
     while (nmade) free(made[--nmade]);
     if (fails) { printf("t_nvn_cmdarena: %d failures\n", fails); return 1; }
     printf("t_nvn_cmdarena: ok\n"); return 0;

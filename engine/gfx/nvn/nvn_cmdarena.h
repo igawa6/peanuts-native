@@ -52,5 +52,8 @@ static inline int nvn_cmdarena_lane_at(const nvn_cmdarena *a, const uint8_t *p) 
     for (int i = 0; i < NVN_CMDARENA_LANES; i++) if (!a->l[i].room && a->l[i].cur && a->l[i].cur == p) return i;
     return -1;
 }
+// A record that does not fit the command buffer's memory, while the game's callback adds none: a room (not a whole host segment) when it comes inside a recording and
+// the record, its kept bytes and a JUMP fit one. Splatoon 3 records each material's list into a 512-byte chunk of its own and overflows it by a record or two
+static inline int nvn_cmdarena_small_overflow(int recording, size_t need, size_t room) { return recording && need + 16 <= room; }
 #endif
 
