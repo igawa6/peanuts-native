@@ -432,6 +432,7 @@ DM_VK_IMG_SPV	internal	Diagnostics			text			both						test harness
 DM_VK_IMG_UPGRADE	developer	Memory			text			both						
 DM_VK_INSTANCE	advanced	Performance	Instanced draws		toggle			game		Game settings > Instanced draws				
 DM_VK_IR3_NOPREAMBLE	developer	Graphics			text			both						
+DM_VK_JOIN_AHEAD_PCT	developer	Memory			text			both						
 DM_VK_LC_GLOBAL	developer	Graphics			text			both						
 DM_VK_LOG_FROM	developer	Diagnostics			text			both						
 DM_VK_LOG_LINES	developer	Diagnostics			text			both						
@@ -486,6 +487,7 @@ DM_VK_PLACED	developer	Diagnostics			text			both
 DM_VK_PLACE_JOIN_MB	developer	Diagnostics			text			both						
 DM_VK_PLACE_PART_MB	developer	Diagnostics			text			both						
 DM_VK_PLACE_SHADER_POOLS	developer	Memory			text			both						
+DM_VK_PLACE_WHOLE_PCT	developer	Memory			text			both						
 DM_VK_POOL_FB	developer	Memory			text			both						
 DM_VK_POOL_SLOT_BIND	developer	Diagnostics			text			both						
 DM_VK_PREFAULT	developer	Diagnostics			text			both						

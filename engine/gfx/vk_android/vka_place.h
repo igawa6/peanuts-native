@@ -12,6 +12,16 @@
 static inline int vkp_by_parts(uint64_t size, uint64_t part_min, uint64_t granule) {
     return part_min && granule && size >= part_min && size >= 2 * granule;
 }
+// a pool of the part minimum or more is placed whole all the same when the phone has the room for it: size at most pct percent of what MemAvailable holds
+// past the texture cache's reserve (vka_texlimit.h vktl_reserve), and memory not under pressure. A pool placed by parts joins its parts when a buffer lies across two
+// (vka_mem.c "Joining parts"), and each join copies the whole run of parts: NieR:Automata's 1.3 GiB pool joined runs of 352 and 560 MiB while an area streamed in,
+// 339 to 1366 ms hitches, which joining ahead only shortened; placed whole, one 1.45 s placement while it loads and no join in play. Placing by parts stays for the
+// phones it was made for: Pokemon Pokopia's 3.4 GiB pool, placed whole, had the low-memory killer end the game. avail 0 (not known), pct 0 (DM_VK_PLACE_WHOLE_PCT=0): by parts
+static inline int vka_place_whole_by_mem(uint64_t size, uint64_t avail, uint64_t reserve, int pressed, unsigned pct) {
+    if (!pct || pressed || avail <= reserve) return 0;
+    uint64_t room = avail - reserve;
+    return size <= room / 100 * pct + room % 100 * pct / 100;
+}
 // The part of the pool to place for the ask [a, e): the granules it touches, clipped to the pool, into [*lo, *hi). Returns 0 when the ask covers the whole pool or lies
 // outside it (the caller places the whole pool, as before), 1 for a part
 static inline int vkp_part(uint64_t mem, uint64_t size, uint64_t a, uint64_t e, uint64_t granule, uint64_t *lo, uint64_t *hi) {
@@ -62,6 +72,39 @@ static inline uint64_t vkp_join_cap_auto(uint64_t avail, uint64_t reserve, int p
 static inline int64_t vkp_join_mode(int env_set, double env) {
     if (env_set) return !(env >= 0) ? -1 : env > VKP_JOIN_MAX_MB ? VKP_JOIN_MAX_MB : (int64_t)env;
     return -1;
+}
+// joining ahead (vka_mem.c vka_mem_join_due). A game that streams into a pool placed by parts makes its buffers one after another, so the next buffer
+// across a granule's end lies across the run joined for the last one and the granule after it: each such join copies the whole run again, 16 MiB longer each time.
+// NieR:Automata's 1.3 GiB pool joined 304, 320, 336 and 352 MiB runs while an area streamed in, and its frames hitched 349, 729 and 1366 ms. So a join of a run of at
+// least min_run also takes the granules ahead of it, pct percent of the run, on the side it grows (forward: past its end, which the caller picks when the run's last segment is no larger than its first, a stream going up; else before its start): the runs grow
+// geometrically and a stream that keeps going needs a join for every half again of its size, not for every granule. [jlo, jhi): the run; [mem, mem + size): its pool;
+// cap: the largest run one join takes (the run with what is ahead). Returns 1 with the range to place and join into [*lo, *hi) (granules counted from the pool's start,
+// clipped to the pool and to half of what the cap leaves past the run), 0 for none
+enum { VKP_JOIN_AHEAD_MIN_MB = 64 };
+static inline int vka_place_join_ahead(uint64_t mem, uint64_t size, uint64_t jlo, uint64_t jhi, int forward, uint64_t granule, uint64_t cap, uint64_t min_run, unsigned pct,
+                                 uint64_t *lo, uint64_t *hi) {
+    uint64_t end = mem + size, run = jhi > jlo ? jhi - jlo : 0;
+    if (!pct || !granule || !run || run < min_run || jlo < mem || jhi > end || cap <= run) return 0;
+    uint64_t want = run / 100 * pct + run % 100 * pct / 100, room = (cap - run) / 2 / granule * granule;   // (half the room under the cap: what is ahead never takes a later join's room)
+    want = want % granule ? want + (granule - want % granule) : want;
+    if (want > room) want = room;
+    if (!want) return 0;
+    if (forward) {
+        uint64_t t = jhi - mem; t = t % granule ? t + (granule - t % granule) : t;   // (the run ends on a granule's end, or the pool's)
+        uint64_t h = t + want; if (h > size || h < t) h = size;
+        h = h - h % granule; if (h > size) h = size;
+        if (size - h < granule) h = size;   // (the short last granule goes with the one before it)
+        if (mem + h <= jhi) return 0;
+        if (mem + h - jlo > cap) { h = (jlo - mem + cap) / granule * granule; if (mem + h <= jhi) return 0; }
+        *lo = jhi; *hi = mem + h;
+    } else {
+        uint64_t s = jlo - mem; s -= s % granule;
+        uint64_t l = s > want ? s - want : 0;
+        while (l < s && jhi - (mem + l) > cap) l += granule;   // (a run that starts inside a granule: the rounding down took more than the room)
+        if (mem + l >= jlo) return 0;
+        *lo = mem + l; *hi = jlo;
+    }
+    return 1;
 }
 // the per-thread record of an ask with nothing left to do (vka_mem.c t_neg) holds for a later ask only if that record's ask did all
 // the later one needs: an ask that only placed (gpb_pool_place: a texture's storage) leaves a range across two parts not joined, so a joining ask of the same range
