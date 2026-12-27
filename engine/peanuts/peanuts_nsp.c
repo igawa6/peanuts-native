@@ -91,10 +91,9 @@ static int keys_ready(char *why, size_t wn) {
 }
 
 static int open_nca(NxNca *n, const NxTitle *t, const char *id, const char *role, char *why, size_t wn) {
-    char nm[48]; snprintf(nm, sizeof nm, "%s.nca", id);
-    const NxEntry *e = id[0] ? nx_container_find(t->c, nm) : NULL;
-    if (!e) { snprintf(why, wn, "%s: the %s NCA %s is not in the file", leaf(t->c->path), role, id[0] ? nm : "(none in its title metadata)"); return -1; }
-    if (nx_nca_open(n, t->c, e)) { snprintf(why, wn, "%s: %s", leaf(t->c->path), nximport_last_error()); return -1; }
+    const NxEntry *e = id[0] ? nx_container_find_nca(t->c, id) : NULL;
+    if (!e) { snprintf(why, wn, "%s: the %s NCA %s%s is not in the file", leaf(t->c->path), role, id[0] ? id : "(none in its title metadata)", id[0] ? ".nca" : ""); return -1; }
+    if (nx_nca_open_direct(n, t->c, e)) { snprintf(why, wn, "%s: %s", leaf(t->c->path), nximport_last_error()); return -1; }
     if (!n->key_ok) {
         if (n->has_rights && t->c->personal)
             snprintf(why, wn, "%s: the %s NCA's ticket is personalized (its title key is wrapped for one console), which is not read", leaf(t->c->path), role);
@@ -200,8 +199,6 @@ romfs_img *pn_nsp_open(const char *spec, uint64_t title_id, const char *main_bui
         if (isfd && fcntl(fd, F_GETFD) < 0) { e = EBADF; BAD("%s: descriptor %d is not open", p, fd); }
         if (nx_container_open_rt(c, p, isfd ? fd : -1)) { c->fd = -1; e = errno == ENOENT ? ENOENT : EINVAL; BAD("%s", nximport_last_error()); }
         a->nc++;
-        for (int k = 0; k < c->n; k++) { size_t l = strlen(c->e[k].name); if (l > 4 && !strcasecmp(c->e[k].name + l - 4, ".ncz"))
-            BAD("%s is a compressed dump (NSZ / XCZ: it holds %s), which is not read where it is: import it to a .nup, or use the NSP / XCI", leaf(p), c->e[k].name); }
         if (nx_container_titles(c, &a->ts[a->nc - 1], &a->nts[a->nc - 1])) BAD("%s: %s", leaf(p), nximport_last_error());
     }
     if (!a->nc) BAD("no file in the dump spec");
@@ -257,6 +254,7 @@ romfs_img *pn_nsp_open(const char *spec, uint64_t title_id, const char *main_bui
     }
     if (nx_sec_share(a->top, a->sec)) BAD("the RomFS section's compression table: %s", nximport_last_error());
     if (a->top->sec[a->sec].compressed && strlen(a->what) + 32 < sizeof a->what) strcat(a->what, ", compressed (LZ4)");
+    if (((a->has_base && a->base.store) || (a->has_upd && a->upd.store)) && strlen(a->what) + 24 < sizeof a->what) strcat(a->what, ", NCZ blocks");
     if (!(tree = nx_romfs_tree(a->top, a->sec))) BAD("the RomFS cannot be read (wrong keys?): %s", nximport_last_error());
     if (!(m = index_of(tree, why, wn))) { e = errno; goto bad; }
     nx_node_free(tree);

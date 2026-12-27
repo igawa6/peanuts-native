@@ -73,8 +73,8 @@ typedef struct NxSection {
     NxSparse *sparse;            // the sparse layer's table (nx_nca_open), below everything else
     NxCheck *check;              // not NULL: every raw read is checked against the section's hash layers (nx_sec_verify)
 } NxSection;
-// An NCA whose bytes come from somewhere else than a plain file (an NCZ, nx_ncz.c): the reader asks it instead of reading fd. Set only by the importer
-// (nximport.c); the run-time reader's copy of this file never has one.
+// An NCA whose bytes come from somewhere else than a plain file (an NCZ, nx_ncz.c): the reader asks it instead of reading fd. Set by the importer
+// (nximport.c) and by nx_nca_open_direct for a dump read where it is.
 typedef struct NxStore {
     uint64_t size;   // the NCA's size
     // the NCA's bytes [off, off + len) as the original NCA holds them (encrypted where it was): 0 ok
@@ -84,6 +84,7 @@ typedef struct NxStore {
     int (*plain)(struct NxStore *s, const uint8_t key[16], const uint8_t tmpl[16], uint64_t off, void *buf, size_t len);
     // where a read ending at or after off can end without splitting the store's unit (a compressed block), else off
     uint64_t (*unit_end)(struct NxStore *s, uint64_t off);
+    void (*close)(struct NxStore *s);   // not NULL: the store is the NCA's own, and nx_nca_close closes it (nx_nca_open_direct)
 } NxStore;
 typedef struct NxNca {
     int fd; uint64_t base_off, size; char id[0x41];
@@ -94,7 +95,7 @@ typedef struct NxNca {
     NxStore *store;              // not NULL: the NCA's bytes come from it (nx_nca_open_store), fd and base_off are unused
 } NxNca;
 int nx_nca_open(NxNca *n, const NxContainer *c, const NxEntry *e);
-// the same for an NCA whose bytes a store gives (the store outlives the NCA; nx_nca_close does not close it)
+// the same for an NCA whose bytes a store gives (the store outlives the NCA; nx_nca_close closes it only when it has a close)
 int nx_nca_open_store(NxNca *n, const NxContainer *c, const NxEntry *e, NxStore *store);
 void nx_nca_close(NxNca *n);
 int nx_nca_find_section(const NxNca *n, int fs_type);   // the first section of that type (an ExeFS is the lowest PFS0), -1 none
@@ -125,6 +126,8 @@ int nx_sec_share(NxNca *n, int sec);
 #ifdef NX_TEST_HOOKS   // the tests only (defined for the test programs in CMakeLists.txt): not in the importer's library nor in the host
 void nx_shcache_budget(size_t bytes);   // another size (entries held beyond it go as their shards are next written)
 void nx_shcache_stats(uint64_t *hits, uint64_t *misses, uint64_t *held, uint64_t *entries);   // any pointer may be NULL
+void nx_ncz_cache_budget(size_t bytes);   // the block cache's size
+void nx_ncz_cache_stats(uint64_t *hits, uint64_t *decodes, uint64_t *held, uint64_t *blocks);   // any pointer may be NULL
 void nx_ncz_test_unlinked_refuses(int on);   // a solid NCZ's body file behaves as on storage that refuses writes to a file unlinked while open (issue #829)
 #endif
 // Chunking a read of [off, want_end) of a section (want_end <= limit): an end at or after want_end that does not split an LZ4 entry when one can be found
@@ -167,7 +170,7 @@ extern int nx_program, nx_program_max;   // the program index a base's and an up
 int nx_container_titles(NxContainer *c, NxTitle **out, int *count);   // every CNMT in the container (malloc'd array)
 int nx_title_control(const NxTitle *t, NxNca *control);               // opens the control NCA (-1 none)
 
-// ---- NCZ (nx_ncz.c, the importer only): an NCA compressed by nsz and its kin, the content of an NSZ or XCZ. The first 0x4000 bytes are the NCA's
+// ---- NCZ (nx_ncz.c): an NCA compressed by nsz and its kin, the content of an NSZ or XCZ. The first 0x4000 bytes are the NCA's
 // own, the rest its decrypted body as zstd, solid (one stream) or in blocks; with the key and counter of every encrypted range, so the original NCA is
 // rebuilt byte for byte (the bytes encrypted again). A block NCZ is read where it is; a solid one is unpacked once into a temporary file first.
 typedef struct NxNcz NxNcz;
@@ -181,6 +184,12 @@ int nx_ncz_keys(const NxNcz *z, const uint8_t key[16]);   // 1 when every encryp
 // sha is the rebuilt NCA's SHA-256. tick(user, bytes) is called on this thread as the body goes by. 0 ok. tmp_dir NULL: a solid NCZ is only hashed (and
 // cannot be read afterwards)
 int nx_ncz_prepare(NxNcz *z, const char *tmp_dir, uint8_t sha[32], void (*tick)(void *user, uint64_t bytes), void *user);
+// The NCA id of a dump: the entry <id>.nca, else <id>.ncz, NULL when it has neither
+const NxEntry *nx_container_find_nca(const NxContainer *c, const char *id);
+// nx_nca_open for a dump read where it is (nx_direct.c, peanuts_nsp.c), which takes an NCZ in blocks too: nx_nca_close closes it with the NCA, and any number of
+// threads may read it at once. Its partly read blocks go to one cache for the process, NX_NCZ_CACHE_BYTES in all. A solid NCZ is refused ("compressed dump")
+#define NX_NCZ_CACHE_BYTES (32u << 20)
+int nx_nca_open_direct(NxNca *n, const NxContainer *c, const NxEntry *e);
 void nx_ncz_thread_done(void);              // frees this thread's block cache (the writer's threads free theirs when they end)
 // Stop (nximport_cancel): the long loops look at it and fail with "the import was stopped"
 extern _Atomic int nx_stop;

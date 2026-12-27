@@ -102,7 +102,7 @@ public final class PeanutsPrefs {
         return dev.peanuts.folders.FolderList.home(gameDirs(c), gameFile == null ? null : gameFile.getAbsolutePath());
     }
 
-    /** Settings › Library › Space › Load NSP / XCI directly: false (default in 0.1.10) = import to .nup; true = build and play uncompressed NSP/XCI directly without a .nup copy */
+    /** Settings › Library › Space › Load NSP / XCI / NSZ / XCZ directly: false (default in 0.1.10) = import to .nup; true = build and play uncompressed NSP/XCI directly without a .nup copy */
     public static boolean directNsp(Context c) { return of(c).getBoolean("direct_nsp", false); }
     public static void directNsp(Context c, boolean on) { of(c).edit().putBoolean("direct_nsp", on).apply(); }
 

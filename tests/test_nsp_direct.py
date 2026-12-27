@@ -224,6 +224,7 @@ class NativeDirectRomfsTests(unittest.TestCase):
 
     def test_plain_lz4_xci_and_dlc_parity(self):
         self._verify_tree(f'{self.root / "direct_plain" / "nsp-direct.tsv"}:romfs', self.expected['plain'])
+        self._verify_tree(f'{self.root / "direct_nsz" / "nsp-direct.tsv"}:romfs', self.expected['plain'])   # block NSZs
         self._verify_tree(f'{self.root / "direct_lz4" / "nsp-direct.tsv"}:romfs', self.expected['lz4'])
         self._verify_tree(f'{self.root / "direct_card" / "nsp-direct.tsv"}:romfs', self.expected['card'])
         self._verify_tree(f'{self.root / "direct_plain" / "nsp-direct.tsv"}:aoc/1', self.expected['dlc1'])

@@ -176,7 +176,8 @@ and does not link to places that offer them ([Your keys and games](../../../READ
   dump of a built game only when you ask it to, with Settings › Library › **Free up space**.
 - **Builds:** an NSP, XCI, NSZ or XCZ game is first imported into one `.nup` file, in a folder named after the game
   inside its game folder, and its build (its pack) goes into the app's own storage. With Settings › Library ›
-  **Load NSP / XCI directly** on, an uncompressed NSP or XCI is built from the file as it is, without the `.nup` copy.
+  **Load NSP / XCI / NSZ / XCZ directly** on, an NSP, an XCI, or an NSZ or XCZ compressed in blocks is built from the file as it is, without
+  the `.nup` copy.
   With a build folder (Settings › Library › **Add folder** › **Builds**), new builds go there instead, the `.nup` and
   the pack together, one folder for each game. The first build folder is the default; a game page's **Destination**
   row picks another for that game.
