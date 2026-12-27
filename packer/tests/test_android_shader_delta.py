@@ -573,6 +573,30 @@ class Launcher(unittest.TestCase):
             self.assertEqual(self.java('same', want, have), 'false')
             self.assertEqual(self.java('same', have, want), 'false')
 
+    def test_same_map_keys(self):
+        want, have = self.tmp / 'keys_profile.tsv', self.tmp / 'keys_split.tsv'
+        head = '# kind: evidence\npackage\tindex\tstage\tdm_ctl_sha16\tsource\n'
+        want.write_text(head + 'cs_0.bin\t0\tcompute\t00000000000000aa\tmain#GLSLC@0x1000\nps_0.bin\t0\tpixel\t00000000000000bb\tmain#GLSLC@0x2000\n')
+        have.write_text(head + 'cs_0.bin\t0\tcompute\t00000000000000aa\tmain#GLSLC@0x1080\nps_0.bin\t0\tpixel\t00000000000000bb\tmain#GLSLC@0x2140\n')
+        self.assertEqual(self.java('same', want, have), 'false', 'sameMapRows still catches column-5 source offset shifts')
+        self.assertEqual(self.java('samekeys', want, have), 'true', 'sameMapKeys ignores shifted column-5 source offsets')
+        have.write_text(head + 'ps_1.bin\t0\tpixel\t00000000000000bb\tmain#GLSLC@0x2140\ncs_0.bin\t0\tcompute\t00000000000000aa\tmain#GLSLC@0x1080\n')
+        self.assertEqual(self.java('samekeys', want, have), 'true', 'sameMapKeys compares key sets independent of row order/package index')
+        have.write_text(head + '# extra comment\nmeta.txt\t0\tcompute\t00000000000000ff\tignored\ncs_0.bin\t0\tcompute\t00000000000000aa\tmain#GLSLC@0x1080\ncs_0.bin\t1\tcompute\t00000000000000aa\tdup\nps_0.bin\t0\tpixel\t00000000000000bb\tmain#GLSLC@0x2140\n')
+        self.assertEqual(self.java('samekeys', want, have), 'true', 'sameMapKeys ignores comments, non-.bin rows, and duplicate keys')
+        for bad in (
+            'cs_0.bin\t0\tcompute\t00000000000000aa\tmain#GLSLC@0x1080\n',                                                                                  # missing key
+            'cs_0.bin\t0\tcompute\t00000000000000aa\tmain#GLSLC@0x1080\nps_0.bin\t0\tpixel\t00000000000000bb\tmain#GLSLC@0x2140\ncs_0.bin\t1\tcompute\t00000000000000cc\tsrc\n',   # extra key
+            'cs_0.bin\t0\tcompute\t00000000000000aa\tmain#GLSLC@0x1080\nps_0.bin\t0\tpixel\t00000000000000cc\tmain#GLSLC@0x2140\n',                   # changed key
+        ):
+            have.write_text(head + bad)
+            self.assertEqual(self.java('samekeys', want, have), 'false')
+            self.assertEqual(self.java('samekeys', have, want), 'false')
+        empty1, empty2 = self.tmp / 'empty1.tsv', self.tmp / 'empty2.tsv'
+        empty1.write_text(head)
+        empty2.write_text(head)
+        self.assertEqual(self.java('samekeys', empty1, empty2), 'false', 'empty shader maps never match via sameMapKeys')
+
     def test_absent_optional(self):
         """A split that lacks only keys of the profile's shader_optional.tsv is the profile's (PackService splitMatchesProfile), and the shaders step leaves those out;
         a missing key that is not optional, a key the profile lacks, or no shader_optional.tsv is not"""

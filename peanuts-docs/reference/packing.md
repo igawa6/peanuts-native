@@ -823,3 +823,11 @@
 - **Fix:** `PackService` takes a profile in another form as none (`GenericProfile.usable`), so the build goes on and writes the new one.
 - **Check:** `tests/test_generic_profile_install.py`, `tests/test_pnk_importer.py`. On an AYN Thor both games below failed this way and built with the fix.
 - **Found on:** XCOM 2 (`0100D0B00FB74001`) and War of the Chosen (`0100D0B00FB74002`), from local kits. Applies to every game that only a .pnk kit adds.
+
+### An update with the same shaders at shifted source offsets fails Prepare (Android)
+
+- **Symptom:** preparing a newer game update whose shader split reproduces the exact same set of shader keys as the profile fails the `shader_map.tsv` comparison in `PackService.splitMatchesProfile`, forcing a re-split or refusing to reuse the profile's shader library.
+- **Cause:** `ShaderLibs.sameMapRows` compares non-comment rows line by line, including column 5 (source offsets such as `main#GLSLC@0x...`). When a game update moves GLSLC outputs inside `main` without changing any shader key, the rows no longer match textually.
+- **Fix:** `ShaderLibs.sameMapKeys(File, File)` streams both `shader_map.tsv` files through `BufferedReader` and compares the non-empty set of column-4 shader keys across `.bin` rows (ignoring comments, non-`.bin` rows, duplicate keys, row order, and column-5 source offsets). `PackService.splitMatchesProfile` accepts a split when `sameMapKeys` matches after `sameMapRows`, before `absentOptional` and `missingRuntime`. `crates/android-pack-jni/src/lib.rs` advertises `shaders.same-map-keys` in `FEATURES` so kits relying on this behavior can gate on it.
+- **Check:** `ShaderLibsJvmTest` through `packer/tests/test_android_shader_delta.py` (`test_same_map_keys`: shifted offsets, reordered rows, duplicates, comments, non-`.bin` rows, missing/extra/changed keys, empty maps), `cargo test --workspace --locked --offline` in `crates/`, and `tests/test_pnk_importer.py`.
+- **Found on:** [FINAL FANTASY TACTICS - The Ivalice Chronicles](../../games/010038B015560000/README.md) `1.5.1` (`v524288`): all 306 shader keys matched `1.4.0` / `1.5.0` with shifted `main` GLSLC offsets. Applies to every game on Android Prepare.

@@ -1636,6 +1636,7 @@ public final class PackService extends Service {
                 return null;
             }
             if (ShaderLibs.sameMapRows(want, have)) return null;
+            if (ShaderLibs.sameMapKeys(want, have)) return null;   // identical shader keys with shifted column-5 source offsets (e.g. main#GLSLC@0x... on a newer update) need no profile re-split; absentOptional / missingRuntime below still handle profiles that allow lacking keys
             if (ShaderLibs.absentOptional(want.getParentFile(), have, j.version()) != null) return null;   // a registered build that lacks only the profile's optional shaders (the shaders step leaves them out); j.version(): or only what another listed version of the game has, checked before any message below
             if (dev.peanuts.build.RuntimeShaderMap.missingRuntime(want, have) != null) return null;   // boot-generated shaders are completed by Build, not missing DLC
         } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
