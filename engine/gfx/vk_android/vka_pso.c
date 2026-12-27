@@ -14,6 +14,7 @@
 #include "vka_zonly.h"   // DM_VK_DEPTH_ONLY_BLEND
 #include "vka_psoguard.h"   // the preparing step leaves out a program a killed run ended in, and stops under a MemAvailable floor
 #include "vka_pwquiesce.h"  // pause detached vk-prewarm workers during pp_prepare so shader modules can be dropped safely
+#include "vka_ppgate.h"     // serialize giant-SPIR-V preparing-step compiles on Turnip
 #include "vka_psosync.h"   // the draws that are not skipped while their pipeline is made in the background (vka_gfx_pipeline_now, below)
 #include "vka_ppcover.h"   // the pixel-input cover pairs left out of the preparing step
 #include "vk_prewarm_seed.h"   // the profile's seed list (games/<id>/vk_prewarm.bin; games/game.py seed): dm_vk_prewarm_seed, dm_vk_prewarm_seed_len (0: none)
@@ -187,6 +188,9 @@ static _Atomic int g_pp_skip;   // Play anyway (nxhost_prewarm_skip): the startu
 static _Atomic int g_pw_running;   // prewarm threads not yet returned (paused via g_pw_quiesce during pp_prepare so shader modules can be dropped)
 static _Atomic int g_pp_busy;   // vka_pso_prepare_launch is running pp_prepare (cw_main waits for it before using shader modules)
 static vka_pwq g_pw_quiesce = VKA_PWQ_INIT;   // pauses detached pw_main workers during pp_prepare
+static vka_ppgate g_pp_gate = VKA_PPGATE_INIT;   // serializes giant-SPIR-V prepares on Turnip
+static _Atomic int g_pp_gate_on;   // 1 when pp_prepare runs with Turnip multi-thread heavy serialization
+static _Atomic uint32_t g_pp_heavy;   // programs admitted exclusively through g_pp_gate in this step
 static _Atomic uint32_t g_sw_new; static _Atomic int g_sw_open;   // the records new to the list this run, and whether pw_load has run (vka_pso_watch)
 // Smoother next start, learning on (sw_*, after pw_mark_bad): the switch (-1 not read yet), the file, the records the start makes first and waits for
 static int g_pw_seeded;   // the profile ships a seed (vka_pso_prepare_launch)
@@ -425,7 +429,7 @@ void vka_pso_prepare_launch(void) {
 }
 
 // the launcher's Play anyway on the Preparing shaders screen: what is prepared so far is kept, the rest is prepared at the next start
-void nxhost_prewarm_skip(void) { atomic_store(&g_pp_skip, 1); vka_pwq_wake(&g_pw_quiesce); }
+void nxhost_prewarm_skip(void) { atomic_store(&g_pp_skip, 1); vka_pwq_wake(&g_pw_quiesce); vka_ppgate_wake(&g_pp_gate); }
 
 int64_t nxhost_prewarm_progress(void) {
     int total = atomic_load(&g_pw_start_total);
@@ -2302,20 +2306,54 @@ static void pg_open(void) {
 }
 static void *pp_main(void *a) {
     int me = (int)(intptr_t)a; char nm[16]; snprintf(nm, sizeof nm, "vk-psoprep%d", me); pthread_setname_np(pthread_self(), nm); vka_fp_host("vk-psoprep");
+    int gate_on = atomic_load(&g_pp_gate_on);
     for (;;) {
         uint32_t i = atomic_fetch_add(&g_pp_next, 1);
         if (i < g_pp_total && !atomic_load(&g_pp_skip) && !atomic_load(&g_pg_lowmem) && vkpg_low_mem(mem_avail_mb(), g_pg_floor)) {
             if (!atomic_exchange(&g_pg_lowmem, 1)) VLOG("preparing shaders: MemAvailable %llu MiB, under %llu MiB (DM_VK_PSO_PREP_MIN_AVAIL_MB): stopped before program %u; the rest is prepared at the next start", (unsigned long long)mem_avail_mb(), (unsigned long long)g_pg_floor, i);
+            vka_ppgate_wake(&g_pp_gate);
         }
         if (i < g_pp_total && (atomic_load(&g_pp_skip) || atomic_load(&g_pg_lowmem))) { uint32_t l = atomic_load(&g_pp_left); while (i < l && !atomic_compare_exchange_weak(&g_pp_left, &l, i)) {} i = g_pp_total; }
         if (i >= g_pp_total) { atomic_store(&g_pp_cur[me], UINT32_MAX); break; }
         atomic_store(&g_pp_cur[me], i);
-        uint64_t t0 = now_ns();
-        uint64_t ph = lrec_hash(pp_rec(i));
+        const lrec *rec = pp_rec(i);
+        uint64_t ph = lrec_hash(rec);
         if (g_pg_nskip && vkpg_has(g_pg_skip, g_pg_nskip, ph)) { atomic_fetch_add(&g_pg_skipped, 1); atomic_fetch_add(&g_pw_processed, 1); continue; }
+        int heavy = 0;
+        if (gate_on) {
+            uint32_t max_spv = vka_shader_max_base_bytes(rec->p.md, rec->p.n);
+            heavy = vkpg_prep_heavy(max_spv, 1, g_pp_gate.slots);
+            if (!vka_ppgate_enter(&g_pp_gate, heavy, &g_pp_skip, &g_pg_lowmem)) {
+                uint32_t l = atomic_load(&g_pp_left); while (i < l && !atomic_compare_exchange_weak(&g_pp_left, &l, i)) {}
+                atomic_store(&g_pp_cur[me], UINT32_MAX); break;
+            }
+            if (heavy) (void)vka_pwq_wait_quiesced(&g_pw_quiesce, &g_pp_skip);
+            int cancel = atomic_load(&g_pp_skip) || atomic_load(&g_pg_lowmem);
+            if (!cancel && vkpg_low_mem(mem_avail_mb(), g_pg_floor)) {
+                if (!atomic_exchange(&g_pg_lowmem, 1)) VLOG("preparing shaders: MemAvailable %llu MiB, under %llu MiB (DM_VK_PSO_PREP_MIN_AVAIL_MB): stopped before program %u; the rest is prepared at the next start", (unsigned long long)mem_avail_mb(), (unsigned long long)g_pg_floor, i);
+                vka_ppgate_wake(&g_pp_gate); cancel = 1;
+            }
+            if (!cancel && heavy) {
+                int mx = 0, maps = plat_maps_count(&mx);
+                if (vkpg_prep_maps_full(maps, mx)) {
+                    if (!atomic_exchange(&g_pg_lowmem, 1))
+                        VLOG("preparing shaders: memory maps %d of %d, reached the %d %% budget; stopping before heavy program %u", maps, mx, VKPG_MAPS_BUDGET_PCT, i);
+                    vka_ppgate_wake(&g_pp_gate); cancel = 1;
+                }
+            }
+            if (!cancel && (atomic_load(&g_pp_skip) || atomic_load(&g_pg_lowmem))) cancel = 1;
+            if (cancel) {
+                vka_ppgate_leave(&g_pp_gate, heavy);
+                uint32_t l = atomic_load(&g_pp_left); while (i < l && !atomic_compare_exchange_weak(&g_pp_left, &l, i)) {}
+                atomic_store(&g_pp_cur[me], UINT32_MAX); break;
+            }
+            if (heavy) atomic_fetch_add(&g_pp_heavy, 1);
+        }
+        uint64_t t0 = now_ns();
         pg_slot(me, ph);
-        int pm = prog_parts(pp_rec(i));
+        int pm = prog_parts(rec);
         pg_slot(me, 0);
+        if (gate_on) vka_ppgate_leave(&g_pp_gate, heavy);
         if (pm) atomic_fetch_add(&g_pp_made, 1); else atomic_fetch_add(&g_pp_none, 1);
         uint64_t dpp = now_ns() - t0; if (pm && dpp < 3000000ull) atomic_fetch_add(&g_pp_quick, 1);   // under 3 ms: found in the driver's cache (a kept cache walked again)
         atomic_fetch_add(&g_pp_ns, dpp);
@@ -2328,6 +2366,11 @@ static void pp_mark(uint32_t upto) {   // the first upto programs of this step a
     atomic_store(&g_pairs_done, g_pp_base_pairs + (upto < np ? upto : np));
     atomic_store(&g_learn_done, g_pp_base_learn + (upto < np ? 0 : upto - np));
 }
+static void pp_gate_setup(int nt) {
+    vka_ppgate_reset(&g_pp_gate, nt);
+    atomic_store(&g_pp_gate_on, V.driver_id == VK_DRIVER_ID_MESA_TURNIP && nt > 1);
+    atomic_store(&g_pp_heavy, 0);
+}
 static void pp_prepare(void) {
     if (!VKA_ENV("DM_VK_PSO_PREP", 1) || getenv("DM_GLSLC_CAPTURE") || !vka_init()) return;
     pc_open();
@@ -2338,16 +2381,17 @@ static void pp_prepare(void) {
     if (!g_pp_total) return;
     pg_open();
     int nt = VKA_ENV("DM_VK_PSO_PREP_THREADS", 4); nt = nt < 1 ? 1 : nt > PP_MAXT ? PP_MAXT : nt;
+    pp_gate_setup(nt);
     uint64_t t0 = now_ns(), last = t0;
     VLOG("preparing shaders: the shader parts of %u programs (%u of the profile, %u set by the game in earlier runs) on %d threads, before the game starts", g_pp_total,
          (unsigned)(g_npairs - g_pp_base_pairs), (unsigned)(g_nlearn - g_pp_base_learn), nt);
-    atomic_store(&g_pw_processed, 0); atomic_store(&g_pp_next, 0); atomic_store(&g_pw_start_total, (int)g_pp_total);
+    atomic_store(&g_pw_processed, 0); atomic_store(&g_pp_next, 0); atomic_store(&g_pp_left, UINT32_MAX); atomic_store(&g_pw_start_total, (int)g_pp_total);
+    vka_pwq_pause(&g_pw_quiesce);
     pthread_t th[PP_MAXT]; int up = 0;
     for (int i = 0; i < nt; i++) { atomic_store(&g_pp_cur[i], 0); if (!pthread_create(&th[up], NULL, pp_main, (void *)(intptr_t)i)) up++; else atomic_store(&g_pp_cur[i], UINT32_MAX); }
     // Play anyway (g_pp_skip): a thread ends once the program it is at is made, and the step waits for that: a single large shader takes 40 s of it in Super
     // Mario Odyssey. Leaving that thread to finish beside the game's start was tried (2026-11-20): the game crashed in its own code in one of two starts
-    if (!up) { VRED_ONCE("preparing shaders: no thread could be started: nothing prepared"); return; }   // (nothing is marked made)
-    vka_pwq_pause(&g_pw_quiesce);
+    if (!up) { vka_pwq_resume(&g_pw_quiesce); VRED_ONCE("preparing shaders: no thread could be started: nothing prepared"); return; }   // (nothing is marked made)
     while (up) {
         usleep(200000);
         uint32_t low = atomic_load(&g_pp_next); int live = 0;
@@ -2356,11 +2400,18 @@ static void pp_prepare(void) {
         if (!live) break;
         if (atomic_load(&g_pp_skip) || atomic_load(&g_pg_lowmem)) continue;   // no more periodic saves: the threads are ending
         // A large shader library can exhaust vm.max_map_count while GiBs of RAM are still free. Count once per progress poll, off the workers.
-        int mx = 0, maps = plat_maps_count(&mx);
-        if (vkpg_prep_maps_full(maps, mx)) {
-            if (!atomic_exchange(&g_pg_lowmem, 1))
-                VLOG("preparing shaders: memory maps %d of %d, reached the %d %% budget; stopping after the current programs", maps, mx, VKPG_MAPS_BUDGET_PCT);
-            continue;
+        // Skip the poll if a serialized heavy compile is active or started during the scan: its transient driver scratch maps are freed when it ends,
+        // and pp_main checks plat_maps_count() again in the resting state before admitting the next heavy program.
+        uint64_t hgen = 0;
+        if (!vka_ppgate_heavy_snapshot(&g_pp_gate, &hgen)) {
+            int mx = 0, maps = plat_maps_count(&mx);
+            uint64_t hgen2 = 0;
+            if (!vka_ppgate_heavy_snapshot(&g_pp_gate, &hgen2) && hgen2 == hgen && vkpg_prep_maps_full(maps, mx)) {
+                if (!atomic_exchange(&g_pg_lowmem, 1))
+                    VLOG("preparing shaders: memory maps %d of %d, reached the %d %% budget; stopping after the current programs", maps, mx, VKPG_MAPS_BUDGET_PCT);
+                vka_ppgate_wake(&g_pp_gate);
+                continue;
+            }
         }
         if (now_ns() - last > 30000000000ull) {
             last = now_ns(); pp_mark(low);
@@ -2372,6 +2423,7 @@ static void pp_prepare(void) {
     uint32_t made_to = atomic_load(&g_pp_left) < g_pp_total ? atomic_load(&g_pp_left) : g_pp_total;
     pp_mark(made_to);
     if (atomic_load(&g_pg_skipped)) VLOG("preparing shaders: %u program(s) left out (a run ended inside them)", (unsigned)atomic_load(&g_pg_skipped));
+    if (atomic_load(&g_pp_heavy)) VLOG("preparing shaders: %u heavy program(s) (>= %u KiB SPIR-V) ran alone on Turnip", (unsigned)atomic_load(&g_pp_heavy), VKPG_PREP_HEAVY_BYTES / 1024u);
     if (made_to < g_pp_total) VLOG("preparing shaders: stopped at %u of %u programs (%s): the rest is prepared at the next start", made_to, g_pp_total,
                                  atomic_load(&g_pg_lowmem) ? "memory pressure" : "Play anyway");
     pthread_mutex_lock(&g_save_mu); pcl_save(1); pthread_mutex_unlock(&g_save_mu);

@@ -619,7 +619,8 @@ typedef struct { vka_shader *sh[VKA_NSTAGE]; unsigned bad; } vka_progsh;   // by
 #define VKA_BAD_MISSING (1u << VKA_NSTAGE)   // vka_progsh.bad: a stage's shader is not in the library (its NVN stage unknown)
 int vka_prog_shaders(const prog_t *p, vka_progsh *out);      // 1 = resolved (stages the program lacks are NULL); 0 = no library or no program
 void vka_pso_prefetch(const uint8_t md[6][8], unsigned n);   // a program's shader parts made from now (vka_pso.c pf_main), from nvnProgramSetShaders
-int vka_shaders_by_keys(const uint8_t md[6][8], unsigned n, vka_shader *sh[VKA_NSTAGE]);   // (vka_shader.c)
+int vka_shaders_by_keys(const uint8_t md[6][8], unsigned n, vka_shader *sh[VKA_NSTAGE]);
+uint32_t vka_shader_max_base_bytes(const uint8_t md[6][8], unsigned n);   // largest base SPIR-V module in bytes among the stage keys; 0 if unknown   // (vka_shader.c)
 void vka_pso_prefetch_line(char *out, size_t n);
 void vka_tex_bindless_ready(void);   // (vka_tex_desc.c) before a pipeline layout is made
 size_t vka_shader_drop_modules(void);   // (vka_shader.c) the end of the preparing step
