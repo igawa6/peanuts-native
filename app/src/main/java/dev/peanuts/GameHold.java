@@ -123,5 +123,14 @@ public final class GameHold extends Service {
         super.onDestroy();
     }
 
+    /**
+     * #3023: the game's task removed from Recents. The foreground service keeps the process, so the game gets its exit request (message 4 when it holds the
+     * exit lock) and the process ends once it has written what it holds, as Stop ends it (GameActivity.onDestroy asks the same; the first one asks)
+     */
+    @Override public void onTaskRemoved(Intent root) {
+        super.onTaskRemoved(root);
+        dev.peanuts.app.ExitRequest.then(this, () -> android.os.Process.killProcess(android.os.Process.myPid()));
+    }
+
     @Override public IBinder onBind(Intent i) { return null; }
 }

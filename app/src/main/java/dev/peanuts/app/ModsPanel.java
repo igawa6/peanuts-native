@@ -166,11 +166,13 @@ final class ModsPanel {
         Intent again = new Intent(a.getIntent()).setClass(a, a.getClass()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent pi = PendingIntent.getActivity(a, 4711, again, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_CANCEL_CURRENT);
         AlarmManager am = (AlarmManager) a.getSystemService(Context.ALARM_SERVICE);
-        if (am != null) am.set(AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + 800, pi);
         Native.note("restarted by the user (the in-game panel's Mods tab)");
         ExitWatch.stopped();
         dev.peanuts.online.OnlineBeat.end(a);   // the kill skips onDestroy, so the online start's end goes to Nextendo here
         dev.peanuts.launch.PlayTime.stopped(a);   // the kill skips onDestroy, so the play time and Last run are written here
-        android.os.Process.killProcess(android.os.Process.myPid());
+        ExitRequest.then(a, () -> {   // #3023: message 4 first; the new start is set only now, so it never lands in this process while the game writes
+            if (am != null) am.set(AlarmManager.ELAPSED_REALTIME, android.os.SystemClock.elapsedRealtime() + 800, pi);
+            ExitRequest.kill();
+        });
     }
 }
