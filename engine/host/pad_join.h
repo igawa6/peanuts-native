@@ -14,6 +14,7 @@
 // the end; the others are not connected.
 // One change from the console (pad_join_keep): a taken-over player 1 that was just used (it chose the mode that opened the screen) stays player 1 at the first L + R of
 // another controller, which joins after it: a friend handed a controller joins as player 2 at once, and player 1 does not press L + R again. Not for one player.
+// On a two-player screen two other controllers can take both places in press order until player 1 confirms its own place with L + R.
 #pragma once
 #include <stdint.h>
 #include <string.h>
@@ -79,12 +80,22 @@ static int pad_join_key(pad_join *j, const void *o, uint64_t button, int down) {
     if (s < 0 && (button == DM_BTN_L || button == DM_BTN_R)) { if (freek < 0) return -1; s = freek; j->k[s].o = o; j->k[s].l = j->k[s].r = 0; }
     if (button == DM_BTN_L) j->k[s].l = down;
     if (button == DM_BTN_R) j->k[s].r = down;
-    if ((button == DM_BTN_L || button == DM_BTN_R) && down && j->k[s].l && j->k[s].r && (j->provisional || pad_join_of(j, o) < 0)) {
+    if ((button == DM_BTN_L || button == DM_BTN_R) && down && j->k[s].l && j->k[s].r) {
+        // Only an automatic reservation can yield to another controller.
+        if (j->keep == o) j->keep = NULL;
+        if (!j->provisional && pad_join_of(j, o) >= 0) return -1;
         if (j->provisional) {   // the first L + R: the numbering starts again from this controller, after a kept player 1
             memset(j->player, 0, sizeof j->player); j->player[0] = j->keep; j->provisional = 0;
-            if (j->keep == o) return 0;   // the kept player 1's own L + R
         }
         for (int p = 0; p < j->max; p++) if (!j->player[p]) { j->player[p] = o; return p; }
+        // Both players explicitly joined a two-player game. Keep their press
+        // order instead of giving one slot to the pad used in the menu.
+        if (j->max == 2 && j->keep && j->player[0] == j->keep) {
+            j->keep = NULL;
+            j->player[0] = j->player[1];
+            j->player[1] = o;
+            return 1;
+        }
         return -1;   // every player taken
     }
     if (button == DM_BTN_A && down && pad_join_of(j, o) >= 0) pad_join_finish(j);

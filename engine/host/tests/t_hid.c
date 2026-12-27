@@ -338,6 +338,36 @@ static void t_join(void) {
     pad_join_key(&j, &odin, DM_BTN_B, 1);
     CHECK(j.done == -1, "B from player 1 cancels");
 
+    // Two controllers can replace the handheld used to open the menu.
+    for (int reverse = 0; reverse < 2; reverse++) {
+        const void *one = reverse ? &pro : &xbox, *other = reverse ? &xbox : &pro;
+        pad_join_start(&j, &a, two, 3); pad_join_keep(&j, &odin);
+        pad_join_key(&j, one, DM_BTN_L, 1); pad_join_key(&j, one, DM_BTN_R, 1);
+        CHECK(j.player[0] == &odin && j.player[1] == one, "a single friend can still join the handheld");
+        pad_join_key(&j, one, DM_BTN_R, 0); pad_join_key(&j, one, DM_BTN_R, 1);
+        CHECK(j.player[0] == &odin && j.player[1] == one, "the same controller cannot take both places");
+        pad_join_key(&j, other, DM_BTN_R, 1);
+        CHECK(j.player[0] == &odin, "one shoulder cannot displace the handheld");
+        CHECK(pad_join_key(&j, other, DM_BTN_L, 1) == 1 && j.player[0] == one && j.player[1] == other,
+              "two explicit joins replace the automatic reservation, in press order");
+        pad_join_key(&j, one, DM_BTN_A, 1);
+        CHECK(j.done == 1, "both controllers can continue");
+    }
+    pad_join_start(&j, &a, two, 3); pad_join_keep(&j, &odin);
+    pad_join_key(&j, &xbox, DM_BTN_L, 1); pad_join_key(&j, &xbox, DM_BTN_R, 1);
+    pad_join_gone(&j, &xbox);
+    pad_join_key(&j, &pro, DM_BTN_L, 1); pad_join_key(&j, &pro, DM_BTN_R, 1);
+    CHECK(j.player[0] == &odin && j.player[1] == &pro, "a disconnected friend no longer counts");
+
+    for (int first = 0; first < 2; first++) {
+        pad_join_start(&j, &a, two, 3); pad_join_keep(&j, &odin);
+        const void *p = first ? &odin : &xbox, *q = first ? &xbox : &odin;
+        pad_join_key(&j, p, DM_BTN_L, 1); pad_join_key(&j, p, DM_BTN_R, 1);
+        pad_join_key(&j, q, DM_BTN_R, 1); pad_join_key(&j, q, DM_BTN_L, 1);
+        pad_join_key(&j, &pro, DM_BTN_L, 1); pad_join_key(&j, &pro, DM_BTN_R, 1);
+        CHECK(j.player[0] == &odin && j.player[1] == &xbox, "the handheld confirmed its own slot");
+    }
+
     // Player 1 just used stays (pad_join_keep): the handheld's own controls in someone's hands, a friend's controller joins after it
     b[1] = 4; ctrl_arg_parse(&a, b);   // 2 to 4, take over
     pad_join_start(&j, &a, two, 0xf); pad_join_keep(&j, &odin);
