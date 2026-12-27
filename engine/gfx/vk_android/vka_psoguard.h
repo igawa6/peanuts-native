@@ -1,5 +1,5 @@
 // the preparing step guard (vka_psoguard.h)
-// The preparing step's guard (vka_pso.c pp_prepare), free of Vulkan so the unit tests (engine/host/tests/t_android_psoguard.c) can check it.
+// The preparing step and in-game prefetch guard (vka_pso.c pp_prepare and pf_main), free of Vulkan so the unit tests (engine/host/tests/t_android_psoguard.c) can check it.
 // One program's compile in the driver can take the process from 1 GB to 8 GB in seconds (Super Mario Odyssey's program 5641 on 12 GB Adreno 740 phones), and nothing
 // in the process can end a compile once it has started: the low-memory killer ends the game first, and the next start resumes at the same program. So:
 //  - before a thread compiles a program it writes the program's hash in its slot of a small file (<parts cache>.inflight) and clears the slot when the compile is done.
@@ -43,6 +43,14 @@ static inline enum vkpg_warm_action vkpg_warm_memory(uint64_t avail_mb, uint32_t
     if (!vkpg_low_mem(avail_mb, mem_mb)) return VKPG_WARM_RUN;
     if (learned_only || avail_mb < mem_mb / 2) return VKPG_WARM_STOP;
     return first ? VKPG_WARM_RUN : VKPG_WARM_WAIT;
+}
+
+// In-game background shader-part prefetch (vka_pso.c pf_main) shares the skip list, MemAvailable floor, and map budget.
+enum vkpg_pf_action { VKPG_PF_RUN, VKPG_PF_SKIP, VKPG_PF_STOP };
+static inline enum vkpg_pf_action vkpg_pf_check(const uint64_t *skip, size_t nskip, uint64_t h, uint64_t avail_mb, uint64_t floor_mb, int maps_full) {
+    if (vkpg_low_mem(avail_mb, floor_mb) || maps_full) return VKPG_PF_STOP;
+    if (nskip && vkpg_has(skip, nskip, h)) return VKPG_PF_SKIP;
+    return VKPG_PF_RUN;
 }
 
 #endif

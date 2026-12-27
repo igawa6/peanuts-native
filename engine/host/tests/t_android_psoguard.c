@@ -35,6 +35,16 @@ int main(void) {
     CHECK(!vkpg_low_mem(1024, VKPG_MIN_AVAIL_MB) && !vkpg_low_mem(6000, VKPG_MIN_AVAIL_MB), "enough memory goes on (the reports start at 6-8 GB)");
     CHECK(!vkpg_low_mem(100, 0), "floor 0 = off");
     CHECK(!vkpg_low_mem(0, VKPG_MIN_AVAIL_MB), "not known = goes on");
+    // in-game prefetch guard: stops on low memory or map budget, skips programs in .skip, otherwise runs
+    const uint64_t pf_skip[2] = { 0x5641, 0xabc };
+    CHECK(vkpg_pf_check(pf_skip, 2, 0x5641, 6000, VKPG_MIN_AVAIL_MB, 0) == VKPG_PF_SKIP, "skipped program is left out");
+    CHECK(vkpg_pf_check(pf_skip, 2, 0x9999, 6000, VKPG_MIN_AVAIL_MB, 0) == VKPG_PF_RUN, "unknown program compiles");
+    CHECK(vkpg_pf_check(pf_skip, 2, 0x9999, 500, VKPG_MIN_AVAIL_MB, 0) == VKPG_PF_STOP, "low memory stops prefetch");
+    CHECK(vkpg_pf_check(pf_skip, 2, 0x5641, 500, VKPG_MIN_AVAIL_MB, 0) == VKPG_PF_STOP, "low memory stops even before a skipped entry");
+    CHECK(vkpg_pf_check(pf_skip, 2, 0x9999, 6000, VKPG_MIN_AVAIL_MB, 1) == VKPG_PF_STOP, "full map budget stops prefetch");
+    CHECK(vkpg_pf_check(pf_skip, 2, 0x9999, 100, 0, 0) == VKPG_PF_RUN, "floor 0 disables low-memory stop");
+    CHECK(vkpg_pf_check(pf_skip, 2, 0x5641, 100, 0, 0) == VKPG_PF_SKIP, "floor 0 still skips .skip entries");
+    CHECK(vkpg_pf_check(NULL, 0, 0x9999, 0, VKPG_MIN_AVAIL_MB, 0) == VKPG_PF_RUN, "empty skip list and unknown memory runs");
     printf("t_android_psoguard: %s\n", fails ? "FAILED" : "all passed");
     return fails != 0;
 }
