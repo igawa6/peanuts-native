@@ -40,11 +40,16 @@ class ModNros(unittest.TestCase):
         a, b = self.write('mods/A/a.nro', nro('a')), self.write('mods/B/b.nro', nro('b'))
         same = self.write('mods/C/a-again.nro', nro('a'))   # the same plugin in two mods: once
         text = self.write('mods/D/readme.nro', b'not one')
+        ha, hb = hashlib.sha256(nro('a')).hexdigest(), hashlib.sha256(nro('b')).hexdigest()
+        na, nb = f'mnro{ha[:10]}', f'mnro{hb[:10]}'
         got, rows = pack_android.mod_nros([a, b, same, text])
-        self.assertEqual(got, {'mnro0': a, 'mnro1': b})
+        self.assertEqual(got, {na: a, nb: b})
         self.assertEqual([r.split(TAB)[:3] for r in rows],
-                         [['mnro0', hashlib.sha256(nro('a')).hexdigest(), str(len(nro('a')))],
-                          ['mnro1', hashlib.sha256(nro('b')).hexdigest(), str(len(nro('b')))]])
+                         [[na, ha, str(len(nro('a')))],
+                          [nb, hb, str(len(nro('b')))]])
+        # Content-addressed names stay identical when mods are reordered, so rewrite_reuse keeps unchanged plugins
+        got_rev, _ = pack_android.mod_nros([b, a])
+        self.assertEqual(got_rev, {nb: b, na: a})
 
     def test_rows_follow_the_games_own(self):
         coll, out = self.t / 'coll', self.t / 'out'

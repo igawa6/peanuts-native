@@ -514,6 +514,11 @@ final class Prepare {
         if (!rid.isEmpty()) id = rid;
         // The variant's own work folder, not DumpCheck's fixed <dump>/../<id>-work convention (Job.create reads r.work directly)
         Upstream.set(r, "work", workDir);
+        String effectiveModArgs = modArgs == null ? "" : modArgs;
+        File basePack = normalPackShaders != null ? normalPackShaders.getParentFile() : null;
+        if (basePack != null && new File(basePack, "pack.tsv").isFile() && !effectiveModArgs.contains("--base-pack")) {
+            effectiveModArgs = (effectiveModArgs.isEmpty() ? "" : effectiveModArgs + "\n") + "--base-pack\n" + basePack.getPath();
+        }
         File jf = Upstream.jobFileOf(workDir);
         Object job = null;
         long firstRead = -1;   // job.json's "updated" as this run first read it (as in run0)
@@ -529,13 +534,13 @@ final class Prepare {
                 // Nor is a stopped one whose extra arguments are not this build's (the mod's patch folders changed, or an update of the app writes them
                 // another way): resumed, it went on with the folders and the module list it was created with
                 String had = Upstream.str(Upstream.call(existing.getClass(), existing, "modArgs", new Class<?>[0]));
-                if (!s.equals("done") && had.equals(modArgs == null ? "" : modArgs)) job = existing;
+                if (!s.equals("done") && had.equals(effectiveModArgs)) job = existing;
             } catch (ReflectiveOperationException | RuntimeException e) { /* damaged: a fresh job replaces it */ }
         }
         boolean resumedMod = job != null;
         if (job == null) {
             job = Upstream.jobCreate(r, packDir);
-            Upstream.jobModArgs(job, modArgs == null ? "" : modArgs);
+            Upstream.jobModArgs(job, effectiveModArgs);
             Upstream.jobReuseShaders(job, normalPackShaders);
             Upstream.jobSave(job);
             // Not Job.remember: Home's on-device panel follows the remembered job and puts a finished one's pack into the game list by title ID

@@ -304,40 +304,68 @@ def sdk_legacy():
     return out
 
 
-def rewrite_keys(src, g, pack=None):
+_RK_STATIC = None
+_RK_GAME = {}
+
+
+def _rk_static():
+    global _RK_STATIC
+    if _RK_STATIC is None:
+        eq, legacy = equiv_files(), sdk_legacy()
+        files = {f: [(REPO / 'packer' / f).read_bytes()] + eq.get(f, []) for f in REWRITER}
+        variants = [([], None)]
+        for f in REWRITER:
+            variants = [(v + [(f, b)], None) for v, _ in variants for b in files[f]]
+        shas = {f: {hashlib.sha256(b).hexdigest(): b for b in files[f]} for f in REWRITER} if legacy else {}
+        for i, (lb, _, sets) in enumerate(legacy):
+            for s in sets:
+                v = [(f, lb if f == SDK_CODE else shas[f].get(s.get(f, ''))) for f in REWRITER]
+                if all(b is not None for _, b in v): variants.append((v, i))
+        base_hs = []
+        for v, old in variants:
+            h = hashlib.sha256()
+            for name, b in v: part(h, name, b)
+            base_hs.append((h, old))
+        data_p = REPO / 'packer' / SDK_DATA
+        sdk_data_bytes = data_p.read_bytes() if data_p.is_file() else b''
+        _RK_STATIC = (base_hs, legacy, sdk_data_bytes)
+    return _RK_STATIC
+
+
+def _rk_game(g, pack):
+    gk = (str(g.dir), str(pack) if pack is not None else '')
+    val = _RK_GAME.get(gk)
+    if val is None:
+        gt = (g.dir / 'game.tsv').read_bytes()
+        patches = [(p.name, p.read_bytes()) for p in (g.dir / 'patches.py', g.dir / 'patches.tsv') if p.is_file()]
+        tails = [(ROWS, build_rows(gt)), ('game.tsv', gt)]
+        pg = pack / 'game.tsv' if pack is not None else None
+        if pg is not None and pg.is_file() and (pb := pg.read_bytes()) != gt and build_rows(pb) == build_rows(gt): tails.append(('game.tsv', pb))
+        val = (gt, patches, tails)
+        _RK_GAME[gk] = val
+    return val
+
+
+def rewrite_keys(src, g, pack=None, src_bytes=None):
     """Every key that counts as the current rewriter's, rewrite_key's first: for the current REWRITER files and each with earlier equivalent bytes (EQUIV) in
     their place, the current key (ROWS), then the v1 key with the profile's game.tsv, then the v1 key with pack/game.tsv when pack names a pack folder that has
     one whose build rows are the profile's (the same rule as the launcher's RewriteKey.keys). Also each with an sdk_patches.py of the time its rows were in it, and
     no SDK_ROWS, while the module's rows are that copy's (sdk_legacy)"""
-    eq, legacy = equiv_files(), sdk_legacy()
-    files = {f: [(REPO / 'packer' / f).read_bytes()] + eq.get(f, []) for f in REWRITER}
-    variants = [([], None)]   # (files, the legacy sdk_patches.py's index in legacy, None for none: such a key has no SDK_ROWS)
-    for f in REWRITER:
-        variants = [(v + [(f, b)], None) for v, _ in variants for b in files[f]]
-    shas = {f: {hashlib.sha256(b).hexdigest(): b for b in files[f]} for f in REWRITER} if legacy else {}
-    for i, (lb, _, sets) in enumerate(legacy):   # each with a tool set it was current with, when every file of the set is still here
-        for s in sets:
-            v = [(f, lb if f == SDK_CODE else shas[f].get(s.get(f, ''))) for f in REWRITER]
-            if all(b is not None for _, b in v): variants.append((v, i))
-    mod, gt = src.read_bytes(), (g.dir / 'game.tsv').read_bytes()
+    base_hs, legacy, sdk_data_bytes = _rk_static()
+    gt, patches, tails = _rk_game(g, pack)
+    mod = src_bytes if src_bytes is not None else src.read_bytes()
+    rows = b''
     if SDK_CODE in REWRITER:
         builds = sdk_builds(src.name, module_build_id(mod[:0x60]), gt)
-        data = REPO / 'packer' / SDK_DATA
-        rows = sdk_rows(data.read_bytes() if data.is_file() else b'', builds)
-        variants = [(v, old) for v, old in variants if old is None or sdk_rows(legacy[old][1], builds) == rows]   # a legacy key while the module's rows are the same
-    hs = []
-    for v, old in variants:
-        h = hashlib.sha256()
-        for name, b in v: part(h, name, b)
-        hs.append((h, old))
-    for name, b in [(src.name, mod)] + [(p.name, p.read_bytes()) for p in (g.dir / 'patches.py', g.dir / 'patches.tsv') if p.is_file()]:
+        rows = sdk_rows(sdk_data_bytes, builds)
+        hs = [(h.copy(), old) for h, old in base_hs if old is None or sdk_rows(legacy[old][1], builds) == rows]   # a legacy key while the module's rows are the same
+    else:
+        hs = [(h.copy(), old) for h, old in base_hs]
+    for name, b in [(src.name, mod)] + patches:
         for h, _ in hs: part(h, name, b)
     if SDK_CODE in REWRITER:
         for h, old in hs:
             if old is None: part(h, SDK_ROWS, rows)
-    tails = [(ROWS, build_rows(gt)), ('game.tsv', gt)]
-    pg = pack / 'game.tsv' if pack is not None else None
-    if pg is not None and pg.is_file() and (pb := pg.read_bytes()) != gt and build_rows(pb) == build_rows(gt): tails.append(('game.tsv', pb))
     out = []
     for name, b in tails:
         for h, _ in hs:
@@ -461,14 +489,14 @@ def place_nros(coll, out, extra=()):   # the collection's nro.tsv into the pack 
 # romfs/skyline/plugins/). The game's NRRs do not list them, so they are not collected from the RomFS: each is rewritten like the game's NROs and listed in the pack's
 # nro.tsv with its SHA-256, by which the host's LoadModule finds it (hle_ro.c). A file that is no NRO is left out with a line, as the console's loader refuses it
 def mod_nros(paths):
-    """({name: path}, [nro.tsv rows]) of the --mod-nro files: names mnro<i> in the order given (the mods' priority order), one per SHA-256"""
+    """({name: path}, [nro.tsv rows]) of the --mod-nro files: stable content-addressed names mnro<sha256[:10]> (14 chars, fits module_t.name[16]), one per SHA-256 so adding/reordering mods never invalidates unchanged plugins in rewrite_reuse"""
     got, rows, seen = {}, [], set()
     for p in map(Path, paths):
         b = p.read_bytes() if p.is_file() else b''
         if b[0x10:0x14] != b'NRO0': print(f'  [RED] {p}: not an NRO, left out'); continue
         h = hashlib.sha256(b).hexdigest()
         if h in seen: continue
-        seen.add(h); n = f'mnro{len(got)}'; got[n] = p
+        seen.add(h); n = f'mnro{h[:10]}'; got[n] = p
         rows.append(f'{n}\t{h}\t{len(b)}\tmod\t{p}')
     if got: print(f'  NROs: {len(got)} from mods ({", ".join(f"{n} {p.name}" for n, p in got.items())})', flush=True)
     return got, rows
@@ -898,7 +926,30 @@ def pn_reuse():   # engine/peanuts/reuse/rewrite_reuse.py (issue #120)
     return rewrite_reuse
 
 
-def rewrite(py, srcs, out, jobs, g, in_process=False, xmod=None):
+def copy_from_base_pack(m, base_pack, out, keys, g):
+    """Copy an already-rewritten unchanged module from base_pack (e.g. an imported vanilla pack when no_backup/reuse is empty) instead of rewriting it from scratch."""
+    if base_pack is None or not Path(base_pack).is_dir() or missing_files(base_pack, m): return False
+    bp = Path(base_pack)
+    try:
+        have = (bp / f'{m}.android.key').read_text(encoding='utf-8').strip()
+        if have not in keys: return False
+        skip = {f'{m}.android.key', f'{m}.xmod.tsv'}
+        files = [f for f in bp.iterdir() if f.is_file() and f.name.startswith(m + '.') and f.name not in skip and not f.name.endswith('.tmp')]
+        if not any(f.name == f'{m}.patched.bin' for f in files) or not any(f.name == f'{m}.fixups.tsv' for f in files): return False
+        for f in files:
+            tmp = out / (f.name + '.tmp')
+            with open(f, 'rb') as fi, open(tmp, 'wb') as fo:
+                while b := fi.read(1 << 20): fo.write(b)
+            os.replace(tmp, out / f.name)
+        if not pn_reuse().write_build_src(out, Path(g.dir).name): return False
+        ktmp = out / f'{m}.android.key.tmp'; write_lf(ktmp, keys[0] + '\n'); os.replace(ktmp, out / f'{m}.android.key')
+        print(f'  {m}: copied from base pack (unchanged)', flush=True)
+        return True
+    except OSError:
+        return False
+
+
+def rewrite(py, srcs, out, jobs, g, in_process=False, xmod=None, base_pack=None):
     """patch_nso.py --target android on each module into out (each its own <module>.* files); a module whose key file matches is kept. Each module is
     rewritten into a staging folder and swapped in when it is complete (swap_in), so a run stopped part way never leaves new code with old tables.
     in_process: each in this process (run_in_process) with one worker, one module after the other.
@@ -907,7 +958,8 @@ def rewrite(py, srcs, out, jobs, g, in_process=False, xmod=None):
     todo = {}
     xmod = xmod or {}; xargs = lambda m: ['--xmod', str(xmod[m])] if m in xmod else []
     for m, src in srcs.items():
-        keys = rewrite_keys(src, g, out)
+        raw = src.read_bytes()
+        keys = rewrite_keys(src, g, out, src_bytes=raw)
         if m in xmod: keys = xmod_keys(keys, xmod[m])
         key = keys[0]; kf = out / f'{m}.android.key'
         if not missing_files(out, m) and (have := kf.read_text().strip()) in keys:   # the current rewriter's key, an equivalent one's (EQUIV), an earlier formula's
@@ -919,9 +971,14 @@ def rewrite(py, srcs, out, jobs, g, in_process=False, xmod=None):
                 except Exception as e: ok = False; print(f'  {m}: main.orig.bin could not be made ({e}): rewriting')
             if ok:
                 if have != key: tmp = out / f'{m}.android.key.tmp'; write_lf(tmp, key + '\n'); os.replace(tmp, kf)   # the same rewrite: its key as rewrite_key's (upgrade_keys)
-                print(f'  {m}: unchanged, kept'); continue
+                print(f'  {m}: unchanged, kept')
+                if m not in xmod: pn_reuse().record(m, src, out, g, REWRITER, src_bytes=raw)
+                continue
         if kf.is_file() and (gone := missing_files(out, m)): print(f'  {m}: {" and ".join(gone)} went from the pack: rewriting')   # (#2080)
-        if m not in xmod and (pn_reuse().keep(m, src, out, g, key, REWRITER) or pn_reuse().restore(m, src, out, g, key, REWRITER)): continue   # the key moved, the module's part of it did not; or the pack has none and the app's copy of its last rewrite is it (issue #120, engine/peanuts/reuse/rewrite_reuse.py)
+        if m not in xmod and (pn_reuse().keep(m, src, out, g, key, REWRITER, src_bytes=raw) or pn_reuse().restore(m, src, out, g, key, REWRITER, src_bytes=raw)): continue   # already matches reuse cache
+        if m not in xmod and copy_from_base_pack(m, base_pack, out, keys, g):
+            pn_reuse().record(m, src, out, g, REWRITER, src_bytes=raw)
+            continue
         todo[m] = (src, key)
     for m in todo: (out / f'{m}.android.key').unlink(missing_ok=True)   # every module to rewrite is unfinished from here on: no mix of old and new modules passes
     if in_process:
@@ -945,6 +1002,7 @@ def rewrite(py, srcs, out, jobs, g, in_process=False, xmod=None):
             if rc is None: rc = run_in_process(REPO / 'packer/patch_nso.py', [str(files[m]), staging(out, m), m, '--target', 'android', *xargs(m)], {'DM_GAME': g.id, 'DM_REWRITE_J': '1'}, out / f'rewrite_{m}.log', (base, width))   # xargs; pn_rewrite_worker
             if rc: raise rewrite_stopped(m, rc, out / f'rewrite_{m}.log')
             swap_in(out, m, key)
+            if m not in xmod: pn_reuse().record(m, src, out, g, REWRITER)
             base += width
             print(f'  {m}: done ({time.monotonic() - t0:.1f} s)', flush=True)
         if todo: print('progress 1000 1000 code', flush=True)
@@ -969,6 +1027,7 @@ def rewrite(py, srcs, out, jobs, g, in_process=False, xmod=None):
                 log.close(); del procs[m]
                 if p.returncode: raise rewrite_stopped(m, p.returncode, out / f'rewrite_{m}.log')
                 swap_in(out, m, todo[m][1])
+                if m not in xmod: pn_reuse().record(m, todo[m][0], out, g, REWRITER)
                 print(f'  {m}: done', flush=True)
             if procs: time.sleep(0.2)
     finally:
@@ -1483,6 +1542,8 @@ def main():
                      help='a mod\'s exefs_patches/NAME directory, applied (packer/patch_ips.py) to NAME\'s image before the rewrite; repeatable')
     ap.add_argument('--mod-nro', action='append', default=[], metavar='PATH',
                      help="an NRO a mod's code loads at run time (a Cobalt or Skyline plugin): rewritten and listed in nro.tsv like the game's own; repeatable")
+    ap.add_argument('--base-pack', type=Path,
+                     help='normal pack directory to copy already-rewritten unchanged modules from when the reuse cache is empty')
     a = ap.parse_args()
     if WINDOWS:
         for s in (sys.stdout, sys.stderr): s.reconfigure(encoding='utf-8', errors='backslashreplace')   # as the tools' output (child_env): one encoding for the reader   # pyright: ignore[reportAttributeAccessIssue]  # standard streams use TextIOWrapper.reconfigure.
@@ -1596,14 +1657,12 @@ def main():
             modnros, modnro_rows = mod_nros(a.mod_nro)   # NROs from mods
             nros = game_nros | modnros
             try:
-                rewrite(sys.executable, srcs | nros, out, max(1, a.j), g, a.in_process, xmod_files)   # xmod_files
-                for _m, _src in (srcs | nros).items():   # what each module was made from, for the next build's rewrite_reuse.keep (issue #120)
-                    if _m not in (xmod_files or {}): pn_reuse().record(_m, _src, out, g, REWRITER)
+                rewrite(sys.executable, srcs | nros, out, max(1, a.j), g, a.in_process, xmod_files, a.base_pack)   # xmod_files; records into rewrite_reuse inline
                 rewrite_variants(sys.executable, srcs, out, g, a.in_process, set(mod_exefs) | set(patched), xmod_files)   # game.tsv variant rows (a native 4:3 mod) into <pack>/<variant>/; none of a mod's modules
             finally: shutil.rmtree(out / '.nup-src', ignore_errors=True)   # the module copies a NUP game's rewrite read (rewriter_src)
             place_nros(nro_manifest(work, game_nros), out, modnro_rows)   # modnro_rows. A refused-only collection too (nro_manifest)
         if a.code_only: print(f'done: the modules in {out} (--code-only: pack.tsv and the shaders unchanged)'); return
-        if a.keep_code:
+        if a.keep_code and (out / 'game.tsv').is_file():   # a freshly rewritten pack has no prior game.tsv and every key is already rewrite_key's current formula
             coll = collected_nros(folder.parent / f'{app:016X}-work')   # the collected NROs the keys were made from, when this machine collected them
             upgrade_keys(srcs | {n: coll / f'{n}.nro' for n in pack_nros(out) if coll and (coll / f'{n}.nro').is_file()} | mod_nros(a.mod_nro)[0], out, g, xmod_files)   # | the mods' NROs   # xmod_files. Before the copy below replaces the game.tsv an earlier key was made with (a rewrite run did it in rewrite)
         shutil.copyfile(g.dir / 'game.tsv', out / 'game.tsv')

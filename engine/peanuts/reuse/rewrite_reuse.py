@@ -38,11 +38,31 @@ FORMAT = 'pn-rewrite-part 1'
 RULES = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:32]   # this file, the keep rules, in every part: a record another file wrote is not trusted, as
 # split_reuse.py's key covers its own source (found in review: a later app with other rules would have kept by what the earlier rules wrote)
 _LOADED = {}
+_PREFIX_HASH = {}
+_BUILD_SRC_DONE = {}
 SHARED = 'build_src.sha256'   # written by every module's rewrite, the same for each (patch_nso.py): written as a rewrite writes it (write_build_src), never copied
 KEEP_FREE_MB = 2048   # as shader_reuse.py's
 REWRITER_PY = REPO / 'packer/patch_nso.py'
 _BUILD_SRC = []
 _EQUIV = None
+_COPY_BUF = 1 << 20   # 1 MiB buffer cuts Android FUSE write() syscalls by 16x vs shutil.copyfile's 64 KiB
+_ORIG_COPYFILE = shutil.copyfile
+
+
+def _copy_fast(src, dst):
+    with open(src, 'rb') as fi, open(dst, 'wb') as fo:
+        while b := fi.read(_COPY_BUF):
+            fo.write(b)
+
+
+def _copy_and_sha(src, dst):
+    """Single-pass 1 MiB copy from src to dst while computing SHA-256 (avoids reading every kept file twice)."""
+    h = hashlib.sha256()
+    with open(src, 'rb') as fi, open(dst, 'wb') as fo:
+        while b := fi.read(_COPY_BUF):
+            h.update(b)
+            fo.write(b)
+    return h.hexdigest()
 
 
 def _equiv(kind, key):
@@ -90,6 +110,11 @@ def write_build_src(out, game_id=None):
     imports from its own folder and this environment (DM_GAMES_DIR), into a temporary folder in out, then renamed. Found in review: a kept module left the file of
     the rewrite it was made with, a restored one the copy's where the pack had none. game_id: the selected profile (DM_GAME), whose patch files the list names.
     → False when it cannot be made (the module is then rewritten)"""
+    done_key = (os.path.realpath(out), game_id or '')
+    sp = Path(out) / SHARED
+    if done_key in _BUILD_SRC_DONE and sp.is_file():
+        st = sp.stat()
+        if _BUILD_SRC_DONE[done_key] == (st.st_mtime_ns, st.st_size): return True
     code = build_src_code()
     if code is None: return False
     code, mods = code
@@ -105,7 +130,9 @@ def write_build_src(out, game_id=None):
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', ResourceWarning)   # (its open(...).read() leaves each file to be closed when collected, as in a rewrite)
             exec(code, ns)
-        os.replace(tmp / SHARED, Path(out) / SHARED)
+        os.replace(tmp / SHARED, sp)
+        st = sp.stat()
+        _BUILD_SRC_DONE[done_key] = (st.st_mtime_ns, st.st_size)
         return True
     except Exception: return False
     finally: shutil.rmtree(tmp, ignore_errors=True)
@@ -155,8 +182,13 @@ def part(name, src_bytes, g, rewriter_files, rules=None, sdk_parent=None):
             touching[os.path.realpath(p)] = p
     for p in own:
         if not registered and tables(p)['MATCH_CUTS'].get(name): touching[os.path.realpath(p)] = p   # the selected profile's own MATCH_CUTS
-    h = hashlib.sha256(FORMAT.encode() + b'\0' + (RULES if rules is None else rules).encode() + b'\0')
-    for f in rewriter_files: h.update(f'{f}\0'.encode() + (REPO / 'packer' / f).read_bytes() + b'\0')
+    rk = (tuple(rewriter_files), RULES if rules is None else rules)
+    base_h = _PREFIX_HASH.get(rk)
+    if base_h is None:
+        base_h = hashlib.sha256(FORMAT.encode() + b'\0' + rk[1].encode() + b'\0')
+        for f in rewriter_files: base_h.update(f'{f}\0'.encode() + (REPO / 'packer' / f).read_bytes() + b'\0')
+        _PREFIX_HASH[rk] = base_h
+    h = base_h.copy()
     h.update(b'module\0' + name.encode() + b'\0' + hashlib.sha256(src_bytes).digest())
     pname = lambda p: sdk_parent if (sdk_parent and Path(p).name == 'sdk_patches.py') else Path(p).parent.name
     for p in sorted(touching.values(), key=lambda p: (pname(p), Path(p).name)):   # named by folder and file, not by path: the tools' folder moves with an app update
@@ -246,14 +278,24 @@ def _copy(rp, name, out, before, registered=False):
     if gone: print(f'  {name}: the kept copies of {", ".join(gone)} deleted to make room for its copy', flush=True)
     tmp = rp.with_suffix('.files.tmp'); shutil.rmtree(tmp, ignore_errors=True); tmp.mkdir()
     try:
-        for f in files: shutil.copyfile(Path(out) / f, tmp / f)
+        cp = _copy_fast if shutil.copyfile is _ORIG_COPYFILE else shutil.copyfile
+        for f in files: cp(Path(out) / f, tmp / f)
         os.replace(tmp, keep)
     except OSError as e:
         shutil.rmtree(tmp, ignore_errors=True); print(f'  {name}: no copy of its rewrite kept ({e})', flush=True); return {}
     return files
 
 
-def record(name, src, out, g, rewriter_files):
+def _part_matches(pt, rec_part, name, raw, g, rewriter_files):
+    if pt is None: return False
+    if pt == rec_part: return True
+    old_r = _equiv('rewrite_rules', RULES)
+    if not old_r: return False
+    return (part(name, raw, g, rewriter_files, rules=old_r) == rec_part
+            or part(name, raw, g, rewriter_files, rules=old_r, sdk_parent='tools') == rec_part)
+
+
+def record(name, src, out, g, rewriter_files, src_bytes=None):
     """After a rewrite, or a module kept with its current key: what it was made from, for the next build, and a copy of its files (restore). With PN_REUSE=0
     nothing (found in review: the records and copies were still written)"""
     if os.environ.get('PN_REUSE') == '0': return
@@ -261,18 +303,28 @@ def record(name, src, out, g, rewriter_files):
     kf, pb = Path(out) / f'{name}.android.key', Path(out) / f'{name}.patched.bin'
     if rp is None or not kf.is_file() or not pb.is_file() or not (Path(out) / f'{name}.fixups.tsv').is_file(): return   # no layout: not a whole rewrite (#2080)
     try:
-        b = src.read_bytes()
+        cur_key = kf.read_text().strip()
+        keep = rp.with_suffix('.files')
+        if rp.is_file() and keep.is_dir():
+            rec, before = _read(rp)
+            rp_mtime = rp.stat().st_mtime_ns
+            if (rec.get('format') == FORMAT and rec.get('key') == cur_key and f'{name}.patched.bin' in before
+                    and all((keep / f).is_file() and (Path(out) / f).is_file()
+                            and (ost := (Path(out) / f).stat()).st_size == (keep / f).stat().st_size
+                            and ost.st_mtime_ns <= rp_mtime for f in before)):
+                return   # reuse cache already holds this exact rewrite and key: avoid re-reading src and re-hashing every file from FUSE
+        b = src_bytes if src_bytes is not None else src.read_bytes()
         pt = part(name, b, g, rewriter_files)
         if pt is None: return
         rp.parent.mkdir(parents=True, exist_ok=True)
         files = _copy(rp, name, out, _read(rp)[1], _registered(b, g))
         tmp = rp.with_suffix('.tmp')
-        tmp.write_text(f'format\t{FORMAT}\nkey\t{kf.read_text().strip()}\npart\t{pt}\nbin\t{_sha(pb)}\n' + ''.join(f'file\t{f}\t{h}\n' for f, h in sorted(files.items())))
+        tmp.write_text(f'format\t{FORMAT}\nkey\t{cur_key}\npart\t{pt}\nbin\t{files.get(f"{name}.patched.bin") or _sha(pb)}\n' + ''.join(f'file\t{f}\t{h}\n' for f, h in sorted(files.items())))
         os.replace(tmp, rp)
     except Exception as e: print(f'  {name}: no record of its rewrite ({e}): the next build rewrites it when its key moves', flush=True)
 
 
-def restore(name, src, out, g, key, rewriter_files):
+def restore(name, src, out, g, key, rewriter_files, src_bytes=None):
     """True when the pack has no rewrite of the module and the copy its record keeps is the rewrite the current inputs make (its part the recorded one, every
     file the recorded one): the files go into the pack, then the shared one as a rewrite writes it now (write_build_src), and the current key last. Else False,
     and the module is rewritten (a copy cut short leaves files without a key, which the rewrite replaces)"""
@@ -280,19 +332,35 @@ def restore(name, src, out, g, key, rewriter_files):
     rp = _record_path(name)
     if rp is None or (Path(out) / f'{name}.patched.bin').exists() or (Path(out) / f'{name}.android.key').exists(): return False
     keep = rp.with_suffix('.files')
+    staged = []
     try:
         rec, files = _read(rp)
         if rec.get('format') != FORMAT or f'{name}.patched.bin' not in files or files[f'{name}.patched.bin'] != rec.get('bin'): return False
         if f'{name}.fixups.tsv' not in files: return False   # a copy an earlier version took from a pack without the module's layout: every new build got it back without (#2080)
-        raw = src.read_bytes()
+        raw = src_bytes if src_bytes is not None else src.read_bytes()
         pt = part(name, raw, g, rewriter_files)
-        old_r = _equiv('rewrite_rules', RULES)
-        if pt is None or (pt != rec.get('part') and not (old_r and part(name, raw, g, rewriter_files, rules=old_r, sdk_parent='tools') == rec.get('part'))): return False
-        if any(_sha(keep / f) != h for f, h in files.items()): return False
-        for f in files:
-            tmp = Path(out) / (f + '.tmp'); shutil.copyfile(keep / f, tmp); os.replace(tmp, Path(out) / f)
+        if not _part_matches(pt, rec.get('part'), name, raw, g, rewriter_files): return False
+        # Single-pass copy + SHA-256 verification (1 MiB buffer): reads each cached file once instead of twice
+        for f, h in files.items():
+            tmp = Path(out) / (f + '.tmp')
+            staged.append((tmp, Path(out) / f))
+            if _copy_and_sha(keep / f, tmp) != h:
+                for t, _ in staged: t.unlink(missing_ok=True)
+                return False
+        for tmp, dst in staged: os.replace(tmp, dst)
         if not write_build_src(out, Path(g.dir).name): return False
-    except Exception: return False
+        # Refresh metadata key/part in place if only rules/key moved so subsequent record() hits the instant fast path
+        if rec.get('key') != key or rec.get('part') != pt:
+            try:
+                rtmp = rp.with_suffix('.tmp')
+                rtmp.write_text(f'format\t{FORMAT}\nkey\t{key}\npart\t{pt}\nbin\t{rec["bin"]}\n' + ''.join(f'file\t{f}\t{h}\n' for f, h in sorted(files.items())))
+                os.replace(rtmp, rp)
+            except OSError: pass
+    except Exception:
+        for t, _ in staged:
+            try: t.unlink(missing_ok=True)
+            except OSError: pass
+        return False
     tmp = Path(out) / f'{name}.android.key.tmp'
     with open(tmp, 'w', newline='\n') as f: f.write(key + '\n')
     os.replace(tmp, Path(out) / f'{name}.android.key')
@@ -300,7 +368,7 @@ def restore(name, src, out, g, key, rewriter_files):
     return True
 
 
-def keep(name, src, out, g, key, rewriter_files):
+def keep(name, src, out, g, key, rewriter_files, src_bytes=None):
     """True when the pack's module (whose key file is not the current key) is the rewrite the current inputs make: the shared file is then written as a rewrite
     writes it now (write_build_src), and its current key last. Else False"""
     if os.environ.get('PN_REUSE') == '0': return False   # env.txt PN_REUSE=0: off, as for the shaders (and no record or copy is written)
@@ -310,10 +378,9 @@ def keep(name, src, out, g, key, rewriter_files):
     try:
         rec = _read(rp)[0]
         if rec.get('format') != FORMAT or rec.get('key') != kf.read_text().strip(): return False
-        raw = src.read_bytes()
+        raw = src_bytes if src_bytes is not None else src.read_bytes()
         pt = part(name, raw, g, rewriter_files)
-        old_r = _equiv('rewrite_rules', RULES)
-        if pt is None or (pt != rec.get('part') and not (old_r and part(name, raw, g, rewriter_files, rules=old_r, sdk_parent='tools') == rec.get('part'))) or _sha(pb) != rec.get('bin'): return False
+        if not _part_matches(pt, rec.get('part'), name, raw, g, rewriter_files) or _sha(pb) != rec.get('bin'): return False
         if not write_build_src(out, Path(g.dir).name): return False
     except Exception: return False
     tmp = Path(out) / f'{name}.android.key.tmp'
