@@ -177,7 +177,7 @@ static _Atomic uint64_t g_save_ns_total, g_hy_draws, g_pw_wait_ns;
 // startup pipeline prewarm and its progress counters.
 static void pw_load(void); static void pw_start(int wait); static int pw_save(void);
 static void cw_start(void);   // the compute warm-up (cw_main)
-static void pcl_open(void); static void pcl_save(int force); static void pcl_fold(void); static void pp_prepare(void); static _Atomic int g_pcl_due;   // the shader parts' cache and the preparing step (below)
+static void pcl_open(void); static void pcl_save(int force); static void pcl_fold(void); static void pp_prepare(void); static _Atomic int g_pcl_due, g_pl_due;   // the shader parts' cache and the preparing step (below)
 static int g_pw_startup;
 static _Atomic int g_pw_start_total = -1;   // -1 before the startup phase is decided
 static _Atomic uint32_t g_pw_processed;
@@ -381,7 +381,7 @@ void vka_pso_save(int force) {
     uint64_t t = now_ns();
     if (force != 1) {
         uint64_t made = __atomic_load_n(&g_made, __ATOMIC_RELAXED);   // below
-        if (made == g_saved_at && !atomic_load(&g_pcl_due) && !atomic_load(&g_sw_dirty)) return;   // g_pcl_due (the shader parts' cache has something to save), g_sw_dirty (Smoother next start)
+        if (made == g_saved_at && !atomic_load(&g_pcl_due) && !atomic_load(&g_pl_due) && !atomic_load(&g_sw_dirty)) return;   // g_pcl_due (the shader parts' cache), g_pl_due (.programs2), g_sw_dirty (Smoother next start)
         // a large cache (over PC_BIG_MB at its last read or save) with fewer than PC_FEW new pipelines since the last save waits DM_VK_PCACHE_SAVE_BIG_S (150 s; 0
         // = no longer wait), or DM_VK_PCACHE_SAVE_S if longer. A save copies and writes the whole cache: Hogwarts Legacy's is 72 MB, and on a Galaxy S24 Ultra short of memory
         // each save of 2 or 3 new pipelines took 4.5 s and stopped the game for 2.8 s while the player walked through Hogsmeade (2026-11-24). A save of the shader parts' cache
@@ -2205,9 +2205,15 @@ static void pcl_save(int force) {
         if (cp) {
             char tmp[1300]; snprintf(tmp, sizeof tmp, "%s.tmp", g_pl_path);
             if (pc_write_atomic(g_pl_path, tmp, cp, sizeof(plearn_hdr) + nl * sizeof(lrec))) {
-                pthread_mutex_lock(&g_pl_mu); g_learn_saved = nl; g_learn_upgraded = 0; pthread_mutex_unlock(&g_pl_mu);
+                pthread_mutex_lock(&g_pl_mu); g_learn_saved = nl; g_learn_upgraded = 0;
+                if (g_nlearn == g_learn_saved) atomic_store(&g_pl_due, 0);
+                pthread_mutex_unlock(&g_pl_mu);
             }
             free(cp);
+        } else if (!dirty) {
+            pthread_mutex_lock(&g_pl_mu);
+            if (g_nlearn == g_learn_saved && !g_learn_upgraded) atomic_store(&g_pl_due, 0);
+            pthread_mutex_unlock(&g_pl_mu);
         }
     }
     if (!g_pcl || !g_pcl_path[0]) return;
@@ -2278,17 +2284,22 @@ static const lrec *pp_rec(uint32_t i) {   // the i-th program to prepare: the pa
 }
 // The guard (vka_psoguard.h): the program each thread is in is written to <parts>.inflight, those a killed run left in it go to <parts>.skip and are left out
 static int g_pg_fd = -1; static uint64_t g_pg_skip[VKPG_SKIP_MAX]; static size_t g_pg_nskip; static _Atomic uint32_t g_pg_skipped; static _Atomic int g_pg_lowmem; static uint64_t g_pg_floor;
+static pthread_mutex_t g_pg_mu = PTHREAD_MUTEX_INITIALIZER; static int g_pg_opened;
 static void pg_slot(int me, uint64_t h) { if (g_pg_fd >= 0 && me < VKPG_SLOTS) (void)!pwrite(g_pg_fd, &h, sizeof h, (off_t)(offsetof(vkpg_inflight, slot) + 8 * me)); }
 static void pg_open(void) {
-    char p[1200]; vkpg_inflight f; memset(&f, 0, sizeof f);
+    pthread_mutex_lock(&g_pg_mu);
+    if (g_pg_opened) { pthread_mutex_unlock(&g_pg_mu); return; }
     g_pg_floor = (uint64_t)VKA_ENV("DM_VK_PSO_PREP_MIN_AVAIL_MB", VKPG_MIN_AVAIL_MB);
-    if (!VKA_ENV("DM_VK_PSO_PREP_GUARD", 1)) return;
+    if (!g_pcl_path[0]) { pthread_mutex_unlock(&g_pg_mu); return; }
+    g_pg_opened = 1;
+    char p[1200]; vkpg_inflight f; memset(&f, 0, sizeof f);
+    if (!VKA_ENV("DM_VK_PSO_PREP_GUARD", 1)) { pthread_mutex_unlock(&g_pg_mu); return; }
     snprintf(p, sizeof p, "%s.skip", g_pcl_path);
     int sf = open(p, O_RDONLY);
     if (sf >= 0) { uint64_t m = 0, n = 0; if (read(sf, &m, 8) == 8 && read(sf, &n, 8) == 8 && m == VKPG_MAGIC) { if (n > VKPG_SKIP_MAX) n = VKPG_SKIP_MAX; g_pg_nskip = (size_t)(read(sf, g_pg_skip, n * 8) / 8); } close(sf); }
     snprintf(p, sizeof p, "%s.inflight", g_pcl_path);
     g_pg_fd = open(p, O_RDWR | O_CREAT, 0600);
-    if (g_pg_fd < 0) return;
+    if (g_pg_fd < 0) { pthread_mutex_unlock(&g_pg_mu); return; }
     if (pread(g_pg_fd, &f, sizeof f, 0) != (ssize_t)sizeof f) memset(&f, 0, sizeof f);
     size_t added = 0; g_pg_nskip = vkpg_absorb(&f, g_pg_skip, g_pg_nskip, &added);
     if (added) {
@@ -2299,6 +2310,7 @@ static void pg_open(void) {
     }
     memset(&f, 0, sizeof f); f.magic = VKPG_MAGIC;
     (void)!pwrite(g_pg_fd, &f, sizeof f, 0);
+    pthread_mutex_unlock(&g_pg_mu);
 }
 static void *pp_main(void *a) {
     int me = (int)(intptr_t)a; char nm[16]; snprintf(nm, sizeof nm, "vk-psoprep%d", me); pthread_setname_np(pthread_self(), nm); vka_fp_host("vk-psoprep");
@@ -2413,7 +2425,7 @@ static int pf_drain(void) {
         pf_job *nx = j->next;
         if (pl_add(lrec_hash(&j->r))) {
             if (g_nlearn == g_learn_cap) { size_t nc = g_learn_cap ? 2 * g_learn_cap : 1024; lrec *n = realloc(g_learn, nc * sizeof *n); if (n) { g_learn = n; g_learn_cap = nc; } }
-            if (g_nlearn < g_learn_cap) { g_learn[g_nlearn++] = j->r; atomic_fetch_add(&g_pf_new, 1); }
+            if (g_nlearn < g_learn_cap) { g_learn[g_nlearn++] = j->r; atomic_fetch_add(&g_pf_new, 1); if (g_pl_path[0]) atomic_store(&g_pl_due, 1); }
         }
         free(j); j = nx;
     }
@@ -2434,19 +2446,22 @@ static void pf_pace_sleep(uint64_t sl_us) {
 static void *pf_main(void *a) {
     (void)a; pthread_setname_np(pthread_self(), "vk-psopre"); vka_fp_host("vk-psopre");
     setpriority(PRIO_PROCESS, 0, 10);
+    int pf_stopped = 0, pf_maps_full = 0, pf_last_maps = 0, pf_last_max = 0, pf_skip_logged = 0;
+    uint64_t pf_maps_t = 0;
     for (;;) {
         pause_point();
         pthread_mutex_lock(&g_pf_mu);
         while (!g_pf_head) {
             pthread_mutex_lock(&g_pl_mu); size_t nl = g_nlearn; pthread_mutex_unlock(&g_pl_mu);
-            int do_prep = V.dev && gpl_on() && g_pcl && !vka_classic_rp() && VKA_ENV("DM_VK_PSO_PREFETCH", 1);   // no parts under classic render passes (#3127)
+            int do_prep = !pf_stopped && V.dev && gpl_on() && g_pcl && !vka_classic_rp() && VKA_ENV("DM_VK_PSO_PREFETCH", 1);   // no parts under classic render passes (#3127)
             if (do_prep && atomic_load(&g_learn_done) < nl) break;
             pthread_cond_wait(&g_pf_cv, &g_pf_mu);
         }
         pthread_mutex_unlock(&g_pf_mu);
         pf_drain();
         int pf_mode = VKA_ENV("DM_VK_PSO_PREFETCH", 1);
-        if (!V.dev || !gpl_on() || !g_pcl || vka_classic_rp() || !pf_mode) continue;   // drained into the learned list above, compiled only with dynamic rendering (#3127)
+        if (pf_stopped || !V.dev || !gpl_on() || !g_pcl || vka_classic_rp() || !pf_mode) continue;   // drained into the learned list above, compiled only with dynamic rendering (#3127)
+        pg_open();
         pthread_mutex_lock(&g_pl_mu); size_t nl = g_nlearn; pthread_mutex_unlock(&g_pl_mu);
         if (atomic_load(&g_learn_done) >= nl) continue;
         // Yield to frame misses, linked->optimized upgrades, and startup prewarm while continuing to drain nvnProgramSetShaders bursts
@@ -2462,9 +2477,59 @@ static void *pf_main(void *a) {
         if (at < nl) { rec = g_learn[at]; have = 1; }
         pthread_mutex_unlock(&g_pl_mu);
         if (!have) continue;
+        uint64_t ph = lrec_hash(&rec);
+        uint64_t now = now_ns();
+        if (!pf_maps_t || now - pf_maps_t >= 500000000ull) {
+            pf_maps_t = now;
+            int mx = 0, maps = plat_maps_count(&mx);
+            pf_maps_full = vkpg_prep_maps_full(maps, mx);
+            pf_last_maps = maps; pf_last_max = mx;
+        }
+        uint64_t avail = mem_avail_mb();
+        enum vkpg_pf_action act = vkpg_pf_check(g_pg_skip, g_pg_nskip, ph, avail, g_pg_floor, pf_maps_full);
+        if (act == VKPG_PF_STOP) {
+            pf_stopped = 1;
+            if (pf_maps_full)
+                VLOG("shader parts: memory maps %d of %d, reached the %d %% budget: stopped background compile at program %u; the rest is prepared at the next start", pf_last_maps, pf_last_max, VKPG_MAPS_BUDGET_PCT, at);
+            else
+                VLOG("shader parts: MemAvailable %llu MiB, under %llu MiB (DM_VK_PSO_PREP_MIN_AVAIL_MB): stopped background compile at program %u; the rest is prepared at the next start", (unsigned long long)avail, (unsigned long long)g_pg_floor, at);
+            continue;
+        }
+        if (act == VKPG_PF_SKIP) {
+            atomic_fetch_add(&g_pg_skipped, 1);
+            if (!pf_skip_logged) {
+                pf_skip_logged = 1;
+                VLOG("shader parts: skipping program %u in background compile (a run ended inside it)", at);
+            }
+            if (atomic_load(&g_learn_done) == at) atomic_store(&g_learn_done, at + 1);
+            pthread_mutex_lock(&g_pf_mu); int idle = !g_pf_head; pthread_mutex_unlock(&g_pf_mu);
+            pthread_mutex_lock(&g_pl_mu); nl = g_nlearn; pthread_mutex_unlock(&g_pl_mu);
+            if (idle && at + 1 >= nl) atomic_store(&g_pcl_due, 1);
+            continue;
+        }
         uint64_t t0 = now_ns();
         int tok = gate_enter(0, 0);
+        // Recheck memory and maps after waiting on the gate in case pressure rose during the wait
+        uint64_t after_gate = now_ns();
+        if (after_gate - pf_maps_t >= 500000000ull) {
+            pf_maps_t = after_gate;
+            int mx = 0, maps = plat_maps_count(&mx);
+            pf_maps_full = vkpg_prep_maps_full(maps, mx);
+            pf_last_maps = maps; pf_last_max = mx;
+        }
+        avail = mem_avail_mb();
+        if (vkpg_pf_check(NULL, 0, 0, avail, g_pg_floor, pf_maps_full) == VKPG_PF_STOP) {
+            gate_leave(tok);
+            pf_stopped = 1;
+            if (pf_maps_full)
+                VLOG("shader parts: memory maps %d of %d, reached the %d %% budget: stopped background compile at program %u; the rest is prepared at the next start", pf_last_maps, pf_last_max, VKPG_MAPS_BUDGET_PCT, at);
+            else
+                VLOG("shader parts: MemAvailable %llu MiB, under %llu MiB (DM_VK_PSO_PREP_MIN_AVAIL_MB): stopped background compile at program %u; the rest is prepared at the next start", (unsigned long long)avail, (unsigned long long)g_pg_floor, at);
+            continue;
+        }
+        pg_slot(0, ph);
         if (prog_parts(&rec)) atomic_fetch_add(&g_pf_made, 1);
+        pg_slot(0, 0);
         gate_leave(tok);
         uint64_t dt = now_ns() - t0;
         atomic_fetch_add(&g_pf_ns, dt);

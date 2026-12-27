@@ -20,6 +20,8 @@ HARNESS = r'''
 #include <sys/resource.h>
 #include <time.h>
 #include <unistd.h>
+#include "vka_psogate.h"
+#include "vka_psoguard.h"
 
 #define pthread_setname_np(t, n) ((void)0)
 #define VKA_NSTAGE 8
@@ -31,7 +33,12 @@ static _Atomic int g_prefetch_mode = 1;
 static _Atomic int g_as_depth = 0;
 static _Atomic uint64_t g_opt_waiting = 0;
 static _Atomic int g_pw_running = 0;
-static _Atomic int g_pcl_due = 0;
+static _Atomic int g_pcl_due = 0, g_pl_due = 0;
+static char g_pl_path[64] = "parts.programs2";
+static uint64_t g_pg_skip[VKPG_SKIP_MAX];
+static size_t g_pg_nskip = 0;
+static _Atomic uint32_t g_pg_skipped = 0;
+static uint64_t g_pg_floor = 1024;
 static _Atomic uint64_t g_pcl_made = 0;
 static _Atomic uint64_t g_pf_set = 0, g_pf_new = 0, g_pf_made = 0, g_pf_ns = 0;
 static _Atomic uint32_t g_pairs_done = 0, g_learn_done = 0;
@@ -49,6 +56,10 @@ static int VKA_ENV(const char *name, int def) {
 static void vka_fp_host(const char *n) { (void)n; }
 static void pause_point(void) {}
 static void pc_open(void) {}
+static void pg_open(void) {}
+static void pg_slot(int me, uint64_t h) { (void)me; (void)h; }
+static uint64_t mem_avail_mb(void) { return 8192; }
+static int plat_maps_count(int *mx) { *mx = 65530; return 1000; }
 static int vka_depth_zero(void) { return 1; }
 static int gate_enter(int frame, uint64_t key) { (void)frame; (void)key; return 0; }
 static void gate_leave(int tok) { (void)tok; }
@@ -208,6 +219,7 @@ class PsoPfPacingTests(unittest.TestCase):
             src.write_text(c_src)
             subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror',
                             '-Wno-parentheses', '-Wno-unused-function', '-pthread', '-fsanitize=address,undefined',
+                            f'-I{ROOT / "engine/gfx/vk_android"}',
                             str(src), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], cwd=td, check=True)
 
