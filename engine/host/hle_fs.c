@@ -489,10 +489,12 @@ static Result mount(const char *name, const char *dir, int ro) { return mount_ex
 // Ordinary host names are unchanged; only when a name collides on the host is a separate physical name chosen, with the guest name stored in an xattr.
 // clonefile preserves xattr, so save Commit/remount needs no separate mapping table; enumeration must not leak physical aliases.
 #define FS_GUEST_NAME "org.d2rmobile.guest-name"   // the name this host has always used: existing saves carry it, so it is kept
+static int g_has_case_alias;   // set once any .dm-case-* alias is seen or created (case-insensitive host filesystems such as APFS)
 static int guest_name(const char *parent, const char *physical, char *out, size_t n) {
     // Only the physical names chosen on a case collision (.dm-case-N) carry the xattr (set_guest_name writes it only when the physical name differs from the guest name); any other physical name is the guest name,
     // so no per-entry getxattr is needed -- that was one system call per entry when listing, seconds for the 216,000 entries Engage walks in RomFS at boot
     if (strncmp(physical, ".dm-case-", 9)) { strlcpy(out, physical, n); return 1; }
+    g_has_case_alias = 1;
     char p[1280]; snprintf(p, sizeof p, "%s/%s", parent, physical);
     ssize_t k = plat_getxattr(p, FS_GUEST_NAME, out, n - 1);
     if (k >= 0) { out[k] = 0; return 1; }
@@ -561,6 +563,7 @@ static int path_component(char *parent, size_t n, const char *name, int create, 
         char p[1280]; struct stat st;
         snprintf(p, sizeof p, "%s/%s", parent, physical);
         if (!lstat(p, &st)) { // the exact guest name does not exist, but APFS matched the physical name to another entry
+            g_has_case_alias = 1;
             unsigned i = 0;
             do { snprintf(physical, sizeof physical, ".dm-case-%u", ++i);
                  snprintf(p, sizeof p, "%s/%s", parent, physical); } while (!lstat(p, &st));
@@ -587,7 +590,16 @@ static int root_path(const char *root, const char *rest, char *out, size_t n, in
     return 1;
 }
 static int rom_overlay_path(const mount_t *m, const char *rest, char *out, size_t n) {
-    if (!m->ro && !m->img && root_path(m->dir, rest, out, n, 0) && !access(out, F_OK)) return 1;   // the SD card: what the game wrote itself comes before the mods' copies
+    const char *r0 = rest; while (*r0 == '/') r0++;
+    if (!m->ro && !m->img) {
+        int probe = 1;
+        if (!g_has_case_alias) {
+            char direct[1024]; struct stat st;
+            int ok = *r0 ? (snprintf(direct, sizeof direct, "%s/%s", m->dir, r0) < (int)sizeof direct) : (strlcpy(direct, m->dir, sizeof direct) < sizeof direct);
+            probe = ok && !lstat(direct, &st);
+        }
+        if (probe && root_path(m->dir, rest, out, n, 0) && !access(out, F_OK)) return 1;   // the SD card: what the game wrote itself comes before the mods' copies; lstat avoids walking m->dir on every mod file miss
+    }
     char *roots = strdup(m->overlay);
     if (!roots) die("rom overlay path allocation failed");
     char *save = NULL;
@@ -603,11 +615,11 @@ static int rom_overlay_path(const mount_t *m, const char *rest, char *out, size_
     }
     for (char *root = strtok_r(roots, ":", &save); root; root = strtok_r(NULL, ":", &save)) {
         char candidate[1024];
-        if (root_path(root, rest, candidate, sizeof candidate, 1) && !access(candidate, F_OK)) {
+        if (root_path(root, rest, candidate, sizeof candidate, 1) && (*r0 || !access(candidate, F_OK))) {   // ro=1 uses dir_index built from readdir, so non-root entries already exist
             strlcpy(out, candidate, n); free(roots); return 1;
         }
     }
-    int found = !m->img && root_path(m->dir, rest, out, n, m->ro) && !access(out, F_OK);   // an image base is looked up by img_path
+    int found = m->ro && !m->img && root_path(m->dir, rest, out, n, m->ro) && !access(out, F_OK);   // !m->ro already checked m->dir above; an image base is looked up by img_path
     free(roots);
     if (found) return 1;
     errno = ENOENT; return 0;
@@ -934,9 +946,10 @@ static void sd_mirror_dirs(const char *from, const char *to) {
     struct dirent *e;
     while ((e = readdir(d))) {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (e->d_type != DT_DIR && e->d_type != DT_UNKNOWN && e->d_type != DT_LNK) continue;   // skip regular files without stat() on Android FUSE
         char a[1024], b[1024]; struct stat st;
         if (snprintf(a, sizeof a, "%s/%s", from, e->d_name) >= (int)sizeof a || snprintf(b, sizeof b, "%s/%s", to, e->d_name) >= (int)sizeof b) continue;
-        if (stat(a, &st) || !S_ISDIR(st.st_mode)) continue;
+        if (e->d_type != DT_DIR && (stat(a, &st) || !S_ISDIR(st.st_mode))) continue;
         mkdir(b, 0755); sd_mirror_dirs(a, b);
     }
     closedir(d);
@@ -1882,25 +1895,40 @@ typedef struct { DIR *d; char path[1024]; DIR *od; char opath[1024]; DirectoryEn
 static void dir_snapshot(dirh_t *h, const mount_t *m, const char *rest) {
     char fwd[1024]; rest = fwd_slashes(rest, fwd, sizeof fwd);
     char *roots = strdup(m->overlay);
-    size_t cap = 2048; char (*names)[0x301] = malloc(cap * sizeof *names);
+    size_t cap = 256; DirectoryEntry *ents = calloc(cap, sizeof *ents);
     const char **all = calloc(65, sizeof *all);
-    char *parent = malloc(1024), *guest = malloc(0x301), *rel = malloc(2048), *resolved = malloc(1024);
-    if (!roots || !names || !all || !parent || !guest || !rel || !resolved) die("rom overlay directory snapshot allocation failed");
+    char *parent = malloc(1024), *guest = malloc(0x301);
+    if (!roots || !ents || !all || !parent || !guest) die("rom overlay directory snapshot allocation failed");
     size_t nn = 0; int nr = 0;
-    all[nr++] = m->dir;
+    // Precedence order: for writable mounts (sd:), m->dir comes first then overlays; for read-only mounts (rom:), overlays come first then m->dir
+    if (!m->ro && !m->img) all[nr++] = m->dir;
     char *save = NULL;
-    for (char *root = strtok_r(roots, ":", &save); root && nr < 65; root = strtok_r(NULL, ":", &save)) all[nr++] = root;
-    for (int ri = nr - 1; ri >= 0; ri--) {
-        if (!root_path(all[ri], rest, parent, 1024, ri ? 1 : m->ro)) continue;
+    for (char *root = strtok_r(roots, ":", &save); root && nr < 64; root = strtok_r(NULL, ":", &save)) all[nr++] = root;
+    if (m->ro && !m->img && nr < 65) all[nr++] = m->dir;
+    const char *r0 = rest; while (*r0 == '/') r0++;
+    for (int ri = 0; ri < nr; ri++) {
+        int is_rw_base = (all[ri] == m->dir && !m->ro);
+        if (is_rw_base && !g_has_case_alias) {
+            char direct[1024]; struct stat dst;
+            int ok = *r0 ? (snprintf(direct, sizeof direct, "%s/%s", all[ri], r0) < (int)sizeof direct) : (strlcpy(direct, all[ri], sizeof direct) < sizeof direct);
+            if (!ok || lstat(direct, &dst) || !S_ISDIR(dst.st_mode)) continue;
+        }
+        if (!root_path(all[ri], rest, parent, 1024, is_rw_base ? 0 : 1)) continue;
         DIR *x = opendir(parent); if (!x) continue;   // an image base is no folder: its names are added below
+        int dfd = dirfd(x);
         struct dirent *e;
         while ((e = readdir(x))) {
             if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
             if (!guest_name(parent, e->d_name, guest, 0x301)) continue;
-            int dup = 0; for (size_t j = 0; j < nn; j++) if (!strcmp(names[j], guest)) { dup = 1; break; }
+            int dup = 0; for (size_t j = 0; j < nn; j++) if (!strcmp(ents[j].name, guest)) { dup = 1; break; }
             if (dup) continue;
-            if (nn == cap && !(names = realloc(names, (cap *= 2) * sizeof *names))) die("rom overlay directory snapshot allocation failed");
-            strlcpy(names[nn++], guest, sizeof names[0]);
+            struct stat st; int isdir;
+            if (e->d_type == DT_DIR) isdir = 1;
+            else { if (fstatat(dfd, e->d_name, &st, 0)) continue; isdir = S_ISDIR(st.st_mode); }
+            if (nn == cap) { cap *= 2; if (!(ents = realloc(ents, cap * sizeof *ents))) die("rom overlay directory snapshot allocation failed"); }
+            DirectoryEntry *o = &ents[nn++]; memset(o, 0, sizeof *o);
+            strlcpy(o->name, guest, sizeof o->name);
+            o->type = isdir ? ENT_DIR : ENT_FILE; o->size = isdir ? 0 : st.st_size;
         }
         closedir(x);
     }
@@ -1909,21 +1937,15 @@ static void dir_snapshot(dirh_t *h, const mount_t *m, const char *rest) {
         for (uint64_t j = 0; j < m->img->e[dk].b; j++) {
             const img_ent *c = &m->img->e[m->img->e[dk].a + j]; size_t l = c->nlen < 0x300 ? c->nlen : 0x300;
             memcpy(guest, m->img->names + c->name, l); guest[l] = 0;
-            int dup = 0; for (size_t i = 0; i < nov; i++) if (!strcmp(names[i], guest)) { dup = 1; break; }
+            int dup = 0; for (size_t i = 0; i < nov; i++) if (!strcmp(ents[i].name, guest)) { dup = 1; break; }
             if (dup) continue;
-            if (nn == cap && !(names = realloc(names, (cap *= 2) * sizeof *names))) die("rom overlay directory snapshot allocation failed");
-            strlcpy(names[nn++], guest, sizeof names[0]);
+            if (nn == cap) { cap *= 2; if (!(ents = realloc(ents, cap * sizeof *ents))) die("rom overlay directory snapshot allocation failed"); }
+            DirectoryEntry *o = &ents[nn++]; memset(o, 0, sizeof *o);
+            strlcpy(o->name, guest, sizeof o->name);
+            o->type = c->type ? ENT_FILE : ENT_DIR; o->size = c->type ? (int64_t)c->b : 0;
         }
-    h->snap = calloc(nn ? nn : 1, sizeof *h->snap); h->nsnap = (int64_t)nn;
-    if (!h->snap) die("rom overlay directory snapshot allocation failed");
-    for (size_t j = 0; j < nn; j++) {
-        strlcpy(h->snap[j].name, names[j], sizeof h->snap[j].name);
-        snprintf(rel, 2048, "%s/%s", rest, names[j]);
-        struct stat st; int64_t k;
-        if (rom_overlay_path(m, rel, resolved, 1024)) { if (!stat(resolved, &st)) { h->snap[j].type = S_ISDIR(st.st_mode) ? ENT_DIR : ENT_FILE; h->snap[j].size = S_ISDIR(st.st_mode) ? 0 : st.st_size; } }
-        else if (m->img && (k = img_find(m->img, rel)) >= 0) { h->snap[j].type = m->img->e[k].type ? ENT_FILE : ENT_DIR; h->snap[j].size = m->img->e[k].type ? (int64_t)m->img->e[k].b : 0; }
-    }
-    free(resolved); free(rel); free(guest); free(parent); free(all); free(names); free(roots);
+    h->snap = ents; h->nsnap = (int64_t)nn;
+    free(guest); free(parent); free(all); free(roots);
 }
 HLE_FORCE("_ZN2nn2fs13OpenDirectoryEPNS0_15DirectoryHandleEPKci", "fsp-srv → opendir(3)", Result, h_fs_OpenDirectory, uint64_t *out, const char *path, int mode) { dm_thread_service_request();
     // hold image slot ref while snapshotting directory entries
