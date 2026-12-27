@@ -296,8 +296,8 @@ public final class MainActivity extends Activity {
     /** the count Peanuts' About shows (dev.peanuts.ui.Cracked, made from these taps), in its words: upstream's line said "Bananas Popped" (n: the taps, now in it) */
     private String poppedLine(long n) { return "Peanuts cracked: " + java.text.NumberFormat.getIntegerInstance().format(dev.peanuts.ui.Cracked.total(this)); }
 
-    /** The player wiki (its pages are written and kept up to date on the project's site, so the app links to it and keeps no copy) */
-    static final String WIKI_URL = "https://github.com/igawa6/peanuts-native/tree/main/peanuts-docs/players/faq";   // this fork's questions and answers, a folder of topic pages whose README is the index (upstream: Banana Native's player wiki, which describes that app's screens and games)
+    /** Questions and answers on the project's site: Home's FAQ button, Settings › Help and About open it */
+    static final String WIKI_URL = "https://peanuts-native.dev/faq";
 
     // FAQ, Settings and the user playing now end Home's bar (dev.peanuts.ui.HomeBar)
     private void headerButtons(LinearLayout bar) {
@@ -819,7 +819,7 @@ public final class MainActivity extends Activity {
             s.resume = j != null;
             s.reason = dump || j != null ? PrepareText.needsPreparing(pd.isDirectory() && readError != null && new File(pd, "pack.tsv").isFile(), unfinished != null, j != null)
                     : "This game has no build that fits, and these game files cannot be built from here. Pick a build on the game page under Folders.";
-            s.detail = (j != null ? j.statusText(false) + "\n\n" : "") + (readError != null ? readError : unfinished + ".android.key is missing: the rewrite of " + unfinished + " did not finish.")
+            s.detail = (j != null ? j.statusText(false) + "\n\n" : "") + (readError != null ? readError : p.missingFile(unfinished) + " is missing: the rewrite of " + unfinished + " did not finish, or the file was deleted.")
                     + "\nPack: " + pd + (j != null ? "\n" + j.errorDetail() : "");
             return s;
         }
@@ -1043,6 +1043,7 @@ public final class MainActivity extends Activity {
             more.addView(again.view);
         }
         more.addView(new Ui.Setting(this, "📨", "Share log…", v -> dev.peanuts.ui.BuildLogUi.shareLog(this, g.titleId, g.name, null, () -> shareLog(g.titleId))).value("This game's newest run or build").chevron(this).view);   // one row asks which (dev.peanuts.ui.BuildLogUi.shareLog; upstream: Share log, shareLog(g.titleId))
+        more.addView(new Ui.Setting(this, "🧪", "Report how it runs…", v -> dev.peanuts.ui.KitReport.open(this, g.titleId, g.name)).value("Helps others with your GPU").chevron(this).view);   // a test report for the game's build kit
         String lp = Pack.libraryProblem(new File(g.packDir), g.titleId);
         File save = Folders.save(this, g);
         Ui.Details info = Ui.details(this, "Title ID: " + g.titleId + "\nGame: " + (PickedNup.is(this, g.gameDir) ? new File(g.gameDir).getName() + " (.nup used where it is, picked with the file picker)"

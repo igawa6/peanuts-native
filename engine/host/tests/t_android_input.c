@@ -90,6 +90,30 @@ static void t_pad(void) {
         CHECK(nxin_pad_axes(&q, ax + 2, v2, 2) && q.rx == 0.3f && q.ry == 0.4f, "RX / RY alone: %f %f", q.rx, q.ry);
         int bad[1] = {40}; CHECK(!nxin_pad_axes(&q, bad, v, 1), "no used axis");
     }
+    {   // a pad with no key layout (Generic.kl): the triggers on Z / RZ rest at -1, the right stick is RX / RY
+        nxin_pad q = {0}; int ax[4] = {AA_Z, AA_RZ, AA_RX, AA_RY}; float rest[4] = {-1, -1, 0, 0};
+        uint64_t b; int32_t lx, ly, rx, ry;
+        CHECK(nxin_pad_axes(&q, ax, rest, 4) && q.z_kind == NXIN_Z_TRIGGERS && q.rx == 0 && q.ry == 0 && q.lt == 0 && q.rt == 0, "two released triggers: kind %d stick %f %f triggers %f %f", q.z_kind, q.rx, q.ry, q.lt, q.rt);
+        nxin_pad_out(&q, 0.1f, &b, &lx, &ly, &rx, &ry);
+        CHECK(!b && !rx && !ry, "released triggers press nothing and leave the right stick: %llx %d %d", (unsigned long long)b, rx, ry);
+        float lt[4] = {1, -1, 0.5f, -0.25f};
+        nxin_pad_axes(&q, ax, lt, 4); nxin_pad_out(&q, 0.1f, &b, &lx, &ly, &rx, &ry);
+        CHECK(b == DM_BTN_ZL && q.rx == 0.5f && q.ry == -0.25f, "Z pressed is ZL, RX / RY the stick: %llx %f %f", (unsigned long long)b, q.rx, q.ry);
+        float rt[4] = {-1, 1, 0, 0};
+        nxin_pad_axes(&q, ax, rt, 4); nxin_pad_out(&q, 0.1f, &b, &lx, &ly, &rx, &ry);
+        CHECK(b == DM_BTN_ZR, "RZ pressed is ZR: %llx", (unsigned long long)b);
+        // its state cleared while a trigger is held: not known until both are released, then triggers again
+        nxin_pad r = {0}; float held[4] = {0.8f, -1, 0, 0};
+        nxin_pad_axes(&r, ax, held, 4); CHECK(r.z_kind == 0, "one trigger held: not decided (%d)", r.z_kind);
+        nxin_pad_axes(&r, ax, rest, 4); CHECK(r.z_kind == NXIN_Z_TRIGGERS && r.rx == 0 && r.ry == 0, "decided when both are released (%d)", r.z_kind);
+        // a right stick on Z / RZ rests at the centre: kept, also when it later reaches its corner
+        nxin_pad s = {0}; float centre[4] = {0.02f, -0.01f, -1, -1}, corner[4] = {-1, -1, -1, -1};
+        nxin_pad_axes(&s, ax, centre, 4); nxin_pad_axes(&s, ax, corner, 4);
+        CHECK(s.z_kind == NXIN_Z_STICK && s.rx == -1 && s.ry == -1 && s.lt == 0, "a stick in its corner stays a stick: kind %d %f %f", s.z_kind, s.rx, s.ry);
+        // a pad with trigger axes of its own never has Z / RZ as triggers
+        nxin_pad t = {0}; int ax6[6] = {AA_Z, AA_RZ, AA_RX, AA_RY, AA_LTRIGGER, AA_RTRIGGER}; float v6[6] = {-1, -1, 0, 0, 0, 0};
+        nxin_pad_axes(&t, ax6, v6, 6); CHECK(t.z_kind == 0 && t.rx == -1 && t.ry == -1, "trigger axes present: Z / RZ are the stick (%d)", t.z_kind);
+    }
     CHECK(nxin_pad_axis(&p, AA_X, 0.0f / 0.0f) && p.lx == 0, "NaN reads 0");
 }
 static int ctl(const nxin_touch *t, uint64_t b) { for (int i = 0; i < t->n; i++) if (t->c[i].kind == NXT_BUTTON && t->c[i].buttons == b) return i; return -1; }
@@ -426,7 +450,56 @@ static void t_fit(void) {
     vka_fit_rect(2400, 1080, 1920, 1080, 0, 10, 5000, 5000, r); CHECK(r[2] == 960 && r[3] == 540, "below 50 %% reads as 50: %d %d", r[2], r[3]);
     vka_fit_rect(2400, 1080, 1920, 1080, 0, 0, 5000, 5000, r); CHECK(r[2] == 1920 && r[3] == 1080, "0 (unset) reads as 100");
 }
+// The gyroscope's clock behind the host's (GitHub issue #3256): hle_hid.c motion_set takes a sample only within 300 ms of now and after the last one it took
+typedef struct { uint64_t last; int taken, dropped; } skew_sink;
+static void skew_take(skew_sink *k, uint64_t now, int64_t ts) {   // input_android.c's clamp, then motion_set's rule
+    uint64_t t = ts > 0 && (uint64_t)ts < now ? (uint64_t)ts : now;
+    if (!t || t > now || now - t > 300000000ull || (k->last && t <= k->last)) { k->dropped++; return; }
+    k->last = t; k->taken++;
+}
+static void t_sensor_skew(void) {
+    const uint64_t ms = 1000000ull, s = 1000 * ms;
+    // prompt delivery (1 to 20 ms, as measured on an AYN Thor and a phone at 200 Hz): nothing moves
+    { nxin_sensor_skew k = {0}; int moved = 0; uint64_t now = 100 * s;
+      for (int i = 0; i < 400; i++, now += 5 * ms) moved |= nxin_sensor_skew_feed(&k, now, (int64_t)((1 + i % 20) * ms)) != 0;
+      CHECK(!moved, "prompt samples keep their own times"); }
+    // after deep sleep: 13 s behind, slewed back 889 ms a minute (the issue's log), one sample a read every 5 ms. Without the shift every sample is dropped; with it, all are taken,
+    // at most 20 ms behind, until the clock catches up
+    { nxin_sensor_skew k = {0}; skew_sink with = {0}, without = {0}; uint64_t now = 2000 * s; int64_t lag = 13 * (int64_t)s, worst = 0, back = 0, prev_add = INT64_MAX;
+      for (int i = 0; i < 60 * 200; i++, now += 5 * ms, lag -= (int64_t)(889 * ms) / (60 * 200)) {
+          int64_t ts = (int64_t)now - lag, add = nxin_sensor_skew_feed(&k, now, lag);
+          skew_take(&with, now, ts + add); skew_take(&without, now, ts);
+          if ((int64_t)now - (ts + add) > worst) worst = (int64_t)now - (ts + add);
+          if (add > prev_add) back++;   // the shift only shrinks while the clock catches up
+          prev_add = add;
+      }
+      CHECK(without.taken == 0, "13 s behind: every sample dropped without the shift (%d taken)", without.taken);
+      CHECK(with.dropped == 0 && with.taken == 60 * 200, "13 s behind: every sample taken with it (%d taken, %d dropped)", with.taken, with.dropped);
+      CHECK(worst <= (int64_t)(NXIN_SENSOR_LAG_OK_NS + 1 * ms), "at most 20 ms behind: %lld ns", (long long)worst);
+      CHECK(!back, "the shift grew %lld times while the clock caught up", (long long)back); }
+    // caught up: the shift ends without a step back in the samples' times
+    { nxin_sensor_skew k = {0}; skew_sink sk = {0}; uint64_t now = 3000 * s; int64_t lag = 60 * (int64_t)ms, add = 0;
+      for (int i = 0; i < 2000; i++, now += 5 * ms, lag = lag > (int64_t)(2 * ms) ? lag - (int64_t)(100 * 1000) : (int64_t)(2 * ms)) { add = nxin_sensor_skew_feed(&k, now, lag); skew_take(&sk, now, (int64_t)now - lag + add); }
+      CHECK(add == 0 && sk.dropped == 0, "caught up: no shift (%lld), nothing dropped on the way (%d)", (long long)add, sk.dropped); }
+    // a read held up among prompt ones (a backlog, the thread descheduled) moves nothing: its samples keep their own times
+    { nxin_sensor_skew k = {0}; uint64_t now = 4000 * s; int moved = 0;
+      for (int i = 0; i < 300; i++, now += 5 * ms) moved |= nxin_sensor_skew_feed(&k, now, (int64_t)((i == 150 ? 160 : 2) * ms)) != 0;
+      CHECK(!moved, "one late read moves nothing"); }
+    // a sleep after prompt reads: the window before it does not hide the new lag
+    { nxin_sensor_skew k = {0}; uint64_t now = 5000 * s;
+      for (int i = 0; i < 300; i++, now += 5 * ms) nxin_sensor_skew_feed(&k, now, (int64_t)(2 * ms));
+      now += 27 * 60 * s;
+      int64_t add = nxin_sensor_skew_feed(&k, now, 5 * (int64_t)s);
+      CHECK(add == 5 * (int64_t)s - NXIN_SENSOR_LAG_OK_NS, "the first read after a sleep: %lld ns", (long long)add); }
+    // a read of several samples: one shift for all, their spacing kept
+    { nxin_sensor_skew k = {0}; uint64_t now = 6000 * s; int64_t t[4], add = 0;
+      for (int i = 0; i < 4; i++) t[i] = (int64_t)now - 9 * (int64_t)s - (3 - i) * 5 * (int64_t)ms;
+      add = nxin_sensor_skew_feed(&k, now, (int64_t)now - t[3]);
+      for (int i = 1; i < 4; i++) CHECK((t[i] + add) - (t[i - 1] + add) == 5 * (int64_t)ms, "spacing kept");
+      CHECK((int64_t)now - (t[3] + add) == NXIN_SENSOR_LAG_OK_NS, "the newest 20 ms behind: %lld", (long long)((int64_t)now - (t[3] + add))); }
+}
 int main(void) {
+    t_sensor_skew();
     t_map(); t_map_over(); t_fit();
     t_keys(); t_pad(); t_anti_dz(); t_sticks(); t_touch(); t_layout(); t_motion(); t_shake();
     t_feel(); t_chord();

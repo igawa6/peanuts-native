@@ -1,5 +1,6 @@
 // The texture and sampler pools as descriptor tables: registration, the per-draw ID lookups and their memo, views, samplers, pool reads (DM_VK_POOL_FB)
 #include "vka_tex_int.h"
+#include "vka_rbswap.h"
 treg_ent *g_tpage[TREG_PAGES]; unsigned g_torigin[TREG_PAGES]; int g_ntreg;   // the texture registry (vka_treg.h)
 // Remakes of images with a view format their list lacks, pending until a draw outside a pass (img_relist, below). Under g_tmu
 static vkrl g_rl;
@@ -185,7 +186,7 @@ static void dirty(int **list, int *n, int *cap, uint8_t **flag, int nslots, int 
 static void pfb_hit(int id, uint64_t frame, uint64_t fence) {
     if (id <= 0 || (uint32_t)id >= g_ntex_slots) return;
     const treg_ent *e = treg_lookup(id);
-    if (!e->t.serial || e->img || (e->t.pool && e->pgen && nvn_pool_live(e->t.pool, NULL, NULL) != e->pgen)) return;   // (a storage image's ID is another table; a finalized pool's: null)
+    if (!e->t.serial || e->img || (e->t.pool && e->pgen && !nvn_pool_registration_live(&e->t, e->pgen))) return;   // (a storage image's ID is another table; a finalized pool's: null)
     g_pfb_hits++;
     smap_ent *se = map_get(e->t.serial); vka_img *im = se ? se->im : NULL;
     if (im) { if (im->last_frame < frame) im->last_frame = frame; if (im->last_fence < fence) im->last_fence = fence; }
@@ -407,6 +408,12 @@ static int cube_view_layers(const view_t *v, const vka_img *im, int tgt, int sha
     return how;
 }
 
+_Static_assert(VKRB_IDENTITY == VK_COMPONENT_SWIZZLE_IDENTITY && VKRB_R == VK_COMPONENT_SWIZZLE_R && VKRB_B == VK_COMPONENT_SWIZZLE_B && VKRB_A == VK_COMPONENT_SWIZZLE_A, "vka_rbswap.h components");
+// A shader image takes no swizzle: one in a format whose image has red and blue exchanged (vka_rbswap.h) stays unbound
+static int rb_refused(const vka_fmt *f) {
+    if (f->rb) VRED_ONCE("an RGB5A1 texture bound as a shader image: not on this device, which has no A1B5G5R5: it reads as unbound");
+    return f->rb;
+}
 static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int storage, VkFormat ovr, int strict, VkFormat *actual) {
     vka_fmt f; const view_t *v = e->has_v ? &e->v : NULL;
     if (!vka_fmt_of(v && v->set_format ? v->format : e->t.d.format, &f)) f = im->f;
@@ -440,6 +447,10 @@ static VkImageView view_of(const treg_ent *e, vka_img *im, int vt_want, int stor
     else if (v && v->set_swizzle) m = (VkComponentMapping){swz1(v->swz[0]), swz1(v->swz[1]), swz1(v->swz[2]), swz1(v->swz[3])};
     else if (e->t.set_swz) m = (VkComponentMapping){swz1(e->t.swz & 7), swz1(e->t.swz >> 3 & 7), swz1(e->t.swz >> 6 & 7), swz1(e->t.swz >> 9 & 7)};
     else { int fmt = v && v->set_format ? v->format : e->t.d.format; if (fmt == 0x37 || fmt == 0x6D || fmt == 0x6E || fmt == 0x6F || fmt == 0x70 || (fmt >= 0x71 && fmt <= 0x78) || fmt == 0x99 || fmt == 0x9B) m.a = VK_COMPONENT_SWIZZLE_ONE; }
+    if (f.rb && !ovr) {   // (a reinterpretation, ovr, takes the bits as they are)
+        if (storage || e->img) { rb_refused(&f); return VK_NULL_HANDLE; }
+        m = (VkComponentMapping){(VkComponentSwizzle)vkrb_comp(m.r, 0), (VkComponentSwizzle)vkrb_comp(m.g, 1), (VkComponentSwizzle)vkrb_comp(m.b, 2), (VkComponentSwizzle)vkrb_comp(m.a, 3)};
+    }
     VkImageViewType vt = vt_want >= 0 ? (VkImageViewType)vt_want : view_type(tgt, na);
     // What the image's type lets the view be (img_create: 3D for a 3D target, 1D for the 1D targets, cube-compatible for square 2D images of whole cubes).
     // a 3D image also takes a 2D or 2D-array view of one or more of its depth slices (img_create's VK_IMAGE_CREATE_2D_ARRAY_COMPATIBLE_BIT, Vulkan 1.1
@@ -625,12 +636,12 @@ static int relist_pending_locked(int id) {
     return e && e->im && vkrl_pending(&g_rl, e->im, e->im->serial) != 0;
 }
 
-// A texture whose pool was finalized since it was registered (or is another pool now, initialized at the same address) is not made or read: the game may have unmapped its
-// storage and the pool object (Mario Kart World on the phone, m22 / m23). Its ID gets the null view: sampling a texture of a finalized pool is undefined in NVN, and an ID
-// registered again is dirty again. pgen 0: its pool was not live at the registration (registered before the pool's Initialize, or after its Finalize): not dead by this
-// test, but storage_mode makes it zero texels while the pool is not live. The caller holds nvn_pool_use from this check until the image is made and uploaded
+// A finalized pool's storage may be unmapped. A registration also remains usable if the
+// game initializes the same pool object again with the same storage at the same offset.
+// pgen 0: storage_mode handles a pool that was not live when registered. The caller holds
+// nvn_pool_use from this check until the image is made and uploaded.
 int treg_dead(int id, const treg_ent *e) {
-    int dead = e->t.pool && e->pgen && nvn_pool_live(e->t.pool, NULL, NULL) != e->pgen;
+    int dead = e->t.pool && e->pgen && !nvn_pool_registration_live(&e->t, e->pgen);
     if (dead) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VLOG("texture ID %d (serial %llu, storage %p): its pool %p was finalized after the registration: null view", id, (unsigned long long)e->t.serial, (void *)e->t.mem, (const void *)e->t.pool); }
     return dead;
 }
@@ -837,6 +848,7 @@ int vka_tex_id_texel(int id, VkFormat *vk) {
 // through its class twin, as a texture's view is). 0 when the ID is no buffer texture (a 1D or 2D texture there reads as unbound), the format has no texel buffer use, or it is not
 // whole texels of guest memory
 static VkFormatFeatureFlags buf_feats(VkFormat f) {   // texel buffer use of a format (cached)
+    if (!V.dev) return 0;   // no device (vka_tex_fmt.c feats)
     static struct { VkFormat f; VkFormatFeatureFlags ff; } cache[64]; static int n; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
     pthread_mutex_lock(&mu);
     for (int i = 0; i < n; i++) if (cache[i].f == f) { VkFormatFeatureFlags ff = cache[i].ff; pthread_mutex_unlock(&mu); return ff; }
@@ -851,7 +863,7 @@ int vka_tex_id_tbuf(int id, int want, int storage, uint64_t *addr, uint64_t *byt
     const treg_ent *e = treg_lookup(id);
     if (id > 0 && e->t.serial && e->t.d.target == NVN_TEXTURE_TARGET_BUFFER && e->t.mem) {
         vka_fmt f;
-        if (vka_fmt_of(e->has_v && e->v.set_format ? e->v.format : e->t.d.format, &f) && f.bw == 1 && f.bh == 1 && f.kind < 3 && f.bpb) {
+        if (vka_fmt_of(e->has_v && e->v.set_format ? e->v.format : e->t.d.format, &f) && f.bw == 1 && f.bh == 1 && f.kind < 3 && f.bpb && !f.rb) {
             int have = f.kind == 1 ? 1 : f.kind == 2 ? 2 : 0; VkFormat vf = f.vk;
             if (want != have) vf = class_twin(f.vk, want);
             uint64_t n = (uint64_t)e->t.d.width * f.bpb; if (e->t.L.size && n > e->t.L.size) n = e->t.L.size / f.bpb * f.bpb;
@@ -1056,6 +1068,7 @@ VkImageView vka_tex_alias_copy(int id, VkCommandBuffer cb, uint8_t dim, uint32_t
     vka_fmt vf = view_fmt(&e, im);
     VkFormat ovr = VK_FORMAT_UNDEFINED;
     if (!dim_view_fmt_ovr(&vf, dim, 1, im->aspect, &ovr)) { pthread_mutex_unlock(&g_tmu); return VK_NULL_HANDLE; }
+    if (!ovr && rb_refused(&vf)) { pthread_mutex_unlock(&g_tmu); return VK_NULL_HANDLE; }
     VkFormat view_f = ovr ? ovr : vf.vk;
     VkFormat img_f = im->f.vk;
     VkImage src_img = im->img;
@@ -1190,6 +1203,7 @@ static VkImageView id_view(int id, VkCommandBuffer cb, uint8_t dim, int storage,
         pthread_mutex_lock(&g_tmu); im_unhold_locked(im); pthread_mutex_unlock(&g_tmu); return VK_NULL_HANDLE;
     }
 
+    if (storage && !ovr && rb_refused(&vf)) { pthread_mutex_lock(&g_tmu); im_unhold_locked(im); pthread_mutex_unlock(&g_tmu); return VK_NULL_HANDLE; }   // (before the image counts as written)
     VkFormat need = storage ? img_view_learn_fmt(ovr ? ovr : vf.vk, im) : VK_FORMAT_UNDEFINED;   // (a storage view in a format the image's list lacks: learned, the image remade below)
     if (storage && im->m.z) { pthread_mutex_lock(&g_tmu); int owned = img_own(im, cb); pthread_mutex_unlock(&g_tmu); if (owned == 2) rewrite_pool_slots_now(im); }   // (a shader image: memory of its own before the draw writes it; vka_tex_id_storage_pending ended the pass)
     if (!storage && im->m.size >= big_min()) { pthread_mutex_lock(&g_tmu); im->nsamp++; pthread_mutex_unlock(&g_tmu); }   // (DM_VK_BIGIMG_MB: bound for sampling)

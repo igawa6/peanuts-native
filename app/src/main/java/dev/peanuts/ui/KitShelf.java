@@ -48,6 +48,7 @@ final class KitShelf {
         String app;             // the app version it needs, in the release's words, null when nothing says it
         long size;              // of the one offered
         boolean here;           // the one offered is downloaded already
+        dev.peanuts.build.KitRun.Says says;   // how far the kit in use, or else the one offered, was tried with the player's game version, seen from this phone; null when nothing says it
         PnkFeedClient.FeedEntry entry;      // a kit's
         CompanionPort.Item catalog;         // a companion's newest release
         File root;                          // where the game's companion goes, null without a built game
@@ -89,6 +90,17 @@ final class KitShelf {
         return t;
     }
 
+    /** The game version the player has, as its kit names it ("1.4.1"): the one it was built with, else the newest file's; null when the kit names none. Reads files */
+    static String gameVersion(LibraryScanner.Title t) {
+        if (t == null) return null;
+        long v = t.version();
+        if (t.packDir != null) try {
+            for (String l : java.nio.file.Files.readAllLines(new File(t.packDir, "pack.tsv").toPath())) if (l.startsWith("version\t")) v = Long.parseLong(l.substring(8).trim());
+        } catch (java.io.IOException | RuntimeException e) { /* no pack: the file's */ }
+        String d = t.profileBuilds.get(v);
+        return d != null ? d : t.supportedBuilds.get(v);
+    }
+
     // ---- Build kits ----
 
     /** Where a game's kit stands. have: the version in use (installed, or the app's own tables'), null for none; file: it is from a file nobody signed */
@@ -112,7 +124,11 @@ final class KitShelf {
         if (e == null) return i;
         PnkFeedClient.KitVersion v = i.waits() ? e.waiting() : e.newest();
         if (v != null) { i.next = v.version; i.size = v.sizeBytes; i.app = v.minAppVersion; i.here = PnkFeedClient.isAhead(c, titleId, v); }
-        if (!i.waits() && !i.updates()) for (PnkFeedClient.KitVersion x : e.versions) if (x.version.equals(i.have)) i.app = x.minAppVersion;   // the one in use says its own
+        PnkFeedClient.KitVersion use = null;
+        if (k == null || k.tierLevel < 2) for (PnkFeedClient.KitVersion x : e.versions) if (x.version.equals(i.have)) use = x;
+        if (use != null && !i.waits() && !i.updates()) i.app = use.minAppVersion;   // the one in use says its own
+        PnkFeedClient.KitVersion says = use != null ? use : i.have == null ? v : null;
+        if (says != null) i.says = says.says(gameVersion(t), KitPhone.of(c, titleId));
         return i;
     }
 

@@ -400,10 +400,12 @@ int nx_nca_set_base(NxNca *p, int s, NxNca *base, int base_sec) {
     const uint8_t *fh = p->hdr + 0x400 + 0x200 * s;
     uint64_t roff = u64(fh + 0x100), rsize = u64(fh + 0x108), soff = u64(fh + 0x120), ssize = u64(fh + 0x128);
     if (memcmp(fh + 0x110, "BKTR", 4) || memcmp(fh + 0x130, "BKTR", 4)) NX_FAIL("%s: section %d has no BKTR headers", p->id, s);
-    if (rsize < 0x4000 || rsize > (256u << 20) || ssize < 0x4000 || ssize > (256u << 20) || roff + rsize != soff || soff + ssize > S->size) NX_FAIL("%s: BKTR tables out of bounds", p->id);
-    if (!(rb = malloc((size_t)rsize)) || !(sb = malloc((size_t)ssize)) || !(b = calloc(1, sizeof *b))) NX_FAIL("out of memory");
-    if (sec_read_plain(p, s, roff, rb, (size_t)rsize) || sec_read_plain(p, s, soff, sb, (size_t)ssize)) goto fail;
-    if (getenv("NX_DEBUG")) { fprintf(stderr, "nximport: %s BKTR reloc @%#llx+%#llx:", p->id, (unsigned long long)roff, (unsigned long long)rsize); for (int i = 0; i < 0x20; i++) fprintf(stderr, " %02x", rb[i]); fprintf(stderr, "\n  subsec @%#llx+%#llx:", (unsigned long long)soff, (unsigned long long)ssize); for (int i = 0; i < 0x20; i++) fprintf(stderr, " %02x", sb[i]); fprintf(stderr, "\n"); }
+    // A code-only update can map the entire RomFS to the base, with no patch data or subsection entries.
+    int base_only = !roff && !ssize && !u32(fh + 0x138);
+    if (rsize < 0x4000 || rsize > (256u << 20) || (!base_only && ssize < 0x4000) || ssize > (256u << 20) || roff + rsize != soff || soff + ssize > S->size) NX_FAIL("%s: BKTR tables out of bounds", p->id);
+    if (!(rb = malloc((size_t)rsize)) || (ssize && !(sb = malloc((size_t)ssize))) || !(b = calloc(1, sizeof *b))) NX_FAIL("out of memory");
+    if (sec_read_plain(p, s, roff, rb, (size_t)rsize) || (ssize && sec_read_plain(p, s, soff, sb, (size_t)ssize))) goto fail;
+    if (sb && getenv("NX_DEBUG")) { fprintf(stderr, "nximport: %s BKTR reloc @%#llx+%#llx:", p->id, (unsigned long long)roff, (unsigned long long)rsize); for (int i = 0; i < 0x20; i++) fprintf(stderr, " %02x", rb[i]); fprintf(stderr, "\n  subsec @%#llx+%#llx:", (unsigned long long)soff, (unsigned long long)ssize); for (int i = 0; i < 0x20; i++) fprintf(stderr, " %02x", sb[i]); fprintf(stderr, "\n"); }
     // relocation block: header 0x4000 (num_buckets @4, total_size @8, bucket virtual offsets @0x10), buckets 0x4000 each (num_entries @4, virtual_offset_end @8, entries @0x10, 0x14 each)
     uint32_t nb = u32(rb + 4); b->total = u64(rb + 8);
     if (nb == 0 || 0x4000 * ((uint64_t)nb + 1) > rsize) NX_FAIL("%s: bad relocation block", p->id);
@@ -416,6 +418,11 @@ int nx_nca_set_base(NxNca *p, int s, NxNca *base, int base_sec) {
     qsort(b->r, b->nr, sizeof *b->r, cmp_reloc);
     for (uint32_t i = 0; i + 1 < b->nr; i++) if (b->r[i].end > b->r[i + 1].virt) b->r[i].end = b->r[i + 1].virt;
     if (b->nr) b->r[b->nr - 1].end = b->total;
+    if (base_only) {
+        if (!b->nr) NX_FAIL("%s: empty relocation block", p->id);
+        for (uint32_t i = 0; i < b->nr; i++) if (b->r[i].patch) NX_FAIL("%s: patch data without a subsection table", p->id);
+        goto ready;
+    }
     // subsection block: same shape, entries 0x10 each (offset @0, ctr_val @0xC); the region after the data (the tables) uses the section's own counter
     nb = u32(sb + 4);
     if (nb == 0 || 0x4000 * ((uint64_t)nb + 1) > ssize) NX_FAIL("%s: bad subsection block", p->id);
@@ -430,12 +437,26 @@ int nx_nca_set_base(NxNca *p, int s, NxNca *base, int base_sec) {
     { NxSubsec *x = &b->s[b->ns++]; x->off = data_end; x->ctr_val = u32(fh + 0x140); x->end = S->size; }   // the tables: section_ctr_low (hactool's sentinel)
     qsort(b->s, b->ns, sizeof *b->s, cmp_sub);
     for (uint32_t i = 0; i + 1 < b->ns; i++) b->s[i].end = b->s[i + 1].off;
+ready:
     b->tables_off = roff;
     free(rb); free(sb);
     free(S->bktr); S->bktr = b; S->base = base; S->base_sec = base_sec;
     return 0;
 fail:
     free(rb); free(sb); if (b) { free(b->r); free(b->s); free(b); } return -1;
+}
+
+// A base whose program NCA has no RomFS section (Batman: Arkham Knight's 7 MB base, only ExeFS and a logo) gives the patch no base: its relocations must then all point
+// into the update's own data. One that points into the base is refused here, before a check of the hash levels would read it and call the update damaged
+int nx_nca_set_update_base(NxNca *upd, int s, NxNca *base, int base_sec, uint32_t version) {
+    if (nx_nca_set_base(upd, s, base_sec >= 0 ? base : NULL, base_sec)) return -1;
+    if (base_sec >= 0) return 0;
+    const NxBktr *b = upd->sec[s].bktr;
+    for (uint32_t r = 0; r < b->nr; r++) if (!b->r[r].patch && b->r[r].end > b->r[r].virt) {
+        nx_err("the update v%u reads parts of the base game's RomFS, and the base has no RomFS: the base is not the one this update was made for", version);
+        return -1;
+    }
+    return 0;
 }
 
 static const NxReloc *find_reloc(const NxBktr *b, uint64_t v) { return find_reloc_in(b->r, b->nr, v); }
@@ -488,8 +509,8 @@ int nx_sec_read_raw(NxNca *n, int s, uint64_t off, void *buf, size_t len) {
 // NcaFsHeader.CompressionInfo @0x178: table offset (8), table size (8), BucketTree header (0x10: "BKTR", version 1, entry count). The layer sits above the
 // hash layer (Atmosphère's CreateStorageByRawStorage: hash, then compression), so the table offset and the entries' physical offsets count from the data
 // level (S->data_off: the IVFC data level or the PFS0), and the decompressed bytes are the RomFS/PFS0 itself. The table is a bucket tree of 16 KiB nodes:
-// the root node (index, count = entry sets, offset = the virtual end), then the entry sets (index, count, offset = the set's virtual end, entries 0x18 each:
-// virtual offset, physical offset, type (0 none, 1 zeros, 3 LZ4), physical size).
+// the root node (index, count = entry sets, or L2 nodes when there are any, offset = the virtual end), then the L2 nodes of a table too large for the root, then
+// the entry sets (index, count, offset = the set's virtual end, entries 0x18 each: virtual offset, physical offset, type (0 none, 1 zeros, 3 LZ4), physical size).
 static int cmp_comp(const void *a, const void *b) { const NxCompEntry *x = a, *y = b; return x->virt < y->virt ? -1 : x->virt > y->virt; }
 
 static int comp_load(NxNca *n, int s) {
@@ -497,16 +518,22 @@ static int comp_load(NxNca *n, int s) {
     uint64_t toff = u64(ci), tsize = u64(ci + 8); uint32_t cnt = u32(ci + 0x18);
     if (memcmp(ci + 0x10, "BKTR", 4) || u32(ci + 0x14) != 1) NX_FAIL("%s: section %d: bad compression table header", n->id, s);
     const uint32_t per = (0x4000 - 0x10) / 0x18, sets = cnt ? (cnt + per - 1) / per : 0;
-    if (!cnt || sets > (0x4000 - 0x10) / 8) NX_FAIL("%s: section %d: %u compression entries (not supported)", n->id, s, cnt);   // more than 1.39 M entries would need L2 nodes
-    uint64_t need = (uint64_t)0x4000 * (1 + sets);
+    // The root names up to 2046 entry sets (1.39 M entries). A larger table has L2 nodes between the root and the sets, and the root's slots they leave free name
+    // the first sets (Atmosphère's BucketTree::GetNodeL2Count): with l2 of them the root names sets for its other slots, the L2 nodes the rest. The sets lie in
+    // order after the nodes either way. The Witcher 3's Hong Kong edition has 2,216,718 entries: 3,251 sets, one L2 node
+    const uint32_t fan = (0x4000 - 0x10) / 8; uint32_t l2 = 0;
+    if (sets > fan) { const uint32_t rough = (sets + fan - 1) / fan; if (rough <= fan) l2 = (sets - (fan - (rough - 1)) + fan - 1) / fan; }
+    if (!cnt || (sets > fan && !l2)) NX_FAIL("%s: section %d: %u compression entries (not supported)", n->id, s, cnt);
+    const uint32_t root = l2 ? l2 : sets;
+    uint64_t need = (uint64_t)0x4000 * (1 + (uint64_t)l2 + sets);
     if (tsize < need || tsize > (256u << 20) || toff > UINT64_MAX - tsize) NX_FAIL("%s: section %d: compression table out of bounds", n->id, s);
     if (!(tb = malloc((size_t)need)) || !(c = calloc(1, sizeof *c))) NX_FAIL("out of memory");
     if (nx_sec_read_raw(n, s, S->data_off + toff, tb, (size_t)need)) goto fail;
-    if (u32(tb + 4) != sets) NX_FAIL("%s: section %d: compression table root has %u entry sets, expected %u", n->id, s, u32(tb + 4), sets);
+    if (u32(tb + 4) != root) NX_FAIL("%s: section %d: compression table root has %u %s, expected %u", n->id, s, u32(tb + 4), l2 ? "L2 nodes" : "entry sets", root);
     c->total = u64(tb + 8); c->table_off = toff; c->cache.comp = c; c->cache.cached = UINT32_MAX;
     if (!(c->e = malloc(sizeof *c->e * cnt))) NX_FAIL("out of memory");
     for (uint32_t i = 0; i < sets; i++) {
-        const uint8_t *bk = tb + 0x4000 * (i + 1); uint32_t ne = u32(bk + 4); uint64_t vend = u64(bk + 8);
+        const uint8_t *bk = tb + (size_t)0x4000 * (1 + l2 + i); uint32_t ne = u32(bk + 4); uint64_t vend = u64(bk + 8);
         if (ne != (i + 1 < sets ? per : cnt - per * i)) NX_FAIL("%s: section %d: bad compression entry set %u", n->id, s, i);
         for (uint32_t j = 0; j < ne; j++) {
             const uint8_t *e = bk + 0x10 + 0x18 * j; NxCompEntry *x = &c->e[c->n++];

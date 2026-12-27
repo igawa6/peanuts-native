@@ -26,22 +26,16 @@ def read_ui(name):
 class SettingsAndFeedUi(unittest.TestCase):
     def test_build_kits_and_mod_kits_rows(self):
         lib = read_ui('LibrarySettings.java')
-        self.assertIn('if (dev.peanuts.build.Kits.remote()) card.addView(KitsUi.row(a));', lib)
-        self.assertIn('else if (dev.peanuts.build.ModKits.fetches()) card.addView(KitsUi.modRow(a));', lib)
-        self.assertIn('if (!dev.peanuts.build.Kits.remote()) card.addView(KitsUi.row(a));', lib)
+        self.assertIn('if (dev.peanuts.build.ModKits.fetches()) card.addView(KitsUi.modRow(a));', lib)
+        self.assertIn('        card.addView(KitsUi.row(a));', lib)
 
-    def test_kits_ui_wires_pnk_feed_trust_and_migration(self):
+    def test_kits_ui_wires_the_pnk_feed(self):
         kits = read_ui('KitsUi.java')
         for token in (
             'PnkFeedClient.feedAllowed(a)',
-            'PnkFeedClient.allowFeed(a, on)',
             'PnkFeedClient.readCachedSnapshot(app)',
             'PnkFeedClient.syncFeed(app,',
             'PnkFeedClient.entryFor(app, key)',
-            'PnkTrust.trustStatus(app)',
-            'PnkMigration.hasPendingLegacyMigration(app)',
-            'PnkMigration.migrateLegacyIfNeeded(app,',
-            'KitImportUi.pickPnk(a,',
             'Sheet.message(d,',
             'static void invalidateFeedCache()',
             'private static void safeDismiss(Activity a, android.app.AlertDialog d)',
@@ -52,10 +46,6 @@ class SettingsAndFeedUi(unittest.TestCase):
         self.assertNotIn('d.setMessage(', kits)
         self.assertNotIn('PnkFeedClient.readCachedSnapshot(a)', kits)
         self.assertNotIn('PnkStore.listInstalled(a)', kits)
-        self.assertNotIn('PnkMigration.hasPendingLegacyMigration(a)', kits)
-        self.assertIn('if (Kits.remote()) {', kits)
-        self.assertIn('if (KitsAhead.running()) progress(a, after[0]);', kits)
-        self.assertIn('Use a legacy .zip kit', kits)
         self.assertIn('inFlightEntries', kits)
 
     def test_a_kit_goes_in_one_way(self):
@@ -71,6 +61,32 @@ class SettingsAndFeedUi(unittest.TestCase):
         convert = file[file.index('private void convert('):]
         self.assertLess(convert.index('Kits.pnkCodeProblem('), convert.index('KitWork.put('))
         self.assertEqual(file.count('PnkStore.install('), 0)
+
+    def test_a_kit_file_rescans_the_library_from_another_activity(self):
+        page, file = read_ui('KitsPage.java'), read_ui('KitFile.java')
+        self.assertIn('KitFile.pick(this, companions, null, this::load)', page)
+        for signature in ('private void put(', 'private void convert('):
+            with self.subTest(method=signature):
+                install = file.split(signature, 1)[1].split('\n        }', 1)[0]
+                self.assertLess(install.index('KitWork.put('), install.index('kitInstalled('))
+
+        installed = file.split('private void kitInstalled(', 1)[1].split('\n        }', 1)[0]
+        self.assertLess(installed.index('a.runOnUiThread('), installed.index('KitsUi.kitChanged('))
+        self.assertLess(installed.index('KitsUi.kitChanged('), installed.index('ui(() ->'))
+        self.assertIn('if (!a.isFinishing() && !a.isDestroyed()) then.run();', installed)
+
+    def test_kit_changes_rescan_live_home(self):
+        kits = read_ui('KitsUi.java')
+        changed = kits.split('static void kitChanged() {', 1)[1].split('}', 1)[0]
+        self.assertIn('kitChanged(null);', changed)
+        with_callback = kits.split('static void kitChanged(Runnable after) {', 1)[1].split('\n    }', 1)[0]
+        self.assertIn('invalidateFeedCache();', with_callback)
+        self.assertIn('Library.kitsChanged(after);', with_callback)
+        library = read_ui('Library.java')
+        changed = library.split('static void kitsChanged(Runnable after) {', 1)[1].split('\n    }', 1)[0]
+        self.assertIn('Library l = current;', changed)
+        self.assertRegex(changed, r'if \(l == null \|\| l.a == null \|\| l.a.isFinishing\(\) \|\| l.a.isDestroyed\(\)\) \{'
+                                  r'\s+if \(after != null\) after.run\(\);\s+return;\s+\}\s+rescan\(l.a, after\);')
 
     def test_the_signed_kit_never_replaces_a_file_by_itself(self):
         kits, shelf = read_ui('KitsUi.java'), read_ui('KitShelf.java')
@@ -98,6 +114,12 @@ class SettingsAndFeedUi(unittest.TestCase):
         for f in ('KitRows.java', 'KitVersions.java', 'KitFile.java', 'KitAsk.java', 'KitWork.java'):
             self.assertIn('KitShelf.titleOf(', read_ui(f), f)
             self.assertNotIn('GameSheet.titleOf(', read_ui(f), f)
+
+    def test_a_hardly_tried_kit_asks_wherever_it_is_taken(self):
+        self.assertIn('KitAsk.get(a, i, i.says, i.next, () -> start(a, i, null))', read_ui('KitRow.java'))
+        self.assertIn('KitAsk.get(a, i, entry.installed ? null : v.says(null, KitPhone.of(a, entry.titleId)), v.version', read_ui('KitsUi.java'))
+        self.assertIn('i.have == null ? () -> KitAsk.get(', read_ui('KitVersions.java'))
+        self.assertIn('(i.says == null || !i.says.asks())) kit(', read_ui('KitWork.java'))   # a download for all games does not put it in place
 
     def test_every_file_question_has_a_way_on(self):
         """A file that cannot be used is no dead end: another file, the app's update, peanuts-kits, or the wait for the running game"""
@@ -168,11 +190,6 @@ class UpdateBadges(unittest.TestCase):
         kits = read_ui('KitsUi.java')
         self.assertIn('static boolean pnkHasLibraryNotice(PnkFeedClient.FeedEntry e)', kits)
         self.assertIn('PnkFeedClient.UpdateImpact.FRESH_INSTALL && pnkCanDownload(e)', kits)
-        feed_toggle = kits[kits.index('feedAllow.setOnCheckedChangeListener('):]
-        feed_toggle = feed_toggle[:feed_toggle.index('\n        });')]
-        self.assertIn('KitsAhead.schedule(a);', feed_toggle)
-        self.assertIn('syncPnkFeed(a,', feed_toggle)
-
         lib = read_ui('Library.java')
         kits_changed = lib[lib.index('static void kitsChanged() {'):]
         kits_changed = kits_changed[:kits_changed.index('\n    }\n')]
@@ -250,10 +267,6 @@ class UpdateBadges(unittest.TestCase):
 
         smaller = read_ui('SmallerApp.java')
         self.assertIn('KitsUi.asking()', smaller)
-
-        feed_toggle = kits[kits.index('feedAllow.setOnCheckedChangeListener('):]
-        feed_toggle = feed_toggle[:feed_toggle.index('});')]
-        self.assertIn('updateSyncButtons();', feed_toggle)
 
         lib = read_ui('Library.java')
         self.assertIn('bar.addView(KitsUi.syncButton(a));', lib)

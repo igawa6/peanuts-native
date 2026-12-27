@@ -182,6 +182,24 @@ int main(void) {
     EXPECT("MemoryPoolInitialize succeeds", 1, P(nvnMemoryPoolInitialize)(&pool, &pb));
     EXPECT("pool GPU address = storage address", (long long)(uintptr_t)poolmem, P(nvnMemoryPoolGetBufferAddress)(&pool));
 
+    // A texture ID can stay registered across a pool's Finalize and Initialize (#750).
+    {
+        pool_t storage = {.mem = poolmem, .size = 8192};
+        tex_t t = {.pool = &storage, .off = 4096, .mem = poolmem + 4096, .L.size = 4096};
+        nvn_pool_note(&storage);
+        uint64_t gen = nvn_pool_live(&storage, NULL, NULL);
+        pl_del(&storage);
+        EXPECT("finalized pool has no storage", 0, nvn_pool_registration_live(&t, gen));
+        nvn_pool_note(&storage);
+        EXPECT("recreated pool covers the last texture byte", 1, nvn_pool_registration_live(&t, gen));
+        storage.size--;
+        EXPECT("shorter pool cuts off the texture", 0, nvn_pool_registration_live(&t, gen));
+        storage.size = 8192;
+        storage.mem += 4096;
+        EXPECT("same address at a different offset", 0, nvn_pool_registration_live(&t, gen));
+        pl_del(&storage);
+    }
+
     // Engines may retarget a ring buffer with raw stores instead of SetStorage.
     // These SDK offsets come from the guest writes reported in issue #723;
     // deliberately do not use buf_t or its offsets to construct the writes.
@@ -748,7 +766,8 @@ int main(void) {
 
     // 6. Sync / window / present
     NVNsync s1, s2; P(nvnSyncInitialize)(&s1, &dev); P(nvnSyncInitialize)(&s2, &dev);
-    EXPECT("wait on an unfenced sync = already signaled (0)", 0, P(nvnSyncWait)(&s1, 0));
+    EXPECT("poll of an unfenced sync = timeout (2)", 2, P(nvnSyncWait)(&s1, 0));
+    EXPECT("wait on an unfenced sync = already signaled (0)", 0, P(nvnSyncWait)(&s1, 1000));
     P(nvnQueueFenceSync)(&q, &s1, NVN_SYNC_CONDITION_ALL_GPU_COMMANDS_COMPLETE, 0);
     EXPECT("wait after fence = already signaled (0)", 0, P(nvnSyncWait)(&s1, 0));
     // a sync pointer below 0x10000 is no sync object (a NULL sync): the three sync calls pass without reading or writing it, each is counted, and a real sync is not
