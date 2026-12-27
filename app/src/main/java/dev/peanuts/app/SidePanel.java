@@ -519,6 +519,7 @@ final class SidePanel extends FrameLayout {
             // a game whose frame step moves in whole vsyncs (hle_fpslock.c dm_fps_limit_step) runs 45 and 40 at 30, at full speed
             boolean other = now > 0 && chosen > 0 && runs > 0 && 60 % chosen != 0 && runs < chosen;
             if (restart && held(chosen) == null) line = "Restart the game to apply this.";
+            else if (f.length > 5 && f[5].equals("1")) line = "This part of the game runs at " + runs + " fps. " + chosen + " fps starts when you play.";   // a profile's limit gate
             else if (other) line = chosen + " fps runs at " + runs + " here, at full game speed.";
             else line = Prefs.screenRunsNote(act, g);   // a stored 90 or 120 above the display's highest rate runs at that rate
         } else if (cap < 0) line = "This build has no frame rate cap.";

@@ -704,8 +704,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     void holdNow(int pick) {
         Integer v = heldNow(pick);
         if (v == null) return;
-        Native.fpsLimitSet(limitRate(v));   // at most the display's highest rate
         Profile p = Profile.of(titleId());
+        if (p == null || !p.highRestart) Native.fpsLimitSet(limitRate(v));   // at most the display's highest rate; fps_high_restart: a start up to 60 has no host limit, the engine's target below holds the rate
         if (p != null && p.usesFpsModeTarget()) Native.fpsCapSet(p.fpsModeTarget(onScreen(v)));   // the native engine mode with the live cap
     }
     private String settingsEnv(String id, Pack pack, List<String> env) {   // pass the pack build for FPSLocker selection
@@ -771,6 +771,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             env.add("DM_PRESENT_INTERVAL=game"); env.add("DM_PRESENT_HZ=60"); env.add("DM_VSYNC_HZ=60"); env.add("DM_FPS_DECOUPLE=0");
         } else if (prof != null && !prof.fpsPlan120.isEmpty()) {
             env.addAll(prof.fpsModeEnv(fpsModeAtStart));
+        } else if (prof != null && prof.highRestart) {
+            env.addAll(prof.highRestartEnv(fpsModeAtStart, capDisplayHz(Prefs.paceMax(id))));
         } else if (Prefs.paced(id)) {   // speed follows the measured rate: presents on the host's own tick at the display's refresh rate, no interval locking, and a frame limit (Prefs.PACE_CAPS)
             int pace = Prefs.paceCap(this, id);
             env.add("DM_PRESENT_INTERVAL=display"); env.add("DM_PRESENT_HZ=" + displayHz()); env.add("DM_FPS_TARGET=0"); env.add("DM_FPS_LIMIT=" + limitRate(pace));

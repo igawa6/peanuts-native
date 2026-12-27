@@ -39,6 +39,7 @@ public final class Profile {
     int fpsLimit;   // game.tsv fps_limit (build.gradle fpsLimitOf): the host's frame limit by default, frames a second (0 = none); the launcher offers a frame limit for it (Prefs.limited)
     String fpsLockerPlan = "";
     String fpsModes = "";   // explicit supported numeric rates; Game owned is always available
+    boolean highRestart;   // game.tsv fps_high_restart 1: a rate above 60 is chosen at the start only, and a start at 60 runs as without the profile's frame rate rows (highRestartEnv)
     String fpsPlan120 = "";   // static timing plan, selected at launch only
     String fpsLocker = "";   // reviewed build-gated FPSLocker memory writes, serialized by build.gradle
     String drsFloors = "";   // game.tsv drs_floor rows (build.gradle drsFloorOf): a native dynamic resolution's verified floor, passed as DM_DRS_FLOOR_ROWS at every start (hle_fpslock.c)
@@ -127,13 +128,29 @@ public final class Profile {
     }
 
     boolean fpsRestart(int started, int selected) {
-        return (started == -2) != (selected == -2) || !fpsPlan120.isEmpty() && (started == 120) != (selected == 120);
+        return (started == -2) != (selected == -2) || !fpsPlan120.isEmpty() && (started == 120) != (selected == 120)
+                || highRestart && (started > 60) != (selected > 60);
     }
     // native timing modes need an engine target as well as a presentation limit.
     boolean usesFpsModeTarget() {
         return !fpsPlan120.isEmpty() || (!fpsModes.isEmpty() && fpsLocker.isEmpty() && fpsLockerPlan.isEmpty());
     }
     int fpsModeTarget(int selected) { return fpsMode(selected) == 120 ? 0 : fpsMode(selected) == 30 ? 30 : 60; }
+    /**
+     * fps_high_restart: a start's frame rate lines. started is the stored cap as this display runs it (FrameRateCaps.onScreen), hz the display tick for a start above 60.
+     * Up to 60 they are the start of a game with no frame rate rows: the engine's own target, a 60 Hz tick, the game's interval and no host limit, written out because
+     * the host reads the profile's present_interval and fps_limit without them
+     */
+    List<String> highRestartEnv(int started, int hz) {
+        boolean high = started > 60;
+        List<String> env = new ArrayList<>();
+        env.add("DM_FPS_TARGET=" + (high ? 0 : fpsModeTarget(started)));
+        env.add("DM_FPS_LIMIT=" + (high ? started : 0));
+        env.add("DM_PRESENT_INTERVAL=" + (high ? "display" : "game"));
+        env.add("DM_PRESENT_HZ=" + (high ? hz : 60));
+        env.add("DM_VSYNC_HZ=" + (high ? hz : 60));
+        return env;
+    }
     List<String> fpsModeEnv(int selected) {
         List<String> env = new ArrayList<>();
         boolean high = fpsMode(selected) == 120;
@@ -564,6 +581,7 @@ public final class Profile {
             p.fpsLocks = c.length > 54 ? c[54] : "";   // fps_lock
             p.drsFloors = c.length > 55 ? c[55] : "";   // drs_floor
             p.onlinePlay = c.length > 56 ? c[56] : "";   // online_play (Nextendo)
+            p.highRestart = c.length > 57 && c[57].equals("1");   // fps_high_restart
             out.add(p);
         }
         return Collections.unmodifiableList(out);

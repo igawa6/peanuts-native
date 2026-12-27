@@ -420,6 +420,18 @@ FRAME_STEP = {'%s': frame_step}
             self.assertTrue(self.read(plain[:3] + [extra] + plain[3:])['FRAME_STEP'][b].reads_state, extra)
         self.assertTrue(self.read([r.format(b=b) for r in self.STEP_ROWS])['FRAME_STEP'][b].reads_state)
 
+    def test_step_limit_rows(self):
+        """step_limit_only and step_limit_gate set what a patches.py sets on the ctx (limit_only, limit_gate)"""
+        b = self.BID
+        rows = [f'step_limit_only\t{b}', f'step_limit_gate\t{b}\t0x4d2b22d8\t60', f'step_site\t{b}\t0x1000\tfd7bbea9', f'step_label\t{b}\tfix',
+                f'step_word\t{b}\td503201f\tnop', f'step_put\t{b}\t0x1000\tb:fix\ta stub']
+        fs = self.read(rows)['FRAME_STEP'][b]
+        self.assertTrue(fs.reads_state)
+        self.assertEqual(fs.ops[:2], (('limit_only',), ('limit_gate', 0x4d2b22d8, 60)))
+        for bad in (rows[1:], rows[:2] + rows[1:], rows[:1] + rows, [rows[0], rows[1].replace('0x4d2b22d8', '0x0')] + rows[2:],
+                    [rows[0], rows[1][:-2] + '0'] + rows[2:], [rows[0], rows[1] + 'x'] + rows[2:]):
+            with self.assertRaises(nso_match.TableError): self.read(bad)
+
     def test_malformed_step_rows_are_refused(self):
         b, ok = self.BID, [r.format(b=self.BID) for r in self.STEP_ROWS]
         bad = {

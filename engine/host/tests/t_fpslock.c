@@ -290,6 +290,18 @@ static void thermal_check(void) {
     dm_fps_state = NULL;
 }
 
+// A profile's limit gate: a limit set while the gate is closed (at the start, in a menu) reaches the stubs' word when it opens, and leaves it when it closes
+static void limit_gate_check(void) {
+    uint32_t selected = 0; static uint8_t scene;
+    dm_fps_limit_state = &selected; dm_fps_limit_gate = &scene; dm_fps_limit_gate_hold = 60;
+    scene = 0; nxhost_fps_limit_set(120);
+    assert(selected == 60 && nxhost_fps_limit_get() == 60 && dm_fps_limit_gated());   // closed: the stubs and the pacing at 60, and the panel says so
+    scene = 1; assert(nxhost_fps_limit_get() == 120 && selected == 120 && !dm_fps_limit_gated());   // opens: the word follows
+    scene = 0; assert(nxhost_fps_limit_get() == 60 && selected == 60);
+    nxhost_fps_limit_set(60); scene = 0; assert(!dm_fps_limit_gated()); scene = 1; assert(nxhost_fps_limit_get() == 60 && selected == 60);   // a limit at the hold: no gate
+    dm_fps_limit_gate = NULL; dm_fps_limit_gate_hold = 0; dm_fps_limit_state = NULL;
+}
+
 static void limit_state_check(void) {
     uint32_t selected = 0;
     dm_fps_limit_state = &selected;
@@ -355,6 +367,7 @@ int main(void) {
     { pid_t p = fork(); assert(p >= 0); if (!p) { thermal_check(); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }   // thermal_check
     { pid_t p = fork(); assert(p >= 0); if (!p) { step_check(); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     { pid_t p = fork(); assert(p >= 0); if (!p) { limit_state_check(); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
+    { pid_t p = fork(); assert(p >= 0); if (!p) { limit_gate_check(); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     // Each process starts the production one-time initialization with a fresh build and target.
     for (int i = 0; i < 25; i++) {   // 25 (case 22, FC 27 1.8d.f570; 23, a malformed fps_lock row; 24, FPSLocker rows first)
         pid_t p = fork(); assert(p >= 0);
