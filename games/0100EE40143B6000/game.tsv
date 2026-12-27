@@ -1,0 +1,24 @@
+# Game profile of Fire Emblem Warriors: Three Hopes (Switch, base game 1.0.0 = v0 + update 1.0.2 = v131072). In bring-up
+# Format: see dm/games/README.md
+# PEANUTS: a Peanuts Native profile (Banana Native has none for this title); whole file Peanuts' own
+# Koei Tecmo's KTGL engine (2022) on NVN, SDK 12.3.9 (main, subsdk0) and 15.3.0 (sdk); subsdk0 is the movie module (NintendoSDK_movie).
+# The shaders are GLSLC outputs embedded in main (136 sources; the split reads them statically, no runtime capture rows) and KTGL fdata packages
+# under /File/CMN/Asset/FDataPackage/Master/ (shader_split.py kt_shaders), like Fire Emblem: Three Houses.
+# Status: provisional profile; the memory layout is Fire Emblem: Three Houses' (not measured). Built and played from the app's kit flow (0.2.3).
+
+title_id	0100EE40143B6000
+program_id	0100EE40143B6000
+name	Fire Emblem Warriors: Three Hopes
+build	v131072	1.0.2	main=b100966434df8f29ae2ef0375de82ff6	subsdk0=bffed55ea46c1b48ddeabcacdfbf81bf	sdk=56ec24747ec9e7f19b3efb062483a19d
+package	v131072
+modules	main subsdk0 sdk
+romfs_marker	LinkData/CMN/LINKDATA_A.BIN
+zip_store	.bin:.ktsl2stbin:.webm:.fdata
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+address_space	39
+baseline	3
+sys_resource	0x0
+shader_note	Fire Emblem Warriors: Three Hopes shaders (provisional)
