@@ -611,6 +611,8 @@ void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const
     }
     pthread_mutex_unlock(&g_tmu);
 }
+typedef struct { uint64_t lo, end, reach; vka_img *im; } gw_img;   // vka_tex_prepare's images by storage address
+static int gw_img_cmp(const void *a, const void *b) { uint64_t x = ((const gw_img *)a)->lo, y = ((const gw_img *)b)->lo; return x < y ? -1 : x > y; }
 void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // image retirement covers the recording submission
     bindless_init();
     nvn_pool_use(1);   // the re-uploads below read guest storage: no pool is finalized (and unmapped) under them. Taken before g_tmu, as write_tex does
@@ -690,33 +692,30 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // image retirement
         // The images whose content comes from their storage, by start address, searched for each done write (hundreds a frame, thousands of images). The live images with
         // storage are kept sorted by address while none joins or leaves (g_live_gen; an image's storage address never changes): each submission with a done write sorted
         // all of them again (DM_VK_GW_SORT_KEEP, live, default 1; 0: filtered and sorted at each, as before). Which of them take part (from_mem, gpu_owned, vpool, a dead
-        // pool can change) is checked at each use, and the scan's reach (maxsz) is the largest of those that take part, as before; images at one address keep an order qsort
-        // does not promise either way
-        static vka_img **by; static int bycap, nall; static uint64_t by_gen = ~0ull; int nby = 0; uint64_t maxsz = 0, done = vka_done(); int k = 0, any = 0;
+        // pool can change) is checked at each use; images at one address keep an order qsort does not promise either way
+        // Each entry keeps its image's range and reach, the furthest end of the images up to it (an image's storage range never changes):
+        // the search ends at the first one that does not reach the write. It ended at the size of the largest image taking part, found by looking at every image in every
+        // submission with a done write: about 4 % of the replay thread's CPU in Hogwarts Legacy
+        static gw_img *by; static int bycap, nall; static uint64_t by_gen = ~0ull; uint64_t done = vka_done(); int k = 0, any = 0;
         g_gw_done = done;   // what counts as done until the next prepare (vka_tex_gw_tbuf_pending)
-        int keep = VKA_ENV("DM_VK_GW_SORT_KEEP", 1) != 0;
         #define GW_TAKES(im) ((im)->from_mem && !(im)->gpu_owned && (im)->mem && !(im)->vpool && !img_pool_dead(im))
         for (int i = 0; i < g_ngw && !any; i++) any = g_gw[i].fence && g_gw[i].fence <= done;
-        if (any) {
-            if (bycap < g_nlive) { bycap = g_nlive + 256; by = realloc(by, (size_t)bycap * sizeof *by); by_gen = ~0ull; }
-            if (keep) {
-                if (by_gen != g_live_gen) { nall = 0; for (int j = 0; j < g_nlive; j++) if (g_live[j]->mem) by[nall++] = g_live[j]; qsort(by, (size_t)nall, sizeof *by, img_by_mem); by_gen = g_live_gen; }
-                nby = nall; for (int j = 0; j < nby; j++) if (GW_TAKES(by[j]) && by[j]->L.size > maxsz) maxsz = by[j]->L.size;
-            } else {
-                by_gen = ~0ull;
-                for (int j = 0; j < g_nlive; j++) { vka_img *im = g_live[j]; if (GW_TAKES(im)) { by[nby++] = im; if (im->L.size > maxsz) maxsz = im->L.size; } }
-                qsort(by, (size_t)nby, sizeof *by, img_by_mem);
-            }
+        if (any && (by_gen != g_live_gen || !VKA_ENV("DM_VK_GW_SORT_KEEP", 1))) {
+            if (bycap < g_nlive) { bycap = g_nlive + 256; by = realloc(by, (size_t)bycap * sizeof *by); }
+            nall = 0; for (int j = 0; j < g_nlive; j++) if (g_live[j]->mem) by[nall++] = (gw_img){(uint64_t)(uintptr_t)g_live[j]->mem, (uint64_t)(uintptr_t)g_live[j]->mem + g_live[j]->L.size, 0, g_live[j]};
+            qsort(by, (size_t)nall, sizeof *by, gw_img_cmp); by_gen = g_live_gen;
+            for (int j = 0; j < nall; j++) by[j].reach = j && by[j - 1].reach > by[j].end ? by[j - 1].reach : by[j].end;
         }
         for (int i = 0; i < g_ngw; i++) {
             gw_t *w = &g_gw[i];
             if (!w->fence || w->fence > done) { g_gw[k++] = *w; continue; }
-            int lo = 0, hi = nby;   // the first image starting at or after the write's end
-            while (lo < hi) { int m = (lo + hi) / 2; if ((uint64_t)(uintptr_t)by[m]->mem < w->hi) lo = m + 1; else hi = m; }
-            for (int j = lo - 1; j >= 0 && (uint64_t)(uintptr_t)by[j]->mem + maxsz > w->lo; j--) {
-                vka_img *im = by[j]; uint64_t a = (uint64_t)(uintptr_t)im->mem;
-                if (w->lo >= a + im->L.size || im->gw_seen >= w->seq || im->gpu_owned) continue;
-                if (keep && !GW_TAKES(im)) continue;
+            int lo = 0, hi = nall;   // the first image starting at or after the write's end
+            while (lo < hi) { int m = (lo + hi) / 2; if (by[m].lo < w->hi) lo = m + 1; else hi = m; }
+            for (int j = lo - 1; j >= 0 && by[j].reach > w->lo; j--) {
+                if (w->lo >= by[j].end) continue;
+                vka_img *im = by[j].im;
+                if (im->gw_seen >= w->seq || im->gpu_owned) continue;
+                if (!GW_TAKES(im)) continue;
                 tex_t t = {0}; t.serial = im->serial; t.d = im->d; t.L = im->L; t.mem = (uint8_t *)im->mem;
                 if (im->track) upload_tracked(im, &t, cb); else upload_fill(im, &t, cb);
                 g_gw_late++; if (g_gw_late <= 8 || !(g_gw_late & (g_gw_late - 1))) VLOG("textures re-uploaded after a GPU write into their storage: %llu (uploads that applied pending GPU writes: %llu; pages raw global memory stores wrote: %llu)", (unsigned long long)g_gw_late, (unsigned long long)g_gw_over, (unsigned long long)g_gml_pages);

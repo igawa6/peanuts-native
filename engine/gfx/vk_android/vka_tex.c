@@ -133,12 +133,12 @@ void vka_tex_alias_stats(char *b, size_t n) {
 }
 // a removed mapping invalidates the memo entries for its serial's bucket.
 // Image replacement and retirement still invalidate every bucket, since an image can have several serials.
-vksm_epochs g_tmap_gen;
+vksm_epochs g_tmap_gen; _Atomic uint64_t g_mapdel;   // g_mapdel: mappings removed (vka_tex_desc.c vka_tex_bind_epoch)
 _Atomic uint32_t g_tgen, *g_tver, *g_sver;   // the recording thread's view memo: see unref_locked
 _Atomic uint8_t *g_tisbuf;                   // per texture ID: registered as a buffer texture (vka_tex_id_is_buffer)
 static void map_put(uint64_t s, vka_img *im) { vksm_put(&g_smap, s, im); }   // (no memory for a new key: the texture has no entry, so its next lookup makes its image again; the old image goes when its refs do)
 static void map_del(uint64_t s) {
-    vksm_del_scoped(&g_smap, g_tmap_gen, s);
+    vksm_del_scoped(&g_smap, g_tmap_gen, s); atomic_fetch_add_explicit(&g_mapdel, 1, memory_order_release);
 }
 static void map_del_im(vka_img *im) { if (im && vksm_del_im(&g_smap, im)) atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release); }
 int cpuw_take(uint64_t s, int add) {   // add: insert; else: remove and say whether it was there

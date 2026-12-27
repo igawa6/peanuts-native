@@ -25,6 +25,7 @@ static pthread_mutex_t g_tmu = PTHREAD_MUTEX_INITIALIZER;
 static int g_gpu_end, *g_tdirty, g_ntd, g_tdcap;
 static uint8_t *g_tdflag;
 static _Atomic uint64_t *g_tver;
+static _Atomic uint64_t g_regver;   // every registration of a texture ID moves it (vka_tex_bind_epoch)
 static _Atomic uint8_t *g_tisbuf;
 static uint64_t nvn_pool_live(void *pool, void *unused, void *also_unused) {
     (void)pool; (void)unused; (void)also_unused; return 7;
@@ -54,7 +55,7 @@ int main(void) {
     treg(id, NULL, &buffer_view, 1);
     assert(!vka_tex_id_is_buffer(id));
     assert(memcmp(treg_lookup(id), &cleared, sizeof cleared) == 0);   /* PEANUTS(upstream-candidate) */
-    assert(atomic_load(&g_tver[id]) == 5);
+    assert(atomic_load(&g_tver[id]) == 5 && atomic_load(&g_regver) == 5);
     // Clearing a never-registered ID, and rejecting IDs outside the table.
     treg(id + 1, NULL, NULL, 1);
     assert(!vka_tex_id_is_buffer(id + 1) && g_ntd == 2);
@@ -64,7 +65,7 @@ int main(void) {
     texture.d.target = NVN_TEXTURE_TARGET_BUFFER; texture.serial = 43;
     treg((1 << 20) + 5, &texture, NULL, 0);
     assert(treg_lookup((1 << 20) + 5)->t.serial == 43 && vka_tex_id_is_buffer((1 << 20) + 5) && !treg_lookup((1 << 20) + 6)->t.serial);
-    assert(g_ntd == 2 && g_gpu_end == id + 2);
+    assert(g_ntd == 2 && g_gpu_end == id + 2 && atomic_load(&g_regver) == 6);   // (an ID of a later pool, or outside the table, moves nothing)
     treg(TREG_PAGES * TREG_PAGE, &texture, NULL, 0);
     assert(!treg_lookup(TREG_PAGES * TREG_PAGE)->t.serial);
     for (int i = 0; i < TREG_PAGES; i++) free(g_tpage[i]);
