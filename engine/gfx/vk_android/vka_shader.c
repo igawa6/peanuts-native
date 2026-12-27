@@ -1266,6 +1266,21 @@ int vka_shaders_by_keys(const uint8_t md[6][8], unsigned n, vka_shader *sh[VKA_N
     }
     return 1;
 }
+// Largest decompressed base SPIR-V module (bytes) among stage keys, read-only from library metadata (no shader/module allocation)
+uint32_t vka_shader_max_base_bytes(const uint8_t md[6][8], unsigned n) {
+    if (!n || n > 6) return 0;
+    pthread_mutex_lock(&g_mu); int ok = lib_load(); pthread_mutex_unlock(&g_mu);
+    if (!ok) return 0;
+    uint32_t max_sz = 0;
+    for (unsigned i = 0; i < n; i++) {
+        uint64_t key = vka_shlib_key(md[i]);
+        const vka_shlib *L; const dmsh_vk_entry *en = lib_find(key, &L);
+        if (!en) continue;
+        const dmsh_vk_module *m = vka_shlib_module(L, en, DMSH_VK_MOD_BASE);
+        if (m && m->size > max_sz) max_sz = m->size;
+    }
+    return max_sz;
+}
 
 
 static int mem_read(uint64_t addr, void *out, size_t n) {

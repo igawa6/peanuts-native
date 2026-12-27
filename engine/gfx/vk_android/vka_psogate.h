@@ -14,6 +14,7 @@
 #include <stdint.h>
 
 enum { VKPG_HEAVY_MS = 1000,         // a build this long makes its shader a long compile (the .heavy list, vka_pso.c)
+       VKPG_PREP_HEAVY_BYTES = 512u * 1024u,   // max-stage SPIR-V bytes above which a Turnip preparing-step compile runs alone (vka_ppgate.h)
        VKPG_CAP = 4,                // DM_VK_PSO_SLOTS default: compiles at once at most (vkpg_cap_default: 1 on Turnip)
        VKPG_CAP_MAX = 8,            // ... and the most it may ask for
        VKPG_MEM_FREE_MB = 2048,     // MemAvailable under which only one compile runs (DM_VK_PREWARM_MEM_MB's default: the share the game and the system keep) ...
@@ -24,6 +25,12 @@ enum { VKPG_HEAVY_MS = 1000,         // a build this long makes its shader a lon
 // A draw needs at least one compile slot even past the budget. The preparing step can stop and resume on the next launch.
 static inline int vkpg_prep_maps_full(long maps, long maps_max) {
     return maps_max > 0 && maps >= 0 && maps >= maps_max * VKPG_MAPS_BUDGET_PCT / 100;
+}
+
+// Whether a preparing-step program should run alone instead of overlapping with other pp_main workers.
+// Scoped to Turnip with multiple preparing threads so non-Turnip drivers and 1-thread runs keep exact existing behavior.
+static inline int vkpg_prep_heavy(uint32_t max_stage_bytes, int turnip, int threads) {
+    return turnip && threads > 1 && max_stage_bytes >= VKPG_PREP_HEAVY_BYTES;
 }
 
 // Compiles that may run at once: at least 1 (the frame's pipelines must go on), at most cap; avail_mb 0 = MemAvailable not known, maps_max <= 0 or maps < 0 = the maps

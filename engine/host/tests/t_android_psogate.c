@@ -158,6 +158,14 @@ int main(void) {
     int fifo_last = (NS + NF) * 5;   // every job before the last frame one ran first, one at a time
     CHECK(one < fifo_last / 2, "frame first beats arrival order by more than half (%d against %d)", one, fifo_last);
 
+    // Preparing-step heavy threshold & driver/thread gating (vkpg_prep_heavy)
+    CHECK(!vkpg_prep_heavy(VKPG_PREP_HEAVY_BYTES - 1, 1, 4), "524287 bytes is normal on Turnip");
+    CHECK(vkpg_prep_heavy(VKPG_PREP_HEAVY_BYTES, 1, 4), "524288 bytes is heavy on Turnip with 4 threads");
+    CHECK(vkpg_prep_heavy(3301024, 1, 2), "3.3 MB SPIR-V is heavy on Turnip with 2 threads");
+    CHECK(!vkpg_prep_heavy(3301024, 0, 4), "non-Turnip driver bypasses heavy serialization");
+    CHECK(!vkpg_prep_heavy(3301024, 1, 1), "single preparing thread bypasses heavy serialization");
+    CHECK(!vkpg_prep_heavy(0, 1, 4), "missing metadata (0 bytes) is normal");
+
     if (fails) { printf("t_android_psogate: %d failed\n", fails); return 1; }
     printf("t_android_psogate: ok\n");
     return 0;
