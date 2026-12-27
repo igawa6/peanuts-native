@@ -265,6 +265,8 @@ static void read_layout(module_t *m, const char *dir) {
         else if (!strcmp(key, "DATA_OFF")) m->data_off = v;
         else if (!strcmp(key, "FPS_STATE_OFF")) m->fps_state_off = v;
         else if (!strcmp(key, "FPS_LIMIT_STATE_OFF")) m->fps_limit_state_off = v;
+        else if (!strcmp(key, "FPS_LIMIT_GATE_OFF")) m->fps_limit_gate_off = v;
+        else if (!strcmp(key, "FPS_LIMIT_GATE_HOLD")) m->fps_limit_gate_hold = (int)v;
         else if (!strcmp(key, "UE_MALLOC_VT")) m->ue_malloc_vt = v;
         else if (!strcmp(key, "UE_MALLOC_SLOT")) m->ue_malloc_slot = (unsigned)v;
         else if (!strcmp(key, "UE_MALLOC_SELF")) m->ue_malloc_self = v;
@@ -305,6 +307,7 @@ static void read_layout(module_t *m, const char *dir) {
 // (nvn_present.c fstep_tick)
 uint8_t *dm_fps_state;
 uint32_t *dm_fps_limit_state;   // selected host cap, separate from dm_fps_state
+const volatile uint8_t *dm_fps_limit_gate; int dm_fps_limit_gate_hold;   // a profile's limit gate (hle_fpslock.c gate_apply)
 static const char *g_fps_mod;   // the module holding the state page (for the log)
 static void install_fps_state(module_t *m) {
     size_t used = 0x40;
@@ -360,6 +363,11 @@ static void install_key_page(module_t *m) {
                     off >= end || end - off < sizeof(uint32_t) || off >= m->size || m->size - off < sizeof(uint32_t)))
             die("%s: frame limit state word out of range", m->name);
         dm_fps_limit_state = off ? (uint32_t *)(m->base + off) : NULL;
+        if (m->fps_limit_gate_off) {   // a profile's limit gate: a byte of main's own data (hle_fpslock.c gate_apply)
+            if (m->fps_limit_gate_off >= m->size || m->fps_limit_gate_hold <= 0) die("%s: frame limit gate out of range", m->name);
+            dm_fps_limit_gate = m->base + m->fps_limit_gate_off; dm_fps_limit_gate_hold = m->fps_limit_gate_hold;
+            LOG("main: frame limit gate: main+%#llx, %d fps outside its scenes", (unsigned long long)m->fps_limit_gate_off, m->fps_limit_gate_hold);
+        }
     }
 }
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 IMPORTS = {'nso_asm', 'struct'}
-CTX = {'here', 'emit', 'state', 'site', 'put', 'render_scale', 'limit_only'}
+CTX = {'here', 'emit', 'state', 'site', 'put', 'render_scale', 'limit_only', 'limit_gate'}
 # a profile that may import more, with the reason (none: Animal Crossing's pinned rows files are patches.tsv variant_rows now)
 EXCEPTIONS = {}
 
