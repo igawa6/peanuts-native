@@ -1,0 +1,9 @@
+# Android boot smoke route for A Short Hike (01004890117B2000, 1.9.211 / v524288).
+# Fresh save through ~14s unskippable splash logos, title screen, and opening dialogue into Hawk Peak gameplay.
+android_save	new
+android_keys	f900:A,f1200:A,f1500:A,f1800:A
+android_secs	90
+android_reach	2400@60
+android_window	50	30
+android_shots	55,80
+android_hang	20
