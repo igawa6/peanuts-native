@@ -14,6 +14,14 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Check:** `packer/tests/test_vfs3.py` covers a compressed member and a member crossing the payload boundary.
 - **Found on:** Ni no Kuni II 1.0.0 (902 distinct shader keys). Extracting these keys does not by itself produce a playable pack.
 
+### Falcom VFS3 archives without dictionaries
+
+- **Symptom:** the split leaves one huge RomFS file (`data.vfs`) out with `[RED] ...: invalid VFS3 index ranges`, and the game's `.shd` shaders are missing.
+- **Cause:** Ys IX: Monstrum Nox keeps nearly all its data in an archive with the same VFS3 version 16 header as Level-5's, but another index. The 40-byte member records are {offset, stored size, size, hash, file ID, codec, parent folder} (codec 35: zstd blocks without a dictionary, 32: stored), and the index ends with two offsets, the chunk table's and the name table's: there is no dictionary table. The header does not tell the layouts apart.
+- **Fix:** `packer/formats/ssr_vfs3.py` takes the layout whose tail offsets lead to a name table of the archive's member count, Level-5's first, and reads the `.shd` members. Each is one GLSLC output, whose stage the output says. Their labels carry the folder path (`/data.vfs/nxshader/usershd/...`), so a profile's `shader_groups` names the inner folders before `/nxshader/`.
+- **Check:** `packer/tests/test_vfs3.py` (`Vfs3Falcom`): a compressed member with a stored block, a stored member, a nested folder, a member that is no shader, broken records, and Level-5's layout still read as before.
+- **Found on:** Ys IX: Monstrum Nox 1.0.2 (189 `.shd` members, 127 distinct shader keys).
+
 ### One scrambled archive indexed by the NRO
 
 - **Symptom:** the split finds no shaders (on macOS also `OSError: [Errno 22]`, a single read of the whole file over 2 GiB), and the RomFS is one huge file with a short name (`42`) whose bytes look random past a table at its start (magic `CRA.`).
