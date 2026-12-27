@@ -24,10 +24,8 @@ HARNESS = r'''
 #include "vka_ppgate.h"
 
 #define PP_MAXT 8
-#ifdef __APPLE__
 static int pp_setname_stub(pthread_t t, const char *n) { (void)t; (void)n; return 0; }
 #define pthread_setname_np pp_setname_stub
-#endif
 
 typedef struct { uint8_t md[6][8]; uint8_t n, fs_variant, alpha_func, a2c, samples, depth_clamp, poly_mode, pad; uint32_t vin_u, vin_s; } prec;
 typedef struct { prec p; uint64_t tex_u[5], tex_s[5]; } lrec;
