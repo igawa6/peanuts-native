@@ -62,7 +62,10 @@ it, kept beside as `<title ID>.pnk-base`:
 
 - `profile/game.tsv` becomes the game's `game.tsv`, and the pack step writes the host's `profile.bin` from it (`--own-profile`,
   `scripts/pack_android.py`). A kit for a game the APK lacks therefore needs a `game.tsv` with the game's memory keys.
-- The other `.tsv` tables of `profile/`, the tables of the kit's one shader set (`shaders/<set>/`) and the seeds (`seeds/`), at their paths.
+- The other `.tsv` tables of `profile/`, the tables of the kit's one shader set (`shaders/<set>/`) and the seeds (`seeds/`), at their paths. After the build,
+  the pack keeps a placed seed as `<pack>/kit/seed.bin`, and a start uses it as `DM_PROFILE_SEED` before the APK's own seed (`GenericProfile.keepLists`,
+  `envLines`), so a game the APK carries no seed for gets the kit's. A pack built before this app version has no kept seed until the game is built again. A
+  kit without a seed changes no seed, and a game built without a `.pnk` kit still uses the APK's.
 - Code: `game.tsv` is more than settings. Some of its rows change the game's code or write into its memory: the rows the rewriter reads
   (`fps_decouple`, `variant`), the code plans and memory rows (`fpslocker_plan`, `aspect_plan`, `fps_steps`, `drs_ctl`, `window_fn` and the
   others in `PnkStore.CODE_KEYS`), `cheats`, and the game's arguments and environment. A kit that is not signed must have the game's own rows of those keys, and only the app's own
