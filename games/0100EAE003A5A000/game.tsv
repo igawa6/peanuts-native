@@ -1,0 +1,25 @@
+# Game profile of Fire Emblem Warriors (Switch, base game 1.0.0 = v0 + update 5.0.0 = v327680). In bring-up
+# Format: see dm/games/README.md
+# PEANUTS: a Peanuts Native profile (Banana Native has none for this title); whole file Peanuts' own
+# Koei Tecmo's KTGL engine (2017) on NVN, SDK 3.6.2-era; subsdk1 is the movie module (NintendoSDK_movie).
+# The shaders are KTGL SPKG packages under nx/shader/ (G2S containers, as in Fire Emblem: Three Houses), loose and embedded in main (shader_split.py kt_shaders),
+# plus the engine's built-in GLSL shaders: main holds their GLSL sources and compiles them at boot with its own glslc, so the map carries /glslc_capture/ rows
+# (the app's Build runs the capture itself; the PC split needs DM_GLSLC_CAPTURE with the captured outputs).
+# Status: provisional profile; the memory layout is Fire Emblem: Three Houses' (not measured). Built and played from the app's kit flow (0.2.3).
+
+title_id	0100EAE003A5A000
+program_id	0100EAE003A5A000
+name	Fire Emblem Warriors
+build	v327680	5.0.0	main=316baf584d815ab7a5cf5709e8205826	subsdk0=30fe832b279d4b7c7b63023c995db78772ac4973	sdk=4fea41dd7345eca3a4ce829c398227a4082f758d
+package	v327680
+modules	main subsdk0 subsdk1 sdk
+romfs_marker	nx/shader/Blur.spkg
+zip_store	.bin:.ktsl2stbin:.webm:.spkg
+mem_reserve	0x100000000
+mem_alias	0x10000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+baseline	3
+address_space	39
+sys_resource	0x0
+shader_note	Fire Emblem Warriors shaders (provisional)
