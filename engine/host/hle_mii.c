@@ -123,7 +123,15 @@ static void mii_db_load(void) {
     LOG("mii: %d of the player's own Miis (DM_MII_DB)", n_ok);
     g_mii_db_n = n_ok;   // published last
 }
-static int mii_db(void) { pthread_once(&g_mii_once, mii_db_load); return g_mii_db_n; }
+__attribute__((weak)) int pn_ocw_active(void);   // engine/peanuts/net/pn_ocw.c, Android's host only
+static void mii_default(mii_charinfo *c, int gender, int index);
+static void mii_db_init(void) {
+    mii_db_load();
+    if (g_mii_db_n || !pn_ocw_active || !pn_ocw_active()) return;
+    mii_default(&g_mii_db[0], 0, 0); g_mii_db_n = 1;   // Course World wants a Mii of the player's, and there is no Mii editor to make one in
+    LOG("mii: the player has no Mii: Course World gets the first default one");
+}
+static int mii_db(void) { pthread_once(&g_mii_once, mii_db_init); return g_mii_db_n; }
 static int mii_db_find(const void *info) {
     for (int i = 0; info && i < mii_db(); i++) if (!memcmp(g_mii_db[i].create_id, info, 16)) return i;
     return -1;

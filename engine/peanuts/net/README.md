@@ -23,6 +23,7 @@ code is left as the rewriter leaves it; what changes is the system it calls.
 | `pn_trust.c`, `pn_nextendo_ca.h` | which server certificates a connection trusts (below); Nextendo Network's published root CA |
 | `pn_account.c` | the network service account as the Nextendo account (PID, id_token with the game's installed version in `tv`); the error applet on the host stack |
 | `pn_friends.c` | the friends calls a game makes around online play: they succeed and change nothing |
+| `pn_ocw.c` | Super Mario Maker 2's Course World on Open Course World (below) |
 | `pn_mbedtls_config.h` | Mbed TLS's threading, for the library and this folder alike |
 
 The SDK's socket API (Mario Kart 8 Deluxe's SDK 4.4, on musl) mixes numberings: socket option levels and names and
@@ -62,6 +63,23 @@ Every TLS connection verifies the server's certificate, with its host name (`pn_
 
 A refused certificate fails the handshake, and the log says what it was checked against and why. The game's own verification
 settings are not taken (the certificates it expects are Nintendo's, which none of these servers present).
+
+## Open Course World (Super Mario Maker 2)
+
+An experiment, off unless two things are there: `online_play ocw` in the game's profile, and the player's own `ocw-config.json` in the
+app's files folder (`dev.peanuts.online.Ocw`). It has no page and no sign-in. [Open Course World](https://opencourse.world) is a community
+course server that knows a player by a token in the WebSocket handshake; the player gets the file with the token from that site.
+
+- **The game's code** (`pn_ocw_apply`, before `main` is sealed; 3.0.3's build ID alone): the server's name replaces the game's host
+  string, and the course check and the word filter are answered. Every place must hold what 3.0.3 has there, or nothing is written.
+- **The handshake**: observation gate `OBS_OCW_HEADER`, from the profile, puts the token, `Mod-Version` and `Game-Version` into the header the
+  game has just written. A pack without the gate reaches no server.
+- **The network**: such a run resolves the config's server name and connects to the addresses it gave, and to nothing else: no Nextendo
+  redirect. A bad config, another build or a changed `main` keeps the run offline, with a `[RED]` line that says why.
+- **The token** is never logged, and the environment carries only the file's path.
+
+`tests/pn_ocw_test.c` (`tests/test_online_ocw.py`) checks the config, the image and the header; `t_pn_net_coop ocw` and `ocw-bad` the network.
+The offsets and the protocol are those of Open Course World's console mod ([ocw-mod](https://github.com/opencourseworld/ocw-mod), GPL-2.0); none of its code is here.
 
 ## Credits
 
@@ -107,6 +125,7 @@ game or a pack brings can start networking or stand in for the account. `PN_NET_
 | `PN_ONLINE=1` | online on (the launcher writes it for a game and version its signed catalog accepts) |
 | `PN_NET_TRACE=1` | every socket and ssl call on the game's connections, with its result and the game's call site |
 | `PN_NEXTENDO_SERVER`, `PN_NEXTENDO_NAT` | test hooks: the redirect's addresses (default: Nextendo Network's). The launcher never writes them, so they have no effect on a phone |
+| `PN_ONLINE_OCW` | the path of the player's `ocw-config.json`: with `PN_ONLINE=1`, the run is on Open Course World and needs no Nextendo account (below) |
 | `PN_NEXTENDO_PIN` | test hook: more pinned server keys, each for one host: `host=key`, comma-separated (the key: SHA-256 of the SubjectPublicKeyInfo, 64 hex digits); `tests/pn_trust_test.c` sets it. The launcher never writes it, so it has no effect on a phone |
 | `PN_NEXTENDO_PID`, `PN_NEXTENDO_TOKEN` | the signed-in account, from the launcher; never logged |
 | `PN_NEXTENDO_COUNTRY` | the account's country, an ISO 3166-1 alpha-2 code (`US`, `GB`, ...): Mario Kart 8 Deluxe's flag |

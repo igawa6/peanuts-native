@@ -12,6 +12,9 @@ public final class OnlineEnv {
     /** The keys a start's online lines carry (Nextendo.envLines, through PlayMode): the switch, the account and its country */
     public static final String ONLINE = "PN_ONLINE", PID = "PN_NEXTENDO_PID", TOKEN = "PN_NEXTENDO_TOKEN", COUNTRY = "PN_NEXTENDO_COUNTRY";
 
+    /** Open Course World's config file for this start (Ocw.lines): a path, never its token */
+    public static final String OCW = "PN_ONLINE_OCW";
+
     /** PN_ONLINE, PN_ONLINE_UNVERIFIED and every PN_NEXTENDO_* key (the account, the redirect's addresses, the extra pins, the country) */
     public static boolean launcherOnly(String key) {
         return key.startsWith("PN_ONLINE") || key.startsWith("PN_NEXTENDO_");

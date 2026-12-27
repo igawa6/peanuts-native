@@ -129,6 +129,7 @@ public final class PlayMode {
      */
     public static void complete(Activity a, List<String> env, List<String> user) {
         LocalStart.complete(a, env, user);
+        if (!dev.peanuts.build.ShaderCapture.active(a)) env.addAll(dev.peanuts.online.Ocw.lines(a, a.getIntent().getStringExtra("title_id")));
         if (held != a || !online.on()) return;
         String mods = LocalStart.mods();
         if (mods == null && modsRead && modLines != null) {

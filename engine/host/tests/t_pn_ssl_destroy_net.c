@@ -12,3 +12,10 @@ int accept4(int, struct sockaddr *, socklen_t *, int);
 
 int t_socket_tcp(void) { return pn_sk_Socket(2, 1, 6); }
 int t_connect(int g, const unsigned char *sa, unsigned n) { return pn_sk2_Connect(g, sa, n); }
+// no Open Course World here (pn_ocw.c)
+int pn_ocw_asked(void) { return 0; }
+int pn_ocw_active(void) { return 0; }
+const char *pn_ocw_host(void) { return ""; }
+void pn_ocw_seen(uint32_t a) { (void)a; }
+int pn_ocw_allowed(uint32_t a) { (void)a; return 0; }
+int pn_ocw_ready(void) { return 0; }

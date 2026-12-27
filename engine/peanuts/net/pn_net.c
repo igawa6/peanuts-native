@@ -16,6 +16,7 @@
 // check (pn_redirected_host, pn_trust.c). Both default addresses are Nextendo Network's own, as its official Switch client Prelude-Nextendo has them
 // (git.nextendo.network/NextendoNetwork/Prelude-Nextendo, source/nextendo_config.h: NEXTENDO_SERVER_IP_DEFAULT, and NEXTENDO_SERVER_IP_NNCSD2, its OVH server that runs
 // the NAT-check responder of NextendoNetwork/nextendo-nncs); the certificates they present are Nextendo's (pn_trust.c).
+#include "pn_ocw.h"
 #include "pn_net.h"
 #include "../../host/hle_coop.h"   // Peanuts Co-op (local wireless over IP) beside online play
 #include <arpa/inet.h>
@@ -50,9 +51,10 @@ int pn_online(void) {
         const char *pid = getenv("PN_NEXTENDO_PID"), *tok = getenv("PN_NEXTENDO_TOKEN");
         int want = e && e[0] == '1', account = pid && *pid && tok && *tok;   // no account, no online: the launcher sends none without one, and the host does not go on without it
         int local = coop && *coop && strcmp(coop, "off") && strcmp(coop, "0");
-        x = want && account;
+        int ocw = pn_ocw_asked();   // Open Course World knows its players by the token of its own config: no Nextendo account, and online only if main took it (loader.c, before the first name is bound)
+        x = ocw ? pn_ocw_active() : want && account;
         if (atomic_exchange(&v, x) < 0) {   // the first caller logs
-            if (want && !account) LOG("[RED] online: PN_ONLINE=1 without a Nextendo account (PN_NEXTENDO_PID, PN_NEXTENDO_TOKEN): online play stays off for this run");
+            if (want && !account && !ocw) LOG("[RED] online: PN_ONLINE=1 without a Nextendo account (PN_NEXTENDO_PID, PN_NEXTENDO_TOKEN): online play stays off for this run");
             else if (x) LOG("online: PN_ONLINE=1: the network hooks of engine/peanuts/net replace upstream's offline ones%s",
                             local ? "; local wireless over IP (DM_COOP) keeps the datagram sockets the game makes while its LDN is open" : "");
         }
@@ -319,6 +321,7 @@ static int sk_connect_(int g, const void *a, unsigned n) {
     if (coop_fd(g)) return (int)coop_ret(coop_vnet_connect(dm_coop_node(), g, a, n));   // a datagram socket's default destination
     HOST_FD(g, h); struct sockaddr_in s; if (sa_in(a, n, &s)) return -1;
     char b[INET_ADDRSTRLEN]; const char *was = pn_redirected_host(s.sin_addr.s_addr);
+    if (pn_ocw_active() && !pn_ocw_allowed(s.sin_addr.s_addr)) { LOG("online: connect %d to %s refused: not Open Course World's server", g, log_ip(s.sin_addr.s_addr, b)); return fail_with(ENETUNREACH); }
     LOG("online: connect %d to %s:%u%s%s", g, log_ip(s.sin_addr.s_addr, b), ntohs(s.sin_port), was ? " for " : "", was ? was : "");
     if (!connect(h, (struct sockaddr *)&s, sizeof s)) return 0;
     if (errno != EINPROGRESS) { LOG("online: connect %d: %s", g, strerror(errno)); atomic_fetch_add(&g_connect_failed, 1); return fail(); }
@@ -453,6 +456,7 @@ static long sk_sendto_(int g, const void *b, unsigned long n, int f, const void 
     if (coop_fd(g)) return coop_ret(coop_vnet_sendto(dm_coop_node(), g, b, n, f, a, al));
     HOST_FD(g, h); struct sockaddr_in s;
     if (a && sa_in(a, al, &s)) return -1;
+    if (a && pn_ocw_active() && !pn_ocw_allowed(s.sin_addr.s_addr)) return fail_with(ENETUNREACH);
     int wait = blocks(g, f), all = wait && atomic_load(&g_stream[g]);
     int64_t to = atomic_load(&g_sto[g]), end = to ? mono_ms() + to : -1; unsigned long sent = 0;
     for (;;) {
@@ -629,7 +633,9 @@ static int sk_getaddrinfo_(const char *node, const char *serv, const void *hints
     if (hints) { const int32_t *hi = hints; int fam = typed ? ((const uint8_t *)hints)[4] : hi[1];
                  hh.ai_flags = hi[0] & (AI_PASSIVE | AI_CANONNAME | AI_NUMERICHOST | AI_NUMERICSERV); hh.ai_socktype = hi[2]; hh.ai_protocol = hi[3];
                  if (fam != 0 && fam != G_AF_INET) return EAI_FAMILY; }
-    const char *red = redirect_of(node);
+    int ocw = pn_ocw_active();
+    if (ocw && node && (strcasecmp(node, pn_ocw_host()) || !pn_ocw_ready())) { LOG("online: resolve %s: refused, a run on Open Course World knows its server only", node); return EAI_NONAME; }
+    const char *red = ocw ? NULL : redirect_of(node);
     int rc = gai_waiting(red ? red : node, serv, &hh, &hr);
     if (rc) { LOG("online: resolve %s: %s", node ? node : "(none)", gai_strerror(rc)); return rc; }   // Android's EAI_* are BSD's numbers
     struct addrinfo *head = NULL, **tail = &head; char b[INET_ADDRSTRLEN] = "?";
@@ -645,6 +651,7 @@ static int sk_getaddrinfo_(const char *node, const char *serv, const void *hints
         if (cl) { o->ai_canonname = (char *)(sa + 1); memcpy(o->ai_canonname, canon, cl); }
         if (typed) { void *ad = o->ai_addr; o->ai_addr = (struct sockaddr *)o->ai_canonname; o->ai_canonname = ad; }   // nn::socket::AddrInfo: addr at +0x18, canonname at +0x20
         if (red) remember(in->sin_addr.s_addr, node);
+        if (ocw && node) pn_ocw_seen(in->sin_addr.s_addr);
         if (!head) log_ip(in->sin_addr.s_addr, b);
         *tail = o; tail = &o->ai_next;
     }
@@ -744,7 +751,7 @@ PN_FORCE("_ZN2nn4nifm20CancelNetworkRequestEv", WHY ": nothing to cancel", void,
 PN_FORCE("_ZN2nn4nifm19SetLocalNetworkModeEb", WHY ": the local network mode switch, kept for local wireless over IP", void, pn_nifm_LocalMode, unsigned on) {
     atomic_store(&g_local_mode, on & 1); dm_nifm_local_mode(on & 1);   // coop_socket above; hle_net.c's IsNetworkAvailable for a node
 }
-PN_FORCE("_ZN2nn4nifm31HandleNetworkRequestErrorResultEv", WHY ": not resolved, no system network screen", unsigned, pn_nifm_HandleErr, void) { return 0; }
+PN_FORCE("_ZN2nn4nifm31HandleNetworkRequestErrorResultEv", WHY ": no system network screen; on Open Course World resolved (a bool: 0 is the player cancelling, and Super Mario Maker 2 then never connects)", unsigned, pn_nifm_HandleErr, void) { return pn_ocw_active() ? 1 : 0; }
 PN_FORCE_BIG("_ZN2nn4nifm26GetCurrentPrimaryIpAddressEP7in_addr", WHY ": the phone's address", Result, pn_nifm_Ip, uint32_t *a) { return ip_config(a, NULL, NULL, NULL, NULL); }
 PN_FORCE_BIG("_ZN2nn4nifm26GetCurrentPrimaryIpAddressEPNS_6socket6InAddrE", WHY ": the phone's address", Result, pn_nifm_Ip2, uint32_t *a) { return ip_config(a, NULL, NULL, NULL, NULL); }
 PN_FORCE_BIG("_ZN2nn4nifm22GetCurrentIpConfigInfoEP7in_addrS2_S2_S2_S2_", WHY ": the phone's address", Result, pn_nifm_IpCfg, uint32_t *a, uint32_t *m, uint32_t *g, uint32_t *d1, uint32_t *d2) { return ip_config(a, m, g, d1, d2); }

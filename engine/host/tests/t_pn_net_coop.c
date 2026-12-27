@@ -14,6 +14,7 @@ int accept4(int, struct sockaddr *, socklen_t *, int);
 #include "../../peanuts/net/pn_net.c"
 #undef WHY
 #include "../../peanuts/net/pn_friends.c"
+#include "../../peanuts/net/pn_ocw.c"
 #include <stdio.h>
 
 module_t *g_mod;
@@ -34,6 +35,10 @@ const void *plat_table(const char *name, unsigned long *size) {   // upstream's 
     *size = sizeof t; return t;
 }
 
+static void (*g_ocw_gate)(uint64_t *, int); static int g_ocw_pack = 1;   // the pack's side of Open Course World's gate
+void gate_obs_set(int id, void (*fn)(uint64_t *, int)) { if (id == OBS_OCW_HEADER) g_ocw_gate = fn; }
+int gate_obs_present(int id) { return id == OBS_OCW_HEADER && g_ocw_pack; }
+void plat_icache_invalidate(void *p, size_t n) { (void)p; (void)n; }
 static int checks, failures;
 #define CHECK(c, text) do { checks++; if (!(c)) { failures++; fprintf(stderr, "FAIL: %s\n", text); } } while (0)
 static int virt(int fd) { return fd >= COOP_FD_BASE && fd < COOP_FD_BASE + DM_COOP_FD_MAX && dm_coop_vfd(fd); }
@@ -49,8 +54,48 @@ static int in_call(int g) {   // until a call on another thread holds g (pn_net.
     return 0;
 }
 
+// Modes "ocw" and "ocw-bad": a run on Open Course World (pn_ocw.c), its server named localhost here. Without an account, it reaches that name and nothing else; with
+// a config that is wrong it stays offline, even where a Nextendo account is set
+#define OCW_TOK "abcdefghijklmnopqrstuv"
+static int ocw_mode(int bad) {
+    char path[] = "/tmp/pn_ocw_XXXXXX"; int f = mkstemp(path);
+    dprintf(f, "{\"domain\":\"localhost\",\"token\":\"%s\"}", bad ? "short" : OCW_TOK); close(f);
+    unsetenv("DM_COOP"); setenv("PN_ONLINE", "1", 1); setenv("PN_ONLINE_OCW", path, 1);
+    if (bad) { setenv("PN_NEXTENDO_PID", "0123456789abcdef", 1); setenv("PN_NEXTENDO_TOKEN", "test", 1); } else { unsetenv("PN_NEXTENDO_PID"); unsetenv("PN_NEXTENDO_TOKEN"); }
+    uint64_t size = HOST_OFF + sizeof g_host_was; uint8_t *m = calloc(1, size + 4096);
+    memcpy(m + HOST_OFF, g_host_was, sizeof g_host_was); for (unsigned i = 0; i < NWORDS; i++) memcpy(m + g_words[i].off, g_words[i].was, 8);
+    pn_ocw_apply("00000000000000000000000000000000", m, size);
+    CHECK(!pn_ocw_active() && !strcmp((char *)m + HOST_OFF, g_host_was), "another build is left alone");
+    pn_ocw_apply(OCW_MAIN, m, size); unlink(path);
+    CHECK(pn_ocw_active() == !bad && pn_online() == !bad, "online exactly when the config was taken");
+    CHECK(!strcmp((char *)m + HOST_OFF, bad ? g_host_was : "localhost"), "main is changed exactly then");
+    char hb[0x500 + 128] = {0}; uint64_t hr[31] = {0}; hr[24] = (uint64_t)(uintptr_t)hb; strcpy(hb + 0x500, "Sec-WebSocket-Protocol: NEX\r\n\r\n");
+    if (bad) { g_ocw_gate(hr, 0); CHECK(!strcmp(hb + 0x500, "Sec-WebSocket-Protocol: NEX\r\n\r\n"), "the gate leaves an offline run's buffer alone"); }
+    if (!bad) {
+        int l = socket(AF_INET, SOCK_STREAM, 0); struct sockaddr_in s = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)}; socklen_t sl = sizeof s;
+        CHECK(!bind(l, (struct sockaddr *)&s, sl) && !listen(l, 4) && !getsockname(l, (struct sockaddr *)&s, &sl), "a server on 127.0.0.1");
+        unsigned char to[16] = {16, 2, 0, 0, 127, 0, 0, 1}; memcpy(to + 2, &s.sin_port, 2);
+        int t = pn_sk_Socket(2, 1, 6), u = pn_sk_Socket(2, 2, 17);
+        CHECK(sk_connect(t, to, 16) == -1 && pn_sk_Errno() == ENETUNREACH, "an address the server's name did not give is refused");
+        CHECK(pn_sk2_SendTo(u, "x", 1, 0, to, 16) == -1 && pn_sk_Errno() == ENETUNREACH, "nor does a datagram go there");
+        void *ai = NULL;
+        CHECK(sk_getaddrinfo("example.invalid", "443", NULL, (void *)&ai) == EAI_NONAME && !ai, "another name is not resolved");
+        g_ocw_pack = 0; CHECK(sk_getaddrinfo("localhost", "443", NULL, (void *)&ai) == EAI_NONAME, "nor the server's own, with a pack without the gate"); g_ocw_pack = 1;
+        CHECK(sk_getaddrinfo("localhost", "443", NULL, (void *)&ai) == 0 && ai, "the server's name resolves");
+        CHECK(sk_connect(t, to, 16) == 0, "and its address is reached");
+        char *b = calloc(1, 0x500 + 1024); uint64_t regs[31] = {0}; regs[24] = (uint64_t)(uintptr_t)b;
+        strcpy(b + 0x500, "GET / HTTP/1.1\r\nSec-WebSocket-Protocol: NEX\r\n\r\n"); g_ocw_gate(regs, 0);
+        CHECK(!strcmp(b + 0x500, "GET / HTTP/1.1\r\nNEX: " OCW_TOK "\r\nMod-Version: 0.3\r\nGame-Version: 3.0.3\r\n\r\n"), "the gate writes the token into the game's buffer");
+        free(b); pn_sk_Close(t); pn_sk_Close(u); close(l);
+    }
+    free(m);
+    printf("Open Course World (%s): %d checks, %d failed\n", bad ? "bad config" : "config", checks, failures);
+    return failures != 0;
+}
+
 int main(int argc, char **argv) {
     const char *mode = argc > 1 ? argv[1] : "coop";
+    if (!strncmp(mode, "ocw", 3)) return ocw_mode(!strcmp(mode, "ocw-bad"));
     int coop = !strcmp(mode, "coop");
     unsetenv("DM_UID"); unsetenv("DM_COOP_JOIN"); unsetenv("DM_COOP_ROOM"); unsetenv("DM_COOP_RELAY");
     setenv("DM_COOP_INTERNET", "0", 1);
