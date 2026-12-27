@@ -41,6 +41,7 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_nv
 	$(B)/t_motion
 	$(B)/t_pad_motion
+	$(B)/t_motion_dsu
 	TMPDIR="$(abspath $(B))" $(B)/t_hid
 	$(B)/t_haptics
 	$(B)/t_guest_layout
@@ -50,6 +51,7 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_android_av
 	$(B)/t_android_mavc $(QUIET)
 	$(B)/t_android_input
+	$(B)/t_android_dsu
 	$(B)/t_android_shlib
 	$(B)/t_android_spvpatch
 	$(B)/t_android_imgmem
