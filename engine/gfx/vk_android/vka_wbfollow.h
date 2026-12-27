@@ -28,4 +28,9 @@ static inline int wbf_view_of_binding(int storage_desc, unsigned flags, unsigned
 // Whether the view marks its image GPU-written (vka_img_written): a storage view the shader writes. A read leaves the storage the image's content; marked written, a linear
 // texture was copied back whole after the draw (vka_tex_writeback), over what the CPU wrote into its storage meanwhile (the glyph cache: letters of new text lost)
 static inline int wbf_view_writes(int view) { return (view & VKA_VIEW_STORAGE) && !(view & VKA_VIEW_RO); }
+// Whether naming an image in the pool's image table (write_tex, a RegisterImage ID) marks it GPU-written. The table is no write: the library places no storage image array in the
+// pool set (vk_android_build.py classify: "not in the ABI", such a shader is refused), so a shader writes an image only through a binding, which marks it itself (id_view). A
+// linear texture marked here was copied back whole after the submission, over what the CPU had written into its storage meanwhile (FIFA 23: letters of its glyph cache lost). The
+// other textures keep the mark. reg_write: DM_VK_IMG_REG_WRITE, 1 marks every image as before
+static inline int wbf_reg_writes(int linear_wb, int reg_write) { return reg_write || !linear_wb; }
 #endif
