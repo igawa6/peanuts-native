@@ -14,7 +14,7 @@ When you tap a game to play, the app checks a few things first. When one of them
 | **Turnip recommended**: "You're about to play with the system GPU driver. We recommend Turnip for better game compatibility and stability." | The game would start on the phone's own GPU driver, on a GPU where a custom driver can load. | **Choose driver** opens this game's GPU driver page ([GPU drivers](../faq/gpu-drivers.md)). **Play anyway** starts with the phone's own driver. |
 | **GPU driver problem**: "This GPU driver draws broken on this phone: the picture and the app's own screens can be striped or blink." | The picked driver is a build known to draw wrongly on this GPU. | **Change driver** and pick another one ([the picture](graphics.md#the-picture-is-striped-or-the-apps-own-screens-blink)). **Play anyway** starts with it. |
 | **The build with mods is not ready** | Code mods are on for this game, and their build is not finished. | Tap **OK** and wait for the build, or **Play without mods**, which asks again with a warning ([Mods and cheats](../faq/mods-and-cheats.md)). |
-| **… needs a signed kit**: "It was built with an unsigned build kit, and Allow unsigned build kits is off." | The game's build came from a build kit the app no longer allows. | Tap **Rebuild**, or turn unsigned kits on again in Settings › App › **Build kits**. Nothing was deleted. |
+| **… needs a signed kit**: "It was built with an unsigned build kit, which the app no longer uses." | The game's build came from a build kit the app no longer allows. | Tap **Rebuild**. Nothing was deleted. |
 | **Untested game version**: "The pack is for …, a version this app has not been tested with" | The game's build is of a version this app was not tested with. | Use a version the app supports ([Library and files](library-and-files.md)). **Play anyway** starts it: "The game may not start, may crash, or may draw parts wrongly or not at all." |
 | **The pack cannot start this game**, **Shaders missing** | The game's build does not fit its files, or has no shaders for this app. | See [Builds](builds.md). |
 | **Game file gone**, **Save folder gone** | A file or folder the game used is no longer where it was. | See [Library and files](library-and-files.md) and [Saves and users](../faq/saves-and-users.md). |
@@ -32,7 +32,8 @@ Some messages only ask you to wait:
 Before the game itself starts, the app checks what the GPU driver of this game offers against what the game needs: the same check as Settings › Help › **Readiness check**, on the driver this game uses. When something the game needs is missing, **Not ready for this game** says what: "Missing: " and the names of the missing items, then what follows from it.
 
 - **Try anyway** starts the game all the same. It may stop or draw wrongly; if it stops, the notice afterwards says so (code `crash-try-anyway`, below).
-- **Start anyway (black screen)** is offered instead when placed memory maps are missing: without them nothing is drawn, so the screen stays black while the game runs. The notice says which driver to pick: "Pick a custom driver that has placed memory maps" when the game uses the phone's own driver, "Pick System (the phone's own driver)" when it uses a custom one. When it says "This GPU's own driver has no placed memory maps, so nothing is drawn" and that the custom drivers are for Adreno GPUs only, this phone cannot draw the game yet. On a Mali GPU, see [GPU drivers](../faq/gpu-drivers.md) for PanVK builds with placed memory maps.
+- **Start anyway (black screen)** is offered instead when it is certain that nothing is drawn, so the screen stays black while the game runs. This is so without Vulkan 1.3 (loader or GPU driver), timeline semaphores, dynamic rendering or a graphics and compute queue: the notice then says "This game cannot be played with this GPU driver" and the driver's name, and whether another driver can help. When it says "this phone cannot play it yet", none of the drivers the app can install fits its GPU.
+- It is also so when placed memory maps are missing. The notice then says which driver to pick: "Pick a custom driver that has placed memory maps" when the game uses the phone's own driver, "Pick System (the phone's own driver)" when it uses a custom one. When it says "This GPU's own driver has no placed memory maps, so nothing is drawn" and that the custom drivers are for Adreno GPUs only, this phone cannot draw the game yet. On a Mali GPU, see [GPU drivers](../faq/gpu-drivers.md) for PanVK builds with placed memory maps.
 - On Android 12 the notice adds "Android 12: games need Android 13 or newer". On an Adreno GPU it names the other way: a GPU driver that provides Vulkan 1.3 (Settings › Graphics › **GPU driver**). The rest of the app works on Android 12.
 - **Details** lists each missing item with its sentence, and **Copy report** copies the full report for an issue. **Back** returns to Home.
 
@@ -40,7 +41,7 @@ To act on it, pick another GPU driver for this game (hold its cover › **Graphi
 
 ## "Preparing shaders" before the game shows
 
-This is not an error. Before some games start, the app prepares their shaders for the GPU driver, with the game's cover, a count and the line "This happens once for each graphics driver. After that the game starts right away." A large game can take minutes. After a change of GPU driver it happens once more, for that driver.
+This is not an error. Before some games start, the app prepares their shaders for the GPU driver, with the game's cover, a count and the line "The first time with a graphics driver takes the longest. After that, this step is short." The first time, a large game can take minutes. Later starts can show it again for a moment, while the app makes the shaders the game used before ready ([Learn shaders while playing](../Settings-Performance.md#learn-shaders-while-playing)). After a change of GPU driver it takes long once more, for that driver.
 
 - **Play anyway** starts the game now and prepares the rest at the next start. Parts of the picture can be missing for a while ([the picture](graphics.md#preparing-graphics-over-the-picture)).
 - **Close** leaves the game. What was prepared up to the last half minute is kept.
@@ -87,6 +88,7 @@ Most notices have three parts: what happened, what to do, and a code: "Code: gpu
 |---|---|---|
 | `oom-android`, `oom-android-log` | "Android closed the game to free memory." | Close other apps before playing. Take the notice's **Try: Soft textures** when it shows. Turn on **RAM saver** for this game (hold its cover › **Advanced** › **RAM saver**: "Keeps texture data in a file instead of compressed memory. Needs gigabytes free."). Lower **Resolution** (hold its cover › **Graphics**). |
 | `oom-alloc` | "The game ran out of memory." | The same as `oom-android`. |
+| `oom-android-saver`, `oom-android-log-saver`, `oom-alloc-saver` | The same as the code without `-saver`. **RAM saver** was on in that run. | The same as `oom-android`, without **RAM saver**: it is on already. |
 | `oom-background` | "Android closed the game in the background to free memory. Unsaved progress is lost." | Save in the game before you switch to another app, and close other apps first ([below](#the-game-closes-when-you-switch-away-and-come-back)). |
 | `killed-unknown` | "Android closed the game without saying why, often to free memory." | Close other apps before playing, then as for `oom-android`. |
 | `address-space` | "The app could not reserve the memory the game needs." | Close other apps, or restart the phone, then start the game again. |
@@ -118,6 +120,8 @@ These say the game did something the app does not handle like the console yet. S
 | `crash-game-null` | "The game read data that was never set up: something the app gives it differs from the console." |
 | `crash-game-unmapped` | "The game used memory the app had not given it." |
 | `game-abort` | "The game stopped itself on one of its own checks." |
+| `crash-game-trap` | "The game stopped itself: it reached a point its code should never reach." |
+| `crash-game-pointer` | "The game followed a damaged pointer to a place that holds no code." |
 | `hang` | "The game stopped responding and was closed." |
 | `crash-game-jump` | "The game called a function the app does not provide." Starting again does not help: share the log, the game needs a fix in the app. |
 | `crash-stack` | "One of the game's threads ran out of stack space." Share the log, so the app can give the game more. |

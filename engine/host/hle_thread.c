@@ -977,7 +977,7 @@ static void ctx_fill(const thr_t *t, hz_ctx_t *o) {   // holding G, t is stopped
 // DM_HITCH_DUMP=<ms>[:<s>] (diagnostic): when no frame has been presented for <ms>, from <s> seconds after the start on, log every guest thread once per stall: priority, core and
 // mask, what it waits on, its last SVC and call site, and where it is (pc, lr and the frame-pointer chain: up to 8 guest frames, the host frames above them; x0-x2 and x19-x25
 // when it runs guest code), read with the thread suspended for a moment. At most 24 stalls per run. It found Breath of the Wild's job queue poll (patch_nso.py "Spin waits")
-_Atomic uint64_t dm_present_ns;   // nvn_mtl.m present_enqueue (every graphics API): when the last present was made (host monotonic ns)
+_Atomic uint64_t dm_present_ns;   // vka_present.c, after vkQueuePresentKHR: when the last present was made (host monotonic ns)
 typedef struct {   // what one dump line needs, copied under G so that a thread that exits meanwhile is not read
     uint32_t handle, svc; int prio, core, rs, sleeping, host_work, wkind;
     uint64_t mask, waddr, wkey, lr;
@@ -1545,11 +1545,20 @@ static int64_t poll_wait_begin(int64_t ns) {
     me->nyield++; me->nbackoff++;   // counted as a yield that backed off (the power line)
     return (int64_t)bo;
 }
-// After the wait (ns: the guest's timeout): a signalled wait ends the run, the loop moves on
+// After the wait (ns: the guest's timeout): a signalled wait ends the run, the loop moves on.
+// Zero-timeout waits (WaitForAddress, WaitSynchronization, WaitProcessWideKeyAtomic with timeout 0) return R_TIMEOUT immediately without entering g_wait;
+// a tight loop of them (for example LucaSystem's TimedWaitLightEvent(0) polling at millions of SVCs/s, #4001) backs off here after the 2 ms threshold.
 static void poll_wait_end(int64_t ns, int64_t r) {
-    if (ns <= 0 || ns >= 20000 || dm_detclock_enabled()) return;
+    if (ns < 0 || ns >= 20000 || dm_detclock_enabled()) return;
     thr_t *me = pthread_getspecific(g_keythr); if (!me) return;
-    if (r == R_TIMEOUT) me->poll_ret = now_ns(); else me->yrun_svc = 0;
+    if (r != R_TIMEOUT) { me->yrun_svc = 0; return; }
+    if (ns > 0) { me->poll_ret = now_ns(); return; }
+    uint64_t now = now_ns();
+    if (me->yrun_svc + 1 != me->nsvc || now < me->poll_ret || now - me->poll_ret > SPIN_GAP_NS) me->yrun_t0 = now;
+    me->yrun_svc = me->nsvc;
+    uint64_t bo = yield_backoff_ns(now - me->yrun_t0);
+    if (bo) { me->nyield++; yield_sleep(me, bo); }
+    me->poll_ret = now_ns();
 }
 // The threads that yielded or passed through spin waits most since the last call (the power line every 300 frames, nvn_present.c): "handle name N (back-off sleeps M)", at most two,
 // N the yields (spin wait passes that yielded among them), with the spin wait passes and the last one's site ("; spin passes K, last at main+0x…")

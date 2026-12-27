@@ -17,7 +17,8 @@ import dev.peanuts.build.PnkStore;
 
 /**
  * Use a kit file… (peanuts-docs/development/BUILD-KITS.md): the system's file picker for a `.pnk` kit archive or legacy build/mod kit `.zip`,
- * for a phone without internet. A `.pnk` kit goes the way of Import a file ({@link KitFile}); a `.zip` one through `Kits.importFile`. The pick comes back through MainActivity.onActivityResult → LibrarySettings.result → {@link #result}.
+ * for a phone without internet. A `.pnk` kit goes the way of Import a file ({@link KitFile}); a `.zip` one through `Kits.importFile`. The pick comes back through the page's onActivityResult
+ * (MainActivity, ModShareActivity) → LibrarySettings.result → {@link #result}.
  */
 public final class KitImportUi {
     private KitImportUi() {}
@@ -139,6 +140,10 @@ public final class KitImportUi {
     static String userErrorMessage(String code, String message, Throwable error) {
         if ("native_unavailable".equals(code)) return "This app build cannot read .pnk kits.";
         if ("tier_gate".equals(code)) return "This kit is not signed.";
+        if ("needs_newer_app".equals(code)) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("newer app, (\\d[\\w.-]*) or later").matcher(message == null ? "" : message);   // (pnk-crates' sentence)
+            return "This kit needs " + (m.find() ? "Peanuts Native " + m.group(1) + " or newer" : "a newer app") + ". Update the app, then try again.";
+        }
         if (message != null && !message.trim().isEmpty()) return "This kit was not used: " + message.trim();
         if (error instanceof SecurityException) return "The app could not read the selected file.";
         if (error instanceof IOException) return "This file could not be read or opened.";
