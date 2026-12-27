@@ -187,8 +187,8 @@ public final class Nextendo {
 
     private static NextendoCatalog.Catalog catalog(Context c) { return NextendoCatalog.read(NextendoStore.plain(c, NextendoCatalog.FILE), System.currentTimeMillis()); }
 
-    /** Whether Peanuts plays the game online at all: its profile has an online_play row (the game page's area, the quick menu's card) */
-    public static boolean offered(String titleId) { if (!on()) return false; String v = onlinePlay(titleId).trim(); return !v.isEmpty() && !v.equals("0"); }
+    /** Whether Peanuts plays the game online at all: its profile has an online_play row (the game page's area, the quick menu's card), and not Open Course World's (Ocw) */
+    public static boolean offered(String titleId) { if (!on()) return false; String v = onlinePlay(titleId).trim(); return !v.isEmpty() && !v.equals("0") && !v.equals("ocw"); }
     /** Whether its online_play row says tested (the Tested chip; else Not tested yet) */
     public static boolean tested(String titleId) { return onlinePlay(titleId).trim().toLowerCase(java.util.Locale.ROOT).startsWith("tested"); }
 

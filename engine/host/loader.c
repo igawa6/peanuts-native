@@ -894,7 +894,9 @@ static void aspect_apply_plan(module_t *m) {
     for (unsigned i=0;i<p.n;i++) if (p.row[i].off<m->text_end) plat_icache_invalidate(m->base+p.row[i].off,4);
     LOG("%s: aspect plan: %d words for the %.4f picture (restart to change)",m->name,n,shape);
 }
+__attribute__((weak)) void pn_ocw_apply(const char *build, uint8_t *base, uint64_t size);   // engine/peanuts/net/pn_ocw.c, Android's host only
 static void fpslocker_apply_plan(module_t *m) {
+    if (pn_ocw_apply && !strcmp(m->name, "main") && !m->nro) pn_ocw_apply(m->build_id, m->base, m->size);
     aspect_apply_plan(m);   // aspect rows, at the same pre-seal point
     struct fpw_plan *p=m->fpslocker_plan;if (!p) return;
     uint64_t original=m->fpslocker_code_off?m->fpslocker_code_off:m->size;

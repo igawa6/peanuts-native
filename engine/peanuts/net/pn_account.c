@@ -9,6 +9,7 @@
 // Also the error applet, on the big host stack: upstream's hooks (hle_offline.c, hle_misc.c) print on the game thread's own stack, and Mario Kart 8 Deluxe's main thread
 // reaches nn::err::ShowError(const ErrorResultVariant &) online with too little of it left: Android's vfprintf ran into the guard page (sig 11 in libc, sp just above the
 // stack's end). Offline the game never got there. These versions decode the error code too.
+#include "pn_ocw.h"
 #include "pn_net.h"
 #include <inttypes.h>
 #include <pthread.h>
@@ -152,7 +153,8 @@ PN_FORCE_BIG("_ZN2nn7account32IsNetworkServiceAccountAvailableEPbRKNS0_10UserHan
 }
 PN_FORCE_BIG("_ZN2nn7account36EnsureNetworkServiceAccountAvailableERKNS0_10UserHandleE", WHY ": the Nextendo account", Result, pn_acc_EnsureNsa, const void *u) { (void)u; return RES_OK; }
 PN_FORCE_BIG("_ZN2nn7account26GetNetworkServiceAccountIdEPNS0_23NetworkServiceAccountIdERKNS0_10UserHandleE", WHY ": the Nextendo PID", Result, pn_acc_NsaId, uint64_t *id, const void *u) {
-    (void)u; pthread_once(&g_id_once, id_init); if (id) *id = g_pid; return RES_OK;
+    (void)u; if (pn_ocw_active()) { if (id) *id = 0xcafe; return RES_OK; }   // the one ID every player has on Open Course World
+    pthread_once(&g_id_once, id_init); if (id) *id = g_pid; return RES_OK;
 }
 // The token is made at the first load; the async request only has to succeed (its context completes at once, upstream's GetSystemEvent / HasDone)
 PN_FORCE_BIG("_ZN2nn7account44EnsureNetworkServiceAccountIdTokenCacheAsyncEPNS0_12AsyncContextERKNS0_10UserHandleE", WHY ": succeeds", Result, pn_acc_EnsureToken, void *ctx, const void *u) {
@@ -161,6 +163,7 @@ PN_FORCE_BIG("_ZN2nn7account44EnsureNetworkServiceAccountIdTokenCacheAsyncEPNS0_
 PN_FORCE_BIG("_ZN2nn7account12AsyncContext9GetResultEv", WHY ": the account's requests succeed", Result, pn_acc_AsyncResult, void *self) { (void)self; return RES_OK; }
 PN_FORCE_BIG("_ZN2nn7account37LoadNetworkServiceAccountIdTokenCacheEPmPcmRKNS0_10UserHandleE", WHY ": the Nextendo id_token", Result, pn_acc_LoadToken, uint64_t *n, char *b, uint64_t cap, const void *u) {
     (void)u;
+    if (pn_ocw_active()) { if (b && cap) *b = 0; if (n) *n = 0; return RES_OK; }   // none: its handshake carries the player's token
     char *t = malloc(8192); int k = t ? make_token(t, 8192) : -1;
     if (k < 0 || !b || (uint64_t)k >= cap) { LOG("online: account: id_token %s (buffer %" PRIu64 ")", k < 0 ? "[RED] not made" : "does not fit", cap); free(t); if (n) *n = 0; return RES_FAIL; }
     memcpy(b, t, (size_t)k + 1); free(t);
