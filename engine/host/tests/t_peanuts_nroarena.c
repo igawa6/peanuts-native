@@ -35,6 +35,7 @@ void plat_sha256_final(uint8_t out[32], plat_sha256_t *c) { (void)c; memset(out,
 static int shared_asked;   // plat_mem_reserve_shared (a memfd on Android): here anonymous memory, counted
 static int shared_refuse;   // the device refuses the memfd
 void *plat_mem_reserve_shared(size_t size) { shared_asked++; if (shared_refuse) return NULL; void *p = mmap(NULL, size, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0); return p == MAP_FAILED ? NULL : p; }
+void *plat_mem_alias(void *addr, size_t len) { (void)len; return shared_refuse ? NULL : addr; }
 
 static int checks, failed;
 #define CHECK(c, ...) do { checks++; if (!(c)) { failed++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } else { printf("ok   "); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -70,9 +71,10 @@ static int in_arena(const module_t *m) { return g_arena && m->base >= g_arena &&
 static const char *g_names[] = {"main", "sdk"};   // a child may load subsdk9 in the second place
 static int load(const char *dir) {
     load_modules(dir, g_names, 2);
-    CHECK(g_nmod == 5, "two modules and three NROs are in the module list (%d)", g_nmod);
-    if (g_nmod != 5) return 1;
-    for (int i = 2; i < 5; i++) {
+    int tramp = g_tramp_base != NULL;
+    CHECK(g_nmod == 5 + tramp, "two modules%s and three NROs are in the module list (%d)", tramp ? ", hle_tramp" : "", g_nmod);
+    if (g_nmod != 5 + tramp) return 1;
+    for (int i = 2 + tramp; i < 5 + tramp; i++) {
         module_t *m = &g_mod[i];
         CHECK(m->nro && m->base && m->size == IMG && !m->loaded, "%s is mapped and waits for the game's LoadModule", m->name);
         CHECK(!in_arena(m), "%s is outside the arena", m->name);
@@ -123,7 +125,8 @@ int main(int argc, char **argv) {
         fputs("modules\tmain sdk\nbuild\tmain=00\nmod_build\tsdk=00\n", f); fclose(f);
         snprintf(p, sizeof p, "%s/sdk.patched.bin", dir); assert((f = fopen(p, "r+b")) && !fseek(f, 0x500, SEEK_SET) && fwrite("EXLaunch", 8, 1, f) == 1); fclose(f);
         if (load(dir)) return 1;
-        CHECK(g_hook_pack && shared_asked == 1, "a module a mod supplied with exlaunch's marker makes a hook run, with a shared arena");
+        CHECK(g_hook_pack && shared_asked == 2, "a module a mod supplied with exlaunch's marker makes a hook run, with shared module and NRO arenas");
+        CHECK(g_tramp_base && g_nro_arena, "hook run reserves hookable HLE trampoline and NRO shared arenas");
         CHECK(!g_mod[0].hook && g_mod[1].hook, "the module with the marker is the hook module, main is not");
         CHECK(g_rtld && g_rtld + 3 * RTLD_PAGE == g_arena && g_mod[0].base == g_arena, "the stand-in rtld's three pages stand right before main");
         CHECK(!memcmp(g_rtld + 8, "MOD0", 4) && !memcmp(g_rtld + RTLD_PAGE + 8, "rtld", 4), "it has a MOD0 header and the module path rtld");

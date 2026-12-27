@@ -90,21 +90,28 @@ int plat_mem_region(uint64_t addr, uint64_t *start, uint64_t *size, int *prot) {
 }
 // a second view of the same pages needs them to be shared memory. The loader maps modules as private anonymous memory, except in a run with a hook module: there the module
 // arena is a memfd (plat_mem_reserve_shared), and a view is a second mmap of it. Page-aligned ranges inside the memfd only; anything else has no view
-static int g_shared_fd = -1; static uint8_t *g_shared; static size_t g_shared_len;
+static struct { int fd; uint8_t *base; size_t len; } g_shared[8];
+static int g_nshared;
 void *plat_mem_reserve_shared(size_t size) {
+    if (g_nshared >= (int)(sizeof g_shared / sizeof *g_shared)) { LOG("[RED] shared arena table full (%d)", g_nshared); return NULL; }
     int fd = memfd_create("nxnative modules", MFD_CLOEXEC);
     if (fd < 0) { LOG("[RED] memfd_create errno %d: the modules have no writable view", errno); return NULL; }
     void *p = ftruncate(fd, (off_t)size) ? MAP_FAILED : mmap(NULL, size, PROT_NONE, MAP_SHARED, fd, 0);
     if (p == MAP_FAILED) { LOG("[RED] memfd of %#zx bytes not mapped (errno %d): the modules have no writable view", size, errno); close(fd); return NULL; }
     // the modules run from this memory: an executable mapping of a memfd that the device's policy refuses is found here, before any module is placed, and the run falls back to private memory
     if (mprotect(p, getpagesize(), PROT_READ | PROT_EXEC) || mprotect(p, getpagesize(), PROT_NONE)) { LOG("[RED] an executable mapping of a memfd is refused (errno %d): the modules have no writable view", errno); munmap(p, size); close(fd); return NULL; }
-    g_shared_fd = fd; g_shared = p; g_shared_len = size;
+    g_shared[g_nshared].fd = fd; g_shared[g_nshared].base = p; g_shared[g_nshared].len = size; g_nshared++;
     return p;
 }
 static void *shared_view(void *at, void *addr, size_t len) {
-    uint64_t a = (uintptr_t)addr, b = (uintptr_t)g_shared, pg = plat_page_size();
-    if (g_shared_fd < 0 || !len || a < b || len > g_shared_len || a - b > g_shared_len - len || ((a | len | (uintptr_t)at) & (pg - 1))) return MAP_FAILED;
-    return mmap(at, len, PROT_READ | PROT_WRITE, MAP_SHARED | (at ? MAP_FIXED : 0), g_shared_fd, (off_t)(a - b));
+    uint64_t a = (uintptr_t)addr, pg = plat_page_size();
+    if (!len || ((a | len | (uintptr_t)at) & (pg - 1))) return MAP_FAILED;
+    for (int i = 0; i < g_nshared; i++) {
+        uint64_t b = (uintptr_t)g_shared[i].base;
+        if (g_shared[i].fd >= 0 && a >= b && len <= g_shared[i].len && a - b <= g_shared[i].len - len)
+            return mmap(at, len, PROT_READ | PROT_WRITE, MAP_SHARED | (at ? MAP_FIXED : 0), g_shared[i].fd, (off_t)(a - b));
+    }
+    return MAP_FAILED;
 }
 void *plat_mem_alias(void *addr, size_t len) {
     void *p = shared_view(NULL, addr, len);

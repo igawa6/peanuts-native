@@ -599,6 +599,9 @@ HLE_FORCE("_ZN2nn3hid22SetSupportedNpadIdTypeEPKjm", "supported controller ids; 
     note_merged();
     usable_changed();   // controllers on players the game no longer reads move to free ones it reads
 }
+HLE_FORCE("_ZN2nn3hid6detail22SetSupportedNpadIdTypeEPKji", "supported controller ids (SDK internal detail form, used by nnsdk-rs / ARCropolis)", void, h_hid_SetIdsDetail, const uint32_t *ids, int n) {
+    h_hid_SetIds(ids, n > 0 ? (uint64_t)n : 0);
+}
 static uint32_t g_styles_supported = 0xffffffffu;
 HLE_FORCE("_ZN2nn3hid24SetSupportedNpadStyleSetENS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", "supported controller styles; the host records them and picks the reported style from them", void, h_hid_SetStyles, uint32_t styles) {
     if (styles != g_styles_supported) LOG("hid supported controller styles %#x", styles); g_styles_supported = styles;
@@ -996,6 +999,8 @@ HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_17NpadHandheldStateERKj", "handheld con
 HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_16NpadJoyDualStateERKj", "dual Joy-Con current state (not connected on the host)", void, h_hid_StateJoyDual, NpadState *s, const uint32_t *id) { fill(s, *id, STYLE_JOYDUAL); }
 HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_16NpadJoyLeftStateERKj", "left Joy-Con current state (not connected on the host)", void, h_hid_StateJoyLeft, NpadState *s, const uint32_t *id) { fill(s, *id, STYLE_JOYLEFT); }
 HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_17NpadJoyRightStateERKj", "right Joy-Con current state (not connected on the host)", void, h_hid_StateJoyRight, NpadState *s, const uint32_t *id) { fill(s, *id, STYLE_JOYRIGHT); }
+HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_11NpadGcStateERKj", "GameCube controller current state (not connected on the host; Dionysus)", void, h_hid_StateGc, void *s, const uint32_t *id) { (void)id; if (s) memset(s, 0, 0x38); }
+HLE_FORCE("_ZN2nn3hid13GetNpadStatesEPNS0_11NpadGcStateEiRKj", "GameCube controller states (not connected on the host)", int, h_hid_StatesGc, void *s, int n, const uint32_t *id) { (void)id; if (s && n > 0) memset(s, 0, (size_t)n * 0x38); return n > 0 ? n : 0; }
 
 // HOME is handled by the front end. Keep the game's accidental press setting per npad, including before a controller connects.
 static _Atomic uint32_t g_home_protection;

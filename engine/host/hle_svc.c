@@ -220,7 +220,7 @@ static void map_add(uint64_t b, uint64_t n, uint64_t src, uint32_t st) {   // ca
 static void map_del(int i) { g_map[i] = g_map[--g_nmap]; }   // caller holds g_map_lock
 // writable views of module code the process made of itself (svcMapProcessMemory in a run with a hook module, process_view below: exlaunch's hooks and JIT pools), under
 // g_map_lock. before: the bytes of main's text the view covers (blen of them) as they were, for the hook guard (svc_hook_views_check, unmap); NULL for another module
-#define MAX_PMAP 64
+#define MAX_PMAP 256
 static struct { uint64_t dst, size, src; uint8_t *before; size_t blen; } g_pmap[MAX_PMAP];
 static int g_npmap;
 static int pmap_find(uint64_t a, uint64_t n) {   // 1-based, 0 = no overlap; caller holds g_map_lock
@@ -655,7 +655,7 @@ static uint32_t process_view(int num, uint64_t *regs) {
     if ((dst | src) & 0xfff) return 0xCC01;
     if (!size || (size & 0xfff)) return 0xCA01;
     module_t *m = module_of((void *)(uintptr_t)src);
-    if (!m || m->nro || !memory_contains((uintptr_t)m->base, m->size, src, size)) return 0xD401;
+    if (!m || (m->nro && !m->loaded) || !memory_contains((uintptr_t)m->base, m->size, src, size)) return 0xD401;
     uint32_t r = 0; char why[160] = "";
     pthread_mutex_lock(&g_map_lock);
     if (num == 0x74) {
@@ -853,7 +853,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         else if (g_rtld && a >= g_rtld && a < g_rtld + 3 * RTLD_PAGE) {   // the stand-in rtld (loader.c rtld_standin): Code+RX, Code+R, CodeData+RW, as a module
             k = (int)((a - g_rtld) / RTLD_PAGE); base = (uint64_t)(uintptr_t)g_rtld + (uint64_t)k * RTLD_PAGE; size = RTLD_PAGE;
             state = k < 2 ? 3 : 4; perm = k == 0 ? 5 : k == 1 ? 1 : 3; }
-        else if (module_of(a)) {
+        else if (module_of(a) && (!module_of(a)->nro || module_of(a)->loaded)) {
             // Loaded module: report the regions in Horizon's layout -- code [0, ro) Code+RX, read-only [ro, data) Code+R, data and bss [data, patch area) CodeData+RW.
             // The SDK's C++ exception unwinding (nn::ro::detail::GetExceptionInfo) walks back from the PC over "Code+RX" regions to find the module start, forward over Code then CodeData to find its end, then reads MOD0 at the module start for .eh_frame_hdr.
             // Previously "the 4 KiB page around it, Code+RX" was reported: the backward walk ran on into other memory, found no MOD0 and aborted (Engage's IL2CPP throws a C++ exception for every managed exception).
@@ -1024,7 +1024,7 @@ uint64_t svc_dispatch(int num, uint64_t *regs, uint64_t orig_addr) {
         case I_PageSize: v = 0x1000; break;
         // Horizon's other types (Atmosphère kern_svc_info.cpp), answered 0 as before they were named: no thread tick count, no SVC permission bits, no I/O region, and no extra alias
         // region size (SDK 18 and later ask for it; only a process created with the extra-size flag has one)
-        case I_ThreadTickCount: case I_IsSvcPermitted: case I_IoRegionHint: case I_AliasExtraSize: v = 0; break;
+        case I_ThreadTickCount: case I_IsSvcPermitted: case I_IoRegionHint: case I_AliasExtraSize: case I_InitProcIdRange: v = 0; break;
         case 0xF0000002u: v = 0; break;   // ThreadTickCount's older ID, which the kernel still answers: an older SDK's caller gets the same as I_ThreadTickCount, not the >= 64 error below
         // The Switch 2's remote region: nnosInitialize builds nn::os::detail::RemoteRegionManager's address space allocator over [type 29, type 29 + type 30), and
         // nn::os::GetRemoteMemoryUsage returns types 31 and 32. The SDK's only user is the GPU driver's boot (nv::InitializeGraphics → nn::gs::sdk::BootGraphicsSystem →

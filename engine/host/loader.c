@@ -81,8 +81,21 @@ static void *loaded_sym(const char *name) {   // caller holds g_modules_mu, or i
     for (int i = 0; i < g_nloaded; i++) { void *p = module_sym(g_loaded[i], name); if (p) return p; }
     return NULL;
 }
+static void *force_lookup(const char *name);
+static void *hle_tramp_wrap(void *fn);
 void *guest_sym(const char *name) {
     pthread_rwlock_rdlock(&g_modules_mu); void *p = loaded_sym(name); pthread_rwlock_unlock(&g_modules_mu);
+    return p;
+}
+void *guest_sym_hookable(const char *name) {
+    if (g_hook_pack) { void *fp = force_lookup(name); if (fp) return fp; }
+    void *p = guest_sym(name);
+    if (!p && g_hook_pack && hle_implements(name)) {
+        pthread_rwlock_wrlock(&g_modules_mu);
+        p = (void *)(uintptr_t)resolve_import(NULL, name);
+        pthread_rwlock_unlock(&g_modules_mu);
+        if (p) p = hle_tramp_wrap(p);
+    }
     return p;
 }
 // search loaded modules after the caller's module (nn::ro::LookupNextSymbol / RTLD_NEXT)
@@ -218,19 +231,56 @@ static void force_init(void) {
             if (!strcmp(g_force[g_fidx[j] - 1].name, g_force[i].name)) die("duplicate entry in the forced takeover list: %s", g_force[i].name);
         }
 }
+// Hookable ARM64 trampoline bridge for host HLE functions when g_hook_pack is active (Ozone / Skyline / ARCropolis / nro_hook).
+// Each slot is 64 bytes in shared memfd memory: 6 x NOP (24 bytes safe for near/far inline hooks) + ldr x16, #8 + br x16 + .quad host_fn.
+#define HLE_TRAMP_CAP 2048
+#define HLE_TRAMP_STRIDE 64
+#define HLE_TRAMP_BYTES (HLE_TRAMP_CAP * HLE_TRAMP_STRIDE)
+static uint8_t *g_tramp_base, *g_tramp_rw;
+static void *g_tramp_fn[HLE_TRAMP_CAP];
+static unsigned g_ntramp;
+static pthread_mutex_t g_tramp_mu = PTHREAD_MUTEX_INITIALIZER;
+
+static void *hle_tramp_wrap(void *fn) {
+    if (!fn || !g_tramp_base || !g_tramp_rw) return fn;
+    if (module_of(fn)) return fn;   // already inside a guest module
+    pthread_mutex_lock(&g_tramp_mu);
+    for (unsigned i = 0; i < g_ntramp; i++) {
+        if (g_tramp_fn[i] == fn) { pthread_mutex_unlock(&g_tramp_mu); return g_tramp_base + (size_t)i * HLE_TRAMP_STRIDE; }
+    }
+    if (g_ntramp >= HLE_TRAMP_CAP) { pthread_mutex_unlock(&g_tramp_mu); LOG("[RED] hle_tramp full (%u)", HLE_TRAMP_CAP); return fn; }
+    unsigned idx = g_ntramp++;
+    g_tramp_fn[idx] = fn;
+    uint8_t *rx = g_tramp_base + (size_t)idx * HLE_TRAMP_STRIDE;
+    uint32_t *w = (uint32_t *)(g_tramp_rw + (size_t)idx * HLE_TRAMP_STRIDE);
+    w[0] = 0xD503201Fu; // nop
+    w[1] = 0xD503201Fu; // nop
+    w[2] = 0xD503201Fu; // nop
+    w[3] = 0xD503201Fu; // nop
+    w[4] = 0xD503201Fu; // nop
+    w[5] = 0xD503201Fu; // nop
+    w[6] = 0x58000050u; // ldr x16, #8  -> loads +0x20
+    w[7] = 0xD61F0200u; // br x16       -> tail-call preserving args + LR
+    uint64_t fptr = (uint64_t)(uintptr_t)fn;
+    memcpy(w + 8, &fptr, 8);
+    plat_icache_invalidate(rx, HLE_TRAMP_STRIDE);
+    pthread_mutex_unlock(&g_tramp_mu);
+    return rx;
+}
+
 static void *force_lookup(const char *name) {
 #ifdef PN_AMIIBO   // a game the player turned amiibo on for (PN_AMIIBO=1) gets engine/peanuts/peanuts_amiibo.c's nfc and nfp in place of hle_sdk16.c's; NULL for any other
-    { void *peanuts_amiibo_force(const char *), *hlecount_wrap(const char *, const char *, void *); void *p = peanuts_amiibo_force(name); if (p) return hlecount_wrap("FORCE", name, p); }
+    { void *peanuts_amiibo_force(const char *), *hlecount_wrap(const char *, const char *, void *); void *p = peanuts_amiibo_force(name); if (p) return hle_tramp_wrap(hlecount_wrap("FORCE", name, p)); }
 #endif
 #if PLAT_ANDROID   // the online hooks (engine/peanuts/net, Android's host only) win while PN_ONLINE=1
-    { void *pn_force_lookup(const char *); void *pn = pn_force_lookup(name); if (pn) return pn; }
+    { void *pn_force_lookup(const char *); void *pn = pn_force_lookup(name); if (pn) return hle_tramp_wrap(pn); }
 #endif
     if (!g_fmask) return NULL;
     for (unsigned j = sym_hash(name) & g_fmask; g_fidx[j]; j = (j + 1) & g_fmask) {
         unsigned i = g_fidx[j] - 1;
         if (!strcmp(g_force[i].name, name)) {
             if (!g_force_hits[i]++ && g_flag.imports) LOG("force %s  (%s)", name, g_force[i].why);
-            void *hlecount_wrap(const char *, const char *, void *); return hlecount_wrap("FORCE", name, g_force[i].fn);   // A counting stub when DM_HLECOUNT is set
+            void *hlecount_wrap(const char *, const char *, void *); return hle_tramp_wrap(hlecount_wrap("FORCE", name, g_force[i].fn));   // A counting stub when DM_HLECOUNT is set
         }
     }
     return NULL;
@@ -428,13 +478,18 @@ static uint64_t bind_sym(module_t *m, const Elf64_Sym *s, int *other, int *weak0
     // Octopath Traveler 0's main imports the thread_local init function _ZTHN13LowLevelTasks5FTask10ActiveTaskE weakly; a named stub made it look defined and the game called it
     const char *nm = m->strtab + s->st_name;
     *weak0 = !v && !s->st_shndx && ELF64_ST_BIND(s->st_info) == STB_WEAK && !loaded_sym(nm) && !hle_implements(nm);
-    if (!v && !*weak0) v = resolve_sym(m, nm);
+    if (!v && !*weak0) {
+        v = resolve_sym(m, nm);
+        if (v && g_tramp_base && ELF64_ST_TYPE(s->st_info) != STT_OBJECT && !module_of((void *)(uintptr_t)v))
+            v = (uint64_t)(uintptr_t)hle_tramp_wrap((void *)(uintptr_t)v);
+    }
     return v;
 }
 
 typedef struct { const Elf64_Rela *tab[2]; uint64_t n[2]; uint64_t relr, relrsz; } relocs_t;
 static relocs_t relocs_of(const module_t *m) {
     uint64_t rela = 0, relasz = 0, jmprel = 0, pltsz = 0; relocs_t r = {0};
+    if (!m->dyn) return r;
     for (const Elf64_Dyn *d = m->dyn; d->d_tag; d++) switch (d->d_tag) {
         case DT_RELA: rela = d->d_un.d_ptr; break;
         case DT_RELASZ: relasz = d->d_un.d_val; break;
@@ -449,6 +504,7 @@ static relocs_t relocs_of(const module_t *m) {
 }
 
 static void relocate(module_t *m) {
+    if (!m->dyn) return;
     relocs_t rl = relocs_of(m);
     int cnt[3] = {0}, nint = 0, nweak0 = 0;
     unsigned nrelr = rl.relr ? relr_apply(m, rl.relr, rl.relrsz, (uint64_t)m->base) : 0;
@@ -478,6 +534,7 @@ static void relocate(module_t *m) {
 // symbol relocations of the modules loaded before it that it defines and nothing loaded defined (Horizon: BindVariables, and functions bound lazily at their first call): main's lua2cpp
 // imports are stubs until then. Only data is written, so the same works with code embedded in the iOS executable. An unload binds every relocation that pointed into the NRO again
 static void map_image(module_t *m, const char *dir);
+static size_t module_span(module_t *m, const char *dir);
 static uint8_t g_refused[16][32]; static int g_nrefused;   // NROs the pack refused (online SDKs, nro.tsv rows named "refused")
 static int g_eos_sdk;   // the game's modules include the Epic Online Services SDK (eos_sdk_in_modules), known once preload_nros has read nro.tsv
 // The game's modules include the EOS SDK: nro.tsv has a refused row that names it ("(Epic Online Services SDK)", nro_collect.py ONLINE_SDKS; a refused row of another online SDK
@@ -513,11 +570,69 @@ static void allocate_modules(int n, FILE *nros) {
     g_mod = calloc((size_t)n, sizeof *g_mod); g_loaded = calloc((size_t)n, sizeof *g_loaded);
     if (!g_mod || !g_loaded) die("cannot allocate %d module slots", n);
 }
+static uint8_t *g_nro_arena, *g_nro_arena_cur, *g_nro_arena_end;
+typedef struct { rtld_modobj_t *front, *back; } rtld_modlist_t;
+static rtld_modlist_t g_rtld_auto_list = { (rtld_modobj_t *)&g_rtld_auto_list, (rtld_modobj_t *)&g_rtld_auto_list };
+static rtld_modlist_t g_rtld_manual_list = { (rtld_modobj_t *)&g_rtld_manual_list, (rtld_modobj_t *)&g_rtld_manual_list };
+static void rtld_list_push(rtld_modlist_t *list, rtld_modobj_t *obj) {
+    if (obj->next || obj->prev) return;
+    rtld_modobj_t *head = (rtld_modobj_t *)list;
+    rtld_modobj_t *old_front = head->next;
+    obj->next = old_front; obj->prev = head;
+    old_front->prev = obj; head->next = obj;
+}
+static void rtld_list_remove(rtld_modobj_t *obj) {
+    if (!obj->next || !obj->prev) return;
+    obj->prev->next = obj->next; obj->next->prev = obj->prev;
+    obj->next = obj->prev = NULL;
+}
+static void rtld_obj_init(module_t *m) {
+    memset(&m->rtld_obj, 0, sizeof m->rtld_obj);
+    m->rtld_obj.module_base = m->base;
+    m->rtld_obj.dynamic = m->dyn;
+    m->rtld_obj.is_rela = 1;
+    m->rtld_obj.dynstr = m->strtab;
+    m->rtld_obj.dynsym = m->symtab;
+    m->rtld_obj.nro_size = m->nro_size;
+    if (!m->dyn) return;
+    for (const Elf64_Dyn *d = m->dyn; d->d_tag; d++) switch (d->d_tag) {
+        case DT_PLTRELSZ: m->rtld_obj.rela_or_rel_plt_size = d->d_un.d_val; break;
+        case DT_PLTGOT: m->rtld_obj.got = (void **)(m->base + d->d_un.d_ptr); break;
+        case DT_HASH: {
+            uint32_t *ht = (uint32_t *)(m->base + d->d_un.d_ptr);
+            m->rtld_obj.hash_nbucket_value = ht[0];
+            m->rtld_obj.hash_nchain_value = ht[1];
+            m->rtld_obj.hash_bucket = &ht[2];
+            m->rtld_obj.hash_chain = &ht[2 + ht[0]];
+            break;
+        }
+        case DT_STRSZ: m->rtld_obj.dynstr_size = d->d_un.d_val; break;
+        case DT_RELA: m->rtld_obj.rela_or_rel = m->base + d->d_un.d_ptr; break;
+        case DT_RELASZ: m->rtld_obj.rela_dyn_size = d->d_un.d_val; break;
+        case DT_INIT: m->rtld_obj.dt_init = m->base + d->d_un.d_ptr; break;
+        case DT_FINI: m->rtld_obj.dt_fini = m->base + d->d_un.d_ptr; break;
+        case DT_PLTREL: m->rtld_obj.is_rela = (d->d_un.d_val == DT_RELA); break;
+        case DT_JMPREL: m->rtld_obj.rela_or_rel_plt = m->base + d->d_un.d_ptr; break;
+        case DT_RELACOUNT: m->rtld_obj.rela_count = d->d_un.d_val; break;
+        case DT_SONAME: m->rtld_obj.soname_idx = d->d_un.d_val; break;
+    }
+}
+static void rtld_publish_lists(void) {
+    if (!g_hook_pack) return;
+    for (int i = 0; i < g_nmod; i++) if (!g_mod[i].nro && g_mod[i].loaded && g_mod[i].dyn) rtld_list_push(&g_rtld_auto_list, &g_mod[i].rtld_obj);
+    void **pa = (void **)guest_sym("_ZN2nn2ro6detail15g_pAutoLoadListE");
+    void **pm = (void **)guest_sym("_ZN2nn2ro6detail17g_pManualLoadListE");
+    if (pa) *pa = &g_rtld_auto_list;
+    if (pm) *pm = &g_rtld_manual_list;
+    if (pa || pm) LOG("rtld: published g_pAutoLoadList=%p g_pManualLoadList=%p", (void *)&g_rtld_auto_list, (void *)&g_rtld_manual_list);
+}
 static void preload_nros(const char *dir, FILE *f) {
     char path[1024], line[512]; snprintf(path, sizeof path, "%s/nro.tsv", dir);
     const char *off = getenv("DM_NRO");
     if (!f) { if (!(off && !atoi(off))) g_no_nro_tsv = 1; return; }   // logged once if the game turns out to use nn::ro (nro_refused)
     int n0 = g_nmod; size_t data = 0;
+    // Pass 1: parse manifest and read layouts so a hook run can reserve one shared memfd arena for all NROs (allowing svcMapProcessMemory hooks on fighter/plugin NROs)
+    size_t nro_total = 0;
     while (fgets(line, sizeof line, f)) {
         if (line[0] == '#' || line[0] == '\n') continue;
         char name[16], hex[65]; unsigned size;
@@ -531,14 +646,26 @@ static void preload_nros(const char *dir, FILE *f) {
         module_t *m = &g_mod[g_nmod];
         strlcpy(m->name, name, sizeof m->name); m->nro = 1; m->nro_size = size;
         for (int k = 0; k < 32; k++) sscanf(hex + 2 * k, "%2hhx", &m->sha256[k]);
-        read_layout(m, dir); map_image(m, dir); parse_dynamic(m); register_gates(m, dir);
+        read_layout(m, dir);
+        if (g_hook_pack) nro_total += module_span(m, dir);
+        g_nmod++;
+    }
+    fclose(f);
+    if (g_hook_pack && nro_total) {
+        uint8_t *na = plat_mem_reserve_shared(nro_total);
+        if (na) {
+            g_nro_arena = g_nro_arena_cur = na; g_nro_arena_end = na + nro_total;
+            LOG("NRO shared arena %p +%#zx: %d NROs hookable via svcMapProcessMemory", na, nro_total, g_nmod - n0);
+        } else LOG("[RED] NRO shared arena of %#zx bytes not reserved: NRO hooks will not work", nro_total);
+    }
+    for (int i = n0; i < g_nmod; i++) {
+        module_t *m = &g_mod[i];
+        map_image(m, dir); parse_dynamic(m); register_gates(m, dir); rtld_obj_init(m);
         // The NRO header gives initialized data separately from bss. Keep only those bytes: bss is known zero before the first load, even for FFX's 925 MB static heap.
         m->pristine_len = *(const uint32_t *)(m->base + 0x34);
         if (*(const uint32_t *)(m->base + 0x30) != m->data_off || m->pristine_len > m->key_page_off - m->data_off) die("%s: NRO data layout mismatch", m->name);
         data += m->pristine_len;
-        g_nmod++;
     }
-    fclose(f);
     int by_row = g_eos_sdk;
     for (int i = n0; i < g_nmod && !g_eos_sdk; i++) g_eos_sdk = module_sym(&g_mod[i], "EOS_Platform_Create") != NULL;
     if (g_eos_sdk) LOG("NRO: the modules include the Epic Online Services SDK (%s): the offline EOS stand-in answers it unless DM_EOS_STANDIN=0", by_row ? "a refused row of it" : "an NRO exporting EOS_Platform_Create");
@@ -580,6 +707,7 @@ void nro_load(module_t *m) {
         memset(m->base + m->data_off + m->pristine_len, 0, m->key_page_off - m->data_off - m->pristine_len);
     }
     m->loads++; m->loaded = 1; g_loaded[g_nloaded++] = m;
+    if (g_hook_pack) rtld_list_push(&g_rtld_auto_list, &m->rtld_obj);
     relocate(m);
     unsigned n = 0;
     for (int i = 0; i < g_nmod; i++) if (g_mod[i].loaded && &g_mod[i] != m) n += rebind(&g_mod[i], m, 1);
@@ -599,6 +727,7 @@ void *nro_import_stub(const char *name) {
 void nro_unload(module_t *m) {
     pthread_rwlock_wrlock(&g_modules_mu);
     if (!svc_nro_deactivate(m)) die("NRO %s: cannot unload while a mapped stack borrows its data", m->name);
+    if (g_hook_pack) rtld_list_remove(&m->rtld_obj);
     for (int i = 0; i < g_nloaded; i++) if (g_loaded[i] == m) { memmove(g_loaded + i, g_loaded + i + 1, (size_t)(--g_nloaded - i) * sizeof *g_loaded); break; }
     unsigned n = 0;
     for (int i = 0; i < g_nmod; i++) if (g_mod[i].loaded) n += rebind(&g_mod[i], m, 0);
@@ -831,20 +960,27 @@ static void arena_reserve(module_t *mods, int n, const char *dir) {
     // 1 MiB more after the last module, for a companion's helper code (dm_module_arena_tail): with the modules back to back and other mappings
     // on both sides of the arena, no other page within a branch's reach of main is free (Pokemon Sword: main first, three modules after it)
     // a run with a hook module: the arena is a memfd, so code can get a second, writable view (svcMapProcessMemory), and the stand-in rtld comes first
-    uint8_t *a = g_hook_pack ? plat_mem_reserve_shared(3 * RTLD_PAGE + total + ARENA_TAIL) : NULL;
+    size_t tramp_sz = g_hook_pack ? HLE_TRAMP_BYTES : 0;
+    uint8_t *a = g_hook_pack ? plat_mem_reserve_shared(3 * RTLD_PAGE + total + tramp_sz + ARENA_TAIL) : NULL;
     if (a) { g_arena_shared = 1; rtld_standin(a); a += 3 * RTLD_PAGE; }
     else {   // no shared memory: the old private arena
         if (g_hook_pack) { g_hook_pack = 0; LOG("[RED] no shared memory for the hook module (memfd or its executable mapping refused): the run goes on as a run without one, and its hooks do not take effect"); }
         a = mmap(NULL, total + ARENA_TAIL, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_NORESERVE, -1, 0);
     }
     if (a == MAP_FAILED) { LOG("[RED] module arena of %#zx bytes not reserved: modules mapped apart", total); return; }
-    g_arena = g_arena_cur = a; g_arena_end = a + total; g_tail = g_arena_end; g_tail_end = g_tail + ARENA_TAIL;
+    g_arena = g_arena_cur = a; g_arena_end = a + total + (g_arena_shared ? tramp_sz : 0); g_tail = g_arena_end; g_tail_end = g_tail + ARENA_TAIL;
     LOG("module arena %p +%#zx: %d modules back to back in load order", a, total, n);
 }
 // An NRO (nro.tsv, preload_nros) has a mapping of its own, as upstream maps it: the arena is sized for the modules of the game's start (arena_reserve), which are
 // the ones the console lays back to back, and an NRO mapped into it found no room ("do not fit in the module arena (0 left)": every pack with NROs, which the
 // packer writes since Banana Native v0.3.22). What asks whether an address is the game's code asks the module list (module_of), which holds the NROs too
 static uint8_t *module_mmap(const char *name, size_t len, int nro) {   // the next len bytes of the arena, or a mapping of their own without one
+    if (nro && g_nro_arena) {
+        if (g_nro_arena_cur + len > g_nro_arena_end) die("%s: %#zx bytes do not fit in the NRO shared arena (%#zx left)", name, len, (size_t)(g_nro_arena_end - g_nro_arena_cur));
+        uint8_t *p = mprotect(g_nro_arena_cur, len, PROT_READ | PROT_WRITE) ? MAP_FAILED : g_nro_arena_cur;
+        if (p != MAP_FAILED) g_nro_arena_cur += len;
+        return p;
+    }
     if (!g_arena || nro) return mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (g_arena_cur + len > g_arena_end) die("%s: %#zx bytes do not fit in the module arena (%#zx left)", name, len, (size_t)(g_arena_end - g_arena_cur));
     uint8_t *p = g_arena_shared ? (mprotect(g_arena_cur, len, PROT_READ | PROT_WRITE) ? MAP_FAILED : g_arena_cur)
@@ -1068,7 +1204,7 @@ void load_modules(const char *dir, const char **names, int n) {
     // DM_BOOTPROF: breakdown of ① host loading (milliseconds), to set the upper bound for ③ pre-relocation / mmap
     uint64_t t0 = now_ns(), tm = 0, tp = 0, tg = 0, tr = 0, t;
     FILE *nros = open_nros(dir);
-    allocate_modules(n, nros);
+    allocate_modules(n + 1, nros);   // +1 optional slot for hle_tramp when g_hook_pack is active
     for (int i = 0; i < n; i++) {
         module_t *m = &g_mod[i];
         strlcpy(m->name, names[i], sizeof m->name);
@@ -1084,13 +1220,34 @@ void load_modules(const char *dir, const char **names, int n) {
         if (!i) tsd_check();
         t = now_ns(); parse_dynamic(m); tp += now_ns() - t;
         t = now_ns(); register_gates(m, mdir[i]); tg += now_ns() - t;
+        rtld_obj_init(m);
         LOG("%s: base %p size %#zx", names[i], m->base, m->size);
         m->loaded = 1; g_loaded[g_nloaded++] = m; g_nmod++;
+    }
+    if (g_hook_pack && g_arena_shared) {
+        uint8_t *tb = module_mmap("hle_tramp", HLE_TRAMP_BYTES, 0);
+        if (tb != MAP_FAILED) {
+            uint8_t *rw = !mprotect(tb, HLE_TRAMP_BYTES, PROT_READ | PROT_EXEC) ? plat_mem_alias(tb, HLE_TRAMP_BYTES) : NULL;
+            if (rw) {
+                g_tramp_base = tb; g_tramp_rw = rw;
+                module_t *tm_mod = &g_mod[g_nmod++];
+                strlcpy(tm_mod->name, "hle_tramp", sizeof tm_mod->name);
+                tm_mod->base = tb; tm_mod->size = HLE_TRAMP_BYTES;
+                tm_mod->text_end = HLE_TRAMP_BYTES; tm_mod->ro_off = HLE_TRAMP_BYTES; tm_mod->data_off = HLE_TRAMP_BYTES;
+                tm_mod->loaded = 1; tm_mod->hook = 1;
+                rtld_obj_init(tm_mod);
+                LOG("hle_tramp: base %p size %#x (%u hookable HLE slots)", tb, HLE_TRAMP_BYTES, HLE_TRAMP_CAP);
+            } else {
+                mprotect(tb, HLE_TRAMP_BYTES, PROT_NONE);
+                LOG("[RED] hle_tramp: writable alias unavailable; HLE trampolines disabled");
+            }
+        }
     }
     xmod_apply_all(mdir, 0);   // a code mod's branches between modules (see xmod_apply)
     force_init();
     t = now_ns(); for (int i = 0; i < g_nmod; i++) relocate(&g_mod[i]); tr = now_ns() - t;
     xmod_apply_all(mdir, 1);   // and the addresses of another module it keeps as data, over what relocate() wrote there
+    rtld_publish_lists();
     __atomic_store_n(&dm_mods_ready, 1, __ATOMIC_RELEASE);   // hle_fpslock.c: its by-name scans read relocated data
     force_check();
     preload_nros(dir, nros);   // mapped now, relocated when the game loads them (hle_ro.c)

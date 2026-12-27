@@ -44,6 +44,7 @@ void plat_sha256_update(plat_sha256_t *c, const void *p, size_t n) { (void)c; (v
 void plat_sha256_final(uint8_t out[32], plat_sha256_t *c) { (void)c; memset(out, 0, 32); }
 void plat_sha256(const void *p, size_t n, uint8_t out[32]) { (void)p; (void)n; memset(out, 0, 32); }   // every image hashes to zeros here: the refused row below is that hash
 void *plat_mem_reserve_shared(size_t size) { (void)size; return NULL; }
+void *plat_mem_alias(void *addr, size_t len) { (void)addr; (void)len; return NULL; }
 
 static int checks, failed;
 #define CHECK(c, ...) do { checks++; if (!(c)) { failed++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } else { printf("ok   "); printf(__VA_ARGS__); printf("\n"); } } while (0)

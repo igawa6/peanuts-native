@@ -194,7 +194,19 @@ HLE_FORCE_BIG("_ZN2nn3err9ShowErrorERKNS0_18ErrorResultVariantE", "error display
 HLE_FORCE_BIG("_ZN2nn3err40ShowUnacceptableAddOnContentVersionErrorEv", "add-on content version mismatch error applet; the host only logs it", void, h_err_AocVer, void) { DM_APPLET("error"); LOG("game asks to show an error: add-on content version mismatch"); }
 HLE_FORCE_BIG("_ZN2nn3err39ShowUnacceptableApplicationVersionErrorEv", "game version mismatch error applet; the host only logs it", void, h_err_AppVer, void) { DM_APPLET("error"); LOG("game asks to show an error: game version mismatch"); }
 // Pokémon Legends: Z-A (SDK 19): the application's own error screen (an error code number and two messages in the argument) goes through the error applet as well
-HLE_FORCE_BIG("_ZN2nn3err20ShowApplicationErrorERKNS0_19ApplicationErrorArgE", "application error applet; the host only logs it", void, h_err_ShowApp, const void *arg) { DM_APPLET("error"); (void)arg; LOG("game asks to show an application error (ApplicationErrorArg)"); }
+HLE_FORCE_BIG("_ZN2nn3err20ShowApplicationErrorERKNS0_19ApplicationErrorArgE", "application error applet; the host only logs it", void, h_err_ShowApp, const void *arg) { DM_APPLET("error");
+    LOG("game asks to show an application error (ApplicationErrorArg)");
+    // the messages in it (a Skyline plugin's panic text goes here): every printable run of 4+ bytes in its first 0x1020 bytes, at most 4
+    char buf[0x1020];
+    if (arg && !plat_mem_read((uint64_t)(uintptr_t)arg, buf, sizeof buf)) {
+        int shown = 0;
+        for (size_t i = 0; i < sizeof buf && shown < 4;) {
+            size_t j = i; while (j < sizeof buf && ((unsigned char)buf[j] >= 0x20 || buf[j] == '\n' || buf[j] == '\t')) j++;
+            if (j - i >= 4) { LOG("  ApplicationErrorArg +%#zx: %.*s", i, (int)(j - i > 900 ? 900 : j - i), buf + i); shown++; }
+            i = j + 1;
+        }
+    }
+}
 // Pokémon Sword (SDK 7.3.2): the error applet's network service form, after a failed online call
 HLE_FORCE_BIG("_ZN2nn3err23ShowNetworkServiceErrorENS0_9ErrorCodeE", "network service error applet; the host only logs it", void, h_err_ShowNet, uint64_t code) { DM_APPLET("error"); LOG("game asks to show a network service error: %04u-%04u", (unsigned)(code & 0xffffffff), (unsigned)(code >> 32)); }
 

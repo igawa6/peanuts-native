@@ -36,7 +36,7 @@ HLE_FORCE("_ZN2nn2ro16LookupNextSymbolEPmPKc", "look up the next definition of a
 }
 
 HLE_FORCE("_ZN2nn2ro12LookupSymbolEPmPKc", "look up a definition by name in the loaded modules", Result, h_ro_LookupSymbol, uintptr_t *out, const char *name) {
-    void *p = name ? guest_sym(name) : NULL;
+    void *p = name ? guest_sym_hookable(name) : NULL;
     if (!p && g_eos_loads > 0 && eos_defined(name)) p = nro_import_stub(name);   // the stand-in "defines" the SDK's EOS_* functions: its stubs (hle_eos.c)
     static int n; if (n++ < 40) LOG("ro::LookupSymbol %s → %p", name ? name : "(null)", p);
     if (!p) { static int red; if (!red++) LOG("[RED] ro::LookupSymbol cannot find %s (first case)", name ? name : "(null)"); return RO_FAIL; }
@@ -48,7 +48,8 @@ HLE_FORCE("_ZN2nn2ro12LookupSymbolEPmPKc", "look up a definition by name in the 
 typedef struct { void *module; uint32_t state, pad; const void *image; void *buffer; } ro_module;
 static module_t *module_from(const ro_module *rm) {
     if (!rm || rm->state != 1) return NULL;
-    for (int i = 0; i < g_nmod; i++) if (rm->module == (void *)&g_mod[i] && g_mod[i].nro && g_mod[i].loaded) return &g_mod[i];
+    for (int i = 0; i < g_nmod; i++)
+        if ((rm->module == (void *)&g_mod[i].rtld_obj || rm->module == (void *)&g_mod[i]) && g_mod[i].nro && g_mod[i].loaded) return &g_mod[i];
     return NULL;
 }
 
@@ -87,22 +88,37 @@ static Result eos_standin_load(void *mod, const void *image, void *buf, const ch
     return 0;
 }
 
-HLE_FORCE("_ZN2nn2ro10LoadModuleEPNS0_6ModuleEPKvPvmi", "load an NRO rewritten offline (loader.c): found by the image's SHA-256, relocated against the loaded modules, its init called",
-          Result, h_ro_LoadModule, void *mod, const void *image, void *buf, size_t size, int flag) {
+HLE_FORCE("_ZN2nn2ro18LoadModuleInternalEPNS0_6ModuleEPKvPvmib", "load an NRO rewritten offline (internal entry hooked by Smashline 2)",
+          Result, h_ro_LoadModuleInternal, void *mod, const void *image, void *buf, size_t size, int flag, int is_nrr) {
+    (void)is_nrr;
     const uint8_t *h = image;
     if (!h || memcmp(h + 0x10, "NRO0", 4)) return RO_NOT_NRO;
     uint32_t n = *(const uint32_t *)(h + 0x18);
     uint8_t sha[32]; plat_sha256(h, n, sha);
     char hx[17]; for (int k = 0; k < 8; k++) snprintf(hx + 2 * k, 3, "%02x", sha[k]);
-    // Online SDKs are never loaded, whatever the game (packer/nro_collect.py ONLINE_SDKS: Epic Online Services, known by its export EOS_Platform_Create). Hades and Hades II load
-    // rom:/nro/EOSSDK-Switch-Shipping.nro for Epic-account cross-save (Auth, Connect, PlayerDataStorage), which the host cannot serve; the real SDK would at best fail its login and at
-    // worst wait on time-outs or contact Epic's servers. Refused (DM_EOS_STANDIN=0), the game's EOS_Platform_Create stays a stub, it logs "[EOS] Failed to create platform" and plays offline with local
-    // saves, as before the host loaded NROs. The pack leaves such an NRO out (a "refused" row in nro.tsv); an older nro.tsv that has it is caught by the export below.
-    // With the stand-in on (the default for such a game) the SDK is still not loaded, but the load succeeds and the offline EOS stand-in answers (eos_standin_load above)
     if (eos_standin_on() && nro_refused(sha)) return eos_standin_load(mod, image, buf, hx, n);
     if (nro_refused(sha)) { LOG("ro::LoadModule: refused %s… (%u bytes): an online SDK (Epic Online Services), not loaded; the game plays offline", hx, n); return RO_FAIL; }
     pthread_mutex_lock(&g_ro_mu);
     module_t *m = nro_find(sha);
+    // Ozone/Skyline's fix_bss_size() adds 0xD0 to MOD0's bss_end_offset in RAM before calling nn::ro::LoadModule, changing the image's SHA-256.
+    if (!m && n >= 0x40) {
+        uint32_t mod_off = *(const uint32_t *)(h + 4);
+        if ((uint64_t)mod_off + 0x38 <= n && !memcmp(h + mod_off, "MOD0", 4)) {
+            uint32_t bss_end = *(const uint32_t *)(h + mod_off + 0x18 + 12);
+            uint32_t obj_off = *(const uint32_t *)(h + mod_off + 0x18 + 28);
+            if (bss_end == obj_off + 0xD0) {
+                uint8_t *tmp = malloc(n);
+                if (tmp) {
+                    memcpy(tmp, h, n);
+                    *(uint32_t *)(tmp + mod_off + 0x18 + 12) = obj_off;
+                    uint8_t sha2[32]; plat_sha256(tmp, n, sha2);
+                    free(tmp);
+                    m = nro_find(sha2);
+                    if (m) LOG("ro::LoadModule: matched %s after reverting fix_bss_size (+0xD0)", m->name);
+                }
+            }
+        }
+    }
     if (!m) { pthread_mutex_unlock(&g_ro_mu); LOG("[RED] ro::LoadModule: no rewritten NRO with SHA-256 %s… (%u bytes): it is not in the patched modules' nro.tsv", hx, n); return RO_FAIL; }
     if (module_sym(m, "EOS_Platform_Create") && eos_standin_on()) { pthread_mutex_unlock(&g_ro_mu); return eos_standin_load(mod, image, buf, hx, n); }
     if (module_sym(m, "EOS_Platform_Create")) { pthread_mutex_unlock(&g_ro_mu); LOG("ro::LoadModule: refused %s (%s…): an online SDK (Epic Online Services), not loaded; the game plays offline", m->name, hx); return RO_FAIL; }
@@ -110,16 +126,26 @@ HLE_FORCE("_ZN2nn2ro10LoadModuleEPNS0_6ModuleEPKvPvmi", "load an NRO rewritten o
     if (m->nro_size != n) LOG("[RED] ro::LoadModule: %s is %u bytes, nro.tsv says %u", m->name, n, m->nro_size);
     nro_load(m);
     ro_module *rm = mod;
-    if (rm) { rm->module = m; rm->state = 1; rm->image = image; rm->buffer = buf; }
+    if (rm) { rm->module = &m->rtld_obj; rm->state = 1; rm->image = image; rm->buffer = buf; }
     pthread_mutex_unlock(&g_ro_mu);
     LOG("ro::LoadModule %s (SHA-256 %s…, %u bytes, buffer %#zx, bind %s): init %s", m->name, hx, n, size, flag & 1 ? "now" : "lazy", m->init ? "called" : "none");
     if (m->init) ((void (*)(void))(m->base + m->init))();   // as RoModule::CallInit: the module's _init (registers it and runs its init_array)
     return 0;
 }
 
+HLE_FORCE("_ZN2nn2ro10LoadModuleEPNS0_6ModuleEPKvPvmi", "load an NRO rewritten offline (loader.c): routes through LoadModuleInternal so both nro_hook and Smashline 2 hooks fire",
+          Result, h_ro_LoadModule, void *mod, const void *image, void *buf, size_t size, int flag) {
+    if (g_hook_pack) {
+        typedef Result (*lmi_fn)(void *, const void *, void *, size_t, int, int);
+        lmi_fn fn = (lmi_fn)guest_sym_hookable("_ZN2nn2ro18LoadModuleInternalEPNS0_6ModuleEPKvPvmib");
+        if (fn) return fn(mod, image, buf, size, flag, 1);
+    }
+    return h_ro_LoadModuleInternal(mod, image, buf, size, flag, 1);
+}
+
 // SDK 19 adds a bool after the bind flag (Hades II imports only this form, for its Epic Online Services NRO)
 HLE_FORCE("_ZN2nn2ro10LoadModuleEPNS0_6ModuleEPKvPvmib", "load an NRO rewritten offline (as the form without the bool)", Result, h_ro_LoadModule2, void *m, const void *image, void *buf, size_t size, int flag, int b) {
-    (void)b; return h_ro_LoadModule(m, image, buf, size, flag);
+    return h_ro_LoadModuleInternal(m, image, buf, size, flag, b);
 }
 
 HLE_FORCE("_ZN2nn2ro8FinalizeEv", "Initialize opened no ldr:ro session", void, h_ro_Finalize, void) { }

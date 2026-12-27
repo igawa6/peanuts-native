@@ -39,18 +39,52 @@ typedef struct { int64_t d_tag; union { uint64_t d_val, d_ptr; } d_un; } Elf64_D
 typedef struct { uint64_t r_offset, r_info; int64_t r_addend; } Elf64_Rela;
 #define ELF64_R_SYM(i) ((i) >> 32)
 #define ELF64_R_TYPE(i) ((i) & 0xffffffff)
-enum { DT_INIT = 12, DT_FINI = 13, DT_RELA = 7, DT_RELASZ = 8, DT_JMPREL = 23, DT_PLTRELSZ = 2, DT_SYMTAB = 6, DT_STRTAB = 5,
-       DT_INIT_ARRAY = 25, DT_INIT_ARRAYSZ = 27, DT_RELRSZ = 35, DT_RELR = 36 };
+enum { DT_INIT = 12, DT_FINI = 13, DT_RELA = 7, DT_RELASZ = 8, DT_JMPREL = 23, DT_PLTRELSZ = 2, DT_PLTGOT = 3, DT_HASH = 4,
+       DT_SYMTAB = 6, DT_STRTAB = 5, DT_STRSZ = 10, DT_SONAME = 14, DT_PLTREL = 20, DT_INIT_ARRAY = 25, DT_INIT_ARRAYSZ = 27,
+       DT_RELRSZ = 35, DT_RELR = 36, DT_RELACOUNT = 0x6ffffff9 };
 enum { R_AARCH64_ABS64 = 257, R_AARCH64_GLOB_DAT = 1025, R_AARCH64_JUMP_SLOT = 1026, R_AARCH64_RELATIVE = 1027 };
 #define ELF64_ST_BIND(i) ((i) >> 4)            // symbol binding: 0 = STB_LOCAL, 2 = STB_WEAK
+#define ELF64_ST_TYPE(i) ((i) & 0xf)           // symbol type: 1 = STT_OBJECT, 2 = STT_FUNC
 #define ELF64_ST_VISIBILITY(o) ((o) & 3)       // visibility: 0 = STV_DEFAULT
-enum { STB_LOCAL = 0, STB_WEAK = 2, STV_DEFAULT = 0 };
+enum { STB_LOCAL = 0, STB_WEAK = 2, STT_OBJECT = 1, STV_DEFAULT = 0 };
+
+// Horizon rtld::ModuleObject layout (AArch64, 0xD0 bytes) for nn::ro::Module::ModuleObject (Ozone/Skyline/ARCropolis read module_base at +0x20)
+typedef struct rtld_modobj {
+    struct rtld_modobj *next;
+    struct rtld_modobj *prev;
+    void *rela_or_rel_plt;
+    void *rela_or_rel;
+    void *module_base;
+    const void *dynamic;
+    uint64_t is_rela;
+    uint64_t rela_or_rel_plt_size;
+    void *dt_init;
+    void *dt_fini;
+    uint32_t *hash_bucket;
+    uint32_t *hash_chain;
+    const char *dynstr;
+    const void *dynsym;
+    uint64_t dynstr_size;
+    void **got;
+    uint64_t rela_dyn_size;
+    uint64_t rel_dyn_size;
+    uint64_t rel_count;
+    uint64_t rela_count;
+    uint64_t hash_nchain_value;
+    uint64_t hash_nbucket_value;
+    void *got_stub_ptr;
+    uint64_t soname_idx;
+    size_t nro_size;
+    uint64_t cannot_revert_symbols;
+} rtld_modobj_t;
+_Static_assert(sizeof(rtld_modobj_t) == 0xD0, "rtld_modobj_t must match Horizon 6xx ModuleObject size");
 
 // Run-time state of one NSO module
 typedef struct {
     char name[16];
     uint8_t *base;             // Start address of the image (including the patch area) in the host address space
     size_t size;
+    rtld_modobj_t rtld_obj;    // Horizon-compatible rtld::ModuleObject view for nn::ro::Module::ModuleObject
     uint64_t text_end, ro_off, data_off, key_page_off, key_page_size;   // From the rewriter fixups header
     uint64_t ue_malloc_vt;     // Unreal's FMallocBinned3 vtable, found by the rewriter (patch_nso.py, ue_malloc.py; hle_uemalloc.c); 0 = none
     unsigned ue_malloc_slot;   // the slot of its name getter, which names the slot layout
@@ -114,6 +148,7 @@ int dm_sdk_nvn2_item(unsigned item, int *out);   // a constant NVN2's own nvnDev
 #define DM_SDK_OLD(major) ((major) > 0 && (major) <= 10)   // SDK 10 and older: NVN API 53, the shared-font address points at the TTF itself
 int dm_game_imports(const char *prefix);   // main or an NRO imports a symbol whose name starts with prefix (loader.c)
 void *guest_sym(const char *name);
+void *guest_sym_hookable(const char *name);   // HLE_FORCE/trampoline-aware lookup for nn::ro::LookupSymbol in hook packs
 void *guest_sym_next(const void *caller, const char *name);   // RTLD_NEXT lookup after caller's module (nn::ro::LookupNextSymbol)
 module_t *module_of(const void *p);
 // a run with an exlaunch-style hook module (loader.c hook_pack): the module arena is shared memory, so svcMapProcessMemory can make a writable view of code; a stand-in rtld

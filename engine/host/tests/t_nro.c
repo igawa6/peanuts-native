@@ -97,7 +97,7 @@ int main(void) {
     int last = g_mod_capacity - 1;
     g_mod[last] = g_mod[2]; memset(&g_mod[2], 0, sizeof g_mod[2]); g_nmod = g_mod_capacity;
     load(2);
-    assert(handles[1].module == &g_mod[last] && &g_mod[1] == first_slot);
+    assert(handles[1].module == &g_mod[last].rtld_obj && &g_mod[1] == first_slot);
     assert(nro_find(g_mod[last].sha256) == &g_mod[last]);
     assert((uint64_t)guest_sym("shared") == second && images[0].slots[0] == second + 8);
     h_ro_UnloadModule(&handles[1]); assert(!g_mod[last].loaded && !guest_sym("shared"));
