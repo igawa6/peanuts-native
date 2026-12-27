@@ -1,9 +1,7 @@
-# The Nmpl engine's NMPL_NVN shader records (Village in the Shade): one stage each, 'NMPL_NVN', two bytes, 'SHADER', then u32 +0x14 control section offset
-# and +0x18 code area offset (from the record's start), +0x20 control length, +0x24 code length. They sit uncompressed in the .fxdat members of the engine's
-# FAFULLFS archives and are built into its renderer NRO, whose magic lies past the head: a .nro is opened by name, and a file without a record goes on
-# to the whole-file scan (None). A record names no partner stage, so every one is a program of one stage.
+# The Nmpl engine's NMPL_NVN shader records (Village in the Shade) and Falcom's FAFULLFS archives (Ys VIII: .nvn GLSLC members).
 # A reader of shader_split.py: shader_readers.py has the contract and the order
 import re
+import struct
 
 MAGICS = ((0, b'FAFULLFS'),)
 JOB = None
@@ -30,8 +28,40 @@ def records(ss, d, label):
     return out
 
 
+def _scan_fafullfs_nvn(ss, f, rel, found, trees):
+    f.seek(0)
+    hdr = f.read(32)
+    if len(hdr) < 32 or hdr[:8] != b'FAFULLFS': return None
+    _, n, toc_off, toc_len = struct.unpack('<8s3Q', hdr)
+    if not n or not toc_len or toc_off < n * 48: return None
+    f.seek(toc_off - n * 48)
+    tbl = f.read(n * 48)
+    if len(tbl) < n * 48: return None
+    f.seek(toc_off)
+    toc = f.read(toc_len)
+    if len(toc) < toc_len: return None
+    for i in range(n):
+        _, noff, zsz, sz, off, _ = struct.unpack_from('<6Q', tbl, i * 48)
+        if noff >= toc_len or zsz or not sz: continue
+        end = toc.find(b'\x00', noff)
+        if end < 0: continue
+        member = toc[noff:end].decode('utf-8', 'replace')
+        if not member.lower().endswith('.nvn'): continue
+        f.seek(off)
+        blob = f.read(sz)
+        if len(blob) < sz:
+            ss.red(f'/{rel}/{member}: truncated FAFULLFS member')
+            continue
+        ss.glslc_shaders(blob, f'/{rel}/{member}', need=False, sink=found)
+    return rel, ss.uniq_keys(found), ss.var_pairs(found), trees
+
+
 def scan(ss, path, rel, head, args, found, trees):
     with ss.open(path, 'rb') as f:   # through the split's open: a file inside a .nup (the phone's Prepare) has no descriptor to map
+        if head[:8] == b'FAFULLFS':
+            res = _scan_fafullfs_nvn(ss, f, rel, found, trees)
+            if res is not None: return res
+            f.seek(0)
         tail = b''
         while chunk := f.read(CHUNK):   # looked for in pieces first: the engine's texture archive is most of the RomFS, and has no record
             if NMPL in tail + chunk: break
