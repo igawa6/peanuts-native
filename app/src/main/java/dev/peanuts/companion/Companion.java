@@ -83,11 +83,39 @@ public final class Companion {
         return PeanutsPrefs.bottomScreenInGames(game) ? GameScreen.PLAYING : -1;
     }
 
-    /** As the runtime finds it: a package beside the pack whose manifest names this title */
+    /** As the runtime finds it (PN_COMPANION_ROOT, {@link #companionRoot}): a package whose manifest names this title */
     private static boolean companionInstalled(Activity game, String id) {
         String pack = game.getIntent().getStringExtra("pack");
-        java.io.File parent = pack == null ? null : new java.io.File(pack).getAbsoluteFile().getParentFile();
-        return parent != null && CompanionSection.packageFor(new java.io.File(parent, "peanuts"), id) != null;
+        return pack != null && companionRoot(game, new java.io.File(pack), id) != null;
+    }
+
+    /**
+     * The peanuts/ folder that holds this title's companion for a start of pack: beside the pack, or for a build with code mods the first of the folders a
+     * companion is installed in that holds a package for the title. A build with mods can lie elsewhere than the game's own pack (the game built in app storage,
+     * packs/&lt;title ID&gt;, and a build folder set later: the variant at &lt;build folder&gt;/&lt;title ID&gt;/mod-&lt;hash&gt;/pack), and the companion stays where it was
+     * installed when the game's own pack moves (built again in a new build folder), so the folder beside the game's own pack is not enough either: on an AYN
+     * Thor the list's pack was &lt;build folder&gt;/&lt;title ID&gt;/pack while the companion was beside the game's file and in packs/peanuts. The folders, in order:
+     * beside the game's own pack (the title's entry of the launcher's list, {@link Games.Entry#companionRoot}, as CatalogActivity and CompanionImport install it),
+     * the app's packs/peanuts (a pack in app storage), and beside the game's file (a build folder that was the game's folder). Neither this check nor the host's
+     * search (engine/peanuts/peanuts.c rt_find_package) reached them (peanuts-docs/reference/packing.md, "No companion for a build with mods in the build folder").
+     * Only a folder with a package whose manifest names the title counts, so an empty or other game's folder is passed over.
+     * Null when none has one. The game's environment carries the answer as PN_COMPANION_ROOT (GameActivity), which the host searches first
+     */
+    public static java.io.File companionRoot(android.content.Context c, java.io.File pack, String id) {
+        java.util.List<java.io.File> roots = new java.util.ArrayList<>();
+        java.io.File parent = pack.getAbsoluteFile().getParentFile();
+        if (parent != null) roots.add(new java.io.File(parent, "peanuts"));
+        if (id != null && dev.peanuts.build.ModdedBuild.isVariantPack(pack)) {
+            Games.Entry entry = null;
+            for (Games.Entry e : Games.load(c)) if (id.equalsIgnoreCase(e.titleId)) { entry = e; break; }
+            if (entry != null && entry.companionRoot() != null) roots.add(entry.companionRoot());
+            java.io.File ext = c.getExternalFilesDir(null);
+            roots.add(new java.io.File(ext != null ? ext : c.getFilesDir(), "packs/peanuts"));   // the game's own pack in app storage (dev.peanuts.app.AppStorage.pack)
+            java.io.File beside = entry != null ? entry.gameFolder() : null;
+            if (beside != null) roots.add(new java.io.File(beside, "peanuts"));
+        }
+        for (java.io.File r : roots) if (CompanionSection.packageFor(r, id) != null) return r;
+        return null;
     }
 
     /** No companion after all: the game's cover if Settings keep one, else the display goes back to Android */
