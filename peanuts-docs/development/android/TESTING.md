@@ -173,6 +173,8 @@ The `chmod` is needed: a file `adb shell` writes there belongs to the shell user
 
 **ArbitrateLock spin:** `PN_LOCK_SPIN=<µs>` (off by default, at most 200) lets a game thread that would sleep in ArbitrateLock watch the lock word that long while the owner runs; the log says `ArbitrateLock spin: up to N µs while the owner runs`, and every 10 s a `[lockspin]` line counts ArbitrateLock calls, sleeps and spins; `PN_LOCK_SPIN=0` gives those lines without the spin, for an A/B. For games whose worker threads stall each other on one lock ([Lock handoffs to a sleeping waiter queue up threads that share a lock](../../reference/threads.md#lock-handoffs-to-a-sleeping-waiter-queue-up-threads-that-share-a-lock-android)).
 
+**Watch before a guest wait sleeps:** `DM_GUEST_WAIT_SPIN=<µs>` (off by default, at most 100) lets a waiting game thread watch for its wake that long before it sleeps; the log says `guest waits: up to N µs of watching before a sleep`. For games whose threads hand work to each other many times a frame ([Short guest waits cost a host wake-up each](../../reference/threads.md#short-guest-waits-cost-a-host-wake-up-each-android)). 40 is a good first value.
+
 **A test crash** (test app only): `DM_TEST_CRASH=java` throws an exception on the game's main thread 10 s after the start, `DM_TEST_CRASH=native` faults on a thread of its own; the game's screen goes and the launcher shows "The game stopped unexpectedly" with the cause and Share log ([README, When the game stops unexpectedly](../../../app/README.md#the-launcher)). The log has `[RED] crash:` lines (java) or `CRASH sig=11` (native); `adb shell run-as dev.nxnative.android cat files/last-exit.txt` shows the record. Remove the line afterwards.
 
 ## Frame capture and replay on the phone

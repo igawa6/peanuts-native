@@ -116,6 +116,7 @@ DM_GRAPHICS_SCALE	developer	Game			text			both
 DM_GUEST_BASE	developer	Diagnostics			text			both						
 DM_GUEST_SPAWN_TEST	developer	Diagnostics			text			both						
 DM_GUEST_VULKAN	internal	Graphics			text			game						Launcher verifies the embedded shader bank
+DM_GUEST_WAIT_SPIN	developer	Performance			text			both						
 DM_HITCH_DUMP	developer	Diagnostics			text			both						
 DM_HLECOUNT	developer	Diagnostics			text			both						
 DM_HLECOUNT_AT	developer	Diagnostics			text			both						
