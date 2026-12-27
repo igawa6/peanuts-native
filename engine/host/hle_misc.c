@@ -104,12 +104,19 @@ HLE_FORCE_BIG("_ZN2nn2ec28ShowShopConsumableItemDetailERKNS0_12ConsumableIdENS0_
 HLE_FORCE_BIG("_ZN2nn2ec28ShowShopConsumableItemDetailERKNS0_12ConsumableIdENS0_5NsUidERKNS_7account10UserHandleE", "shop applet, out of scope; cut: no-op", void, h_ec_ConsDet4, void) { DM_APPLET("shop"); LOG("ec::ShowShopConsumableItemDetail (cut): the host has no shop"); }   // big stack (DM_APPLET logs; a game thread's small stack overflowed in AppendMii)
 HLE_FORCE_BIG("_ZN2nn2ec27ShowShopSubscriptionDetailsERKNS0_8CourseIdENS0_5NsUidERKNS_7account10UserHandleE", "shop applet, out of scope; cut: no-op", void, h_ec_SubDet, void) { DM_APPLET("shop"); LOG("ec::ShowShopSubscriptionDetails (cut): the host has no shop"); }   // big stack (DM_APPLET logs; a game thread's small stack overflowed in AppendMii)
 // The shop service accessor (Unreal's online subsystem, DRAGON QUEST XI S: FOnlineSubsystemSwitch::Init calls InitializeForShopServiceAccessors, whose SDK version connects to the ec service:
-// an abort in sm::Initialize at the start of nnMain). The library init succeeds with nothing to set up; an accessor never initializes, so no request is ever sent. The accessor and its async
+// an abort in sm::Initialize at the start of nnMain). The library init succeeds with nothing to set up; an accessor initializes with no session, and no request is ever sent. The accessor and its async
 // response are stubbed whole: the SDK's destructor calls Finalize and aborts unless it succeeds. A response is complete at once and holds nothing
 HLE_FORCE("_ZN2nn2ec33InitializeForShopServiceAccessorsEPvm", "shop service accessors' library init (ec service); offline, nothing to set up", Result, h_ec_InitSsa, void *mem, size_t n) { (void)mem; (void)n; return RES_OK; }
 HLE_FORCE("_ZN2nn2ec19ShopServiceAccessorC1Ev", "shop service accessor: no session (cut)", void, h_ec_SsaCtor, void *self) { (void)self; }
 HLE_FORCE("_ZN2nn2ec19ShopServiceAccessorD1Ev", "shop service accessor: no session to close (cut)", void, h_ec_SsaDtor, void *self) { (void)self; }
-HLE_FORCE("_ZN2nn2ec19ShopServiceAccessor10InitializeERKNS0_11ShopServiceE", "shop service accessor: the shop is unavailable offline (cut)", Result, h_ec_SsaInit, void *self, const void *svc) { (void)self; (void)svc; return RES_FAIL; }
+HLE_FORCE("_ZN2nn2ec19ShopServiceAccessor10InitializeERKNS0_11ShopServiceE", "shop service accessor: initializes with no session behind it; its requests fail", Result, h_ec_SsaInit, void *self, const void *svc) {
+    // the accessor initializes, as on a console that is offline (the ec session opens there; it is the requests that fail), with no session behind it.
+    // Portal Knights (Keen Games, SDK 9.3.1) makes its CommerceProviderNx among its start-up steps (main+0x2d66d8) and takes a failure here as the step's
+    // (error 0xe): it then undid every step and returned from nnMain, under a second after its start. Its requests still fail (Request below), which a game
+    // takes as a shop that does not answer. DM_EC_SHOP_INIT=0 gives the failing answer back
+    static int ok = -1; if (ok < 0) { const char *e = getenv("DM_EC_SHOP_INIT"); ok = !e || atoi(e); LOG("ec: ShopServiceAccessor::Initialize %s", ok ? "succeeds without a session; its requests fail" : "fails (DM_EC_SHOP_INIT=0)"); }
+    (void)self; (void)svc; return ok ? RES_OK : RES_FAIL;
+}
 HLE_FORCE("_ZN2nn2ec19ShopServiceAccessor7RequestEPNS1_13AsyncResponseERKNS_7account3UidENS0_11ShopService6MethodEPKcRKNS1_8PostDataENS_8TimeSpanE", "shop request: never sent (cut)",
           Result, h_ec_SsaRequest, void *self, void *resp, const void *uid, int method, const char *path, const void *post, int64_t timeout) {
     (void)self; (void)resp; (void)uid; (void)method; (void)path; (void)post; (void)timeout; return RES_FAIL;
