@@ -4,6 +4,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// half-open ranges, including ranges near the end of the address space.
+static inline int vka_tf_overlap(uint64_t a, uint64_t n, uint64_t b, uint64_t m) {
+    return n && m && (a <= b ? b - a < n : a - b < m);
+}
+
 // What a vertex shader's control section says it captures (packer/dmsh_build.py tf_layout reads the same bytes for the Metal library): for each of the four
 // feedback buffers its bytes per vertex and the outputs written there one after the other, each `comp` float components (from x on) of the generic output at Location `loc`
 enum { VKA_TF_OUTS = 32 };
@@ -18,11 +23,16 @@ uint32_t *vka_spv_xfb(const uint32_t *w, size_t nw, const vka_tf_layout *L, uint
 
 #if defined(__ANDROID__)
 #include "vka.h"
+#include "vka_tf_batch.h"
 // The capture variant of the draw's vertex shader when this draw can be captured (feedback is on in d): a shader of its own key whose modules carry the capture, to draw
 // with in place of sh[0], followed by vka_tf_begin / vka_tf_end around the draw call. NULL = not captured, the reason logged once (the caller draws as it did before)
 vka_shader *vka_tf_capture(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d, const p_draw *dw, const p_draw_idx *di);
 void vka_tf_begin(VkCommandBuffer cb);   // inside the pass, the capture pipeline bound
 void vka_tf_end(VkCommandBuffer cb);     // after the draw call
+int vka_tf_take_direct_writes(void);
+extern int vka_tf_batch;                 // the open pass holds only direct captures and takes more (DM_VK_TF_BATCH): whatever is not a capture ends it first
+int vka_tf_join(const tfb_rg *in, int n);   // vka_draw.c, once the capture's bindings are known: the ranges it reads (n < 0: not all known); 1 = the open pass ends before it
+void vka_tf_batch_ended(int op);         // vka_exec.c: a command other than a capture ends the batch (counted)
 void vka_tf_flush(VkCommandBuffer cb);   // vka_rp_end, outside the pass: what the pass's draws captured is copied into the game's buffers
 void vka_tf_state(const p_tf_state *s, VkCommandBuffer cb);   // vka_exec.c at OP_TF_STATE (the replayed one, not a look-ahead)
 void vka_tf_prep(uint64_t key, uint32_t **w, size_t *nb);     // vka_shader.c prep_words: a capture variant's words made to capture
