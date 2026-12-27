@@ -20,10 +20,12 @@ import java.util.function.LongSupplier;
  * <li>A device's rank (rank()): the device chosen as player 1 (the in-game panel's Player 1, by its descriptor); in the hands, the handheld's own controls (own());
  *     then an external device (USB, Bluetooth: InputDevice.isExternal) with gamepad buttons and a stick; another external gamepad; at a TV or monitor, the handheld's
  *     own controls; the rest.</li>
- * <li>External devices and the chosen one get a player when they connect, best rank first (at the start the order of ids within a rank). The others get one only
- *     from their first input (a gamepad button, or a stick or trigger pushed past half: wakes()), so a device that never sends any takes no player and does not hide
- *     the on-screen controls. A built-in controller (a handheld's) gets its player from its first press, and so do AYN's own controls, which say they are external,
- *     while the game is on a TV or monitor and a controller is connected.</li>
+ * <li>The chosen device gets a player when it connects. Every other device gets one only from its first input (a gamepad button, or a stick or trigger pushed past
+ *     half: wakes()), as a console's controller joins by a press, so a device that never sends any takes no player, does not hide the on-screen controls and is not
+ *     counted by a game or its controller applet. Besides a phone's own devices (#42, #62) that covers a handheld that lists its built-in controls twice, both as
+ *     external: the AYANEO Pocket FIT has its "AYANEO Controller" (or "Microsoft X-Box 360 pad") and an idle "Xbox Wireless Controller" from a vendor
+ *     service. Given players at connect, the idle copy took one: a one-player game's controller applet opened the join screen every start, and in docked mode Mario
+ *     Kart 8 Deluxe's two-player mode skipped its controller screen and gave player 2 to the copy.</li>
  * <li>A device that gets a player takes player 1 when player 1 is free or held by a device of a worse rank (Host.first: they trade players); one that gets it by
  *     its input also when player 1's device is of the same rank and no controller (BUILT_IN, OTHER): the device the player uses wins over one that woke by itself.</li>
  * <li>A TV or monitor (tv()): at the TV the controllers are the players, and the handheld's own controls let their player go when a controller is connected
@@ -62,8 +64,8 @@ final class PadOrder {
         return OTHER;
     }
 
-    /** Gets a player when it connects (else from its first input) */
-    static boolean atConnect(Pad p, String chosen, boolean tv) { int r = rank(p, chosen, tv); return r == CHOSEN || p.external && r != BUILT_IN; }
+    /** Gets a player when it connects (else from its first input): only the device chosen as player 1 */
+    static boolean atConnect(Pad p, String chosen, boolean tv) { return rank(p, chosen, tv) == CHOSEN; }
 
     /** One joystick event's values: true when one is pushed past half (a stick, trigger or hat), not a resting stick's noise */
     static boolean wakes(float[] values, int n) {
@@ -119,14 +121,17 @@ final class PadOrder {
         for (Pad p : l) connected(p);
     }
 
-    /** A gamepad-like device connected; true when it has a player now. At a TV AYN's own controls, which say they are external, take one only with no controller
-     *  connected: there is nothing else to play with, and the on-screen controls stay hidden as before; the first controller then takes it (forFirstController) */
+    /** A gamepad-like device connected; true when it has a player now (only the chosen device: atConnect). One the host already has a player for (the game's screen
+     *  opened again while the game runs, and this PadOrder is new) is taken back with that player at once, nothing traded or let go: it was pressed before. At a TV
+     *  the first controller connecting makes the handheld's own controls let their player go, unless they were just used (forFirstController); the controller takes
+     *  a player from its first press */
     boolean connected(Pad p) {
         if (pads.containsKey(p.id) && playing.contains(p.id)) return true;
         boolean first = tv && rank(p, chosen, tv) == CONTROLLER && !controller();
         pads.put(p.id, p);
+        if (host.player(p.id) >= 0) { if (host.add(p) < 0) return false; playing.add(p.id); return true; }
         if (first) forFirstController();
-        return (atConnect(p, chosen, tv) || p.external && rank(p, chosen, tv) == BUILT_IN && !controller()) && join(p, false);
+        return atConnect(p, chosen, tv) && join(p, false);
     }
 
     void removed(int id) { pads.remove(id); playing.remove(id); used.remove(id); }

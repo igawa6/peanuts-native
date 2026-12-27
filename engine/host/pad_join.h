@@ -8,12 +8,15 @@
 //
 // The rules, as the console's applet: the players are numbered in the order the controllers press L and R together (held at once, in either order): the first is player 1.
 // With take over, the controllers already on players the game reads start on them provisionally (left justify: numbered from player 1 without gaps; without it they keep
-// their numbers), so A keeps them as they are; the first L + R clears them and the numbering starts again from that controller. A on a joined controller ends it once at least
-// min (and at least one) controllers have joined; B cancels it only from player 1's controller (on a console the others cannot), and so does the front end (Back, the screen's
-// Cancel). A controller that disconnects leaves its slot (left justify: the ones after it move up). Single mode is one player. The joined controllers become the players at
-// the end; the others are not connected.
-// One change from the console (pad_join_keep): a taken-over player 1 that was just used (it chose the mode that opened the screen) stays player 1 at the first L + R of
-// another controller, which joins after it: a friend handed a controller joins as player 2 at once, and player 1 does not press L + R again. Not for one player.
+// their numbers), so A keeps them as they are; the first L + R of one of them clears them and the numbering starts again from that controller. Not as the console: the first
+// L + R of another controller joins it after them and keeps them (on Android a controller is connected only from its first press, so one that was never pressed has no
+// player when the screen opens, where a console's synced controller would have one: the AYANEO Pocket FIT's built-in controls on player 1 and an 8BitDo pressed only on
+// the screen became player 1 alone, and player 2 stayed open); with every player taken it starts the numbering again, as the console. A on a joined controller ends
+// it once at least min (and at least one) controllers have joined; B cancels it only from player 1's controller (on a console the others cannot), and so does the
+// front end (Back, the screen's Cancel). A controller that disconnects leaves its slot (left justify: the ones after it move up). Single mode is one player. The joined
+// controllers become the players at the end; the others are not connected.
+// One more change from the console (pad_join_keep): a taken-over player 1 that was just used (it chose the mode that opened the screen) stays player 1 when the numbering
+// starts again at the first L + R of another controller (every player taken), which joins after it. Not for one player.
 #pragma once
 #include <stdint.h>
 #include <string.h>
@@ -80,8 +83,9 @@ static int pad_join_key(pad_join *j, const void *o, uint64_t button, int down) {
     if (button == DM_BTN_L) j->k[s].l = down;
     if (button == DM_BTN_R) j->k[s].r = down;
     if ((button == DM_BTN_L || button == DM_BTN_R) && down && j->k[s].l && j->k[s].r && (j->provisional || pad_join_of(j, o) < 0)) {
-        if (j->provisional) {   // the first L + R: the numbering starts again from this controller, after a kept player 1
-            memset(j->player, 0, sizeof j->player); j->player[0] = j->keep; j->provisional = 0;
+        if (j->provisional) {   // the first L + R: of a taken-over controller (or with every player taken) the numbering starts again from it, after a kept player 1; of another it joins after them
+            if (pad_join_of(j, o) >= 0 || pad_join_count(j) >= j->max) { memset(j->player, 0, sizeof j->player); j->player[0] = j->keep; }
+            j->provisional = 0;
             if (j->keep == o) return 0;   // the kept player 1's own L + R
         }
         for (int p = 0; p < j->max; p++) if (!j->player[p]) { j->player[p] = o; return p; }
