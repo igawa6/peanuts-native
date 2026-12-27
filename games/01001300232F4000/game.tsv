@@ -1,0 +1,25 @@
+# Game profile of OCTOPATH TRAVELER 0, Asian release (Switch, base game 1.0.0 = v0 + update 5.0.0 = v327680, 2 DLC). In bring-up
+# Format: see dm/games/README.md
+# PEANUTS: a Peanuts Native profile (Banana Native has none for this title); whole file Peanuts' own
+# Square Enix, Unreal Engine 5.4.2 (HD-2D) on NVN, SDK 19.3.13 (the same sdk and subsdk0 builds as the international OCTOPATH TRAVELER 0's).
+# One pak (Oodle-compressed), its index AES-256 encrypted; the pak key comes from two 16-byte literals in main's code.
+# The shaders are two UE5 shader archives inside the pak, every shader Oodle-compressed (the split reads them through the decoded ue_shaders).
+# Status: provisional profile (memory values from the international sibling); memory not measured. Built and played from the app's kit flow (0.2.3).
+
+title_id	01001300232F4000
+program_id	01001300232F4000
+name	OCTOPATH TRAVELER 0
+build	v327680	5.0.0	main=e3e401c28d9fd3b1f9e033bb7bb31d42	subsdk0=ca7f78a09c547c54beac3a33ed6bf36493806a85	sdk=7bba185a35ee9b4d0af66a4df910a8234d1c9cf5
+package	v327680
+modules	main subsdk0 sdk
+romfs_marker	Octopath_Traveler0/Content/Paks/pakchunk0-Switch.pak
+zip_store	.pak
+mem_reserve	0x1028000000
+mem_alias	0x1000000000
+mem_stack	0x10000000
+app_pool	0xCD500000
+baseline	3
+address_space	39
+sys_resource	0x5000000
+shader_groups	ShaderArchive-Global-=global ShaderArchive-=game
+shader_note	OCTOPATH TRAVELER 0 shaders (provisional)
