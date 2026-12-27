@@ -25,7 +25,11 @@
 #ifndef SPVN_SOURCE
 #define SPVN_SOURCE "unknown"
 #endif
+#ifdef _WIN32
+#define EXPORT __declspec(dllexport)
+#else
 #define EXPORT __attribute__((visibility("default")))
+#endif
 #define SPVN_FALLBACK (-1)
 
 /* ---- memory: an arena of the module's lifetime (instructions) and one reset at every call (scratch) */
@@ -75,13 +79,16 @@ typedef struct M {
     Ins **exts; size_t nexts, capexts;
     Ins *entry;
     uint32_t **modes; uint32_t *modes_n; size_t nmodes, capmodes;
+    /* cached section bounds maintained by index_() and ins_* mutations */
+    size_t first_fn, first_deco, last_deco, last_annot, last_cap;
+    int bounds_valid, last_cap_valid;
     /* results of a call */
     int64_t *res; size_t nres, capres;
     uint8_t *out; size_t capout;
 } M;
 
 #define FAIL(m) fail_at(m, __func__, __LINE__)
-static void __attribute__((noreturn)) fail_at(M *m, const char *why, int line) { m->why = why; m->why_line = line; longjmp(m->jb, 1); }
+static _Noreturn void fail_at(M *m, const char *why, int line) { m->why = why; m->why_line = line; longjmp(m->jb, 1); }
 static void *palloc(M *m, size_t n) { void *p = arena_alloc_raw(&m->perm, n); if (!p) FAIL(m); return p; }
 static void *talloc(M *m, size_t n) { void *p = arena_alloc_raw(&m->tmp, n); if (!p) FAIL(m); return p; }
 static void *tcalloc(M *m, size_t n) { void *p = talloc(m, n); memset(p, 0, n); return p; }
@@ -137,6 +144,27 @@ static void ins_insert_n(M *m, size_t k, Ins *const *xs, size_t n)
     if (!n) return;   /* memmove and memcpy want real pointers even for 0 bytes, and xs may be NULL then */
     memmove(m->ins + k + n, m->ins + k, (m->nins - k) * sizeof *m->ins);
     memcpy(m->ins + k, xs, n * sizeof *m->ins); m->nins += n;
+    if (m->bounds_valid) {
+        if (m->first_fn != SIZE_MAX && k <= m->first_fn) m->first_fn += n;
+        if (m->first_deco != SIZE_MAX && k <= m->first_deco) m->first_deco += n;
+        if (m->last_deco && k < m->last_deco) m->last_deco += n;
+        if (m->last_annot && k < m->last_annot) m->last_annot += n;
+        for (size_t i = 0; i < n; i++) {
+            uint32_t op = OPC(xs[i]);
+            if (op == 54) { if (m->first_fn == SIZE_MAX || k + i < m->first_fn) m->first_fn = k + i; }
+            else if (op == 71) {
+                if (m->first_deco == SIZE_MAX || k + i < m->first_deco) m->first_deco = k + i;
+                if (k + i + 1 > m->last_deco) m->last_deco = k + i + 1;
+                if (k + i + 1 > m->last_annot) m->last_annot = k + i + 1;
+            } else if (op == 5) {
+                if (k + i + 1 > m->last_annot) m->last_annot = k + i + 1;
+            }
+        }
+    }
+    if (m->last_cap_valid) {
+        if (m->last_cap != SIZE_MAX && k <= m->last_cap) m->last_cap += n;
+        for (size_t i = 0; i < n; i++) if (OPC(xs[i]) == 17) { if (m->last_cap == SIZE_MAX || k + i > m->last_cap) m->last_cap = k + i; }
+    }
 }
 static void ins_insert(M *m, size_t k, Ins *x) { ins_insert_n(m, k, &x, 1); }
 static void ins_replace(M *m, size_t a, size_t b, Ins *const *xs, size_t n)   /* m.ins[a:b] = xs */
@@ -149,6 +177,8 @@ static void ins_replace(M *m, size_t a, size_t b, Ins *const *xs, size_t n)   /*
     if (tail) memmove(m->ins + a + n, m->ins + b, tail * sizeof *m->ins);   /* (m->ins and xs may be NULL with nothing to move) */
     if (n) memcpy(m->ins + a, xs, n * sizeof *m->ins);
     m->nins = a + n + tail;
+    /* editing strictly inside/after functions preserves header bounds */
+    if (!m->bounds_valid || m->first_fn == SIZE_MAX || a < m->first_fn || m->last_annot > a) { m->bounds_valid = 0; m->last_cap_valid = 0; }
 }
 static void ins_set(M *m, Ins *const *xs, size_t n) { ins_replace(m, 0, m->nins, xs, n); }
 
@@ -210,16 +240,16 @@ enum {
     OP_TYPE_ARRAY = 28, OP_TYPE_RUNTIME_ARRAY = 29, OP_TYPE_STRUCT = 30, OP_TYPE_POINTER = 32, OP_TYPE_FUNCTION = 33,
     OP_CONSTANT_TRUE = 41, OP_CONSTANT_FALSE = 42, OP_CONSTANT = 43, OP_CONSTANT_COMPOSITE = 44, OP_CONSTANT_NULL = 46, OP_SPEC_CONSTANT_FALSE = 49, OP_SPEC_CONSTANT = 50,
     OP_FUNCTION = 54, OP_FUNCTION_PARAMETER = 55, OP_FUNCTION_END = 56, OP_FUNCTION_CALL = 57, OP_VARIABLE = 59, OP_IMAGE_TEXEL_POINTER = 60, OP_LOAD = 61, OP_STORE = 62,
-    OP_ACCESS_CHAIN = 65, OP_IN_BOUNDS_ACCESS_CHAIN = 66, OP_DECORATE = 71, OP_MEMBER_DECORATE = 72, OP_VECTOR_SHUFFLE = 79,
-    OP_COMPOSITE_EXTRACT = 81, OP_COMPOSITE_INSERT = 82, OP_COPY_OBJECT = 83, OP_SAMPLED_IMAGE = 86, OP_IMAGE_FETCH = 95, OP_IMAGE_READ = 98, OP_IMAGE_WRITE = 99,
+    OP_ACCESS_CHAIN = 65, OP_IN_BOUNDS_ACCESS_CHAIN = 66, OP_PTR_ACCESS_CHAIN = 67, OP_DECORATE = 71, OP_MEMBER_DECORATE = 72, OP_VECTOR_SHUFFLE = 79,
+    OP_COMPOSITE_CONSTRUCT = 80, OP_COMPOSITE_EXTRACT = 81, OP_COMPOSITE_INSERT = 82, OP_COPY_OBJECT = 83, OP_SAMPLED_IMAGE = 86, OP_IMAGE_FETCH = 95, OP_IMAGE_READ = 98, OP_IMAGE_WRITE = 99,
     OP_IMAGE = 100, OP_CONVERT_U_TO_PTR = 120, OP_BITCAST = 124, OP_IADD = 128, OP_FMUL = 133, OP_SELECT = 169, OP_IEQUAL = 170,
     OP_FORD_EQUAL = 180, OP_FUNORD_NOT_EQUAL = 183, OP_FORD_LESS = 184, OP_FORD_GREATER = 186, OP_FORD_LESS_EQUAL = 188, OP_FORD_GREATER_EQUAL = 190,
     OP_EMIT_VERTEX = 218, OP_EMIT_STREAM_VERTEX = 220, OP_CONTROL_BARRIER = 224, OP_MEMORY_BARRIER = 225, OP_ATOMIC_STORE = 228,
     OP_LOOP_MERGE = 246, OP_SELECTION_MERGE = 247, OP_LABEL = 248, OP_BRANCH = 249, OP_BRANCH_CONDITIONAL = 250, OP_SWITCH = 251, OP_KILL = 252,
     OP_RETURN = 253, OP_RETURN_VALUE = 254, OP_GROUP_NON_UNIFORM_SHUFFLE = 345,
 };
-enum { DEC_SPEC_ID = 1, DEC_BUFFER_BLOCK = 3, DEC_ARRAY_STRIDE = 6, DEC_BUILTIN = 11, DEC_LOCATION = 30, DEC_BINDING = 33, DEC_SET = 34, DEC_NON_UNIFORM = 5300 };
-enum { SC_UNIFORM_CONSTANT = 0, SC_INPUT = 1, SC_UNIFORM = 2, SC_OUTPUT = 3, SC_WORKGROUP = 4, SC_FUNCTION = 7, SC_STORAGE_BUFFER = 12 };
+enum { DEC_SPEC_ID = 1, DEC_BLOCK = 2, DEC_BUFFER_BLOCK = 3, DEC_ARRAY_STRIDE = 6, DEC_BUILTIN = 11, DEC_LOCATION = 30, DEC_INDEX = 32, DEC_BINDING = 33, DEC_SET = 34, DEC_PER_PRIMITIVE = 5271, DEC_NON_UNIFORM = 5300 };
+enum { SC_UNIFORM_CONSTANT = 0, SC_INPUT = 1, SC_UNIFORM = 2, SC_OUTPUT = 3, SC_WORKGROUP = 4, SC_PRIVATE = 6, SC_FUNCTION = 7, SC_STORAGE_BUFFER = 12 };
 enum { VK_SAMPLER = 0, VK_COMBINED = 1, VK_SAMPLED_IMAGE = 2, VK_STORAGE_IMAGE = 3, VK_UNIFORM_TEXEL = 4, VK_STORAGE_TEXEL = 5, VK_UNIFORM_BUFFER = 6, VK_STORAGE_BUFFER = 7 };
 #define NONE UINT32_MAX   /* Python's None where a value is an id (ids are below the bound) */
 #define NO_RESULT(op) ((op) == OP_STORE || (op) == OP_CONTROL_BARRIER || (op) == OP_MEMORY_BARRIER || (op) == OP_RETURN || (op) == OP_RETURN_VALUE || \
@@ -325,12 +355,18 @@ static void index_(M *m)
     memset(m->names, 0, m->isz * sizeof *m->names); memset(m->types, 0, m->isz * sizeof *m->types); memset(m->consts, 0, m->isz * sizeof *m->consts);
     memset(m->var_has, 0, m->isz); memset(m->deco_has, 0, m->isz);
     m->n_types = m->n_consts = m->n_vars = m->n_decos = 0; m->ndent = 1; m->ndw = 0; m->ncaps = 0; m->nexts = 0; m->entry = NULL; m->nmodes = 0;
+    m->first_fn = SIZE_MAX; m->first_deco = SIZE_MAX; m->last_deco = 0; m->last_annot = 0; m->last_cap = SIZE_MAX;
     if (!m->dent) { m->capdent = 1024; m->dent = xrealloc(m, NULL, m->capdent * sizeof *m->dent); }
     for (size_t k = 0; k < m->nins; k++) {
         Ins *x = m->ins[k]; uint32_t op = OPC(x);
-        if (op == OP_NAME) { uint32_t id = AT(m, x, 1); if (id >= bound) FAIL(m); m->names[id] = x; }
-        else if (op == OP_DECORATE) { uint32_t id = AT(m, x, 1), d = AT(m, x, 2); if (id >= bound) FAIL(m); deco_set(m, id, d, x->w + 3, x->n - 3); }
-        else if (op == OP_CAPABILITY) add_cap_list(m, AT(m, x, 1));
+        if (op == OP_NAME) { uint32_t id = AT(m, x, 1); if (id >= bound) FAIL(m); m->names[id] = x; m->last_annot = k + 1; }
+        else if (op == OP_DECORATE) {
+            uint32_t id = AT(m, x, 1), d = AT(m, x, 2); if (id >= bound) FAIL(m);
+            deco_set(m, id, d, x->w + 3, x->n - 3);
+            if (m->first_deco == SIZE_MAX) m->first_deco = k;
+            m->last_deco = k + 1; m->last_annot = k + 1;
+        }
+        else if (op == OP_CAPABILITY) { add_cap_list(m, AT(m, x, 1)); m->last_cap = k; }
         else if (op == OP_EXTENSION) { if (m->nexts == m->capexts) { m->capexts = m->capexts * 2 + 8; m->exts = xrealloc(m, m->exts, m->capexts * sizeof *m->exts); } m->exts[m->nexts++] = x; }
         else if (op == OP_ENTRY_POINT) m->entry = x;
         else if (op == OP_EXECUTION_MODE) {
@@ -340,7 +376,9 @@ static void index_(M *m)
         else if (op >= 19 && op <= 39) { uint32_t id = AT(m, x, 1); if (id >= bound) FAIL(m); set_type(m, id, x); }
         else if (op == OP_CONSTANT) { uint32_t id = AT(m, x, 2); AT(m, x, 1); if (id >= bound) FAIL(m); set_const(m, id, x); }
         else if (op == OP_VARIABLE && x->n >= 4) { uint32_t id = x->w[2]; if (id >= bound) FAIL(m); set_var(m, id, x->w[1], x->w[3]); }
+        else if (op == OP_FUNCTION && m->first_fn == SIZE_MAX) m->first_fn = k;
     }
+    m->bounds_valid = 1; m->last_cap_valid = 1;
 }
 
 /* ---- Module's methods */
@@ -382,8 +420,12 @@ static uint32_t find_type_v(M *m, uint32_t op, int n, ...)
     uint32_t ops[8]; va_list ap; va_start(ap, n); for (int i = 0; i < n; i++) ops[i] = va_arg(ap, uint32_t); va_end(ap);
     return find_type(m, op, ops, (size_t)n);
 }
-static size_t first_op(M *m, uint32_t op)   /* next(k for k, y in enumerate(m.ins) if op): StopIteration → fallback */
+static size_t first_op(M *m, uint32_t op)   /* next(k for k, y in enumerate(m.ins) if op): StopIteration -> fallback */
 {
+    if (m->bounds_valid) {
+        if (op == OP_FUNCTION) { if (m->first_fn == SIZE_MAX) FAIL(m); return m->first_fn; }
+        if (op == OP_DECORATE) { if (m->first_deco == SIZE_MAX) FAIL(m); return m->first_deco; }
+    }
     for (size_t k = 0; k < m->nins; k++) if (OPC(m->ins[k]) == op) return k;
     FAIL(m);
 }
@@ -423,7 +465,7 @@ static size_t interface(M *m, uint32_t **out)   /* entry[k:] after its name */
 static uint32_t entry_function(M *m) { if (!m->entry) FAIL(m); return AT(m, m->entry, 2); }
 static void function_range(M *m, uint32_t fid, size_t *a, size_t *e)
 {
-    size_t k = 0;
+    size_t k = (m->bounds_valid && m->first_fn != SIZE_MAX) ? m->first_fn : 0;
     for (; k < m->nins; k++) { Ins *x = m->ins[k]; if (OPC(x) == OP_FUNCTION && AT(m, x, 2) == fid) break; }
     if (k == m->nins) FAIL(m);
     *a = k;
@@ -534,14 +576,20 @@ static int subgroup_used(M *m)
 static int64_t strip_unused_caps(M *m)   /* res: the capabilities dropped */
 {
     int f64 = 0, ilk = 0;
-    for (size_t k = 0; k < m->nins; k++) { Ins *x = m->ins[k]; if (OPC(x) == OP_TYPE_FLOAT && AT(m, x, 2) == 64) { f64 = 1; break; } }
-    for (size_t k = 0; k < m->nins; k++) { uint32_t op = OPC(m->ins[k]); if (op == 5364 || op == 5365) { ilk = 1; break; } }
+    size_t fn_start = (m->bounds_valid && m->first_fn != SIZE_MAX) ? m->first_fn : m->nins;
+    for (size_t i = 0; i < m->n_types; i++) { Ins *x = m->types[m->ord_types[i]]; if (OPC(x) == OP_TYPE_FLOAT && AT(m, x, 2) == 64) { f64 = 1; break; } }
+    for (size_t k = fn_start; k < m->nins; k++) { uint32_t op = OPC(m->ins[k]); if (op == 5364 || op == 5365) { ilk = 1; break; } }
+    if (!ilk && fn_start == m->nins) {
+        for (size_t k = 0; k < m->nins; k++) { uint32_t op = OPC(m->ins[k]); if (op == 5364 || op == 5365) { ilk = 1; break; } }
+    }
     uint32_t drop[16]; size_t nd = 0;
     if (!f64) drop[nd++] = 10;
     if (!ilk) for (int i = 0; i < 3; i++) drop[nd++] = CAP_INTERLOCK[i];
     if (!subgroup_used(m)) for (int i = 0; i < 10; i++) drop[nd++] = CAP_SUBGROUP[i];
     uint32_t keep[16]; size_t nk = 0;
     for (size_t i = 0; i < nd; i++) if (has_cap(m, drop[i])) keep[nk++] = drop[i];
+    res_clear(m);
+    if (!nk) return 0;   /* nothing to drop: avoid full scan and re-index */
     int ilk_drop = 0; for (size_t i = 0; i < nk; i++) if (in_set(keep[i], CAP_INTERLOCK, 3)) ilk_drop = 1;
     size_t o = 0;
     for (size_t k = 0; k < m->nins; k++) {
@@ -552,7 +600,7 @@ static int64_t strip_unused_caps(M *m)   /* res: the capabilities dropped */
         m->ins[o++] = x;
     }
     m->nins = o; index_(m);
-    res_clear(m); for (size_t i = 0; i < nk; i++) res_push(m, keep[i]);
+    for (size_t i = 0; i < nk; i++) res_push(m, keep[i]);
     return (int64_t)nk;
 }
 
@@ -572,8 +620,9 @@ static int64_t precise_minmax(M *m)
     return n;
 }
 
-static size_t last_op(M *m, uint32_t op)   /* max(k for k, y in enumerate(m.ins) if op): ValueError → fallback */
+static size_t last_op(M *m, uint32_t op)   /* max(k for k, y in enumerate(m.ins) if op): ValueError -> fallback */
 {
+    if (op == OP_CAPABILITY && m->last_cap_valid) { if (m->last_cap == SIZE_MAX) FAIL(m); return m->last_cap; }
     for (size_t k = m->nins; k-- > 0;) if (OPC(m->ins[k]) == op) return k;
     FAIL(m);
 }
@@ -1194,7 +1243,8 @@ static void remap_operands(Ins *x, HM *remap)
 static int has_raw_helper(M *m)   /* a function but the entry with an OpConvertUToPtr: the GlobalToStorage raw helpers' rewrites, which stay in Python */
 {
     uint32_t ent = entry_function(m); int in = 0;
-    for (size_t k = 0; k < m->nins; k++) {
+    size_t k = (m->bounds_valid && m->first_fn != SIZE_MAX) ? m->first_fn : 0;
+    for (; k < m->nins; k++) {
         Ins *x = m->ins[k]; uint32_t op = OPC(x);
         if (op == OP_FUNCTION) in = AT(m, x, 2) != ent;
         else if (op == OP_CONVERT_U_TO_PTR && in) return 1;
@@ -1245,13 +1295,15 @@ static int64_t lower_image_offsets(M *m)
     return changed;
 }
 
-static void simplify_helpers(M *m)
+static int simplify_helpers(M *m)
 {
     if (has_raw_helper(m)) FAIL(m);
     uint32_t ent = entry_function(m);
     UV fns = {0};
-    for (size_t k = 0; k < m->nins; k++) { Ins *x = m->ins[k]; if (OPC(x) == OP_FUNCTION && AT(m, x, 2) != ent) uv_push(m, &fns, x->w[2]); }
-    /* ro_fns: function → [(param index, value type)] */
+    size_t fk = (m->bounds_valid && m->first_fn != SIZE_MAX) ? m->first_fn : 0;
+    for (size_t k = fk; k < m->nins; k++) { Ins *x = m->ins[k]; if (OPC(x) == OP_FUNCTION && AT(m, x, 2) != ent) uv_push(m, &fns, x->w[2]); }
+    if (!fns.n) return 0;   /* single-function shader: nothing to simplify, skip re-index */
+    /* ro_fns: function -> [(param index, value type)] */
     HM ro_fns = {0}; hm_init(m, &ro_fns, 64); UV ro_idx = {0}, ro_vty = {0}; UV ro_start = {0}, ro_cnt = {0};
     for (size_t fi = 0; fi < fns.n; fi++) {
         uint32_t f = fns.v[fi]; size_t a, e; function_range(m, f, &a, &e);
@@ -1290,23 +1342,23 @@ static void simplify_helpers(M *m)
         ins_replace(m, a, e + 1, out.v, out.n);
         hm_put(m, &ro_fns, f, (uint32_t)ro_start.n); uv_push(m, &ro_start, (uint32_t)start); uv_push(m, &ro_cnt, (uint32_t)nro);
     }
-    if (ro_fns.n) {
-        IV out = {0};
-        for (size_t k = 0; k < m->nins; k++) {
-            Ins *x = m->ins[k]; uint32_t r;
-            if (OPC(x) == OP_FUNCTION_CALL && hm_get(&ro_fns, AT(m, x, 3), &r)) {
-                x = ins_copy(m, x);
-                for (uint32_t i = 0; i < ro_cnt.v[r]; i++) {
-                    uint32_t idx = ro_idx.v[ro_start.v[r] + i], vty = ro_vty.v[ro_start.v[r] + i], nr = new_id(m);
-                    iv_push(m, &out, mk(m, 4, 4u << 16 | OP_LOAD, vty, nr, AT(m, x, 4 + idx)));
-                    x->w[4 + idx] = nr;
-                }
+    if (!ro_fns.n) return 0;   /* no read-only pointer parameters rewritten: skip re-index */
+    IV out = {0};
+    for (size_t k = 0; k < m->nins; k++) {
+        Ins *x = m->ins[k]; uint32_t r;
+        if (OPC(x) == OP_FUNCTION_CALL && hm_get(&ro_fns, AT(m, x, 3), &r)) {
+            x = ins_copy(m, x);
+            for (uint32_t i = 0; i < ro_cnt.v[r]; i++) {
+                uint32_t idx = ro_idx.v[ro_start.v[r] + i], vty = ro_vty.v[ro_start.v[r] + i], nr = new_id(m);
+                iv_push(m, &out, mk(m, 4, 4u << 16 | OP_LOAD, vty, nr, AT(m, x, 4 + idx)));
+                x->w[4 + idx] = nr;
             }
-            iv_push(m, &out, x);
         }
-        ins_set(m, out.v, out.n);
+        iv_push(m, &out, x);
     }
+    ins_set(m, out.v, out.n);
     index_(m);
+    return 1;
 }
 
 /* _dominance on block indices 0..nb-1 (0 the entry); preds as lists. → a test dominates(a, b) through pre / out times */
@@ -1384,16 +1436,17 @@ static int dominates(const Dom *D, uint32_t a, uint32_t b)
     return D->pre[na] <= D->pre[nb] && D->out_[nb] <= D->out_[na];
 }
 
-static void promote(M *m)   /* promote_locals' _promote */
+static int promote(M *m)   /* promote_locals' _promote; returns whether any function was modified */
 {
-    UV fns = {0};
-    for (size_t k = 0; k < m->nins; k++) { Ins *x = m->ins[k]; if (OPC(x) == OP_FUNCTION) uv_push(m, &fns, AT(m, x, 2)); }
+    UV fns = {0}; int any = 0;
+    size_t fk = (m->bounds_valid && m->first_fn != SIZE_MAX) ? m->first_fn : 0;
+    for (size_t k = fk; k < m->nins; k++) { Ins *x = m->ins[k]; if (OPC(x) == OP_FUNCTION) uv_push(m, &fns, AT(m, x, 2)); }
     for (size_t fi = 0; fi < fns.n; fi++) {
         for (;;) {
             Mark mark = amark(&m->tmp);
             size_t a, e; function_range(m, fns.v[fi], &a, &e);
             size_t bn = e + 1 - a; Ins **body = m->ins + a;
-            HM blk_of = {0}; hm_init(m, &blk_of, 64); size_t nb = 0;   /* label → block index */
+            HM blk_of = {0}; hm_init(m, &blk_of, 64); size_t nb = 0;   /* label -> block index */
             for (size_t j = 0; j < bn; j++) if (OPC(body[j]) == OP_LABEL) { uint32_t l = AT(m, body[j], 1); if (hm_has(&blk_of, l)) FAIL(m); hm_put(m, &blk_of, l, (uint32_t)nb++); }
             HM fvars = {0}; hm_init(m, &fvars, 256);
             for (size_t j = 0; j < bn; j++) { Ins *x = body[j]; if (OPC(x) == OP_VARIABLE && x->n == 4 && x->w[3] == SC_FUNCTION && !deco_present(m, x->w[2])) hm_put(m, &fvars, x->w[2], 1); }
@@ -1446,6 +1499,7 @@ static void promote(M *m)   /* promote_locals' _promote */
                 if (sb) { hm_put(m, &good, v, 1); USES_FOR(&L, v, it) hm_put(m, &remap, lres.v[L.u[it].p], val); }
             }
             if (!good.n) { arelease(&m->tmp, mark); break; }
+            any = 1;
             for (size_t i = 0; i < remap.cap; i++) {   /* path compression (order-free: the result is the closure) */
                 if (!remap.used[i]) continue;
                 uint32_t v = remap.v[i], w, guard = 0;
@@ -1462,26 +1516,41 @@ static void promote(M *m)   /* promote_locals' _promote */
                 iv_push(m, &out, x);
             }
             ins_replace(m, a, e + 1, out.v, out.n);
+            /* Prune OP_NAME / OP_DECORATE for promoted variables; restrict scan to the annotation prefix when bounds are valid */
+            size_t lim = (m->bounds_valid && m->last_annot <= m->nins) ? m->last_annot : m->nins;
             size_t o = 0;
-            for (size_t k = 0; k < m->nins; k++) {
+            for (size_t k = 0; k < lim; k++) {
                 Ins *y = m->ins[k]; uint32_t op = OPC(y);
                 if ((op == OP_NAME || op == OP_DECORATE) && hm_has(&good, AT(m, y, 1))) continue;
                 m->ins[o++] = y;
             }
-            m->nins = o;
+            if (o != lim) {
+                size_t removed = lim - o;
+                if (lim < m->nins) memmove(m->ins + o, m->ins + lim, (m->nins - lim) * sizeof *m->ins);
+                m->nins -= removed;
+                if (m->bounds_valid) {
+                    if (m->first_fn != SIZE_MAX && m->first_fn >= lim) m->first_fn -= removed; else m->bounds_valid = 0;
+                    m->last_annot = o;
+                    if (m->last_deco > o) m->last_deco = o;
+                    if (m->first_deco != SIZE_MAX && m->first_deco >= o) m->bounds_valid = 0;
+                    m->last_cap_valid = 0;
+                }
+            }
             arelease(&m->tmp, mark);   /* nothing of this round is kept */
         }
     }
-    index_(m);
+    if (any) index_(m);
+    return any;
 }
 
 static int64_t promote_locals(M *m)
 {
     lower_image_offsets(m);
-    simplify_helpers(m);
-    promote(m);
-    simplify_helpers(m);
-    promote(m);
+    int c1 = simplify_helpers(m);
+    int p1 = promote(m);
+    if (c1 || p1) {
+        if (simplify_helpers(m)) promote(m);
+    }
     return 0;
 }
 
@@ -1524,16 +1593,22 @@ static int64_t resources(M *m)   /* res per resource: id, set, binding, count, d
 
 static int64_t set_binding(M *m, uint32_t vid, uint32_t s, uint32_t b)
 {
-    for (size_t k = 0; k < m->nins; k++) {
+    size_t lo = (m->bounds_valid && m->first_deco != SIZE_MAX) ? m->first_deco : 0;
+    size_t hi = (m->bounds_valid && m->last_deco <= m->nins) ? m->last_deco : m->nins;
+    size_t first_for_vid = SIZE_MAX;
+    for (size_t k = lo; k < hi; k++) {
         Ins *x = m->ins[k];
-        if (OPC(x) == OP_DECORATE && AT(m, x, 1) == vid) { uint32_t d = AT(m, x, 2); if (d == DEC_SET) SET(m, x, 3, s); else if (d == DEC_BINDING) SET(m, x, 3, b); }
+        if (OPC(x) == OP_DECORATE && AT(m, x, 1) == vid) {
+            if (first_for_vid == SIZE_MAX) first_for_vid = k;
+            uint32_t d = AT(m, x, 2);
+            if (d == DEC_SET) SET(m, x, 3, s);
+            else if (d == DEC_BINDING) SET(m, x, 3, b);
+        }
     }
     deco_touch(m, vid);
     if (!deco_find(m, vid, DEC_SET)) {
-        size_t at = 0;
-        for (; at < m->nins; at++) { Ins *y = m->ins[at]; if (OPC(y) == OP_DECORATE && AT(m, y, 1) == vid) break; }
-        if (at == m->nins) FAIL(m);
-        ins_insert(m, at, mk(m, 4, 4u << 16 | OP_DECORATE, vid, (uint32_t)DEC_SET, s));
+        if (first_for_vid == SIZE_MAX) FAIL(m);
+        ins_insert(m, first_for_vid, mk(m, 4, 4u << 16 | OP_DECORATE, vid, (uint32_t)DEC_SET, s));
     }
     deco_set(m, vid, DEC_SET, &s, 1); deco_set(m, vid, DEC_BINDING, &b, 1);
     return 0;
@@ -1541,39 +1616,71 @@ static int64_t set_binding(M *m, uint32_t vid, uint32_t s, uint32_t b)
 
 static int image_atomic(M *m, uint32_t vid)   /* vk_android_build.py m_atomic */
 {
-    for (size_t k = 0; k < m->nins; k++) { Ins *x = m->ins[k]; if (OPC(x) == OP_IMAGE_TEXEL_POINTER && AT(m, x, 3) == vid) return 1; }
-    HM ch = {0}; hm_init(m, &ch, 64);
-    for (size_t k = 0; k < m->nins; k++) { Ins *y = m->ins[k]; uint32_t op = OPC(y); if ((op == OP_ACCESS_CHAIN || op == OP_IN_BOUNDS_ACCESS_CHAIN) && AT(m, y, 3) == vid) hm_put(m, &ch, AT(m, y, 2), 1); }
-    for (size_t k = 0; k < m->nins; k++) { Ins *x = m->ins[k]; if (OPC(x) == OP_IMAGE_TEXEL_POINTER && hm_has(&ch, AT(m, x, 3))) return 1; }
+    size_t fk = (m->bounds_valid && m->first_fn != SIZE_MAX) ? m->first_fn : 0;
+    HM ch = {0}; int have_ch = 0;
+    for (size_t k = fk; k < m->nins; k++) {
+        Ins *x = m->ins[k]; uint32_t op = OPC(x);
+        if (op == OP_IMAGE_TEXEL_POINTER && AT(m, x, 3) == vid) return 1;
+        if ((op == OP_ACCESS_CHAIN || op == OP_IN_BOUNDS_ACCESS_CHAIN) && AT(m, x, 3) == vid) {
+            if (!have_ch) { hm_init(m, &ch, 32); have_ch = 1; }
+            hm_put(m, &ch, AT(m, x, 2), 1);
+        }
+    }
+    if (have_ch) {
+        for (size_t k = fk; k < m->nins; k++) { Ins *x = m->ins[k]; if (OPC(x) == OP_IMAGE_TEXEL_POINTER && hm_has(&ch, AT(m, x, 3))) return 1; }
+    }
     return 0;
 }
 static int image_writes(M *m, uint32_t vid)   /* m_writes */
 {
-    HM loads = {0}; hm_init(m, &loads, 64);
-    for (size_t k = 0; k < m->nins; k++) { Ins *x = m->ins[k]; if (OPC(x) == OP_LOAD && AT(m, x, 3) == vid) hm_put(m, &loads, AT(m, x, 2), 1); }
-    for (size_t k = 0; k < m->nins; k++) { Ins *x = m->ins[k]; if (OPC(x) == OP_IMAGE_WRITE && hm_has(&loads, AT(m, x, 1))) return 1; }
+    size_t fk = (m->bounds_valid && m->first_fn != SIZE_MAX) ? m->first_fn : 0;
+    HM loads = {0}; int have_loads = 0;
+    for (size_t k = fk; k < m->nins; k++) {
+        Ins *x = m->ins[k]; uint32_t op = OPC(x);
+        if (op == OP_LOAD && AT(m, x, 3) == vid) { if (!have_loads) { hm_init(m, &loads, 32); have_loads = 1; } hm_put(m, &loads, AT(m, x, 2), 1); }
+        else if (op == OP_IMAGE_WRITE && have_loads && hm_has(&loads, AT(m, x, 1))) return 1;
+    }
+    if (have_loads) {
+        for (size_t k = fk; k < m->nins; k++) { Ins *x = m->ins[k]; if (OPC(x) == OP_IMAGE_WRITE && hm_has(&loads, AT(m, x, 1))) return 1; }
+    }
     return image_atomic(m, vid);
 }
 
-static int64_t block_rows(M *m, uint32_t vid)   /* res: the sorted rows; → whether any index is computed */
+static inline int const_int(M *m, uint32_t id, uint32_t *out)
 {
-    int dyn = 0; res_clear(m); HM rows = {0}; hm_init(m, &rows, 64); UV r64 = {0};
-#define CONST_INT(id, out) ({ Ins *_c = CO(m, (id)); int _ok = _c && int_type(m, _c->w[1], NULL, NULL); if (_ok) (out) = AT(m, _c, 3); _ok; })
+    Ins *c = CO(m, id);
+    if (!c || !int_type(m, c->w[1], NULL, NULL)) return 0;
+    *out = AT(m, c, 3);
+    return 1;
+}
+
+static int cmp_i64(const void *a, const void *b)
+{
+    int64_t x = *(const int64_t *)a, y = *(const int64_t *)b;
+    return (x > y) - (x < y);
+}
+
+static int64_t block_rows(M *m, uint32_t vid)   /* res: the sorted rows; -> whether any index is computed */
+{
+    int dyn = 0; res_clear(m);
+    size_t fk = (m->bounds_valid && m->first_fn != SIZE_MAX) ? m->first_fn : 0;
+    HM seen = {0}; hm_init(m, &seen, 64);
     int64_t *vals = NULL; size_t nv = 0, cv = 0;
-    for (size_t k = 0; k < m->nins; k++) {
+    for (size_t k = fk; k < m->nins; k++) {
         Ins *x = m->ins[k]; uint32_t op = OPC(x);
         if ((op == OP_ACCESS_CHAIN || op == OP_IN_BOUNDS_ACCESS_CHAIN) && AT(m, x, 3) == vid) {
             if (x->n < 6) { dyn = 1; continue; }
-            uint32_t r, c; int64_t v;
-            if (!CONST_INT(x->w[5], r)) { dyn = 1; continue; }
-            v = (int64_t)r * 16 + (x->n > 6 && CONST_INT(x->w[6], c) ? 4 * (int64_t)c : 0);
-            int dup = 0; for (size_t i = 0; i < nv; i++) if (vals[i] == v) { dup = 1; break; }
+            uint32_t r = 0, c = 0;
+            if (!const_int(m, x->w[5], &r)) { dyn = 1; continue; }
+            int64_t v = (int64_t)r * 16 + (x->n > 6 && const_int(m, x->w[6], &c) ? 4 * (int64_t)c : 0);
+            uint32_t key = (uint32_t)v;
+            int dup = 0;
+            if ((int64_t)key == v) { dup = hm_has(&seen, key); if (!dup) hm_put(m, &seen, key, 1); }
+            else { for (size_t i = 0; i < nv; i++) if (vals[i] == v) { dup = 1; break; } }
             if (!dup) { if (nv == cv) { cv = cv * 2 + 64; int64_t *nvp = talloc(m, cv * 8); if (nv) memcpy(nvp, vals, nv * 8); vals = nvp; } vals[nv++] = v; }
         } else if (op == OP_LOAD && AT(m, x, 3) == vid) dyn = 1;
     }
-#undef CONST_INT
-    (void)rows; (void)r64;
-    for (size_t a = 1; a < nv; a++) for (size_t b = a; b > 0 && vals[b - 1] > vals[b]; b--) { int64_t t = vals[b]; vals[b] = vals[b - 1]; vals[b - 1] = t; }
+    if (nv > 1) qsort(vals, nv, sizeof *vals, cmp_i64);
     for (size_t i = 0; i < nv; i++) res_push(m, vals[i]);
     return dyn;
 }
@@ -1604,19 +1711,349 @@ static int64_t hmma_used(M *m)   /* hmma_lds when the module has the helper (Pyt
 
 static int64_t private_viewport_mask(M *m)
 {
+    uint32_t var = NONE;
     for (size_t i = 0; i < m->n_decos; i++) {
         uint32_t v = m->ord_decos[i];
-        if (deco_is1(m, deco_find(m, v, DEC_BUILTIN), 5253) && HAS_VAR(m, v) && m->var_sc[v] == SC_OUTPUT) FAIL(m);
+        if (deco_is1(m, deco_find(m, v, DEC_BUILTIN), 5253) && HAS_VAR(m, v) && m->var_sc[v] == SC_OUTPUT) { var = v; break; }
     }
-    return 0;
+    if (var == NONE) return 0;
+    uint32_t t; pointee(m, m->var_ptr[var], NULL, &t);
+    uint32_t pptr = add_type_v(m, OP_TYPE_POINTER, 2, (uint32_t)SC_PRIVATE, t);
+    IV chains = {0}; int in_fn = 0;
+    for (size_t k = 0; k < m->nins; k++) {
+        Ins *x = m->ins[k]; uint32_t op = OPC(x);
+        in_fn = (in_fn || op == OP_FUNCTION) && op != OP_FUNCTION_END;
+        if ((op == OP_ACCESS_CHAIN || op == OP_IN_BOUNDS_ACCESS_CHAIN) && AT(m, x, 3) == var) {
+            uint32_t sc; pointee(m, AT(m, x, 1), &sc, NULL);
+            if (sc != SC_OUTPUT) FAIL(m);
+            iv_push(m, &chains, x);
+        } else if (in_fn && op != OP_LOAD && op != OP_STORE) {
+            uint32_t *ids; size_t nid = maybe_ids(m, x, &ids);
+            for (size_t i = 0; i < nid; i++) if (ids[i] == var) FAIL(m);
+        }
+    }
+    HM twins = {0}; hm_init(m, &twins, chains.n * 2 + 16);
+    for (size_t i = 0; i < chains.n; i++) {
+        Ins *x = chains.v[i]; uint32_t pt = AT(m, x, 1), tw;
+        if (!hm_get(&twins, pt, &tw)) {
+            uint32_t et; pointee(m, pt, NULL, &et);
+            tw = add_type_v(m, OP_TYPE_POINTER, 2, (uint32_t)SC_PRIVATE, et);
+            hm_put(m, &twins, pt, tw);
+        }
+        x->w[1] = tw;
+    }
+    IV keep = {0};
+    for (size_t k = 0; k < m->nins; k++) {
+        Ins *x = m->ins[k]; uint32_t op = OPC(x);
+        if (op == OP_DECORATE && AT(m, x, 1) == var) continue;
+        if (op == OP_VARIABLE && AT(m, x, 2) == var) continue;
+        if (op == OP_ENTRY_POINT && m->header[1] < 0x10400) {
+            size_t j = str_end(x, 3);
+            Ins *nx = ins_new(m, x->n); nx->n = 0;
+            for (size_t i = 0; i < j && i < x->n; i++) nx->w[nx->n++] = x->w[i];
+            for (size_t i = j; i < x->n; i++) if (x->w[i] != var) nx->w[nx->n++] = x->w[i];
+            nx->w[0] = nx->n << 16 | OP_ENTRY_POINT;
+            x = nx;
+        }
+        iv_push(m, &keep, x);
+    }
+    ins_set(m, keep.v, keep.n);
+    insert_decl(m, mk(m, 4, 4u << 16 | OP_VARIABLE, pptr, var, (uint32_t)SC_PRIVATE));
+    index_(m);
+    int still = 0;
+    for (size_t i = 0; i < m->n_decos && !still; i++) if (deco_is1(m, deco_find(m, m->ord_decos[i], DEC_BUILTIN), 5253)) still = 1;
+    for (size_t k = 0; k < m->nins && !still; k++) {
+        Ins *x = m->ins[k];
+        if (OPC(x) == OP_MEMBER_DECORATE && AT(m, x, 3) == DEC_BUILTIN && AT(m, x, 4) == 5253) still = 1;
+    }
+    if (!still) {
+        int layer = has_cap(m, 5254);
+        size_t o = 0;
+        for (size_t k = 0; k < m->nins; k++) {
+            Ins *x = m->ins[k]; uint32_t op = OPC(x);
+            if (op == OP_CAPABILITY && AT(m, x, 1) == 5255) continue;
+            if (op == OP_EXTENSION && !layer && str_is(x, 1, "SPV_NV_viewport_array2")) continue;
+            m->ins[o++] = x;
+        }
+        m->nins = o; index_(m);
+    }
+    return 1;
+}
+
+static uint32_t sb_ptr_for(M *m, uint32_t uptr)
+{
+    Ins *ux = TY(m, uptr); if (!ux) FAIL(m);
+    uint32_t t = AT(m, ux, 3);
+    uint32_t i = find_type_v(m, OP_TYPE_POINTER, 2, (uint32_t)SC_STORAGE_BUFFER, t);
+    if (i != NONE) return i;
+    i = new_id(m);
+    Ins *x = mk(m, 4, 4u << 16 | OP_TYPE_POINTER, i, (uint32_t)SC_STORAGE_BUFFER, t);
+    size_t pos = 0;
+    while (pos < m->nins && m->ins[pos] != ux) pos++;
+    if (pos == m->nins) FAIL(m);
+    ins_insert(m, pos + 1, x);
+    set_type(m, i, x);
+    return i;
+}
+
+static uint32_t strip_elem(M *m, uint32_t t)
+{
+    while (op_of(m, t) == OP_TYPE_ARRAY || op_of(m, t) == OP_TYPE_RUNTIME_ARRAY) t = AT(m, m->types[t], 2);
+    return t;
+}
+
+static int64_t buffer_block_to_storage(M *m)
+{
+    HM blocks = {0}; hm_init(m, &blocks, 32);
+    for (size_t k = 0; k < m->nins; k++) {
+        Ins *x = m->ins[k];
+        if (OPC(x) == OP_DECORATE && AT(m, x, 2) == DEC_BUFFER_BLOCK) hm_put(m, &blocks, AT(m, x, 1), 1);
+    }
+    if (!blocks.n) return 0;
+    size_t nt = m->n_types;
+    uint32_t *tids = talloc(m, (nt + 1) * 4);
+    if (nt) memcpy(tids, m->ord_types, nt * 4);
+    HM ptrs = {0}; hm_init(m, &ptrs, 64);
+    for (size_t i = 0; i < nt; i++) {
+        uint32_t id = tids[i]; Ins *x = TY(m, id);
+        if (x && OPC(x) == OP_TYPE_POINTER && AT(m, x, 2) == SC_UNIFORM && hm_has(&blocks, strip_elem(m, AT(m, x, 3))))
+            hm_put(m, &ptrs, id, sb_ptr_for(m, id));
+    }
+    size_t norig = m->nins;
+    Ins **orig = talloc(m, (norig + 1) * sizeof *orig);
+    if (norig) memcpy(orig, m->ins, norig * sizeof *orig);
+    HM sb = {0}; hm_init(m, &sb, 256);
+    for (size_t k = 0; k < norig; k++) {
+        Ins *x = orig[k]; uint32_t op = OPC(x), np;
+        if (op == OP_DECORATE && hm_has(&blocks, AT(m, x, 1)) && AT(m, x, 2) == DEC_BUFFER_BLOCK) x->w[2] = DEC_BLOCK;
+        else if (op == OP_VARIABLE && hm_get(&ptrs, AT(m, x, 1), &np) && AT(m, x, 3) == SC_UNIFORM) { x->w[1] = np; x->w[3] = SC_STORAGE_BUFFER; hm_put(m, &sb, AT(m, x, 2), 1); }
+        else if ((op == OP_ACCESS_CHAIN || op == OP_IN_BOUNDS_ACCESS_CHAIN || op == OP_PTR_ACCESS_CHAIN || op == OP_COPY_OBJECT) && hm_has(&sb, AT(m, x, 3))) {
+            x->w[1] = sb_ptr_for(m, AT(m, x, 1)); hm_put(m, &sb, AT(m, x, 2), 1);
+        }
+    }
+    index_(m);
+    return (int64_t)blocks.n;
 }
 
 static int64_t per_primitive_inputs(M *m, const int64_t *locs, size_t n)
 {
     IO *in; size_t ni = io(m, SC_INPUT, &in);
-    for (size_t i = 0; i < n; i++) if (locs[i] >= 0 && locs[i] <= UINT32_MAX && io_find(in, ni, (uint32_t)locs[i]) >= 0) FAIL(m);
+    uint32_t done_v[64], done_l[64]; size_t nd = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (locs[i] < 0 || locs[i] > UINT32_MAX) FAIL(m);
+        uint32_t l = (uint32_t)locs[i];
+        int j = io_find(in, ni, l);
+        if (j < 0) continue;
+        int dup = 0; for (size_t q = 0; q < nd; q++) if (done_l[q] == l) { dup = 1; break; }
+        if (!dup) { if (nd == 64) FAIL(m); done_l[nd] = l; done_v[nd] = in[j].var; nd++; }
+    }
     res_clear(m);
-    return 0;
+    if (!nd) return 0;
+    /* sort done by location ascending */
+    for (size_t a = 1; a < nd; a++) for (size_t b = a; b > 0 && done_l[b - 1] > done_l[b]; b--) {
+        uint32_t tl = done_l[b], tv = done_v[b]; done_l[b] = done_l[b - 1]; done_v[b] = done_v[b - 1]; done_l[b - 1] = tl; done_v[b - 1] = tv;
+    }
+    size_t at = first_op(m, OP_DECORATE);
+    for (size_t i = 0; i < nd; i++) ins_insert(m, at, mk(m, 3, 3u << 16 | OP_DECORATE, done_v[i], (uint32_t)DEC_PER_PRIMITIVE));
+    if (!has_cap(m, 5283)) ins_insert(m, last_op(m, OP_CAPABILITY) + 1, mk(m, 2, 2u << 16 | OP_CAPABILITY, 5283u));
+    int have_ext = 0;
+    for (size_t i = 0; i < m->nexts; i++) if (str_is(m->exts[i], 1, "SPV_EXT_mesh_shader")) { have_ext = 1; break; }
+    if (!have_ext) {
+        size_t k = SIZE_MAX;
+        for (size_t i = m->nins; i-- > 0;) { uint32_t op = OPC(m->ins[i]); if (op == OP_CAPABILITY || op == OP_EXTENSION) { k = i; break; } }
+        if (k == SIZE_MAX) FAIL(m);
+        uint32_t w[16]; size_t nw = lit_string("SPV_EXT_mesh_shader", w);
+        Ins *ex = ins_new(m, 1 + nw); ex->w[0] = (uint32_t)(1 + nw) << 16 | OP_EXTENSION; memcpy(ex->w + 1, w, nw * 4);
+        ins_insert(m, k + 1, ex);
+    }
+    if (m->header[1] < 0x10400) {
+        m->header[1] = 0x10400;
+        uint32_t *itf; size_t nitf = interface(m, &itf);
+        HM have = {0}; hm_init(m, &have, nitf * 2 + 16);
+        for (size_t i = 0; i < nitf; i++) hm_put(m, &have, itf[i], 1);
+        UV glob = {0};
+        for (size_t k = 0; k < m->nins; k++) {
+            Ins *x = m->ins[k];
+            if (OPC(x) == OP_VARIABLE && AT(m, x, 3) != SC_FUNCTION && !hm_has(&have, AT(m, x, 2))) uv_push(m, &glob, x->w[2]);
+        }
+        Ins *ep = m->entry;
+        size_t epk = 0; while (epk < m->nins && m->ins[epk] != ep) epk++;
+        if (epk == m->nins) FAIL(m);
+        Ins *nep = ins_new(m, ep->n + glob.n);
+        memcpy(nep->w, ep->w, ep->n * 4);
+        if (glob.n) memcpy(nep->w + ep->n, glob.v, glob.n * 4);
+        nep->w[0] = nep->n << 16 | OP_ENTRY_POINT;
+        m->ins[epk] = nep; m->entry = nep;
+        index_(m);
+        buffer_block_to_storage(m);
+    }
+    index_(m);
+    for (size_t i = 0; i < nd; i++) res_push(m, done_l[i]);
+    return (int64_t)nd;
+}
+
+static int64_t split_input_arrays(M *m)
+{
+    res_clear(m);
+    if (!m->entry || AT(m, m->entry, 1) != 0) return 0;   /* vertex shaders only */
+    uint32_t *itf; size_t nitf = interface(m, &itf);
+    UV vars = {0};
+    for (size_t i = 0; i < nitf; i++) {
+        uint32_t v = itf[i];
+        if (HAS_VAR(m, v) && m->var_sc[v] == SC_INPUT && deco_find(m, v, DEC_LOCATION)) uv_push(m, &vars, v);
+    }
+    int changed = 0;
+    for (size_t vi = 0; vi < vars.n; vi++) {
+        uint32_t var = vars.v[vi];
+        if (!HAS_VAR(m, var)) continue;
+        uint32_t t; pointee(m, m->var_ptr[var], NULL, &t);
+        if (op_of(m, t) != OP_TYPE_ARRAY) continue;
+        uint32_t el = AT(m, m->types[t], 2);
+        Ins *kc = CO(m, AT(m, m->types[t], 3)); uint32_t n = kc ? AT(m, kc, 3) : 0;
+        DecoEnt *dl = deco_find(m, var, DEC_LOCATION); if (!dl) continue;
+        uint32_t base = deco_op0(m, dl);
+        if (op_of(m, el) != OP_TYPE_VECTOR || !n || base >= 32 || n > 32 - base) continue;
+        IV chains = {0}; int in_fn = 0;
+        for (size_t k = 0; k < m->nins; k++) {
+            Ins *x = m->ins[k]; uint32_t op = OPC(x);
+            in_fn = (in_fn || op == OP_FUNCTION) && op != OP_FUNCTION_END;
+            if ((op == OP_ACCESS_CHAIN || op == OP_IN_BOUNDS_ACCESS_CHAIN) && AT(m, x, 3) == var) iv_push(m, &chains, x);
+            else if (in_fn && op != OP_LOAD) {
+                uint32_t *ids; size_t nid = maybe_ids(m, x, &ids);
+                for (size_t i = 0; i < nid; i++) if (ids[i] == var) FAIL(m);
+            }
+        }
+        HM twins = {0}; hm_init(m, &twins, chains.n * 2 + 16);
+        for (size_t i = 0; i < chains.n; i++) {
+            Ins *x = chains.v[i]; uint32_t pt = AT(m, x, 1), tw;
+            if (!hm_get(&twins, pt, &tw)) {
+                uint32_t et; pointee(m, pt, NULL, &et);
+                tw = add_type_v(m, OP_TYPE_POINTER, 2, (uint32_t)SC_PRIVATE, et);
+                hm_put(m, &twins, pt, tw);
+            }
+            x->w[1] = tw;
+        }
+        uint32_t pptr = add_type_v(m, OP_TYPE_POINTER, 2, (uint32_t)SC_PRIVATE, t);
+        uint32_t pin = add_type_v(m, OP_TYPE_POINTER, 2, (uint32_t)SC_INPUT, el);
+        uint32_t ins_ids[32];
+        for (uint32_t i = 0; i < n; i++) ins_ids[i] = new_id(m);
+        IV keep = {0};
+        for (size_t k = 0; k < m->nins; k++) {
+            Ins *x = m->ins[k]; uint32_t op = OPC(x);
+            if (op == OP_DECORATE && AT(m, x, 1) == var) continue;
+            if (op == OP_VARIABLE && AT(m, x, 2) == var) continue;
+            if (op == OP_ENTRY_POINT) {
+                size_t j = str_end(x, 3);
+                Ins *nx = ins_new(m, x->n + n); nx->n = 0;
+                for (size_t i = 0; i < j && i < x->n; i++) nx->w[nx->n++] = x->w[i];
+                for (size_t i = j; i < x->n; i++) if (x->w[i] != var || m->header[1] >= 0x10400) nx->w[nx->n++] = x->w[i];
+                for (uint32_t i = 0; i < n; i++) nx->w[nx->n++] = ins_ids[i];
+                nx->w[0] = nx->n << 16 | OP_ENTRY_POINT;
+                x = nx;
+            }
+            iv_push(m, &keep, x);
+        }
+        ins_set(m, keep.v, keep.n);
+        size_t at = first_op(m, OP_DECORATE);
+        Ins *decs[32];
+        for (uint32_t i = 0; i < n; i++) decs[i] = mk(m, 4, 4u << 16 | OP_DECORATE, ins_ids[i], (uint32_t)DEC_LOCATION, base + i);
+        ins_insert_n(m, at, decs, n);
+        insert_decl(m, mk(m, 4, 4u << 16 | OP_VARIABLE, pptr, var, (uint32_t)SC_PRIVATE));
+        for (uint32_t i = 0; i < n; i++) insert_decl(m, mk(m, 4, 4u << 16 | OP_VARIABLE, pin, ins_ids[i], (uint32_t)SC_INPUT));
+        index_(m);
+        uint32_t loads[32];
+        for (uint32_t i = 0; i < n; i++) loads[i] = new_id(m);
+        uint32_t whole = new_id(m);
+        size_t ip = first_block_insert_point(m, entry_function(m));
+        Ins *blk[34]; size_t nb = 0;
+        for (uint32_t i = 0; i < n; i++) blk[nb++] = mk(m, 4, 4u << 16 | OP_LOAD, el, loads[i], ins_ids[i]);
+        Ins *cc = ins_new(m, 3 + n); cc->w[0] = (3u + n) << 16 | OP_COMPOSITE_CONSTRUCT; cc->w[1] = t; cc->w[2] = whole;
+        for (uint32_t i = 0; i < n; i++) cc->w[3 + i] = loads[i];
+        blk[nb++] = cc;
+        blk[nb++] = mk(m, 3, 3u << 16 | OP_STORE, var, whole);
+        ins_insert_n(m, ip, blk, nb);
+        for (uint32_t i = 0; i < n; i++) res_push(m, (int64_t)(base + i));
+        changed = 1;
+    }
+    if (changed) index_(m);
+    return (int64_t)m->nres;
+}
+
+static int64_t dual_source(M *m)
+{
+    IO *o; size_t no = io(m, SC_OUTPUT, &o);
+    if (no != 2) return 0;
+    int j0 = io_find(o, no, 0), j1 = io_find(o, no, 1);
+    if (j0 < 0 || j1 < 0) return 0;
+    uint32_t var = o[j1].var, t = o[j1].type, comps, f32;
+    if (!float_vec(m, t, &comps, &f32) || comps != 4) {
+        for (size_t k = 0; k < m->nins; k++) {
+            Ins *x = m->ins[k];
+            if (OPC(x) == OP_DECORATE && AT(m, x, 1) == var && AT(m, x, 2) == DEC_LOCATION) {
+                SET(m, x, 3, 0);
+                ins_insert(m, k + 1, mk(m, 4, 4u << 16 | OP_DECORATE, var, (uint32_t)DEC_INDEX, 1u));
+                break;
+            }
+        }
+        index_(m);
+        return 1;
+    }
+    IV chains = {0}; int in_fn = 0;
+    for (size_t k = 0; k < m->nins; k++) {
+        Ins *x = m->ins[k]; uint32_t op = OPC(x);
+        in_fn = (in_fn || op == OP_FUNCTION) && op != OP_FUNCTION_END;
+        if ((op == OP_ACCESS_CHAIN || op == OP_IN_BOUNDS_ACCESS_CHAIN) && AT(m, x, 3) == var) iv_push(m, &chains, x);
+        else if (in_fn && op != OP_LOAD && op != OP_STORE) {
+            uint32_t *ids; size_t nid = maybe_ids(m, x, &ids);
+            for (size_t i = 0; i < nid; i++) if (ids[i] == var) return 0;
+        }
+    }
+    uint32_t pptr = add_type_v(m, OP_TYPE_POINTER, 2, (uint32_t)SC_PRIVATE, t);
+    HM twins = {0}, bases = {0}; hm_init(m, &twins, chains.n * 2 + 16); hm_init(m, &bases, chains.n * 2 + 16);
+    hm_put(m, &bases, var, 1);
+    for (size_t i = 0; i < chains.n; i++) {
+        Ins *x = chains.v[i];
+        if (hm_has(&bases, AT(m, x, 3))) {
+            uint32_t p, tw; pointee(m, AT(m, x, 1), NULL, &p);
+            if (!hm_get(&twins, p, &tw)) {
+                tw = add_type_v(m, OP_TYPE_POINTER, 2, (uint32_t)SC_PRIVATE, p);
+                hm_put(m, &twins, p, tw);
+            }
+            x->w[1] = tw;
+            hm_put(m, &bases, AT(m, x, 2), 1);
+        }
+    }
+    uint32_t nv = new_id(m), nptr = add_type_v(m, OP_TYPE_POINTER, 2, (uint32_t)SC_OUTPUT, t);
+    size_t a, e; function_range(m, entry_function(m), &a, &e);
+    IV out = {0};
+    for (size_t k = 0; k < m->nins; k++) {
+        Ins *x = m->ins[k]; uint32_t op = OPC(x);
+        if (op == OP_DECORATE && AT(m, x, 1) == var) continue;
+        if (op == OP_VARIABLE && AT(m, x, 2) == var) continue;
+        if (op == OP_ENTRY_POINT) {
+            size_t j = str_end(x, 3);
+            Ins *nx = ins_new(m, x->n + 1); nx->n = 0;
+            for (size_t i = 0; i < j && i < x->n; i++) nx->w[nx->n++] = x->w[i];
+            for (size_t i = j; i < x->n; i++) if (x->w[i] != var || m->header[1] >= 0x10400) nx->w[nx->n++] = x->w[i];
+            nx->w[nx->n++] = nv;
+            nx->w[0] = nx->n << 16 | OP_ENTRY_POINT;
+            x = nx;
+        }
+        if (a < k && k < e && op == OP_RETURN) {
+            uint32_t tmp = new_id(m);
+            iv_push(m, &out, mk(m, 4, 4u << 16 | OP_LOAD, t, tmp, var));
+            iv_push(m, &out, mk(m, 3, 3u << 16 | OP_STORE, nv, tmp));
+        }
+        iv_push(m, &out, x);
+    }
+    ins_set(m, out.v, out.n);
+    size_t at = first_op(m, OP_DECORATE);
+    Ins *decs[2] = {mk(m, 4, 4u << 16 | OP_DECORATE, nv, (uint32_t)DEC_INDEX, 1u), mk(m, 4, 4u << 16 | OP_DECORATE, nv, (uint32_t)DEC_LOCATION, 0u)};
+    ins_insert_n(m, at, decs, 2);
+    insert_decl(m, mk(m, 4, 4u << 16 | OP_VARIABLE, pptr, var, (uint32_t)SC_PRIVATE));
+    insert_decl(m, mk(m, 4, 4u << 16 | OP_VARIABLE, nptr, nv, (uint32_t)SC_OUTPUT));
+    index_(m);
+    return 1;
 }
 
 static int64_t shuffle_precheck(M *m)   /* shuffle_lds goes past its checks (then the Python runs it on the copy): 1, else 0 (the module unchanged) */
@@ -1697,6 +2134,154 @@ static int64_t list_io_locations(M *m, uint32_t sc)
 }
 static int64_t int_type_of(M *m, uint32_t t) { uint32_t w, s; res_clear(m); if (!int_type(m, t, &w, &s)) return 0; res_push(m, w); res_push(m, s); return 1; }
 
+static uint32_t U32(M *m, int64_t v) { if (v < 0 || v > UINT32_MAX) FAIL(m); return (uint32_t)v; }
+
+/* ---- batched native calls for vk_android_build.py finish_with() */
+static int64_t set_bindings_batch(M *m, const int64_t *a, size_t na)   /* args: [vid0, set0, bind0, ...] */
+{
+    if (na % 3 != 0) FAIL(m);
+    size_t nb = na / 3;
+    if (!nb) return 0;
+    HM map = {0}; hm_init(m, &map, nb * 2 + 16);
+    uint32_t *vids = talloc(m, nb * 4), *sets = talloc(m, nb * 4), *binds = talloc(m, nb * 4);
+    uint8_t *has_set = tcalloc(m, nb);
+    for (size_t i = 0; i < nb; i++) {
+        vids[i] = U32(m, a[3 * i]); sets[i] = U32(m, a[3 * i + 1]); binds[i] = U32(m, a[3 * i + 2]);
+        hm_put(m, &map, vids[i], (uint32_t)i);
+        deco_touch(m, vids[i]);
+        if (deco_find(m, vids[i], DEC_SET)) has_set[i] = 1;
+    }
+    size_t lo = (m->bounds_valid && m->first_deco != SIZE_MAX) ? m->first_deco : 0;
+    size_t hi = (m->bounds_valid && m->last_deco <= m->nins) ? m->last_deco : m->nins;
+    for (size_t k = lo; k < hi; k++) {
+        Ins *x = m->ins[k]; uint32_t idx;
+        if (OPC(x) == OP_DECORATE && hm_get(&map, AT(m, x, 1), &idx)) {
+            uint32_t d = AT(m, x, 2);
+            if (d == DEC_SET) SET(m, x, 3, sets[idx]);
+            else if (d == DEC_BINDING) SET(m, x, 3, binds[idx]);
+        }
+    }
+    for (size_t i = 0; i < nb; i++) {
+        if (!has_set[i]) {
+            size_t slo = (m->bounds_valid && m->first_deco != SIZE_MAX) ? m->first_deco : 0;
+            size_t shi = (m->bounds_valid && m->last_deco <= m->nins) ? m->last_deco : m->nins;
+            size_t at = SIZE_MAX;
+            for (size_t k = slo; k < shi; k++) { Ins *y = m->ins[k]; if (OPC(y) == OP_DECORATE && AT(m, y, 1) == vids[i]) { at = k; break; } }
+            if (at == SIZE_MAX) FAIL(m);
+            ins_insert(m, at, mk(m, 4, 4u << 16 | OP_DECORATE, vids[i], (uint32_t)DEC_SET, sets[i]));
+        }
+        deco_set(m, vids[i], DEC_SET, &sets[i], 1);
+        deco_set(m, vids[i], DEC_BINDING, &binds[i], 1);
+    }
+    return (int64_t)nb;
+}
+
+static int64_t image_flags_batch(M *m, const int64_t *a, size_t na)   /* args: [vid0, ...]; res[i] = atomic | (writes << 1) */
+{
+    res_clear(m);
+    if (!na) return 0;
+    HM vmap = {0}; hm_init(m, &vmap, na * 2 + 16);
+    for (size_t i = 0; i < na; i++) hm_put(m, &vmap, U32(m, a[i]), (uint32_t)i);
+    uint8_t *atom = tcalloc(m, na), *wr = tcalloc(m, na);
+    HM ch = {0}, loads = {0}; hm_init(m, &ch, 64); hm_init(m, &loads, 64);
+    size_t fk = (m->bounds_valid && m->first_fn != SIZE_MAX) ? m->first_fn : 0;
+    for (size_t k = fk; k < m->nins; k++) {
+        Ins *x = m->ins[k]; uint32_t op = OPC(x), idx;
+        if (op == OP_IMAGE_TEXEL_POINTER) {
+            if (hm_get(&vmap, AT(m, x, 3), &idx)) { atom[idx] = 1; wr[idx] = 1; }
+        } else if (op == OP_ACCESS_CHAIN || op == OP_IN_BOUNDS_ACCESS_CHAIN) {
+            if (hm_get(&vmap, AT(m, x, 3), &idx)) hm_put(m, &ch, AT(m, x, 2), idx);
+        } else if (op == OP_LOAD) {
+            if (hm_get(&vmap, AT(m, x, 3), &idx)) hm_put(m, &loads, AT(m, x, 2), idx);
+        }
+    }
+    if (ch.n || loads.n) {
+        for (size_t k = fk; k < m->nins; k++) {
+            Ins *x = m->ins[k]; uint32_t op = OPC(x), idx;
+            if (op == OP_IMAGE_TEXEL_POINTER && ch.n && hm_get(&ch, AT(m, x, 3), &idx)) { atom[idx] = 1; wr[idx] = 1; }
+            else if (op == OP_IMAGE_WRITE && loads.n && hm_get(&loads, AT(m, x, 1), &idx)) wr[idx] = 1;
+        }
+    }
+    for (size_t i = 0; i < na; i++) res_push(m, (int64_t)(atom[i] | (wr[i] << 1)));
+    return (int64_t)na;
+}
+
+static int64_t all_block_rows(M *m, const int64_t *a, size_t na)   /* args: [vid0, ...]; res per vid: [dyn, n_rows, rows...] */
+{
+    res_clear(m);
+    if (!na) return 0;
+    HM vmap = {0}; hm_init(m, &vmap, na * 2 + 16);
+    for (size_t i = 0; i < na; i++) hm_put(m, &vmap, U32(m, a[i]), (uint32_t)i);
+    uint8_t *dyn = tcalloc(m, na);
+    int64_t **vals = tcalloc(m, na * sizeof *vals);
+    size_t *nv = tcalloc(m, na * sizeof *nv), *cv = tcalloc(m, na * sizeof *cv);
+    HM *seen = tcalloc(m, na * sizeof *seen);
+    for (size_t i = 0; i < na; i++) hm_init(m, &seen[i], 32);
+    size_t fk = (m->bounds_valid && m->first_fn != SIZE_MAX) ? m->first_fn : 0;
+    for (size_t k = fk; k < m->nins; k++) {
+        Ins *x = m->ins[k]; uint32_t op = OPC(x), idx;
+        if ((op == OP_ACCESS_CHAIN || op == OP_IN_BOUNDS_ACCESS_CHAIN) && hm_get(&vmap, AT(m, x, 3), &idx)) {
+            if (x->n < 6) { dyn[idx] = 1; continue; }
+            uint32_t r = 0, c = 0;
+            if (!const_int(m, x->w[5], &r)) { dyn[idx] = 1; continue; }
+            int64_t v = (int64_t)r * 16 + (x->n > 6 && const_int(m, x->w[6], &c) ? 4 * (int64_t)c : 0);
+            uint32_t key = (uint32_t)v;
+            int dup = 0;
+            if ((int64_t)key == v) { dup = hm_has(&seen[idx], key); if (!dup) hm_put(m, &seen[idx], key, 1); }
+            else { for (size_t i = 0; i < nv[idx]; i++) if (vals[idx][i] == v) { dup = 1; break; } }
+            if (!dup) {
+                if (nv[idx] == cv[idx]) { cv[idx] = cv[idx] * 2 + 32; int64_t *nvp = talloc(m, cv[idx] * 8); if (nv[idx]) memcpy(nvp, vals[idx], nv[idx] * 8); vals[idx] = nvp; }
+                vals[idx][nv[idx]++] = v;
+            }
+        } else if (op == OP_LOAD && hm_get(&vmap, AT(m, x, 3), &idx)) dyn[idx] = 1;
+    }
+    for (size_t i = 0; i < na; i++) {
+        if (nv[i] > 1) qsort(vals[i], nv[i], sizeof(int64_t), cmp_i64);
+        res_push(m, dyn[i]); res_push(m, (int64_t)nv[i]);
+        for (size_t j = 0; j < nv[i]; j++) res_push(m, vals[i][j]);
+    }
+    return (int64_t)na;
+}
+
+/* Fused common pre-reflection pass sequence (args: stage_id, has_tess, t0, t1, t2; stage_id: 0=vs,1=hs,2=ds,3=gs,4=ps,5=cs,6=ts,7=ms).
+ * res layout: [vcull, n_precise, n_dropped, dropped..., n_added, added...] */
+static int64_t run_common_passes(M *m, const int64_t *a, size_t na)
+{
+    if (na < 5) FAIL(m);
+    int64_t stage = a[0], has_tess = a[1];
+    if (stage == 2 && has_tess) { tess_modes_set(m, a + 2); arena_reset(&m->tmp); }
+    int64_t vcull = (stage == 3) ? private_viewport_mask(m) : 0;
+    arena_reset(&m->tmp);
+    if (stage == 0) { split_input_arrays(m); arena_reset(&m->tmp); }
+    int64_t ndrop = strip_unused_caps(m);
+    int64_t dropped[16]; if (ndrop > 16) FAIL(m);
+    for (int64_t i = 0; i < ndrop; i++) dropped[i] = m->res[i];
+    arena_reset(&m->tmp);
+    int64_t added[8], nadd = 0;
+    int64_t nf = formatless_storage_caps(m);
+    for (int64_t i = 0; i < nf && nadd < 8; i++) added[nadd++] = m->res[i];
+    arena_reset(&m->tmp);
+    int64_t ne = extended_format_caps(m);
+    for (int64_t i = 0; i < ne && nadd < 8; i++) added[nadd++] = m->res[i];
+    arena_reset(&m->tmp);
+    workgroup_plain_arrays(m); arena_reset(&m->tmp);
+    int64_t n_precise = precise_minmax(m); arena_reset(&m->tmp);
+    txq_extra_components(m); arena_reset(&m->tmp);
+    if (stage == 5) { hmma_used(m); arena_reset(&m->tmp); }
+    promote_locals(m); arena_reset(&m->tmp);
+    if (has_raw_helper(m)) FAIL(m);
+    buffer_textures_split(m); arena_reset(&m->tmp);
+    nonuniform_arrays(m); arena_reset(&m->tmp);
+    res_clear(m);
+    res_push(m, vcull);
+    res_push(m, n_precise);
+    res_push(m, ndrop);
+    for (int64_t i = 0; i < ndrop; i++) res_push(m, dropped[i]);
+    res_push(m, nadd);
+    for (int64_t i = 0; i < nadd; i++) res_push(m, added[i]);
+    return 0;
+}
+
 /* ================================================================================================ the interface */
 enum {
     P_STRIP_UNUSED_CAPS = 1, P_FORMATLESS_STORAGE_CAPS, P_EXTENDED_FORMAT_CAPS, P_WORKGROUP_PLAIN_ARRAYS, P_PRECISE_MINMAX, P_TXQ_EXTRA_COMPONENTS, P_HMMA_USED,
@@ -1704,10 +2289,11 @@ enum {
     P_INIT_OUTPUTS, P_IO, P_PER_PRIMITIVE_INPUTS, P_GL_DEPTH, P_HAS_SPEC_ID, P_ALPHA_TEST, P_INT_OUTPUTS, P_CONST_WRITTEN_OUTPUTS, P_RETYPE_OUTPUTS, P_SHUFFLE_PRECHECK,
     P_INTEGER_ONLY_INPUTS, P_PRIVATE_VIEWPORT_MASK, P_CAPS, P_EXTS, P_INT_TYPE, P_SCALAR_OF, P_BLOCK_ROWS, P_FUNCTIONS_NAMED, P_SUBGROUP_USED, P_TESS_MODES_SET,
     P_INS_WORDS, P_NINS, P_IO_LOCATIONS,
+    P_SPLIT_INPUT_ARRAYS, P_DUAL_SOURCE, P_SET_BINDINGS_BATCH, P_IMAGE_FLAGS_BATCH, P_ALL_BLOCK_ROWS, P_RUN_COMMON_PASSES,
 };
 
 EXPORT const char *spvn_source(void) { return SPVN_SOURCE; }
-EXPORT int spvn_abi(void) { return 1; }
+EXPORT int spvn_abi(void) { return 2; }
 
 static int parse_index(M *m, const uint8_t *data, size_t len)
 {
@@ -1728,11 +2314,65 @@ EXPORT const uint8_t *spvn_data(M *m, size_t *len)
     if (setjmp(m->jb)) { *len = 0; return NULL; }
     *len = data_(m); return m->out;
 }
-EXPORT M *spvn_copy(M *m) { size_t n; const uint8_t *d = spvn_data(m, &n); return d ? spvn_new(d, n) : NULL; }
+/* Direct instruction clone: copies instructions into one contiguous arena block and indexes, skipping serialization and parse */
+EXPORT M *spvn_copy(M *m)
+{
+    if (!m) return NULL;
+    M *c = m_alloc();
+    if (!c) return NULL;
+    if (setjmp(c->jb)) { m_free(c); return NULL; }
+    memcpy(c->header, m->header, 20);
+    size_t n = m->nins, totw = 0;
+    for (size_t k = 0; k < n; k++) totw += m->ins[k]->n;
+    ins_cap(c, n + 16);
+    Ins *xs = palloc(c, (n ? n : 1) * sizeof *xs);
+    uint32_t *w = palloc(c, (totw ? totw : 1) * 4), *p = w;
+    for (size_t k = 0; k < n; k++) {
+        uint32_t wn = m->ins[k]->n;
+        memcpy(p, m->ins[k]->w, wn * 4);
+        xs[k] = (Ins){wn, wn, p};
+        c->ins[k] = &xs[k];
+        p += wn;
+    }
+    c->nins = n;
+    index_(c); arena_reset(&c->tmp);
+    return c;
+}
 EXPORT const int64_t *spvn_res(M *m, size_t *n) { *n = m->nres; return m->res; }
 EXPORT const char *spvn_why(M *m, int *line) { *line = m->why_line; return m->why ? m->why : ""; }
 
-static uint32_t U32(M *m, int64_t v) { if (v < 0 || v > UINT32_MAX) FAIL(m); return (uint32_t)v; }
+/* Direct zero-copy SPIR-V validation via libSPIRV-Tools-shared function pointers */
+typedef struct { size_t line, column, index; char *error; int isTextSource; } SpvnDiag;
+typedef struct { const uint32_t *code; size_t wordCount; } SpvnBinary;
+typedef int (*SpvnValFn)(void *ctx, void *opt, const SpvnBinary *bin, SpvnDiag **diag);
+typedef void (*SpvnDiagFreeFn)(SpvnDiag *diag);
+
+EXPORT int spvn_validate(M *m, void *val_fn_ptr, void *diag_free_ptr, void *ctx, void *opt, char *err_buf, size_t err_cap)
+{
+    if (!m || !val_fn_ptr || !diag_free_ptr) return -1;
+    if (setjmp(m->jb)) {
+        if (err_buf && err_cap) snprintf(err_buf, err_cap, "serialization failed");
+        return 1;
+    }
+    size_t bytes = data_(m);
+    SpvnBinary bin = {(const uint32_t *)m->out, bytes / 4};
+    SpvnDiag *diag = NULL;
+    SpvnValFn vfn = (SpvnValFn)(uintptr_t)val_fn_ptr;
+    SpvnDiagFreeFn dfn = (SpvnDiagFreeFn)(uintptr_t)diag_free_ptr;
+    int r = vfn(ctx, opt, &bin, &diag);
+    if (r != 0 && err_buf && err_cap) {
+        if (diag) {
+            const char *msg = diag->error ? diag->error : "";
+            const char *nl = strpbrk(msg, "\r\n");
+            size_t mlen = nl ? (size_t)(nl - msg) : strlen(msg);
+            snprintf(err_buf, err_cap, "error: line %zu: %.*s", diag->index, (int)mlen, msg);
+        } else {
+            snprintf(err_buf, err_cap, "spvValidateWithOptions returned %d", r);
+        }
+    }
+    if (diag) dfn(diag);
+    return r != 0 ? 1 : 0;
+}
 
 EXPORT int64_t spvn_call(M *m, int pass, const int64_t *a, size_t na)
 {
@@ -1782,6 +2422,12 @@ EXPORT int64_t spvn_call(M *m, int pass, const int64_t *a, size_t na)
     }
     case P_NINS: r = (int64_t)m->nins; break;
     case P_IO_LOCATIONS: NEED(1); r = list_io_locations(m, U32(m, a[0])); break;
+    case P_SPLIT_INPUT_ARRAYS: r = split_input_arrays(m); break;
+    case P_DUAL_SOURCE: r = dual_source(m); break;
+    case P_SET_BINDINGS_BATCH: r = set_bindings_batch(m, a, na); break;
+    case P_IMAGE_FLAGS_BATCH: r = image_flags_batch(m, a, na); break;
+    case P_ALL_BLOCK_ROWS: r = all_block_rows(m, a, na); break;
+    case P_RUN_COMMON_PASSES: r = run_common_passes(m, a, na); break;
     default: FAIL(m);
     }
 #undef NEED

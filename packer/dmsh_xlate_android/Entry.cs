@@ -43,4 +43,14 @@ static unsafe class DmshXlateEntry
         catch (Exception e) { PerThread.Cur?.WriteLine("[RED] dmsh_xlate: " + e); return 70; }
         finally { PerThread.Cur?.Dispose(); PerThread.Cur = null; }
     }
+
+    [UnmanagedCallersOnly(EntryPoint = "dmsh_xlate_abi")]
+    static int Abi() => NativeBatch.AbiVersion;
+
+    [UnmanagedCallersOnly(EntryPoint = "dmsh_xlate_batch_mem")]
+    static int BatchMem(byte* req, int reqLen, int threads, byte** outBuf, int* outLen) =>
+        NativeBatch.Execute(req, reqLen, threads, outBuf, outLen);
+
+    [UnmanagedCallersOnly(EntryPoint = "dmsh_xlate_free_buf")]
+    static void FreeBuf(byte* buf) => NativeBatch.FreeBuffer(buf);
 }

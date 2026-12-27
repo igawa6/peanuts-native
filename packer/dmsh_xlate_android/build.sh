@@ -1,8 +1,8 @@
 #!/bin/zsh
 # Builds the Android translator (dmsh_xlate_android.csproj, app/README.md, "Build the APK") on the Mac: .NET 10 SDK + the Android NDK (its clang links the NativeAOT output for bionic).
-# Usage: build.sh <output dir> [exe|lib|run|all]   (default all)   → <output dir>/exe/dmsh_xlate (an executable for adb shell tests), <output dir>/lib/libdmsh_xlate.so (the app's),
+# Usage: build.sh <output dir> [exe|lib|run|host|all]   (default all)   -> <output dir>/exe/dmsh_xlate (an executable for adb shell tests), <output dir>/lib/libdmsh_xlate.so (the app's),
 #        <output dir>/run/xlate_run (xlate_run.c: calls the library from threads, as the app does), <output dir>/run/spv_val_run (spv_val_run.c: the same for SPIRV-Tools' validator,
-#        libSPIRV-Tools-shared.so from build_spirv_tools.sh)
+#        libSPIRV-Tools-shared.so from build_spirv_tools.sh), <output dir>/host/libdmsh_xlate.{so,dylib} (native shared library for the host machine)
 # NDK: $ANDROID_NDK_HOME, else the newest under ~/Library/Android/sdk/ndk. Intermediate files: obj/ beside the project (git ignores it)
 set -e
 O=${1:?usage: build.sh <output dir> [exe|lib|run|all]}; WHAT=${2:-all}; HERE=${0:A:h}
@@ -17,6 +17,17 @@ pub() {   # pub <form dir> [msbuild properties...]
 }
 [[ $WHAT == exe || $WHAT == all ]] && pub exe
 [[ $WHAT == lib || $WHAT == all ]] && { pub lib -p:NativeLib=Shared -p:OutputType=Library; mv -f $O/lib/dmsh_xlate.so $O/lib/libdmsh_xlate.so; }
+[[ $WHAT == host ]] && {
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) RID=osx-arm64; EXT=dylib ;;
+    Darwin-x86_64) RID=osx-x64; EXT=dylib ;;
+    Linux-aarch64) RID=linux-arm64; EXT=so ;;
+    *) RID=linux-x64; EXT=so ;;
+  esac
+  rm -rf $HERE/obj/Release/net10.0/$RID/native
+  dotnet publish $HERE/dmsh_xlate_android.csproj -c Release -r $RID -p:NativeLib=Shared -p:OutputType=Library -nologo -v quiet -o $O/host
+  [ -f $O/host/dmsh_xlate.$EXT ] && mv -f $O/host/dmsh_xlate.$EXT $O/host/libdmsh_xlate.$EXT
+}
 [[ $WHAT == run || $WHAT == all ]] && { mkdir -p $O/run; clang --target=aarch64-linux-android33 -O2 -Wall -o $O/run/xlate_run $HERE/xlate_run.c -ldl
   clang --target=aarch64-linux-android33 -O2 -Wall -o $O/run/spv_val_run $HERE/spv_val_run.c -ldl; }
 ls -la $O/exe $O/lib $O/run 2>/dev/null | grep -E 'dmsh_xlate($|\.so$)|xlate_run$' || true

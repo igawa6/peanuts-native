@@ -131,6 +131,117 @@ class NativeSameAsPython(unittest.TestCase):
         for f in ('packer/vk_android_spvn.py', 'packer/vk_android_spv_native/spvn.c'): self.assertIn(f"'{f}'", src)
         self.assertIn("include 'packer/vk_android_spv_native/spvn.c'", (ROOT / 'app/build.gradle').read_text())
 
+    def test_fused_and_batched_match_step_by_step(self):
+        """Fused run_common_passes, batched set_bindings/image_flags/block_rows, and C clone() match step-by-step Python bytes on every fixture."""
+        for f in sorted(FIXTURES.glob('*.spv')):
+            _, stage = f.name.split('.')[:2]
+            with self.subTest(fixture=f.name):
+                data = f.read_bytes()
+                # Reference Python sequence
+                py = spv.Module(data)
+                p_vcull = stage == 'gs' and spv.private_viewport_mask(py)
+                if stage == 'vs': spv.split_input_arrays(py)
+                p_drop = spv.strip_unused_caps(py)
+                p_add = spv.formatless_storage_caps(py) + spv.extended_format_caps(py)
+                spv.workgroup_plain_arrays(py)
+                p_prec = spv.precise_minmax(py)
+                spv.txq_extra_components(py)
+                spv.promote_locals(py)
+                spv.loop_pool_search(py)
+                spv.buffer_textures_split(py)
+                spv.nonuniform_arrays(py)
+                p_rs = py.resources()
+                for i, r in enumerate(sorted(p_rs, key=lambda e: e['binding'])):
+                    py.set_binding(r['id'], 1, 100 + i)
+                p_rows = [spv.block_rows(py, r['id']) for r in p_rs]
+                # Fused native sequence
+                nat = spvn.Module(data)
+                n_vcull, n_prec, n_drop, n_add = spvn.run_common_passes(nat, stage)
+                self.assertEqual((n_vcull, n_prec, n_drop, n_add), (p_vcull, p_prec, p_drop, p_add))
+                n_rs = nat.resources()
+                self.assertEqual(n_rs, p_rs)
+                triples = [(r['id'], 1, 100 + i) for i, r in enumerate(sorted(n_rs, key=lambda e: e['binding']))]
+                spvn.set_bindings_batch(nat, triples)
+                self.assertEqual(nat.data(), py.data())
+                self.assertEqual(spvn.all_block_rows(nat, [r['id'] for r in n_rs]), p_rows)
+                img_vids = [r['id'] for r in n_rs if r['desc'] in (spv.VK_STORAGE_IMAGE, spv.VK_STORAGE_TEXEL)]
+                if img_vids:
+                    self.assertEqual(
+                        spvn.image_flags_batch(nat, img_vids),
+                        [(nat.image_atomic(v), nat.image_writes(v)) for v in img_vids],
+                    )
+                # Direct C clone() must produce identical bytes and remain independent
+                cl = nat.clone()
+                self.assertEqual(cl.data(), nat.data())
+                if stage == 'ps':
+                    p_dual = spv.Module(py.data())
+                    self.assertEqual(spvn.dual_source(cl), spv.dual_source(p_dual))
+                    self.assertEqual(cl.data(), p_dual.data())
+
+    def test_native_new_passes_synthetic(self):
+        """Native C ports of private_viewport_mask, split_input_arrays, dual_source, and per_primitive_inputs match Python byte-for-byte."""
+        # 1. private_viewport_mask on a geometry shader with BuiltIn ViewportMaskNV (5253)
+        gs_mod = module([
+            ins(17, 2), ins(17, 5255), ins(10, *spv.lit_string('SPV_NV_viewport_array2')),
+            ins(14, 0, 1), ins(15, 3, 20, *spv.lit_string('main'), 10),
+            ins(71, 10, 11, 5253),
+            ins(19, 1), ins(33, 2, 1), ins(21, 3, 32, 1), ins(21, 4, 32, 0),
+            ins(43, 4, 5, 1), ins(28, 6, 3, 5), ins(32, 7, 3, 6), ins(32, 8, 3, 3),
+            ins(59, 7, 10, 3), ins(43, 3, 11, 0), ins(43, 3, 12, 0xffffffff),
+            ins(54, 1, 20, 0, 2), ins(248, 21),
+            ins(65, 8, 22, 10, 11), ins(62, 22, 12), ins(61, 3, 23, 22),
+            ins(218), ins(253), ins(56),
+        ], 30)
+        py, nat = spv.Module(gs_mod), spvn.Module(gs_mod)
+        self.assertEqual(spvn.private_viewport_mask(nat), spv.private_viewport_mask(py))
+        self.assertEqual(nat.data(), py.data())
+        self.assertNotIn(5255, nat.caps)
+
+        # 2. split_input_arrays on a vertex shader with vec4[4] Input at location 2 (plus a Position output decoration)
+        vs_arr = module([
+            ins(17, 1), ins(14, 0, 1), ins(15, 0, 20, *spv.lit_string('main'), 10, 12),
+            ins(71, 10, 30, 2), ins(71, 12, 11, 0),
+            ins(19, 1), ins(33, 2, 1), ins(22, 3, 32), ins(23, 4, 3, 4),
+            ins(21, 5, 32, 0), ins(43, 5, 6, 4), ins(28, 7, 4, 6),
+            ins(32, 8, 1, 7), ins(32, 9, 1, 4), ins(32, 13, 3, 4),
+            ins(59, 8, 10, 1), ins(59, 13, 12, 3),
+            ins(43, 5, 11, 1),
+            ins(54, 1, 20, 0, 2), ins(248, 21),
+            ins(65, 9, 22, 10, 11), ins(61, 4, 23, 22), ins(62, 12, 23), ins(253), ins(56),
+        ], 30)
+        py, nat = spv.Module(vs_arr), spvn.Module(vs_arr)
+        self.assertEqual(spvn.split_input_arrays(nat), spv.split_input_arrays(py))
+        self.assertEqual(nat.data(), py.data())
+
+        # 3. dual_source (float vec4 whole-store rewrite)
+        fs_dual = module([
+            ins(17, 1), ins(14, 0, 1), ins(15, 4, 20, *spv.lit_string('main'), 10, 11),
+            ins(71, 10, 30, 0), ins(71, 11, 30, 1),
+            ins(19, 1), ins(33, 2, 1), ins(22, 3, 32), ins(23, 4, 3, 4),
+            ins(32, 5, 3, 4), ins(32, 6, 3, 3), ins(21, 7, 32, 1), ins(43, 7, 8, 0), ins(43, 3, 9, 0x3f800000),
+            ins(59, 5, 10, 3), ins(59, 5, 11, 3),
+            ins(54, 1, 20, 0, 2), ins(248, 21),
+            ins(65, 6, 22, 11, 8), ins(62, 22, 9), ins(253), ins(56),
+        ], 30)
+        py, nat = spv.Module(fs_dual), spvn.Module(fs_dual)
+        self.assertEqual(spvn.dual_source(nat), spv.dual_source(py))
+        self.assertEqual(nat.data(), py.data())
+
+        # 4. per_primitive_inputs + buffer_block_to_storage (SPIR-V 1.3 -> 1.4 upgrade)
+        fs_prim = module([
+            ins(17, 1), ins(14, 0, 1), ins(15, 4, 30, *spv.lit_string('main'), 15, 16),
+            ins(71, 15, 30, 0), ins(71, 16, 30, 1),
+            ins(71, 8, 3), ins(71, 12, 34, 0), ins(71, 12, 33, 0),
+            ins(19, 1), ins(33, 2, 1), ins(22, 3, 32), ins(23, 4, 3, 4), ins(21, 5, 32, 1), ins(43, 5, 6, 0),
+            ins(29, 7, 3), ins(30, 8, 7), ins(32, 9, 2, 8), ins(32, 10, 2, 3),
+            ins(59, 9, 12, 2), ins(32, 13, 1, 4), ins(59, 13, 15, 1), ins(59, 13, 16, 1),
+            ins(54, 1, 30, 0, 2), ins(248, 31),
+            ins(65, 10, 32, 12, 6, 6), ins(61, 3, 33, 32), ins(253), ins(56),
+        ], 40)
+        py, nat = spv.Module(fs_prim), spvn.Module(fs_prim)
+        self.assertEqual(spvn.per_primitive_inputs(nat, {0, 5}), spv.per_primitive_inputs(py, {0, 5}))
+        self.assertEqual(nat.data(), py.data())
+
 
 class Switch(unittest.TestCase):
     def test_off(self):
@@ -144,9 +255,11 @@ class Switch(unittest.TestCase):
         if not spvn.available: self.skipTest(spvn.WHY)
         import tempfile
         with tempfile.TemporaryDirectory() as d:
-            lib = os.path.join(d, 'libother.so')
-            cc = os.environ.get('CC') or 'cc'
-            subprocess.run([cc, '-shared', '-fPIC', '-O2', '-DSPVN_SOURCE="0000"', '-o', lib, spvn.SOURCE], check=True, capture_output=True)
+            ext = '.dll' if sys.platform == 'win32' else '.so'
+            lib = os.path.join(d, 'libother' + ext)
+            cc = spvn.find_cc()
+            flags = ['-shared', '-O2', '-std=c11', '-DSPVN_SOURCE="0000"'] if sys.platform == 'win32' else ['-shared', '-fPIC', '-O2', '-DSPVN_SOURCE="0000"']
+            subprocess.run([cc, *flags, '-o', lib, spvn.SOURCE], check=True, capture_output=True)
             env = dict(os.environ, DMSH_VK_SPVN=lib)
             r = subprocess.run([sys.executable, '-c', 'import vk_android_spvn as s; print(s.available)'], cwd=ROOT / 'packer', env=env,
                                capture_output=True, text=True, check=True)

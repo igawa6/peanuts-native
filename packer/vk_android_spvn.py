@@ -6,11 +6,12 @@ post-passes); a pass it does not have, or a shape the Python would raise on, rai
 Which library (DMSH_VK_SPVN): unset, on Android libdmsh_spvn.so (the APK's lib/, as libdmsh_xlate.so), elsewhere one built from spvn.c with the C compiler into a
 cache folder named after the source's SHA-256 (DMSH_VK_SPVN_CACHE, default ~/.cache/dmsh_spvn; built once per source, by `cc`, or CC); 0 = none (the Python passes);
 a path = that library. The library must carry spvn.c's SHA-256 (spvn_source), so one built from other sources is not used. Without one the Python runs: same output."""
-import ctypes, hashlib, os, struct, subprocess, sys, tempfile
+import ctypes, hashlib, os, shutil, struct, subprocess, sys, tempfile
 import vk_android_spv as spv
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(HERE, 'vk_android_spv_native', 'spvn.c')
+STAGE_ID = {'vs': 0, 'hs': 1, 'ds': 2, 'gs': 3, 'ps': 4, 'cs': 5, 'ts': 6, 'ms': 7}
 
 
 class Fallback(Exception):
@@ -21,18 +22,40 @@ def source_sha():
     with open(SOURCE, 'rb') as f: return hashlib.sha256(f.read()).hexdigest()
 
 
+def find_cc(cc=None):
+    """Find a host C compiler for building libdmsh_spvn (CC, cc, clang, gcc, or standard LLVM on Windows, skipping Android NDK cross-compilers)."""
+    if cc: return cc
+    env_cc = os.environ.get('CC')
+    if env_cc: return env_cc
+    for name in ('cc', 'clang', 'gcc'):
+        found = shutil.which(name)
+        if found and 'ndk' not in found.lower(): return found
+    if sys.platform == 'win32':
+        for candidate in (r'C:\Program Files\LLVM\bin\clang.exe', r'C:\Program Files (x86)\LLVM\bin\clang.exe'):
+            if os.path.isfile(candidate): return candidate
+    return 'cc'
+
+
 def compile_lib(out, cc=None):
-    """spvn.c → a shared library at out with the host's C compiler (as vk_android_spv_native/build.sh host does)"""
-    cc = cc or os.environ.get('CC') or 'cc'
-    flags = ['-shared', '-fPIC', '-O2', '-std=gnu11', '-fvisibility=hidden', f'-DSPVN_SOURCE="{source_sha()}"']
-    if sys.platform == 'darwin': flags += ['-undefined', 'dynamic_lookup']
+    """spvn.c -> a shared library at out with the host's C compiler (as vk_android_spv_native/build.sh host does)"""
+    cc = find_cc(cc)
+    if sys.platform == 'win32':
+        flags = ['-shared', '-O2', '-std=c11', f'-DSPVN_SOURCE="{source_sha()}"']
+        suffix = '.tmp.dll'
+    else:
+        flags = ['-shared', '-fPIC', '-O2', '-std=gnu11', '-fvisibility=hidden', f'-DSPVN_SOURCE="{source_sha()}"']
+        if sys.platform == 'darwin': flags += ['-undefined', 'dynamic_lookup']
+        suffix = '.tmp'
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(out), suffix='.tmp'); os.close(fd)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(out), suffix=suffix); os.close(fd)
     try:
         subprocess.run([cc, *flags, '-o', tmp, SOURCE], check=True, capture_output=True)
         os.replace(tmp, out)
     finally:
-        if os.path.exists(tmp): os.unlink(tmp)
+        for p in (tmp, os.path.splitext(tmp)[0] + '.lib', os.path.splitext(tmp)[0] + '.exp'):
+            if os.path.exists(p):
+                try: os.unlink(p)
+                except OSError: pass
     return out
 
 
@@ -71,6 +94,9 @@ def _load():
     L.spvn_res.argtypes, L.spvn_res.restype = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t)], ctypes.POINTER(ctypes.c_int64)
     L.spvn_call.argtypes, L.spvn_call.restype = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_int64), ctypes.c_size_t], ctypes.c_int64
     L.spvn_why.argtypes, L.spvn_why.restype = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)], ctypes.c_char_p
+    if hasattr(L, 'spvn_validate'):
+        L.spvn_validate.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]
+        L.spvn_validate.restype = ctypes.c_int
     LIB = L
 
 
@@ -81,17 +107,30 @@ available = LIB is not None
  P_PROMOTE_LOCALS, P_LOOP_POOL_SEARCH, P_BUFFER_TEXTURES_SPLIT, P_NONUNIFORM_ARRAYS, P_RESOURCES, P_SET_BINDING, P_IMAGE_ATOMIC, P_IMAGE_WRITES, P_CACHE_RAW_LOADS,
  P_INIT_OUTPUTS, P_IO, P_PER_PRIMITIVE_INPUTS, P_GL_DEPTH, P_HAS_SPEC_ID, P_ALPHA_TEST, P_INT_OUTPUTS, P_CONST_WRITTEN_OUTPUTS, P_RETYPE_OUTPUTS, P_SHUFFLE_PRECHECK,
  P_INTEGER_ONLY_INPUTS, P_PRIVATE_VIEWPORT_MASK, P_CAPS, P_EXTS, P_INT_TYPE, P_SCALAR_OF, P_BLOCK_ROWS, P_FUNCTIONS_NAMED, P_SUBGROUP_USED, P_TESS_MODES_SET,
- P_INS_WORDS, P_NINS, P_IO_LOCATIONS) = range(1, 40)
+ P_INS_WORDS, P_NINS, P_IO_LOCATIONS,
+ P_SPLIT_INPUT_ARRAYS, P_DUAL_SOURCE, P_SET_BINDINGS_BATCH, P_IMAGE_FLAGS_BATCH, P_ALL_BLOCK_ROWS, P_RUN_COMMON_PASSES) = range(1, 46)
 NONE = 0xFFFFFFFF
+
+
+def _words_str(words):
+    """Fast decode of nul-terminated UTF-8 literal from SPIR-V words."""
+    if not words: return ''
+    b = struct.pack(f'<{len(words)}I', *words)
+    z = b.find(0)
+    return (b[:z] if z >= 0 else b).decode('utf-8', 'replace')
 
 
 class Module:
     """A module held by the library (vk_android_spv.Module's interface as finish() uses it)"""
     __slots__ = ('h', 'why')
 
-    def __init__(self, data):
-        self.h = LIB.spvn_new(data, len(data)); self.why = ''
-        if not self.h: raise Fallback('the library did not read the module')
+    def __init__(self, data, _handle=None):
+        self.why = ''
+        if _handle is not None:
+            self.h = _handle
+        else:
+            self.h = LIB.spvn_new(data, len(data))
+            if not self.h: raise Fallback('the library did not read the module')
 
     def __del__(self):
         if getattr(self, 'h', None): LIB.spvn_free(self.h); self.h = None
@@ -102,8 +141,11 @@ class Module:
         LIB.spvn_free(self.h); self.h = h
 
     def call(self, p, *args):
-        a = (ctypes.c_int64 * max(1, len(args)))(*args)
-        r = LIB.spvn_call(self.h, p, a, len(args))
+        if args:
+            a = (ctypes.c_int64 * len(args))(*args)
+            r = LIB.spvn_call(self.h, p, a, len(args))
+        else:
+            r = LIB.spvn_call(self.h, p, None, 0)
         if r < 0:
             line = ctypes.c_int(); fn = LIB.spvn_why(self.h, ctypes.byref(line)).decode()
             raise Fallback(f'{fn}:{line.value}')
@@ -118,7 +160,20 @@ class Module:
         if not p: raise Fallback('data')
         return ctypes.string_at(p, n.value)
 
-    def copy(self): return Module(self.data())
+    def clone(self):
+        h = LIB.spvn_copy(self.h)
+        if not h: raise Fallback('copy')
+        return Module(None, _handle=h)
+
+    def copy(self): return self.clone()
+
+    def validate_direct(self, val_fn_ptr, diag_free_ptr, ctx, opt):
+        """Zero-copy validation of this module in C via libSPIRV-Tools-shared pointers -> None if valid, else error line."""
+        buf = ctypes.create_string_buffer(512)
+        rc = LIB.spvn_validate(self.h, val_fn_ptr, diag_free_ptr, ctx, opt, buf, len(buf))
+        if rc == 0: return None
+        if rc < 0: raise Fallback('validate')
+        return buf.value.decode('utf-8', 'replace') or 'spirv-val failed'
 
     @property
     def caps(self): self.call(P_CAPS); return self.res()
@@ -126,7 +181,7 @@ class Module:
     @property
     def exts(self):
         self.call(P_EXTS); r = self.res(); out, i = [], 0
-        while i < len(r): n = r[i]; out.append(spv.string_at(r[i + 1:i + 1 + n], 1)[0]); i += 1 + n
+        while i < len(r): n = r[i]; out.append(_words_str(r[i + 2:i + 1 + n])); i += 1 + n
         return out
 
     def io(self, sc):
@@ -143,7 +198,7 @@ class Module:
         n = self.call(P_RESOURCES); r = self.res(); out, i = [], 0
         for _ in range(n):
             vid, st, b, count, desc, has_dim, dim, depth, arr, ms, has_t, iw, isg, nw = r[i:i + 14]; i += 14
-            name = spv.string_at(r[i:i + nw], 2)[0] if nw >= 0 else ''
+            name = _words_str(r[i + 2:i + nw]) if nw > 2 else ''
             if nw > 0: i += nw
             e = {'id': vid, 'name': name, 'set': st, 'binding': b, 'count': count, 'dim': None}
             if has_dim: e['dim'] = {'dim': dim, 'depth': depth == 1, 'array': bool(arr), 'ms': bool(ms), 'type': (iw, isg) if has_t else None}
@@ -192,7 +247,9 @@ def hmma_lds(m, keep=None):
     return 0
 
 
-def per_primitive_inputs(m, locs): m.call(P_PER_PRIMITIVE_INPUTS, *sorted(locs)); return []
+def per_primitive_inputs(m, locs):
+    m.call(P_PER_PRIMITIVE_INPUTS, *sorted(locs))
+    return m.res()
 
 
 def block_rows(m, vid):
@@ -204,12 +261,15 @@ def functions_named(m):
     n = m.call(P_FUNCTIONS_NAMED); r = m.res(); out, i = {}, 0
     for _ in range(n):
         f, nw = r[i], r[i + 1]; i += 2
-        out[spv.string_at(r[i:i + nw], 2)[0] if nw >= 0 else ''] = f
+        out[_words_str(r[i + 2:i + nw]) if nw > 2 else ''] = f
         if nw > 0: i += nw
     return out
 
 
 def tess_modes_set(m, modes): return m.call(P_TESS_MODES_SET, *[-1 if v is None else v for v in modes])
+
+
+def shuffle_precheck(m): return bool(m.call(P_SHUFFLE_PRECHECK))
 
 
 def shuffle_lds(m, shared_max):
@@ -226,15 +286,54 @@ def io_locations(m, sc):
 
 
 def split_input_arrays(m):
-    """By vk_android_spv.py on a fresh copy, as dual_source, for a module with an Input array (the library counts them: list_io_locations)"""
-    m.call(P_IO_LOCATIONS, spv.SC_INPUT)
-    if not m.res()[0]: return []
-    py = spv.Module(m.data()); done = spv.split_input_arrays(py)
-    if done: m._reload(py.data())
-    return done
+    m.call(P_SPLIT_INPUT_ARRAYS)
+    return m.res()
+
 
 def dual_source(m):
-    """On a fresh copy (ps_variants'), by vk_android_spv.py"""
-    py = spv.Module(m.data()); done = spv.dual_source(py)
-    if done: m._reload(py.data())
-    return done
+    return bool(m.call(P_DUAL_SOURCE))
+
+
+def run_common_passes(m, stage, tess_modes=None):
+    """Fused pre-reflection pass sequence in one native call -> (vcull, n_precise, dropped_names, added_names)."""
+    sid = STAGE_ID.get(stage, -1)
+    if sid < 0: raise Fallback('stage')
+    if tess_modes is not None:
+        m.call(P_RUN_COMMON_PASSES, sid, 1, *[-1 if v is None else v for v in tess_modes])
+    else:
+        m.call(P_RUN_COMMON_PASSES, sid, 0, -1, -1, -1)
+    r = m.res()
+    vcull, n_precise, nd = bool(r[0]), int(r[1]), int(r[2])
+    dropped = sorted(spv.CAPS.get(c, str(c)) for c in r[3:3 + nd])
+    na_idx = 3 + nd
+    na = int(r[na_idx])
+    added_raw = r[na_idx + 1:na_idx + 1 + na]
+    # Preserve formatless_storage_caps sorted order followed by extended_format_caps (exact match to finish_with)
+    added = sorted(spv.CAPS[c] for c in added_raw if c in (55, 56)) + [spv.CAPS[c] for c in added_raw if c == 49]
+    return vcull, n_precise, dropped, added
+
+
+def set_bindings_batch(m, triples):
+    """Apply all (vid, set, binding) updates in one native call."""
+    if not triples: return
+    flat = []
+    for vid, s, b in triples: flat.extend((vid, s, b))
+    m.call(P_SET_BINDINGS_BATCH, *flat)
+
+
+def image_flags_batch(m, vids):
+    """Return [(is_atomic, is_writes), ...] for all image variable IDs in one native scan."""
+    if not vids: return []
+    m.call(P_IMAGE_FLAGS_BATCH, *vids)
+    return [(bool(f & 1), bool(f & 2)) for f in m.res()]
+
+
+def all_block_rows(m, vids):
+    """Return [(sorted_rows, is_dynamic), ...] for all driver CB variable IDs in one native scan."""
+    if not vids: return []
+    m.call(P_ALL_BLOCK_ROWS, *vids)
+    r = m.res(); out, i = [], 0
+    for _ in vids:
+        dyn, n = bool(r[i]), int(r[i + 1]); i += 2
+        out.append((r[i:i + n], dyn)); i += n
+    return out

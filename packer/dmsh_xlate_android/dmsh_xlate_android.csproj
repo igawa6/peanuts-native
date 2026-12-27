@@ -12,7 +12,7 @@
     <RootNamespace>dmsh_xlate</RootNamespace>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <PublishAot>true</PublishAot>
-    <RuntimeIdentifier>linux-bionic-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">linux-bionic-arm64</RuntimeIdentifier>
     <!-- NativeAOT for bionic is built from the Mac with the NDK's clang (build.sh); the SDK calls that a cross-OS build -->
     <DisableUnsupportedError>true</DisableUnsupportedError>
     <PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
@@ -48,6 +48,7 @@
   <ItemGroup>
     <Compile Include="../dmsh_xlate/Program.cs" />
     <Compile Include="Sha256.cs" />
+    <Compile Include="NativeBatch.cs" />
     <Compile Include="Entry.cs" />
     <EmbeddedResource Include="../dmsh_xlate/Program.cs" LogicalName="src0" />
     <EmbeddedResource Include="../dmsh_xlate/dmsh_xlate.csproj" LogicalName="src1" />
