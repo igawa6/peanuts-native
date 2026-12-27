@@ -157,13 +157,14 @@ static void vl_load(void) {   // caller holds g_vlmu
 // by the size missed at each one, and the pass read and wrote through the target's own format (or nothing)
 int vl_formats(VkFormat a, uint32_t w, uint32_t h, int img, VkFormat *out, int max) {   // caller holds g_vlmu
     if (!VKA_ENV("DM_VK_VIEW_LEARN", 1)) return 0;
-    vl_load(); int n = 0;
+    if (!V.alias_sync) vl_load();   // the saved pairs have no provenance
+    int n = 0;
     for (int i = 0; i < g_nvl && n < max; i++) if (g_vl[i].a == a && ((g_vl[i].w == w && g_vl[i].h == h) || (img && !g_vl[i].w && !g_vl[i].h))) { int dup = 0; for (int k = 0; k < n; k++) dup |= out[k] == g_vl[i].b; if (!dup) out[n++] = g_vl[i].b; }   // (vl_learn and vl_load keep at most VL_PER_IMAGE a format and size)
     return n;
 }
 int vl_learn(VkFormat a, VkFormat b, uint32_t w, uint32_t h) {   // caller holds g_vlmu; 1 = new
     if (!VKA_ENV("DM_VK_VIEW_LEARN", 1) || !vl_pair_ok(a, b)) return 0;
-    vl_load();
+    if (!V.alias_sync) vl_load();
     int same = 0;
     for (int i = 0; i < g_nvl; i++) { if (g_vl[i].a == a && g_vl[i].b == b && g_vl[i].w == w && g_vl[i].h == h) return 0; same += g_vl[i].a == a && g_vl[i].w == w && g_vl[i].h == h; }
     if (g_nvl == NVL || same >= VL_PER_IMAGE) {
@@ -171,6 +172,6 @@ int vl_learn(VkFormat a, VkFormat b, uint32_t w, uint32_t h) {   // caller holds
         return 0;
     }
     g_vl[g_nvl++] = (vlearn){a, b, w, h, (uint8_t)t_vl_run};   // t_vl_run
-    if (!t_vl_run) vl_save();
+    if (!V.alias_sync && !t_vl_run) vl_save();
     return 1;
 }

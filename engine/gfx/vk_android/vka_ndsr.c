@@ -82,6 +82,7 @@ int ndsr_fsr(VkCommandBuffer cb, int tin, int tout, vka_img *a, vka_img *b, VkFo
     static int st_ok = -1;
     if (st_ok < 0) { VkFormatProperties fp; vk.vkGetPhysicalDeviceFormatProperties(V.pd, fb, &fp); st_ok = (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) != 0;
                      VLOG("NDSR FSR: B10G11R11 %s", st_ok ? "has storage use here: stored as floats" : "has no storage use here: stored as packed words through an R32_UINT view"); }
+    vka_tex_alias_read(a, cb);
     VkImageLayout la = VK_IMAGE_LAYOUT_GENERAL, lb = VK_IMAGE_LAYOUT_GENERAL;
     VkImageView va = vka_tex_id_view_rec(tin, cb, 1, 0, NULL);   // dim 1: 2D; sampled   //
     int packed = !st_ok;
@@ -102,6 +103,7 @@ int ndsr_fsr(VkCommandBuffer cb, int tin, int tout, vka_img *a, vka_img *b, VkFo
         nf_pass(cb, p2, g_nf.mv, VK_IMAGE_LAYOUT_GENERAL, vb, lb, pc, b->w, b->h);
     }
     vka_barrier(cb);
+    vka_tex_alias_written(b);
     static uint32_t lw, lh, lo, lk; if (a->w != lw || a->h != lh || b->w != lo || (uint32_t)(kernel << 2 | sq << 1 | rcas) != lk) {   // logged again at every size or mode change
         lw = a->w; lh = a->h; lo = b->w; lk = (uint32_t)(kernel << 2 | sq << 1 | rcas);
         VLOG("NDSR upscaler replaced by %s: %ux%u -> %ux%u, input %s, output %s (DM_VK_NDSR: 0 the game's network, 1 the stretch, 2 FSR 1, 3 nearest)",
@@ -137,6 +139,7 @@ int ndsr_sgsr(VkCommandBuffer cb, int tin, int tout, vka_img *a, vka_img *b, VkF
         if (r) { *pp = VK_NULL_HANDLE; g_sg.bad[packed][sq] = 1; VRED("NDSR SGSR: pipeline (%s, input %s): %d: FSR 1 instead", packed ? "packed" : "floats", sq ? "sqrt" : "linear", r); }
     }
     if (!*pp) return 0;
+    vka_tex_alias_read(a, cb);
     VkImageLayout la = VK_IMAGE_LAYOUT_GENERAL, lb = VK_IMAGE_LAYOUT_GENERAL;
     VkImageView va = vka_tex_id_view_rec(tin, cb, 1, 0, NULL);   // dim 1: 2D; sampled   //
     VkImageView vb = packed ? vka_tex_id_view_bits(tout, cb, &lb) : vka_tex_id_view_rec(tout, cb, 1, 1, NULL);   // (a storage view: the image gains storage use if it had none)   //
@@ -146,6 +149,7 @@ int ndsr_sgsr(VkCommandBuffer cb, int tin, int tout, vka_img *a, vka_img *b, VkF
     vka_barrier(cb);
     nf_pass(cb, *pp, va, la, vb, lb, pc, b->w, b->h);
     vka_barrier(cb);
+    vka_tex_alias_written(b);
     static uint32_t lw, lh, lo, lk; if (a->w != lw || a->h != lh || b->w != lo || (uint32_t)(sq << 1 | packed) != lk) {   // logged again at every size or mode change
         lw = a->w; lh = a->h; lo = b->w; lk = (uint32_t)(sq << 1 | packed);
         VLOG("NDSR upscaler replaced by SGSR 1: %ux%u -> %ux%u, input %s, output %s (DM_VK_NDSR: 0 the game's network, 1 the stretch, 2 FSR 1, 3 nearest, 4 SGSR 1)",
