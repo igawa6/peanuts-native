@@ -855,6 +855,14 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Fix:** Ryujinx's `ShaderHeader` reads a graphics header's type 0 as a vertex shader; `sph_stage` does too. `dmsh_build.py` (`vertex_ab`) merges the two parts as Ryujinx's `TranslatorContext.Translate(VertexA)` does: A's instructions with each unconditional `EXIT` turned into a `BRA` to B's first instruction, then B's, under B's SPH with A's flags and input / output maps ORed in and the larger local memory sizes. For contiguous programs, c1 follows part B. A type-0 shader with no part B listed is translated as it is. One other layout places A's 256-byte c1 page before B. When the control offsets identify that aligned page and the intervening and trailing bytes are only alignment padding, keep the page as c1, without prepending the padding. Prepending it changes the values that the original shader's c1 offsets read.
 - **Found on:** [Catherine: Full Body](../../games/0100BF00112C0000/README.md): in all 1,244 vertex shaders A writes no generic output, A ends in an `EXIT` predicated on CC FCSM_TR (which Ryujinx never takes; left as it is), an unconditional `EXIT` and a `BRA` to itself, and neither part has an absolute or table jump, so moving B keeps every branch; c1 (what follows part B) is zero padding in all of them. The c1-before-B layout was found on Story of Seasons: A Wonderful Life 1.0.2 (shader `5995c0a47773e3fc`), whose first c1 read starts at byte zero.
 
+### A two-part vertex shader with two pages of constants before VertexB
+
+- **Symptom:** a phone's Prepare stops at the shaders step: `[RED] 05879dcd0fc6c307: vertex shader of shader type 0 without a VertexB part in the expected place (control +0x748 0x30 0x250 0x530 0x550)`.
+- **Cause:** the c1-before-B layout of [VertexA and VertexB parts merged into one vertex shader](#vertexa-and-vertexb-parts-merged-into-one-vertex-shader) with a c1 bank of two 256-byte pages between part A and part B. `vertex_ab` took the layout only when part B started exactly one page after the bank.
+- **Fix:** `dmsh_build.py` (`vertex_ab`) takes one page or two; the checks on the bytes around the bank are the same. A shader this form refused before stopped the build, so no shader that built before is translated differently.
+- **Found on:** Portal Knights (`0100437004170000`, update `v524288`, SDK 9.3.1): 24 of its 271 vertex shaders are in two parts, 12 with one page and 12 with two.
+- **Check:** `python3 packer/tests/test_android_shader_delta.py VertexAB`; on an AYN Thor the game's Prepare ends and its two-part vertex shaders draw (the world, 30 fps, no missing shader).
+
 ## Translation
 
 ### Tested tools and compiler-specific shader caches

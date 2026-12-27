@@ -66,6 +66,17 @@ class VertexAB(unittest.TestCase):
         self.assertEqual(len(joined), 0xc0)
         self.assertEqual(constants, b'abcd' + bytes(0xfc))
 
+        # two pages of VertexA constants before VertexB (12 of Portal Knights' 24 two-part vertex shaders)
+        code2, control2 = bytearray(0x400), bytearray(control)
+        code2[:0x100] = code[:0x100]
+        struct.pack_into('<I', code2, 0x330, 1 | (1 << 10))
+        code2[0x100:0x104] = b'abcd'; code2[0x200:0x204] = b'efgh'
+        struct.pack_into('<2I', control2, 0x700, 0x100, 0x400)
+        struct.pack_into('<6I', control2, 0x748, 0x30, 0x70, 0, 0x330, 0x70, 0)
+        joined, constants = vertex_ab('example', bytes(code2), bytes(control2))
+        self.assertEqual(len(joined), 0xc0)
+        self.assertEqual(constants, b'abcd' + bytes(0xfc) + b'efgh' + bytes(0xfc))
+
         code[-1] = 1  # not alignment padding: the recognized layout has no VertexB constants
         with self.assertRaisesRegex(SystemExit, 'without a VertexB part in the expected place'):
             vertex_ab('example', bytes(code), bytes(control))
