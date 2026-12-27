@@ -317,6 +317,17 @@ class Tools(Fixture):
         self.assertEqual(str(pack_dump.version_dir(self.nup, vers, 0)), f'{self.nup}:base')
         self.assertEqual(pack_dump.scan(self.dump)[0], app)
 
+    def test_other_programs_of_a_dump(self):
+        # a collection's program may mount another program's RomFS by its index: the pack names each (pack_android.py romfs_program), the newest package's
+        src = self.root / 'Collection'; shutil.copytree(self.dump, src)
+        for sub, n in (('base', 1), (f'updates/{VER}', 1), (f'updates/{VER}', 2), (f'updates/{VER}', 3)):
+            d = src / sub / f'program/{n}'; (d / 'exefs').mkdir(parents=True); (d / 'exefs/main.npdm').write_bytes(npdm(TID + n))
+            if n != 3: (d / 'romfs').mkdir(); (d / 'romfs/sound').write_text(str(n))   # 3: no RomFS
+        new = src / f'updates/{VER}'
+        self.assertEqual(pack_dump.other_programs(src, 2), {1: new / 'program/1/romfs'})
+        self.assertEqual(pack_dump.other_programs(src, 1), {2: new / 'program/2/romfs'})
+        self.assertEqual(pack_dump.other_programs(self.dump, 1), {})
+
     def test_pack_dump_scan_program_n(self):
         # a NUP file of one program of a multi-program application (nximport_cli nup --program 1): its main.npdm carries the program ID, the application's
         # with 1 in its low byte, which is the game's ID; its add-ons keep the application's range, as a dump folder's do
