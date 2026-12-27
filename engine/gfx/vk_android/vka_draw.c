@@ -117,6 +117,12 @@ void vka_draw_sub_begin(VkCommandBuffer cb, unsigned slot) {
         for (size_t i = 0; i < sizeof dims; i++) for (int c = 0; c < 3; c++) placeholder(dims[i] | (c == 1 ? DMSH_VK_DIM_SINT : c == 2 ? DMSH_VK_DIM_UINT : 0), 0);
     }
 }
+// Another of the game's submissions goes on in the same command buffer (vka_exec.c vka_rp_sub_join): what is remembered for one submission is forgotten, as at a begin (the CPU
+// may have written memory between the two); the descriptor pools stay, the sets made so far are in the command buffer
+void vka_draw_sub_join(void) {
+    vka_dyn_invalidate(); rp_miss_reset(); drv_memo_reset(); tbc_reset();
+    if (g_tbs_on) g_tbs_sub++;
+}
 static VkDescriptorSet set_alloc(VkDescriptorSetLayout l) {
     for (;;) {
         int i = g_cur_dp[g_slot];
