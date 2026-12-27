@@ -1,6 +1,7 @@
 // program_test: a multi-program application's programs, each a .nup of its own (nximport_set_program), with no game data: one base NSP whose CNMT lists
 // three Program records, program indices 1, 0, 2 in that order (a record's order is not its index: Hotline Miami Collection lists a game before its picker).
-// Then an update that lists a program its base does not have (#2632): that program's update is left out, and program 0 imports as it would without it.
+// Then an update that lists a program its base does not have (#2632): that program's update is left out, and program 0 imports as it would without it;
+// and one whose patch for that program carries every byte itself: that program is imported from the update alone.
 #define _GNU_SOURCE
 #include "nximport.h"
 #include "nsp_fixture.h"
@@ -102,6 +103,19 @@ static void update_program_without_base(const FxKeys *k, const char *dir, const 
             "that update alone is refused for program 0's base, as before (\"%s\")", nximport_last_error()); }
 }
 
+// The same, but the patch carries every byte itself (XCOM 2 Collection: War of the Chosen, program 2, is only in the update): nothing of it is the base's, so
+// program 1 goes into the .nup from the update alone, with the update's own main
+static void update_program_carried_whole(const FxKeys *k, const char *dir, const char *tid) {
+    FxGame g; char nup[500], err[4096], own[33], prog[33];
+    fx_base_no_romfs = 1; fx_upd_program1 = 1; fx_game(k, dir, "whole", TID, 0, 0, &g); fx_upd_program1 = 0; fx_base_no_romfs = 0;
+    snprintf(nup, sizeof nup, "%s/whole.nup", dir);
+    const char *in[] = { g.base, g.upd }; int rc = import_noted(nup, in, 2, tid, dir, err, sizeof err);
+    snprintf(own, sizeof own, "%s", build_in(nup, dir, "update/131072/exefs/main"));
+    snprintf(prog, sizeof prog, "%s", build_in(nup, dir, "program/1/update/131072/exefs/main"));
+    CHECK(!rc && own[0] && !strcmp(own, prog), "a patch that carries its whole RomFS needs no base of its program: program 1 is imported (rc=%d %s; %s, want %s)", rc, rc ? nximport_last_error() : "", prog, own);
+    CHECK(!strstr(err, "left out"), "and nothing is said to be left out (stderr: \"%s\")", err);
+}
+
 int main(void) {
     const char *td = getenv("TMPDIR"); char dir[400], keys[500], nsp[500], nup[500], tid[17], builds[NP][33]; FxKeys k;
     snprintf(dir, sizeof dir, "%s/program_test-XXXXXX", td && *td ? td : "/tmp");
@@ -127,6 +141,7 @@ int main(void) {
           "a program the title does not have is refused, and nothing is written: \"%s\"", nximport_last_error());
     nximport_set_program(0);
     update_program_without_base(&k, dir, tid);
+    update_program_carried_whole(&k, dir, tid);
 
     char cmd[600]; snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir); if (system(cmd)) {}
     printf("program_test: %d checks, %d failed\n", checks, fails);

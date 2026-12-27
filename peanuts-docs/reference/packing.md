@@ -792,6 +792,14 @@
 - **Fix:** every game: when the decoder refuses a block that starts with 16 zeros or more, `shader_split.py` (`empty_block`) says that the game file is damaged and how much of the block is empty. The card then names the file and says to copy or dump the game again and import it again (`PrepareText.blocksEmpty`). A block refused for another reason keeps the old card. Tests: `packer/tests/test_split_empty_blocks.py`, `packer/tests/test_android_preparetext.py`. Not run on a phone or on the reports' files.
 - **Found on:** [Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2](../../games/0100AD80208A8000/README.md) 1.80 (GitHub issues #2706 and #3420).
 
+### A program that comes only with the update is missing from the .nup
+
+- **Symptom:** a collection's game is not in its `.nup`, though `nximport_cli probe` lists its program for the update. The import succeeds, with the line "nximport: the update v131072 patches program 2's RomFS, and the base 0100d0b00fb74000 has no program 2 among the inputs: program 2's update is left out" on its standard error (an importer without #2632's fix stops there instead).
+- **Cause:** the game was added by the update, so the base has no such program, yet its RomFS is stored as a patch. The importer left out every patch with no base, without looking at whether it reads one. This patch's relocations all point into its own data.
+- **Fix:** as for a base with no RomFS, the relocations decide (`nximport_write_nup_take`, `engine/peanuts/import/nximport.c`): a patch that carries every byte is imported, and checked against its own hash levels; one that reads the base is still left out, with the same line.
+- **Check:** `engine/peanuts/import/tests/program_test.c` (`update_program_carried_whole`; `update_program_without_base` still holds for a patch that reads the base). `nximport_cli nup` on XCOM 2 Collection's base and update v131072 writes `program/2/update/131072`.
+- **Found on:** XCOM 2 Collection (0100D0B00FB74000) update v131072: War of the Chosen is program 2, 10.6 GB, and the base holds programs 0 and 1. Applies to every title whose update adds a program.
+
 ### An import stopped at "the update v131072 patches program 1's RomFS" although the base was among the inputs
 
 - **Symptom:** every build of the game stops at the import within a second, on every Retry. The card says **The import stopped. Tap Retry. If it stops again, share the build log with a bug report.** and the build log ends with "import: the importer returned -1: the update v131072 patches program 1's RomFS: the base 01004A4010FEA000 must be among the inputs", although both files are among the inputs (its `import: 2 inputs` line).
