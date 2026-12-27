@@ -89,6 +89,8 @@
 #define DM_GAME_POOL_GIVEBACK_ASYNC (g_profile.pool_giveback_async)   // game.tsv pool_giveback async (vka_mem.c giveback_async)
 #define DM_GAME_NCENTROID_INPUT (g_profile.ncentroid_input)   // game.tsv centroid_input rows times two: the words of centroid_input (vka_shader.c vka_shader_centroid_loc)
 #define DM_GAME_ND16_PASS_END (g_profile.nd16_pass_end)   // game.tsv d16_pass_end rows (vka_draw.c d16_pass_end)
+#define DM_GAME_FG_GRID (g_profile.fg_grid)   // game.tsv fg_grid on (vka_present.c present_one)
+#define DM_GAME_FG_COMPOSITOR_ROTATE (g_profile.fg_compositor_rotate)   // game.tsv fg_compositor_rotate on (vka_present.c rot_wanted)
 // END GENERATED: scalar-defines
 
 // Presence macros (gen_runtime_profile.py PRESENCE): none today. A call site that tests one with #ifdef reads g_profile.has_x at run time under

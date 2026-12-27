@@ -113,6 +113,8 @@ typedef struct {
     uint64_t centroid_input[16];   // game.tsv centroid_input: pixel shader key, input location, two words a row (vka_shader.c centroid_input)
     uint32_t nd16_pass_end;   // game.tsv d16_pass_end rows (vka_draw.c d16_pass_end)
     uint64_t d16_pass_end[8];   // game.tsv d16_pass_end: pixel shader keys (vka_draw.c d16_pass_end)
+    uint32_t fg_grid;   // game.tsv fg_grid on (vka_present.c present_one)
+    uint32_t fg_compositor_rotate;   // game.tsv fg_compositor_rotate on (vka_present.c rot_wanted)
 // END GENERATED: struct-fields
 } dm_game_profile_t;
 

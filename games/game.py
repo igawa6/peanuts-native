@@ -315,6 +315,10 @@ def header(g):
     if spa not in ('', 'on', 'off'): sys.exit(f'{g.id}: sparse_plain_all must be on or off: {spa}')
     pdq = g.get('push_desc_qcom_old', 'on')   # PEANUTS: Android, Qualcomm's driver before 512.800: draw / compute layouts with push descriptors (vka_pso.c layout_slow; DM_VK_PUSH_DESC overrides): on / off
     if pdq not in ('on', 'off'): sys.exit(f'{g.id}: push_desc_qcom_old must be on or off: {pdq}')   # PEANUTS
+    fgg = g.get('fg_grid', 'off')   # Android: with frame generation, generated frames and the game frame after them on the panel's refresh grid (vka_present.c present_one; DM_VK_FG_GRID overrides): on / off
+    if fgg not in ('on', 'off'): sys.exit(f'{g.id}: fg_grid must be on or off: {fgg}')
+    fgc = g.get('fg_compositor_rotate', 'off')   # Android: with frame generation the compositor turns the picture to the panel, not the present's rotated copy (vka_present.c rot_wanted; DM_VK_PRETRANSFORM overrides): on / off
+    if fgc not in ('on', 'off'): sys.exit(f'{g.id}: fg_compositor_rotate must be on or off: {fgc}')
     sbg = g.get('sb_gw', 'off')   # PEANUTS: Android: a sized storage buffer's stores count as pending writes for buffer textures (vka_draw.c stage_writes, vka_tbuf.h vka_tbuf_sb_tb): the replay's default for every game now, so `on` changes nothing; read only so profiles that still set it build (profile.bin keeps the field)
     if sbg != 'on' and g.values('sb_gw'): sys.exit(f"{g.id}: sb_gw is on for every game (DM_VK_SB_GW=0 turns it off for a diagnostic run): only `on` is read, and it changes nothing: {sbg}")   # PEANUTS
     mfb = g.get('mem_fileback', 'on')   # Android: file-backed pools' default (vka_mem.c fb_kinds; DM_MEM_FILEBACK overrides): off for a game that makes and finalizes shader-code pools all the time
@@ -551,6 +555,8 @@ def header(g):
          f'#define DM_GAME_MOVIE_NV12_COLORSPACE {int(mncs)}',   # PEANUTS
          f'#define DM_GAME_SPARSE_PLAIN_ALL {SPARSE_PLAIN_VALUE[spa]}',   # PEANUTS: vka_sparse_plain.h: 0 not set (the replay's default, on), 1 on, 2 off
          f'#define DM_GAME_PUSH_DESC_QCOM_OLD_OFF {int(pdq == "off")}',   # PEANUTS: push_desc_qcom_old (0 = push descriptors on, as on every other driver)
+         f'#define DM_GAME_FG_GRID {int(fgg == "on")}',   # fg_grid (0 = frame generation's presents chained as before)
+         f'#define DM_GAME_FG_COMPOSITOR_ROTATE {int(fgc == "on")}',   # fg_compositor_rotate (0 = pre-rotated with frame generation too)
          f'#define DM_GAME_SB_GW {int(sbg == "on")}',   # PEANUTS: sb_gw as written (the replay no longer reads it: vka_draw.c stage_writes)
          f'#define DM_GAME_MEM_FILEBACK {int(mfb == "on")}',
          f'#define DM_GAME_POOL_GIVEBACK_ASYNC {int(pgb == "async")}',

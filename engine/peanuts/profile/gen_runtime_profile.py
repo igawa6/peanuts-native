@@ -63,6 +63,8 @@ SCALAR = {
     'POOL_GIVEBACK_ASYNC': ('pool_giveback_async', 'int'),   # vka_mem.c giveback_async (game.tsv pool_giveback)
     'NCENTROID_INPUT': ('ncentroid_input', 'int'),   # vka_shader.c centroid_input (game.tsv centroid_input: two words a row)
     'ND16_PASS_END': ('nd16_pass_end', 'int'),   # vka_draw.c d16_pass_end (game.tsv d16_pass_end)
+    'FG_GRID': ('fg_grid', 'int'),   # vka_present.c present_one (game.tsv fg_grid)
+    'FG_COMPOSITOR_ROTATE': ('fg_compositor_rotate', 'int'),   # vka_present.c rot_wanted (game.tsv fg_compositor_rotate)
 }
 # PRESENCE: macros header() emits only when the game.tsv key is set (optional; absent means "the host decides some other way", e.g. by SDK version).
 PRESENCE = {}   # none today: the NVN API version (once device_api) follows the game's SDK for every game (nvn_device.c nvn_api)
@@ -110,6 +112,8 @@ LAYOUT = [
     ('pool_giveback_async', 'u32'),
     ('ncentroid_input', 'u32'), ('centroid_input', 'u64[16]'),
     ('nd16_pass_end', 'u32'), ('d16_pass_end', 'u64[8]'),
+    ('fg_grid', 'u32'),
+    ('fg_compositor_rotate', 'u32'),
 ]
 
 
@@ -443,6 +447,8 @@ FIELD_NOTES = {
     'nd16_pass_end': 'game.tsv d16_pass_end rows (vka_draw.c d16_pass_end)',
     'centroid_input': 'game.tsv centroid_input: pixel shader key, input location, two words a row (vka_shader.c centroid_input)',
     'd16_pass_end': 'game.tsv d16_pass_end: pixel shader keys (vka_draw.c d16_pass_end)',
+    'fg_grid': 'game.tsv fg_grid on (vka_present.c present_one)',
+    'fg_compositor_rotate': 'game.tsv fg_compositor_rotate on (vka_present.c rot_wanted)',
 }
 # Scalar macros whose call sites want an int (the field itself keeps its LAYOUT width): the #define casts, and the dump files print it as %d.
 INT_CAST = {'MOVIE_NV12_COLORSPACE', 'IKB_APPEAR_DELAY', 'DEPTH_MODE'}

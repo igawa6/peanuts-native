@@ -71,6 +71,8 @@ int main(void) {
     printf("pool_giveback_async=%d\n", (int)DM_GAME_POOL_GIVEBACK_ASYNC);
     printf("ncentroid_input=%d\n", (int)DM_GAME_NCENTROID_INPUT);
     printf("nd16_pass_end=%d\n", (int)DM_GAME_ND16_PASS_END);
+    printf("fg_grid=%d\n", (int)DM_GAME_FG_GRID);
+    printf("fg_compositor_rotate=%d\n", (int)DM_GAME_FG_COMPOSITOR_ROTATE);
 // END GENERATED: scalar-dump
     { static const char *mods[] = DM_GAME_MODULES; for (int i = 0; i < DM_GAME_NMOD; i++) printf("modules[%d]=%s\n", i, mods[i]); }
     { static const struct { const char *build, *ver; } dv[] = {DM_GAME_DISPLAY_VERSIONS};   // real call sites wrap it in braces (hle_sdk16.c:16, hle_cheats.c:1719); no NDISPLAY_VERSIONS counterpart, sizeof is the count
