@@ -1118,6 +1118,8 @@ public final class PnkStore {
         if (anyCol1Equals(rows, "needs_firmware_fonts", "1")) row[53] = "1";
         String onlinePlay = joinTailSpace(rows.get("online_play"));
         if (onlinePlay != null) row[56] = onlinePlay;
+        String lockSpin = firstColVal(rows, "lock_spin");   // column 57 (build.gradle lockSpinOf): 1 to 200 µs, passed as PN_LOCK_SPIN; only in a row as wide as the APK's
+        if (row.length > 57 && lockSpin != null && lockSpin.matches("[1-9][0-9]{0,2}") && Integer.parseInt(lockSpin) <= 200) row[57] = lockSpin;
 
         // Strictly gate code-writing and address-bearing columns (and derived flags from CODE_KEYS) to verified Tier 0/1 kits.
         boolean trusted = "verified".equals(kit.signatureState) && kit.tierLevel <= 1;

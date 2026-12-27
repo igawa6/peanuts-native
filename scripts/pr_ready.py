@@ -140,7 +140,7 @@ KNOWN_GAME_KEYS = {
     'dlss_standin', 'drs_ctl', 'fastboot_env', 'fps_decouple', 'fps_hold', 'fps_limit', 'fps_limit_max',
     'fps_limit_min', 'fps_limit_present', 'fps_memory', 'fps_modes', 'fps_owned_default', 'fps_plan', 'fps_plan_120', 'fps_step_elapsed',
     'fps_steps', 'fps_target', 'fpslocker', 'fpslocker_plan', 'game_args', 'game_env', 'gpu_timestamps', 'graphics_scale', 'ipa',
-    'link_play', 'mem_alias', 'mem_map_limit', 'mem_reserve',
+    'link_play', 'lock_spin', 'mem_alias', 'mem_map_limit', 'mem_reserve',
     'mem_stack', 'mem_used', 'mesh_prepass_cut', 'mesh_vegetation_cut', 'modules', 'name', 'nro_build', 'op_mode',
     'option', 'option_group', 'option_patch', 'package', 'perf_mode', 'present_interval', 'program_id',
     'push_desc_qcom_old', 'recommend', 'render_base', 'render_cond', 'res_preset',

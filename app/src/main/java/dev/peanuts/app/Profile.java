@@ -64,6 +64,7 @@ public final class Profile {
     boolean code;   // the profile has a patches.py (build.gradle codeOf): such a game comes only with an APK (Kits.overlay refuses a kit row that would add it)
     boolean kitAdded;   // a game of the build kit index that the APK's own table (BuildConfig.NX_PROFILES) lacks (Kits.overlay, all)
     String onlinePlay = "";   // game.tsv online_play (build.gradle onlinePlayOf): "tested ...", another word (offered, not tested yet) or "" (no online play); read by dev.peanuts.online.Nextendo
+    int lockSpin;   // game.tsv lock_spin (build.gradle lockSpinOf): microseconds of ArbitrateLock spin, passed as PN_LOCK_SPIN; 0 = no row (the host's default, off)
     String localPlay = "";   // game.tsv local_play (build.gradle localPlayOf): "0", "tested <hints>" or "<hints>", "" without the row; read by dev.peanuts.local.LdnGames
     boolean linkPlay;   // game.tsv link_play 1: offer the opt-in phone-to-PC join settings (LinkPlay); absent means no row.
     String cameraAspects = "";   // game.tsv aspect rows (build.gradle aspectsOf): "21:9,4:3", ',' between them; picture shapes the host's own 3D camera patch follows, with no module variant (Game settings › Aspect ratio)
@@ -564,6 +565,7 @@ public final class Profile {
             p.fpsLocks = c.length > 54 ? c[54] : "";   // fps_lock
             p.drsFloors = c.length > 55 ? c[55] : "";   // drs_floor
             p.onlinePlay = c.length > 56 ? c[56] : "";   // online_play (Nextendo)
+            try { p.lockSpin = c.length > 57 && !c[57].isEmpty() ? Math.min(200, Math.max(0, Integer.parseInt(c[57]))) : 0; } catch (NumberFormatException e) { p.lockSpin = 0; }   // lock_spin
             out.add(p);
         }
         return Collections.unmodifiableList(out);
