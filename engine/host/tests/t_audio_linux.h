@@ -22,6 +22,7 @@ void plat_sem_destroy(plat_sem_t *s) { if (s) { sem_destroy((sem_t *)s); free(s)
 void *dm_bigstack_caller(void *ra) { return ra; }
 #include "../hle_audio.c"
 
+#ifndef T_AUDIO_OWN_STREAMS   // t_audio_frozen brings streams that run
 // the NDK's calls the stream's open and close reach; no test starts a stream
 aaudio_result_t AAudio_createStreamBuilder(AAudioStreamBuilder **b) { (void)b; return -1; }
 const char *AAudio_convertResultToText(aaudio_result_t r) { (void)r; return "stub"; }
@@ -50,3 +51,4 @@ int32_t AAudioStream_getSharingMode(AAudioStream *s) { (void)s; return 0; }
 aaudio_stream_state_t AAudioStream_getState(AAudioStream *s) { (void)s; return 0; }
 aaudio_result_t AAudioStream_setBufferSizeInFrames(AAudioStream *s, int32_t n) { (void)s; return n; }
 aaudio_result_t AAudioStream_waitForStateChange(AAudioStream *s, aaudio_stream_state_t i, aaudio_stream_state_t *o, int64_t t) { (void)s; (void)i; (void)o; (void)t; return -1; }
+#endif

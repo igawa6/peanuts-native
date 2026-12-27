@@ -34,6 +34,7 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_audren_layout
 	$(B)/t_audren_hold
 	$(B)/t_audio_spsc
+	$(B)/t_audio_frozen
 	$(B)/t_output_stream
 	$(B)/t_sf
 	$(B)/t_vorbis
@@ -233,8 +234,8 @@ run: $(B)/t_audio_feed
 $(B)/t_audio_feed: t_audio_feed.c ../hle_audio.c ../hle.h ../dm.h stub_aaudio/aaudio/AAudio.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Wno-unused-function -D__ANDROID__ -D__aarch64__ -Istub_aaudio -I.. $(GINC) -o $@ t_audio_feed.c -lpthread
 # the lock-free queue under three threads, and SDK 21's OutputStream on the silent sink (with the channel counts an AudioOut takes), built the same way under ASan and UBSan
-run: $(B)/t_audio_spsc $(B)/t_output_stream   # (prerequisites of run; their lines in the recipe above run them)
-$(B)/t_audio_spsc $(B)/t_output_stream: $(B)/%: %.c t_audio_linux.h ../hle_audio.c ../hle.h ../dm.h stub_aaudio/aaudio/AAudio.h $(GAME_H) | $(B)
+run: $(B)/t_audio_spsc $(B)/t_output_stream $(B)/t_audio_frozen   # (prerequisites of run; their lines in the recipe above run them)
+$(B)/t_audio_spsc $(B)/t_output_stream $(B)/t_audio_frozen: $(B)/%: %.c t_audio_linux.h ../hle_audio.c ../hle.h ../dm.h stub_aaudio/aaudio/AAudio.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Wno-unused-function -fsanitize=address,undefined -fno-sanitize-recover=undefined -D__ANDROID__ -D__aarch64__ -Istub_aaudio -I.. $(GINC) -o $@ $< -lpthread
 .PHONY: audio-feed
 audio-feed: $(B)/t_audio_feed
