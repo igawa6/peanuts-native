@@ -2406,3 +2406,16 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Fix:** at a sticky restart after a native crash `PackService` reads the abort message from the crash's tombstone (`BuildWatch.abortMessage`, field 14 of `tombstone.proto`), lowers the workers when it says out of memory or no memory, and writes the message into the step log. `ended with exit code -9` is a kill (`ID_KILLED`), and a step that fails as `ID_MEMORY` or `ID_KILLED` raises the level before Retry. The level halves the workers at most three times (`BuildMemory.plan`, never under one), and a step Android ends more than `MAX_STARTS` times still fails, so another native crash still stops the build.
 - **Check:** `python3 -m unittest packer/tests/test_android_exitnotice.py packer/tests/test_android_preparetext.py tests/test_build_queue.py` (with a JDK).
 - **Found on:** Batman: Arkham Asylum (`0100E870163CA000`, GitHub issues #2563 and #2600), Retroid Pocket 6 with 12 GB and 8 GB.
+
+### Recovering missing NVN shaders from a local capture
+
+- **Symptom:** On entering a level, some surfaces are black or missing detail. The log reports shaders absent from the library and draws skipped with "shaders refused".
+- **Cause:** A shader key requested during play can be absent from the offline map. The replay skips draws that need it. A missing key alone does not explain every black surface.
+- **Fix:** To test the missing keys separately, set DM_NVN_SHDUMP to an empty writable folder for one local run, reproduce the scene, exit and remove the switch. Keep the captures private. Use the same game profile and translator chain as the base library. With DM_GAME set, run the following from the repository root and add the resulting file on the device to DM_VK_SHLIB_MODS for the next start. Compare the same scene and skipped draws. Remove that path to undo the test.
+- **Found on:** Borderlands 3 Ultimate Edition 1.0.3, The Spendopticon, Odin3 with Turnip Gen8 V41. The first 32 reported missing keys were absent from the profile. A diagnostic build using a supplemental library improved some surfaces. The remaining rendering errors are open.
+
+~~~sh
+python3 engine/peanuts/mods/mod_shaders.py --nvn-dumps "$capture_dir" "$base_lib" "$supplement_dir/extra.lib"
+~~~
+
+Use a separate output file and retain the original pairs for subsequent runs. Only complete pairs that hash to their filename are considered. A successful build must cover every earlier key plus the new keys before it replaces the supplemental library. Neither the game pack nor its profile is modified. No captures or generated libraries belong in a public report.

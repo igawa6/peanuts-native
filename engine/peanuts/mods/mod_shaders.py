@@ -6,6 +6,7 @@
 # (DM_VK_SHLIB_MODS, vka_shader.c). The app runs it once per mod and library version (dev.peanuts.mods.ModShaders, PackService MSG_MOD_SHADERS).
 #
 # Usage: mod_shaders.py <mod RomFS folder> <the game's library (dmsh_vk.lib), or - for none> <output folder>
+# Or: mod_shaders.py --nvn-dumps <DM_NVN_SHDUMP folder> <game library> <separate supplemental .lib>
 #   DM_GAME: the game's profile; the shaders step's environment for the rest (J, DM_SPLIT_WORKER, XLATE, SPIRV_VAL, DMSH_VK_*). PN_MOD_SHADERS_WORK: the folder for
 #   the scan's package and the translation's results (default: a new one under TMPDIR), removed at the end. Writes <output>/v-<DMSH_VK_CHAIN>/dmsh_vk.lib, or
 #   <output>/v-<DMSH_VK_CHAIN>/none when the mod's files hold no shader the game's library lacks; exit 0 then, the build's code when it failed.
@@ -34,10 +35,10 @@ def chain_version():
     return m[1]
 
 
-def map_keys(path):
-    """{key: stage} of a shader_map.tsv"""
+def split_keys(split_dir):
+    """{key: stage} from the split output, before copying it into a profile."""
     out = {}
-    with open(path, encoding='utf-8') as f:
+    with open(split_dir / 'shader_map.tsv', encoding='utf-8') as f:
         for ln in f:
             c = ln.rstrip('\n').split('\t')
             if len(c) > 4 and c[0].endswith('.bin'): out.setdefault(c[3], c[2])
@@ -68,13 +69,16 @@ def scan(romfs, split_dir):
     return len(files)
 
 
-def library_keys(path):
+def library_keys(path, game_id=None):
     """The keys of a dmsh_vk.lib (none for '-' or a missing file: then every shader of the mod is translated)"""
     if path == '-' or not os.path.isfile(path): return set()
     sys.path.insert(0, str(TOOLS))
     import vk_android_delta as delta
     L = delta.Library(path)
-    try: return set(L.index)
+    try:
+        if game_id and L.game != game_id:
+            raise SystemExit('[RED] shader library belongs to a different game')
+        return set(L.index)
     finally: L.close()
 
 
@@ -125,7 +129,53 @@ def unpadded(game_lib, mod_lib, pairs, new):
     return [(v, p, sorted(ins[p] - outs[v])) for v, p in sorted(mine) if v in outs and p in ins and ins[p] - outs[v]]
 
 
+def recover(folder, game_lib, output):
+    """Build a secondary library from local captures. Never publish an incomplete replacement over earlier work."""
+    src, base, dst = map(Path, (folder, game_lib, output))
+    if not src.is_dir() or not base.is_file() or dst.suffix != '.lib' or dst.resolve() == base.resolve():
+        raise SystemExit('[RED] expected a capture folder, the game library and a separate output .lib')
+    sys.path[:0] = [str(REPO / 'games'), str(TOOLS)]
+    os.environ['DM_SPLIT_SELECTED'] = '0'
+    import game
+    import shader_split as S
+    g = game.load()
+    existing = library_keys(base, g.id)
+    old = library_keys(dst, g.id)
+    # nvn_dumps verifies control and code together against the filename. A partial pair can occur during capture.
+    records = S.nvn_dumps(str(src))
+    if not records:
+        raise SystemExit('[RED] no valid NVN shader pairs in the capture folder')
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dst.parent, prefix='nvn_recovery_') as tmp:
+        work = Path(tmp)
+        t = S.split_tables([], [], [], records, 1, None, {}, None)
+        S.write_outputs(t, str(work / 'pkg'), *(str(work / n) for n in TABLES))
+        keys = set(split_keys(work)) - existing
+        if not old <= keys:
+            raise SystemExit('[RED] missing earlier captures, keeping the existing supplemental library')
+        if keys == old:
+            say('No new shaders to translate')
+            return 0
+        profile = profile_copy(g.dir, work, work / 'profile' / g.id)
+        out = work / 'out'
+        code = run_build(['--target', 'vulkan', str(work / 'pkg'), str(out)] + sorted(keys),
+                         {'DM_GAME': str(profile), 'DMSH_VK_RESULTS': str(work / 'results'),
+                          'DMSH_VK_DELTA_FROM': '', 'DMSH_VK_ABSENT_FILE': '', 'DMSH_VK_REQUIRE_ALL': '1'})
+        if code:
+            return code
+        lib = out / ('v-' + chain_version()) / LIB
+        if library_keys(lib, g.id) != keys:
+            raise SystemExit('[RED] incomplete supplemental library')
+        os.replace(lib, dst)
+        say(f'Recovered {len(keys)} shaders. Add {dst} to DM_VK_SHLIB_MODS on the next start')
+        return 0
+
+
 def main(argv):
+    if argv[:1] == ['--nvn-dumps']:
+        if len(argv) != 4:
+            raise SystemExit('usage: mod_shaders.py --nvn-dumps <capture folder> <game library> <separate output.lib>')
+        return recover(*argv[1:])
     if len(argv) != 3: raise SystemExit('usage: mod_shaders.py <mod RomFS folder> <game library or -> <output folder>')
     romfs, game_lib, out = argv
     if not os.path.isdir(romfs): raise SystemExit(f'[RED] {romfs}: no such folder')
@@ -141,7 +191,7 @@ def main(argv):
     try:
         split_dir = work / 'split'
         nfiles = scan(romfs, str(split_dir))
-        found = map_keys(split_dir / 'shader_map.tsv')
+        found = split_keys(split_dir)
         base = library_keys(game_lib)
         new = {k for k in found if k not in base}
         say(f'mod shaders: {len(found):,} shaders in the mod\'s {nfiles:,} files, {len(found) - len(new):,} of them in the game\'s library, {len(new):,} to translate')
@@ -162,4 +212,8 @@ def main(argv):
 
 
 if __name__ == '__main__':
+    if os.name == 'nt' and sys.argv[1:2] == ['--nvn-dumps']:
+        sys.path.insert(0, str(TOOLS))
+        import vk_android_win
+        vk_android_win.install()
     sys.exit(main(sys.argv[1:]))
