@@ -32,7 +32,7 @@ static int json_text(const char *s, const char *end, const char *key, char *out,
     }
     return 0;
 }
-const char *ocw_conf_parse(const char *json, size_t n, struct ocw_conf *out) {
+const char *pn_ocw_conf_parse(const char *json, size_t n, struct ocw_conf *out) {
     struct ocw_conf c; memset(&c, 0, sizeof c); memset(out, 0, sizeof *out);
     const char *s = json, *end = json + n;
     while (s < end && is_ws(*s)) s++;
@@ -57,7 +57,7 @@ static const struct { uint32_t off, was[2], now[2]; } g_words[] = {
     {0x17b8020, {0xd10683ff, 0xa9146ffc}, {0x52800020, 0xd65f03c0}},   // the word filter → return 1: OCW moderates its courses itself
 };
 #define NWORDS (sizeof g_words / sizeof *g_words)
-int ocw_image_apply(uint8_t *base, uint64_t size, const char *host) {
+int pn_ocw_image_apply(uint8_t *base, uint64_t size, const char *host) {
     size_t hl = strlen(host);
     if (!hl || hl > OCW_HOST_MAX || size < HOST_OFF + sizeof g_host_was || memcmp(base + HOST_OFF, g_host_was, sizeof g_host_was)) return -1;
     for (unsigned i = 0; i < NWORDS; i++) if (memcmp(base + g_words[i].off, g_words[i].was, 8)) return -1;
@@ -68,7 +68,7 @@ int ocw_image_apply(uint8_t *base, uint64_t size, const char *host) {
 
 // ---------- the handshake's header ----------
 // The game writes "Sec-WebSocket-Protocol: <protocol>\r\n\r\n" last. OCW wants "<protocol>: <token>" there, then the mod's and the game's version
-int ocw_header_apply(char *b, size_t cap, const char *token) {
+int pn_ocw_header_apply(char *b, size_t cap, const char *token) {
     static const char key[] = "Sec-WebSocket-Protocol: ";
     size_t n = strnlen(b, cap);
     if (n >= cap) return -1;
@@ -98,7 +98,7 @@ const char *pn_ocw_host(void) { return g_conf.host; }
 static void header_gate(uint64_t *regs, int param) {
     (void)param;
     if (!pn_ocw_active()) return;
-    int n = ocw_header_apply((char *)(uintptr_t)regs[24] + 0x500, 1024, g_conf.token);
+    int n = pn_ocw_header_apply((char *)(uintptr_t)regs[24] + 0x500, 1024, g_conf.token);
     if (n < 0) LOG("[RED] online: OCW: the handshake is not the one 3.0.3 writes: sent without the token, the server will turn it away");
     else LOG("online: OCW: the handshake carries the player's token (not written to the log)");
 }
@@ -112,10 +112,10 @@ void pn_ocw_apply(const char *build, uint8_t *base, uint64_t size) {
     char b[2048]; FILE *f = fopen(getenv("PN_ONLINE_OCW"), "rb");
     if (!f) { LOG("[RED] online: OCW: its config cannot be read: this run stays offline"); return; }
     size_t n = fread(b, 1, sizeof b, f); fclose(f);
-    const char *bad = n == sizeof b ? "it is larger than 2 KB" : ocw_conf_parse(b, n, &g_conf);
+    const char *bad = n == sizeof b ? "it is larger than 2 KB" : pn_ocw_conf_parse(b, n, &g_conf);
     memset(b, 0, sizeof b);
     if (bad) { LOG("[RED] online: OCW: ocw-config.json: %s: this run stays offline", bad); return; }
-    if (ocw_image_apply(base, size, g_conf.host)) { LOG("[RED] online: OCW: main does not hold what 3.0.3 has where OCW changes it: nothing written, this run stays offline"); return; }
+    if (pn_ocw_image_apply(base, size, g_conf.host)) { LOG("[RED] online: OCW: main does not hold what 3.0.3 has where OCW changes it: nothing written, this run stays offline"); return; }
     plat_icache_invalidate(base + g_words[0].off, 8); plat_icache_invalidate(base + g_words[1].off, 8);
     atomic_store(&g_active, 1);
     LOG("online: OCW: Course World goes to %s", g_conf.host);

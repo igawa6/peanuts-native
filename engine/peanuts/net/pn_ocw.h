@@ -9,9 +9,9 @@
 struct ocw_conf { char host[OCW_HOST_MAX + 1], token[OCW_TOKEN_LEN + 1]; };
 
 // The parts without the host around them (tests/pn_ocw_test.c)
-const char *ocw_conf_parse(const char *json, size_t n, struct ocw_conf *out);   // NULL, or what is wrong with the file (never its contents)
-int ocw_image_apply(uint8_t *base, uint64_t size, const char *host);            // 0, or -1 with nothing written: a place does not hold what 3.0.3 has there
-int ocw_header_apply(char *b, size_t cap, const char *token);                   // the new length, or -1 with b as it was
+const char *pn_ocw_conf_parse(const char *json, size_t n, struct ocw_conf *out);   // NULL, or what is wrong with the file (never its contents)
+int pn_ocw_image_apply(uint8_t *base, uint64_t size, const char *host);            // 0, or -1 with nothing written: a place does not hold what 3.0.3 has there
+int pn_ocw_header_apply(char *b, size_t cap, const char *token);                   // the new length, or -1 with b as it was
 
 int pn_ocw_asked(void);                    // the launcher named an OCW config for this run (PN_ONLINE_OCW)
 int pn_ocw_active(void);                   // ... and this game is set up for it

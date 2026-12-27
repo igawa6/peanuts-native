@@ -17,6 +17,13 @@ SDK calls and system services the host answers (`engine/host/hle_*.c`). Each ent
 - SDK 3.6.0 booted to its frame loop with the provisional profile as generated and no host change: the services, the NVN API version (53, as for every SDK up to 10), the audio output and the heap all answered as for SDK 4.
 - **Found on:** [Bayonetta 2](../../games/01007960049A0000/README.md) (PlatinumGames' engine in its Wii U form): what it needed was graphics ([Clears of attachments larger than the render pass](rendering.md#clears-of-attachments-larger-than-the-render-pass), [`Downsample` of a single-sample texture](rendering.md#downsample-of-a-single-sample-texture)) and a reader for its CRI CPK archives ([BNSH files in PlatinumGames DAT archives inside CRI CPK archives](shaders.md#bnsh-files-in-platinumgames-dat-archives-inside-cri-cpk-archives)); [Bayonetta](../../games/010076F0049A2000/README.md), on the same `sdk` and `subsdk0` builds, then needed no change at all (its profile is Bayonetta 2's with its own build row and tables, and the route from the boot to the first fight logged no red line). [OCTOPATH TRAVELER](../../games/010057D006492000/README.md)'s SDK 3.5.1 answered as SDK 4 as well (NVN 53.313); its audio renderer needed the update lock found without `SdkMutexType` ([No `SdkMutexType` in SDK 3](audio.md#no-sdkmutextype-in-sdk-3)).
 
+### `HandleNetworkRequestErrorResult` answered 0: the game never connects
+
+- **Symptom:** Super Mario Maker 2 gives up on Course World without a connection in the log, although the network is reported as up (from its code; not measured on a phone on its own).
+- **Cause:** `nn::nifm::HandleNetworkRequestErrorResult` returns a bool: whether the system's network screen resolved the request. 0 is the player cancelling, and the game gives up.
+- **Fix:** 1 on a run on Open Course World (`engine/peanuts/net/pn_net.c`, [engine/peanuts/net](../../engine/peanuts/net/README.md#open-course-world-super-mario-maker-2)); every other run keeps 0.
+- **Found on:** Super Mario Maker 2 3.0.3 (`01009B90006DC000`, no profile here yet).
+
 ### Listing a game's unhooked imports before they are met
 
 Most service calls can be found before they crash, before the first boot or the next one: the calls that would abort in `sm::Initialize` (or read a null service object) are in the import list.
