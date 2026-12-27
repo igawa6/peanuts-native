@@ -86,6 +86,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** `hle_friends.c` takes it over like the overload with a `Uid`, for the user the game starts with (`DM_USER`, else the first): a local key while a co-op node exists, else a failure, as the other friends calls that need the service do ([Account, friends, play data and Nintendo Account calls](#account-friends-play-data-and-nintendo-account-calls)).
 - **Found on:** Hotline Miami and Hotline Miami 2: Wrong Number, programs 1 and 2 of Hotline Miami Collection (SDK 12.3.3; both start and play past it).
 
+### `friends::EnsureBlockedUserListAvailable` and no-`Uid` friends overloads
+
+- **Symptom:** `nn::diag` abort with Result `0xe15` (`sm`, not registered) under `nn::friends::EnsureBlockedUserListAvailable`, right after `[RED] sf: the game connects to service friend:u itself, which the host does not serve`.
+- **Cause:** `hle_offline.c` took over `CheckFriendListAvailability`, `CheckBlockedUserListAvailability` and `EnsureFriendListAvailable` with a `Uid`, but neither `EnsureBlockedUserListAvailable` overload nor the no-`Uid` overloads (and `AsyncContext::Cancel`, `NotificationQueue::Finalize` / `Clear`, `Friend::Update`, `Friend::GetProfileImage`, `Profile::GetProfileImageUrl`) were hooked, so the SDK's `friends::detail::ipc::Initialize` tried to open `friend:u` itself.
+- **Fix:** `hle_friends.c` cuts `EnsureBlockedUserListAvailable` (with and without `Uid`), the no-`Uid` overloads of `CheckFriendListAvailability`, `CheckBlockedUserListAvailability`, `EnsureFriendListAvailable`, `GetProfileList`, `UpdateFriendInfo`, `NotificationQueue::Initialize`, `DeclareOpenOnlinePlaySession`, `DeclareCloseOnlinePlaySession` and `UserPresence::Initialize`, plus `AsyncContext::Cancel`, `NotificationQueue::Finalize` / `Clear`, `Friend::Update`, `Friend::GetProfileImage` and `Profile::GetProfileImageUrl`, matching the existing `Uid` overloads (`Check*Availability` report `false` with `RES_OK`, `Cancel` returns `RES_OK`, `Finalize` is a no-op, the rest return `RES_FAIL`).
+- **Found on:** SUPER BOMBERMAN R 2 (`0100B87017D94000`, SDK 14.3.0; `main+0x160ea4c` → `sdk+0x341d28` → `sdk+0x341b60`).
+
 ### SDK 6's `account::OpenPreselectedUser` returns a Result
 
 - **Symptom:** the first loading screen never ends; `DM_FS=1` shows `save:/system` "not found" and no `fs mount save`.
