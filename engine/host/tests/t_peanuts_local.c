@@ -14,6 +14,15 @@ static const char *R(coop_node *n) { local_room(n, room, sizeof room); return ro
 static int has(const char *line) { char want[128]; snprintf(want, sizeof want, "%s\n", line); return strstr(room, want) != NULL; }
 static const char *name_of(const char *in, size_t n) { static char out[33]; clean_name(out, (const uint8_t *)in, n); return out; }
 
+// GetNetworkInfo with NodeLatestUpdate: what happened to each of the 8 nodes since the last such call, as digits; each answer ends the changes it gave
+static const char *updates(coop_node *n) {
+    static char s[9]; static uint8_t info[0x480], u[8 * 9];
+    memset(u, 0xEE, sizeof u); s[0] = 0;
+    if (coop_ldn_network_info_update(n, info, u, 8)) return u[0] == 0xEE ? "none" : "touched";
+    for (int k = 0; k < 8; k++) { s[k] = (char)('0' + u[8 * k]); for (int i = 1; i < 8; i++) if (u[8 * k + i]) return "junk"; }
+    return !memcmp(info, n->info, sizeof info) && u[64] == 0xEE ? s : "wrong";
+}
+
 int main(void) {
     // names: one field of a line, at most 32 bytes, never cut inside a UTF-8 sequence
     CHECK(!strcmp(name_of("Mario", 32), "Mario"), "a plain name");
@@ -92,11 +101,16 @@ int main(void) {
     uint64_t gen = H->info_gen, seen = H->info_seen;
     for (int i = 0; i < 3; i++) R(H);
     CHECK(H->info_gen == gen && H->info_seen == seen && seen != gen, "reading the room does not mark the NetworkInfo as read by the game (a held ACCEPT stays held)");
+    static uint8_t plain[0x480];
+    CHECK(coop_ldn_network_info(H, plain) == 0 && !strcmp(updates(H), "10000000"), "node updates: the host itself, also after a GetNetworkInfo without them");
+    CHECK(!strcmp(updates(H), "00000000") && !strcmp(updates(S), "none"), "then nothing; a station that is not connected gets an error and an untouched array");
 
     assert(coop_ldn_initialize(S) == 0 && coop_ldn_open_station(S) == 0);
     static uint8_t found_info[0x480 * 2]; int found = 0; uint8_t filter[0x60] = {0};
     CHECK(coop_ldn_scan(S, found_info, &found, 2, filter, 0) == 0 && found == 1, "the station finds the host");
     CHECK(coop_ldn_connect(S, found_info, sec, us, 1, 0) == 0 && coop_ldn_state(S) == COOP_LS_STATION_CONNECTED, "the station joins");
+    CHECK(!strcmp(updates(H), "01000000") && !strcmp(updates(S), "11000000"), "node updates: the station joined; it sees both nodes as new");
+    CHECK(coop_ldn_set_advertise(H, "ad", 2) == 0 && !strcmp(updates(H), "00000000"), "an advertise change is no node's");
     coop_ldn_ipv4(S, &ips, &mask);
     R(H); snprintf(line, sizeof line, "node=1\t169.254.%u.2\tStation", ips >> 8 & 0xFF);
     CHECK(has("count=2") && has(line), "the host lists the station");
@@ -112,6 +126,7 @@ int main(void) {
     for (int i = 0; i < 50 && coop_ldn_state(S) == COOP_LS_STATION_CONNECTED; i++) usleep(100000);
     R(S); CHECK(!strcmp(room, "v=1\nrole=station\nphase=left\nreason=5\nport=0\nmax=0\ncount=0\nself=-1\n"), "the station left, rejected (reason 5)");
     R(H); CHECK(has("count=1") && !strstr(room, "node=1"), "the host's room without it");
+    CHECK(!strcmp(updates(H), "02000000") && !strcmp(updates(S), "none"), "node updates: the station left");
 
     // A private network (a session the station knows in advance) and the accept filter
     uint8_t sp[32]; for (int i = 0; i < 32; i++) sp[i] = (uint8_t)(0xA0 + i);   // SecurityParameter: 16 bytes data, 16 bytes session id
