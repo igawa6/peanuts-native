@@ -151,6 +151,7 @@ final class ModCheats {
         }
         if (grew) write(seenFile, Cheats.encodeOn(seen) + "\n");
         write(new File(folder, build + ".txt"), m.text);
+        Cheats.onePerPair(on);
         write(new File(folder, build + ".enabled"), Cheats.enabledFile(list, on));
         return list;
     }

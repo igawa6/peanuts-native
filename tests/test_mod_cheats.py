@@ -19,6 +19,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 public final class ModCheatsTest {
     public static void main(String[] a) throws Exception {   // shipped-or-"-" folder build on(comma) modCheatsDir...
+        if (a[0].equals("turn")) {   // turn on(comma) key=1|key=0...: the kept keys after the player's toggles, then with one half of each pair
+            java.util.Set<String> k = new LinkedHashSet<>(a[1].isEmpty() ? new ArrayList<String>() : Arrays.asList(a[1].split(",")));
+            for (int i = 2; i < a.length; i++) { int e = a[i].lastIndexOf('='); Cheats.turn(k, a[i].substring(0, e), a[i].endsWith("1")); }
+            System.out.println(String.join("|", k));
+            Cheats.onePerPair(k);
+            System.out.println(String.join("|", k));
+            return;
+        }
         List<File> dirs = new ArrayList<>();
         for (int i = 4; i < a.length; i++) dirs.add(new File(a[i]));
         java.util.Set<String> on = new LinkedHashSet<>(a[3].isEmpty() ? new ArrayList<String>() : Arrays.asList(a[3].split(",")));
@@ -106,6 +114,32 @@ class ModCheats(unittest.TestCase):
         self.assertEqual(on, [], 'and not again: the player\'s toggles decide from then on')
         self.assertEqual((folder / f'{BUILD}.enabled').read_text(encoding='utf-8'), '')
         self.assertTrue((folder / 'mods.seen').is_file(), 'what was offered is kept across starts (install clears only .txt and .enabled)')
+
+    def turn(self, on, *toggles):
+        r = subprocess.run(['java', '-cp', str(self.out), 'dev.peanuts.app.ModCheatsTest', 'turn', ','.join(on), *toggles], capture_output=True, text=True, check=True)
+        return [[k for k in line.split('|') if k] for line in r.stdout.split('\n')[:2]]
+
+    def test_an_on_off_pair_is_one_switch(self):
+        """Both halves were kept, each on its own, and both were on at the next start: the host ran the off half after the on half, each pass"""
+        kept, _ = self.turn(['A'], 'X - on=1', 'X - off=1')
+        self.assertEqual(kept, ['A', 'X - off'], 'the off half on: the on half off')
+        kept, _ = self.turn(['X - off', 'A'], 'X - on=1')
+        self.assertEqual(kept, ['A', 'X - on'])
+        kept, _ = self.turn(['X - on'], 'X - on=0')
+        self.assertEqual(kept, [], 'the on half off: neither is kept (the host runs the off half once)')
+        for on, off in (('X on', 'x OFF'), ('X: on', 'X:off'), ('X (on)', 'X (off)'), ('X_on', 'X [off]')):   # the names hle_cheats.c onoff_split takes
+            self.assertEqual(self.turn([off], f'{on}=1')[0], [on], f'{on} / {off}')
+        for a, b in (('Moon', 'Mooff'), ('X - on', 'Y - off'), ('X - on', 'X - on #2'), ('on', 'off')):   # not pairs
+            self.assertEqual(self.turn([b], f'{a}=1')[0], [b, a], f'{a} / {b}')
+
+    def test_a_pair_kept_twice_is_mended_at_the_start(self):
+        d = self.case('pair')
+        m = self.mod(d, 'm', f'{BUILD}.txt', '')
+        p = d / 'app.txt'
+        p.write_text('[X - on]\n04000000 00000010 00000001\n[X - off]\n04000000 00000010 00000000\n[A]\n04000000 00000030 00000001\n', encoding='utf-8')
+        _, on, _ = self.run_install(p, d / 'cheats', ['X - off', 'A', 'X - on'], [m], full=True)
+        self.assertEqual(on, ['A', 'X - on'], 'the half turned on last stays')
+        self.assertEqual((d / 'cheats' / f'{BUILD}.enabled').read_text(encoding='utf-8'), 'X - on\nA\n')
 
     def test_a_mod_file_that_cannot_be_read_is_left_out(self):
         d = self.case('bad')

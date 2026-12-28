@@ -590,7 +590,7 @@ public final class Prefs {
     static void cheatsOn(Context c, String titleId, java.util.Set<String> on) { of(c).edit().putString(gameKey("cheats_on", titleId), Cheats.encodeOn(on)).commit(); }
     static void cheatOn(Context c, String titleId, String key, boolean on) {
         java.util.Set<String> s = cheatsOn(c, titleId);
-        if (on) s.add(key); else s.remove(key);
+        Cheats.turn(s, key, on);
         cheatsOn(c, titleId, s);
     }
     /** Game settings › Instanced draws (DM_VK_INSTANCE): runs of draws that repeat one mesh drawn as one instanced draw. Off by default (a GPU loss on Adreno 830 with Turnip, open) */
