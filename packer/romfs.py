@@ -18,6 +18,7 @@ import stat as _stat
 import struct
 import sys
 from types import SimpleNamespace
+from typing import overload
 sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import nup as _nup
 from typing import TYPE_CHECKING
@@ -358,6 +359,10 @@ class _Reads:
     def __init__(self, f):
         self.f = f; f.seek(0, 2); self.length = f.tell()
     def __len__(self): return self.length
+    @overload
+    def __getitem__(self, key: slice) -> bytes: ...
+    @overload
+    def __getitem__(self, key: int) -> int: ...
     def __getitem__(self, key):
         if isinstance(key, slice):
             a, b, step = key.indices(self.length)
@@ -369,6 +374,13 @@ class _Reads:
         i = key + self.length if key < 0 else key
         if not 0 <= i < self.length: raise IndexError('index out of range')
         return self[i:i + 1][0]
+    def find(self, value, start=0, end=None):   # #2109: in chunks that overlap by len(value) - 1
+        a, b, _ = slice(start, end).indices(self.length); n, step = len(value), 1 << 20
+        while b - a >= n:
+            at = self[a:min(b, a + step)].find(value)
+            if at >= 0: return a + at
+            a += step - n + 1
+        return -1
     def size(self): return self.length
     def close(self): pass
     def __enter__(self): return self
