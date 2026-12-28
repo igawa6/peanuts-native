@@ -9,7 +9,8 @@
 //
 // Which images: only one the GPU fills (content ST_ZERO, never uploaded from the storage), a plain 2D texture with one level, one layer and one sample, of a colour   // #734
 // format the device can blit (float, normalized or integer: an integer one is blitted nearest, #703) or a depth format, not a GL texture's image (GL draws its memory), with none of the linear, image (shader storage), sparse or video flags, and not a power-of-two
-// square (shadow maps, cube faces, bakes: scaling those costs memory for nothing on screen; DM_RES_SCALE_POT=1 takes them too). It is scaled at its first use as a
+// square (shadow maps, cube faces, bakes: scaling those costs memory for nothing on screen; DM_RES_SCALE_POT=1 takes them too), and no colour table laid out as a strip
+// (vkrs_strip_lut: its shader works by pixel, a larger one holds wrong colours; #870). It is scaled at its first use as a
 // render target (or as the other side of a copy with a scaled image), never when it is made: a texture that is only ever sampled or uploaded stays as it is.
 //
 // One scale per pass: the targets of a pass are all scaled or all not (vka_draw.c vka_rp_rs). A scaled image that meets a use this slice has no scaled form of is
@@ -67,6 +68,9 @@ static int rs_can_locked(vka_img *im) {
     else if (d->target != NVN_TEXTURE_TARGET_2D || im->layers != 1 || im->levels != 1 || im->samples != 1 || im->depth != 1 || compressed(&im->f)) no = 1;   // #734
     else if (d->flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET | NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_SPARSE | NVN_TEXTURE_FLAGS_VIDEO_DECODE)) no = 1;
     else if (!pot && d->width == d->height && !(d->width & (d->width - 1))) no = 1;                      // a power-of-two square
+    else if (vkrs_strip_lut((uint32_t)d->width, (uint32_t)d->height)) {   // a colour table made by pixel: wrong at any other size
+        no = 1; static int said; if (said++ < 4) VLOG("res scale: texture serial %llu %ux%u NVN format %#x stays at 1x: a colour table laid out as a strip", (unsigned long long)im->serial, d->width, d->height, d->format);
+    }
     else if (vkrs_dim((uint32_t)d->width, vka_rs_q) > lim || vkrs_dim((uint32_t)d->height, vka_rs_q) > lim) no = 1;
     else if (im->f.kind <= 2 && !rs_blit_ok(im->f.vk)) no = 1;                                           // a colour format without blits: no scaled copy into or out of it (an integer one blits nearest, #703)   // #734
     else if (vkrs_deny_find(&g_rs_deny, (uint32_t)d->width, (uint32_t)d->height, (uint32_t)im->f.vk, (uint32_t)d->flags) >= 0) no = 1;
