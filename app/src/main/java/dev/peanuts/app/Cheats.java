@@ -235,6 +235,41 @@ final class Cheats {
         return sb.toString();
     }
 
+    /** "X - on" / "X - off" (also "X on", "X: off", "X (off)", …) as the host reads it (hle_cheats.c onoff_split): {base name, "on" or "off"}, null for any other name */
+    static String[] onOff(String key) {
+        int e = key.length();
+        while (e > 0 && space(key.charAt(e - 1))) e--;
+        if (e > 0 && (key.charAt(e - 1) == ')' || key.charAt(e - 1) == ']')) e--;
+        String half = key.regionMatches(true, e - 3, "off", 0, 3) ? "off" : key.regionMatches(true, e - 2, "on", 0, 2) ? "on" : null;
+        if (half == null) return null;
+        int s = e -= half.length();
+        while (s > 0 && " -:_([".indexOf(key.charAt(s - 1)) >= 0) s--;
+        return s == e || s == 0 ? null : new String[] {key.substring(0, s), half};
+    }
+    private static boolean space(char c) { return c == ' ' || c >= '\t' && c <= '\r'; }   // C's isspace
+
+    /** Whether a and b are the two halves of one on / off switch (hle_cheats.c pairs_link) */
+    static boolean pair(String a, String b) {
+        String[] x = onOff(a), y = x == null ? null : onOff(b);
+        return y != null && !x[1].equals(y[1]) && x[0].equalsIgnoreCase(y[0]);
+    }
+
+    /** A toggle of the player's in the kept keys, as the host moves it (dm_cheat_toggle): turning one half of an on / off pair on takes the other half off. The key turned on is
+     *  the last of the set ({@link #onePerPair}) */
+    static void turn(Set<String> on, String key, boolean x) {
+        on.remove(key);
+        if (!x) return;
+        on.removeIf(k -> pair(k, key));
+        on.add(key);
+    }
+
+    /** Kept keys with both halves of a pair in them (each half was kept on its own before): the half turned on last stays. The host ran both each pass, so the off half undid
+     *  the on half */
+    static void onePerPair(Set<String> on) {
+        List<String> keys = new ArrayList<>(on);
+        for (int i = 0; i < keys.size(); i++) for (int k = i + 1; k < keys.size(); k++) if (pair(keys.get(i), keys.get(k))) { on.remove(keys.get(i)); break; }
+    }
+
     /** The player's toggles as one preference string (keys, one a line) and back */
     static String encodeOn(Set<String> on) { return String.join("\n", on); }
     static Set<String> decodeOn(String s) {
