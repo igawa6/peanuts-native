@@ -991,6 +991,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [Mario Kart 8 Deluxe](../../games/0100152000022000/README.md) (4.0.0, SDK 4.4.0; one boot). The game asks for the default Miis with `Get(…, 6, SourceFlag 2)` and never reads the count (`main+0x81e954`): its boot-time list of Mii icons (`main+0x419dc8`) builds a head model for each of the six, and zeroed entries failed the model's `CharInfoAccessor::IsValid` (`CharModel::Initialize` returned 0xd67e, `main+0x8f15b0`) and crashed at `main+0x8f152c`.
 - **Note:** the heads' model data is a stand-in with every part empty ([System data stand-in for the MiiModel archive](#system-data-stand-in-for-the-miimodel-archive)).
 
+### Creating and editing a Mii for a game
+
+- **Symptom:** Choosing **Create from scratch** in Miitopia crashes at `sdk+0x3ba18` in `nn::applet::CreateStorage` with a null read.
+- **Cause:** `nn::mii::CreateMii` and `EditMii` ask the MiiEdit applet for a character. The SDK calls `StartAppletForCharInfoEditing` and tries to use the absent applet service. These calls take a `CharInfo` directly, independently of the console database and its `AppendMii` request.
+- **Fix:** `hle_mii.c` handles both calls. Android opens `MiiEditor` for a result and returns the 88-byte character to the game. Editing preserves the create ID. The editor leaves the player's saved Miis alone. Back, an unavailable editor or a bad result returns cancellation (`0xE7E`) without changing the game's output.
+- **Found on:** Miitopia 1.0.3 (SDK 10.8.2) on Pixel 8.
+
 ### Shop service accessors
 
 - **Symptom:** the abort with no message (`SVC 0x15` / `0x1f` / `0x21` placeholders, then `Break` with `sm::Finalize` under `ShopServiceAccessServer::Proxy::Initialize`) from `ec::InitializeForShopServiceAccessors`, called from Unreal's `FOnlineSubsystemSwitch::Init` at the start of `nnMain`.

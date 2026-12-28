@@ -84,6 +84,10 @@ int android_text_input(const char *title, const char *sub, const char *guide, co
 typedef int (*nxhost_user_select_fn)(void *ctx, const char *const *names, const int *offered, int n, int def);
 NXHOST_API void nxhost_user_select_callback(nxhost_user_select_fn fn, void *ctx);
 int android_user_select(const char *const *names, const int *offered, int n, int def);   // host-internal (front_android.c): -2 without a callback
+// The Mii editor works on the game's CharInfo (size bytes, null initial for CreateMii). Only a confirmed result writes out and returns 1.
+typedef int (*nxhost_mii_edit_fn)(const uint8_t *initial, uint8_t *out, int size);
+NXHOST_API void nxhost_mii_edit_callback(nxhost_mii_edit_fn fn);
+int android_mii_edit(const uint8_t *initial, uint8_t *out);
 // The controller applet's join screen (nn::hid::ShowControllerSupport, pad_join.h). The host calls fn(ctx, 1) from the guest thread when the screen opens and fn(ctx, 0) when
 // it ends (a short call each: the launcher shows or hides its screen on its own thread). While it is open, the pad keys the launcher sends go to the screen, not the game:
 // L and R held together join a controller, A on a joined one ends it once enough have joined, B cancels; sticks and touches are held. With no controller on player 1 and

@@ -1,18 +1,21 @@
-// Mii service layer (nn::mii::Database, the Mii editor applet). On hardware Database talks to the mii:u service (an IDatabaseService the SDK keeps at Database +0) and AppendMii /
-// ShowMiiEdit start the MiiEdit library applet; the host has neither. It answers as a console with no Mii of its own: the six default Miis, an empty database, and the editor cancelled.
+// Mii service layer (nn::mii::Database, the Mii editor applet). The host answers for mii:u with the six defaults and the player's saved Miis.
+// CreateMii and EditMii use the front end's editor to return a CharInfo to the game, independently of that database.
 // Mario Kart 8 Deluxe (SDK 4.4.0) initializes a Database at boot (mii:e and mii:u were the first services it opened itself) and builds 12 random Miis for its title screen's demo race; their
 // heads are drawn by the SDK's Mii rendering code linked into main, from the MiiModel system data (the host's stand-in below, mounted by hle_fs.c MountSystemData).
 // The CharInfo the host builds (0x58 bytes) is the system's default Mii as the mii service's StoreData::BuildDefault makes it: the 3DS-era default parameters, with the colours converted to
 // the Switch's common colour indices (hair 1, eyes 8, mouth 19, glasses 8), a create ID of UUID version 4 (fixed for each default Mii, fresh for a random one) and the nickname "no name";
 // every field is within CharInfoRaw::Verify's ranges (SDK 4.4.0 sdk+0x1b68c8), so CharInfoAccessor::IsValid accepts it.
 #include "hle.h"
+#include "front.h"
 #include <sys/stat.h>
 
 uint64_t dm_entropy64(void);
 
 #define MII_RES_NOT_FOUND 0x87Eu        // nn::mii module 126, description 4
 #define MII_RES_CANCELED 0xE7Eu         // description 7: the player closed the applet (the SDK's ShowMiiEdit treats it as success)
+#define MII_RES_INVALID 0xD67Eu         // description 107: EditMii received an invalid CharInfo
 #define MII_RES_TEST_MODE 0x1987Eu      // description 204: importing a database needs the system's test mode
+#define MII_RES_SPECIAL 0x19A7Eu        // description 205: EditMii refuses a special Mii
 
 typedef struct __attribute__((packed)) {
     uint8_t create_id[16]; uint16_t nickname[11];
@@ -27,7 +30,7 @@ typedef struct __attribute__((packed)) {
     uint8_t glass_type, glass_color, glass_scale, glass_y;
     uint8_t mole_type, mole_scale, mole_x, mole_y, reserved;
 } mii_charinfo;
-_Static_assert(sizeof(mii_charinfo) == 0x58, "nn::mii::CharInfo is 0x58 bytes");
+_Static_assert(sizeof(mii_charinfo) == DM_MII_CHARINFO_SIZE, "nn::mii::CharInfo is 0x58 bytes");
 
 // the console's own six default Miis (three men, three women: their hair, skin, eyes and favourite colours), not one Mii six times.
 // Mario Kart 8 Deluxe's Select a Mii showed the host's copies, the first a blank tile (GitHub request: Mii heads from the firmware's MiiModel)
@@ -232,6 +235,34 @@ int dm_mii_standin(const char *dir) {   // written once per process (the query a
     return ok;
 }
 
-// The Mii editor (MiiEdit library applet): the player closed it without adding a Mii
-HLE_FORCE_BIG("_ZN2nn3mii9AppendMiiEPi", "MiiEdit applet; cancelled", Result, h_mii_Append, int *index) { DM_APPLET("Mii editor"); (void)index; LOG("mii: AppendMii (the host has no Mii editor: cancelled)"); return MII_RES_CANCELED; }   // big stack (DM_APPLET logs; a game thread's small stack overflowed in AppendMii)
-HLE_FORCE_BIG("_ZN2nn3mii11ShowMiiEditEv", "MiiEdit applet; closed at once", Result, h_mii_Edit, void) { DM_APPLET("Mii editor"); LOG("mii: ShowMiiEdit (the host has no Mii editor)"); return RES_OK; }   // big stack (DM_APPLET logs; a game thread's small stack overflowed in AppendMii)
+// The SDK's CreateMii and EditMii start the MiiEdit applet through applet::CreateStorage (no applet service here).
+// Take both calls before they reach it. Only a confirmed edit changes the game's output, even for an in-place edit.
+__attribute__((weak)) int front_mii_edit(const uint8_t *initial, uint8_t *out);
+static int mii_editor_valid(const mii_charinfo *c) {
+    static const uint8_t empty_id[16] = {0};
+    return c && mii_ok(c) && !c->nickname[10] && memcmp(c->create_id, empty_id, sizeof empty_id);
+}
+static Result mii_editor(mii_charinfo *out, const mii_charinfo *initial) {
+    mii_charinfo result = {0};
+    if (!out || !front_mii_edit || front_mii_edit((const uint8_t *)initial, (uint8_t *)&result) != 1) return MII_RES_CANCELED;
+    if (!mii_editor_valid(&result) || result.type || (initial && memcmp(initial->create_id, result.create_id, sizeof result.create_id))) {
+        LOG("[RED] mii: invalid CharInfo from the editor, cancelled");
+        return MII_RES_CANCELED;
+    }
+    *out = result;
+    return RES_OK;
+}
+HLE_FORCE_BIG("_ZN2nn3mii9CreateMiiEPNS0_8CharInfoE", "MiiEdit applet; create a Mii for the game", Result, h_mii_CreateMii, mii_charinfo *out) {
+    DM_APPLET("Mii editor");
+    return mii_editor(out, NULL);
+}
+HLE_FORCE_BIG("_ZN2nn3mii7EditMiiEPNS0_8CharInfoERKS1_", "MiiEdit applet; edit the game's Mii", Result, h_mii_EditMii, mii_charinfo *out, const mii_charinfo *initial) {
+    if (!mii_editor_valid(initial)) return MII_RES_INVALID;
+    if (initial->type) return MII_RES_SPECIAL;
+    DM_APPLET("Mii editor");
+    return mii_editor(out, initial);
+}
+
+// These two applets manage the console database, not a game's CharInfo. Close them without changing it.
+HLE_FORCE_BIG("_ZN2nn3mii9AppendMiiEPi", "MiiEdit applet; cancelled", Result, h_mii_Append, int *index) { DM_APPLET("Mii editor"); (void)index; LOG("mii: AppendMii (database edit cancelled)"); return MII_RES_CANCELED; }   // big stack (DM_APPLET logs; a game thread's small stack overflowed in AppendMii)
+HLE_FORCE_BIG("_ZN2nn3mii11ShowMiiEditEv", "MiiEdit applet; closed at once", Result, h_mii_Edit, void) { DM_APPLET("Mii editor"); LOG("mii: ShowMiiEdit (database edit closed)"); return RES_OK; }   // big stack (DM_APPLET logs; a game thread's small stack overflowed in AppendMii)
