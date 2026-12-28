@@ -902,6 +902,14 @@ The replay on Metal (`engine/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layer
 - **Fix:** general, in the host (`vka_draw.c` `ds_forget`): at each pass begin the cached depth / stencil states (depth test, write, compare, bounds test, stencil test, ops, masks and reference) are forgotten, so the pass's first draw sets them again: about seven calls a pass, on every driver. `DM_VK_DS_PASS=0` (live) turns it off.
 - **Found on:** [Pokémon: Let's Go, Pikachu!](../../games/010003F003A34000/README.md) (title screen, new-game intro, Oak's lab), AYN Thor, 2026-11-20; Turnip T30 was not affected.
 
+<!-- graphics push descriptors forgotten at each pass on old Qualcomm -->
+### Graphics push descriptors lost across a new render pass on Qualcomm's driver (Android)
+
+- **Symptom:** (Android, Qualcomm's driver 512.676.53 on an Adreno 740) UI layers composited across separate attachment-less render passes disappear on most frames and flash back periodically (the translucent dark backdrop behind a unit status HUD card missing on about 71 of 72 frames and flashing in for 1 or 2 frames every 72 frames), while Turnip draws every frame cleanly. No `[RED]` line, no failed pipeline. Either `DM_VK_PUSH_DELTA=0` or `DM_VK_DYN_FILTER=2` restores every frame.
+- **Cause:** Qualcomm's driver before 512.800 (`V.qcom_old`) does not reliably preserve un-pushed graphics push descriptors across `vkCmdBeginRendering`, mirroring its depth/stencil dynamic state loss across passes. When `DM_VK_DYN_FILTER=0` (default on `V.qcom_old`) leaves `g_pd[0]` intact across render-pass boundaries, a draw in the next pass with the same pipeline layout issues a partial `vkCmdPushDescriptorSetKHR` (`DM_VK_PUSH_DELTA=1`) or skips pushing, dropping descriptors from the earlier pass.
+- **Fix:** host (`vka_draw.c` `pd_gfx_forget`): on Qualcomm drivers before 512.800 (`V.qcom_old`), forget the cached graphics push descriptor set (`g_pd[0].n = 0`) at each pass begin so the pass's first draw pushes its full set while subsequent draws inside the pass still use partial pushes (`DM_VK_PUSH_DELTA`).
+- **Found on:** [FINAL FANTASY TACTICS - The Ivalice Chronicles](../../games/010038B015560000/README.md) (`010038B015560000`), Adreno 740, Qualcomm 512.676.53; Turnip 27.0.0-R2 was not affected.
+
 <!-- push descriptors on Qualcomm before 512.800: descriptor writes one thread at a time -->
 ### Push descriptors corrupt deferred UBO updates inside a render pass on Qualcomm's driver (Android)
 
