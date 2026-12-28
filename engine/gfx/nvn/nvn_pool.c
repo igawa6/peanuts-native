@@ -299,7 +299,7 @@ NVN(nvnBufferBuilderSetDevice, void, NVNbufferBuilder *b, NVNdevice *d) { BB(b)-
 NVN(nvnBufferBuilderSetStorage, void, NVNbufferBuilder *b, NVNmemoryPool *p, ptrdiff_t off, size_t n) { BB(b)->pool = (const pool_t *)p; BB(b)->off = off; BB(b)->size = n; }
 NVN(nvnBufferInitialize, NVNboolean, NVNbuffer *buf, const NVNbufferBuilder *b) {
     const buf_builder_t *bb = (const buf_builder_t *)b;
-    if (!bb->pool || !bb->pool->mem) { LOG("[RED] BufferInitialize: pool has no storage (pool %p flags %#x offset %#llx size %#llx)", (const void *)bb->pool, bb->pool ? bb->pool->flags : 0, (unsigned long long)bb->off, (unsigned long long)bb->size); return 0; }
+    if (!bb->pool || (uintptr_t)bb->pool < 0x10000 || !bb->pool->mem) { LOG("[RED] BufferInitialize: pool has no storage (pool %p flags %#x offset %#llx size %#llx)", (const void *)bb->pool, bb->pool && (uintptr_t)bb->pool >= 0x10000 ? bb->pool->flags : 0, (unsigned long long)bb->off, (unsigned long long)bb->size); return 0; }
     // The NVN driver does not check a buffer's range against its pool, and the host's own GPU access never goes by the buffer: it takes an address and a length from the command (gpb_addr resolves it
     // in the pool's memory and reports a range that leaves the pool as its own red line). Breath of the Wild creates a 256 KB buffer over a 144 KB pool for a screen readback that feeds a
     // compressing encoder (when the pause menu opens, and near a save commit): the buffer's one use is a texture-to-buffer copy of the picture's own extent, which lies inside the pool. Not an error by itself: one line.
@@ -311,11 +311,29 @@ NVN(nvnBufferInitialize, NVNboolean, NVNbuffer *buf, const NVNbufferBuilder *b) 
 }
 NVN(nvnBufferFinalize, void, NVNbuffer *buf) { ((buf_t *)buf)->magic = 0; }
 NVN(nvnBufferSetDebugLabel, void, NVNbuffer *buf, const char *s) { (void)buf; (void)s; }
-NVN(nvnBufferGetAddress, NVNbufferAddress, const NVNbuffer *buf) { if (!shp_skip(SHK_BUFOBJ, (uint64_t)(uintptr_t)(BF(buf)->pool->mem + BF(buf)->off), BF(buf)->size)) gpb_pool_need(BF(buf)->pool->mem + BF(buf)->off, BF(buf)->size, "a buffer's address"); return (NVNbufferAddress)(BF(buf)->pool->mem + BF(buf)->off); }   // (again here: a virtual pool's storage may have moved since the buffer was made)
+// A buffer object the host cannot read is answered instead of crashing the host (Unravel TWO, Frostbite, SDK 6). The game hands nvnBufferGetAddress an object that is not one of
+// its initialized buffers: its pool word held 0x20, so the host read pool->mem at address 0x28 (SIGSEGV, read of 0x28). Valid NVN gives a buffer a pool that is a live pool (POOL
+// magic, storage), and a null or foreign pointer never is — so all three are checked, with the object's own magic and the pool word logged the first times. The answer is 0 then
+// (a buffer's GPU address of 0 is an ordinary value: the pool's base), never a fault
+static int buf_readable(const buf_t *b, const char *what) {   // no dereference until the pool pointer is known to be a pool
+    static int said;
+    if (b->magic == MAGIC('B', 'U', 'F', 0) && b->pool && (uintptr_t)b->pool >= 0x10000 && b->pool->magic == MAGIC('P', 'O', 'O', 'L') && b->pool->mem) return 1;
+    if (__atomic_add_fetch(&said, 1, __ATOMIC_RELAXED) <= 3) {   // the caller (the thunks keep x30), its module+offset and the first words: what the object really is
+        uint64_t lr = (uint64_t)(uintptr_t)__builtin_return_address(0); module_t *m = module_of((void *)(uintptr_t)lr);
+        const uint64_t *w = (const uint64_t *)b; uint64_t ww[6] = {0};
+        if (!plat_mem_read((uint64_t)(uintptr_t)b, ww, sizeof ww)) w = ww;
+        LOG("[nvn] %s: not a readable buffer at %p (magic %#x pool %p off %#llx size %#llx), from %s+%#llx; words %#llx %#llx %#llx %#llx %#llx %#llx; answered as 0", what, (const void *)b, b->magic, (const void *)b->pool,
+            (unsigned long long)b->off, (unsigned long long)b->size, m ? m->name : "?", (unsigned long long)(m ? lr - (uint64_t)(uintptr_t)m->base : lr),
+            (unsigned long long)w[0], (unsigned long long)w[1], (unsigned long long)w[2], (unsigned long long)w[3], (unsigned long long)w[4], (unsigned long long)w[5]);
+        dm_backtrace((uint64_t)__builtin_frame_address(0));   // the guest's frames (a thunk keeps no frame): which game function asked
+    }
+    return 0;
+}
+NVN(nvnBufferGetAddress, NVNbufferAddress, const NVNbuffer *buf) { if (!buf_readable(BF(buf), "BufferGetAddress")) return 0; if (!shp_skip(SHK_BUFOBJ, (uint64_t)(uintptr_t)(BF(buf)->pool->mem + BF(buf)->off), BF(buf)->size)) gpb_pool_need(BF(buf)->pool->mem + BF(buf)->off, BF(buf)->size, "a buffer's address"); return (NVNbufferAddress)(BF(buf)->pool->mem + BF(buf)->off); }   // (again here: a virtual pool's storage may have moved since the buffer was made)
 // A buffer or pool the CPU has no access to (NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS) maps to NULL, as in NVN, though the host's storage is CPU memory: EA SPORTS FC 27's Frostbite
 // renderer takes a buffer's GPU address as GetAddress + (its data pointer − Map), with a null data pointer for such a buffer (OpcodeCopySubresource), so a real pointer made the
 // copy's destination address 0 (FATAL buffer copy address is in no memory pool)
-NVN(nvnBufferMap, void *, const NVNbuffer *buf) { return BF(buf)->pool->flags & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS ? NULL : BF(buf)->pool->mem + BF(buf)->off; }
+NVN(nvnBufferMap, void *, const NVNbuffer *buf) { if (!buf_readable(BF(buf), "BufferMap")) return NULL; return BF(buf)->pool->flags & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS ? NULL : BF(buf)->pool->mem + BF(buf)->off; }
 NVN(nvnBufferGetSize, size_t, const NVNbuffer *buf) { return (size_t)BF(buf)->size; }
 NVN(nvnBufferGetMemoryPool, NVNmemoryPool *, const NVNbuffer *buf) { return (NVNmemoryPool *)BF(buf)->pool; }
 NVN(nvnBufferGetMemoryOffset, ptrdiff_t, const NVNbuffer *buf) { return (ptrdiff_t)BF(buf)->off; }
