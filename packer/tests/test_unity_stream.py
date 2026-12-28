@@ -1,4 +1,5 @@
 """Streaming UnityFS bundle reading (unityfs.iter_bundle_files and shader_split.scan_whole)."""
+import contextlib
 import io
 import os
 import lzma
@@ -30,6 +31,25 @@ def serialized_blob(size=0x120, ver=17):
     else:
         hdr = struct.pack('>IIII', 0x40, size, ver, 0x80) + bytes(4)
     return hdr.ljust(size, b'\xaa')
+
+
+def type23(cid, h, tree=True):
+    """One format 23 type entry: header, then (with a tree) its mhtt blob and type dependencies."""
+    body = struct.pack('<iBh', cid, 0, -1) + h
+    if tree:
+        sb = b'Shader\0Base\0'
+        nodes = struct.pack('<HBBIIiiiQ', 1, 0, 0, 0, 7, -1, 0, 0, 0)
+        blob = b'mhtt' + struct.pack('<iii', 23, 1, len(sb)) + nodes + sb
+        body += bytes(16) + struct.pack('<i', len(blob)) + blob + struct.pack('<i', 0)
+    return body
+
+
+def serialized23(types, tt=True):
+    """A minimal format 23 serialized file: its types, no objects, no externals."""
+    meta = b'6000.5.3f1\0' + struct.pack('<i', 38) + bytes([tt]) + struct.pack('<i', len(types)) + b''.join(types)
+    meta += struct.pack('<iii', 0, 0, 0) + struct.pack('<i', 0) + b'\0'
+    doff = 48 + len(meta)
+    return struct.pack('>IIII', 0, 0, 23, 0) + b'\0\0\0\0' + struct.pack('>Iqqq', len(meta), doff, doff, 0) + meta
 
 
 def build_bundle(nodes_data, block_size=128, comp=0, fmt=6, trailing_info=False, pad_start=False):
@@ -144,6 +164,34 @@ class UnityStreamTests(unittest.TestCase):
             [('globalgamemanagers', ser1), ('sharedassets0.resource', ress), ('resources.assets', ser2)],
         )
 
+    def test_format23_type_tree_and_borrowed_tree(self):
+        h = bytes.fromhex('a388d6c3c0c8c3214cb7b0f8bbed1e9f')
+        d = serialized23([type23(48, h)])
+        self.assertTrue(unityfs.is_serialized(d))
+        trees = {}
+        le, doff, types, objs = unityfs._tables(d, {}, None, trees)
+        self.assertEqual([t[0] for t in types], [48])
+        self.assertEqual(types[0][2].type, 'Shader')
+        self.assertEqual(objs, [])
+        d2 = serialized23([type23(48, h, tree=False)], tt=False)
+        le, doff, types2, objs = unityfs._tables(d2, {}, None, trees)
+        self.assertEqual(types2[0][2].type, 'Shader')
+
+    def test_unsupported_serialized_version_is_counted(self):
+        for comp in (0, 1):
+            with self.subTest(comp=comp):
+                bundle = build_bundle([('data.resS', b'RAW' * 100), ('new.assets', serialized_blob(0x120, ver=24))], block_size=128, comp=comp)
+                stats = {}
+                self.assertEqual(list(unityfs.iter_bundle_files(io.BytesIO(bundle), only_serialized=True, stats=stats)), [])
+                self.assertEqual(stats, {'nodes': 2, 'resource': 1, 'unsupported': {24: 1}})
+
+    def test_shader_split_reports_unsupported_version(self):
+        bundle = build_bundle([('new.assets', serialized_blob(0x120, ver=24))], block_size=128, comp=0)
+        out = io.StringIO()
+        with mock.patch.object(shader_split, 'COMMON', {}), contextlib.redirect_stdout(out):
+            shader_split.unity_shaders(bundle, 'Data/test.bundle', shader_split.Shaders(), {})
+        self.assertIn('[RED] Data/test.bundle: 1 of 1 bundle node(s) skipped: serialized format version(s) 24 x1', out.getvalue())
+
     def test_scan_whole_streams_unityfs_without_plain_blob(self):
         ser1 = serialized_blob(0x120, ver=17)
         bundle = build_bundle([('data.resS', b'RAW' * 1024), ('mainData', ser1)], block_size=128, comp=0)
@@ -151,15 +199,18 @@ class UnityStreamTests(unittest.TestCase):
             path = str(Path(tmp) / 'data.unity3d')
             Path(path).write_bytes(bundle)
             seen = []
-            def fake_iter(sers, label, out, trees):
+            seen_stats = {}
+            def fake_iter(sers, label, out, trees, stats=None):
                 for node, x in sers:
                     seen.append((node, len(x)))
+                seen_stats.update(stats or {})
                 return set()
             with mock.patch.object(shader_split, 'plain_blob', side_effect=AssertionError('plain_blob must not run on UnityFS')), \
                  mock.patch.object(shader_split, '_unity_shaders_iter', side_effect=fake_iter):
                 rel, uniq, pairs, trees = shader_split.scan_whole(path, 'Data/data.unity3d', bundle[:16], shader_split.Shaders(), {})
             self.assertEqual(rel, 'Data/data.unity3d')
             self.assertEqual(seen, [('mainData', len(ser1))])
+            self.assertEqual(seen_stats, {'nodes': 2, 'resource': 1, 'serialized': 1})
 
             with mock.patch.object(shader_split, 'plain_blob', side_effect=AssertionError('plain_blob must not run on UnityFS')), \
                  mock.patch.object(shader_split, '_unity_shaders_iter', side_effect=unityfs.NoTree('missing')):

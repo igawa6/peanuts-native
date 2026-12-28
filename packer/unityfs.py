@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # Unity asset bundle reader (enough for shaders): UnityFS bundle → serialized files → objects decoded by their type trees → each platform's subprograms of a Shader.
 #   · UnityFS ('UnityFS\0', format 6..8): big-endian header + block info (LZMA / LZ4 / LZ4HC or stored) + data blocks; the block info lists the file nodes (offset, size, path).
-#   · Serialized file (format 17..22): metadata (type table with type trees, object table) + object data. A type tree string offset with the high bit set refers to Unity's built-in common string table,
+#   - Serialized file (format 17..23): metadata (type table with type trees, object table) + object data. A type tree string offset with the high bit set refers to Unity's built-in common string table,
 #     which is not shipped with the assets; it is taken from the game's own main ('AABB\0AnimationClip\0…', see common_strings). A type tree node is 32 bytes from format 19 (Unity 2019.1, the trailing
-#     refTypeHash u64) and 24 bytes before it (format 17: Unity 5.5 to 2018.4).
+#     refTypeHash u64) and 24 bytes before it (format 17: Unity 5.5 to 2018.4). From format 23 (Unity 6000.5) each type's tree has a 16-byte content hash and a serialized size before it, and
+#     the tree itself starts with 'mhtt', its format version, the node count and the string buffer size.
 #   · Shader (class 48): the compressedBlob of platform platforms[i] is LZ4-compressed in segments offsets[i][s] / compressedLengths[i][s] / decompressedLengths[i][s] (2019.3 and later);
 #     inside a decompressed segment: u32 subprogram count, then 12-byte entries {offset, length, segment}. Before 2019.3 each platform has one segment (offsets[i] is a number) and the entries are
 #     8 bytes {offset, length}. A subprogram = version, program type, stats, keywords, program code bytes, ...
@@ -110,14 +111,18 @@ def _stream_blocks(f, blocks, c_starts):
             elif not dec.needs_input:
                 break
 
-def _iter_bundle_stream(f, blocks, c_starts, nodes, only_serialized):
-    """Single forward streaming pass for ordered non-overlapping nodes (used when the bundle contains LZMA blocks)."""
+def _iter_bundle_stream(f, blocks, c_starts, nodes, only_serialized, stats=None):
+    """Single forward streaming pass for ordered non-overlapping nodes (used when the bundle contains LZMA blocks).
+    With only_serialized, stats (a dict) counts nodes, serialized files read, resource blobs skipped and unsupported serialized versions."""
     ni, n_nodes = 0, len(nodes)
     stream_pos = 0
     buf = bytearray()
     skip = False
+    reason = None   # None: not a serialized file; a version number: a serialized file of a version this tool does not read
     while ni < n_nodes and nodes[ni][1] == 0:
         if not only_serialized: yield nodes[ni][2], b''
+        elif stats is not None:
+            stats['nodes'] = stats.get('nodes', 0) + 1; stats['resource'] = stats.get('resource', 0) + 1
         ni += 1
     if ni >= n_nodes: return
     for chunk in _stream_blocks(f, blocks, c_starts):
@@ -137,26 +142,37 @@ def _iter_bundle_stream(f, blocks, c_starts, nodes, only_serialized):
                     take = min(clen - cp, end - stream_pos)
                     buf += mv[cp:cp + take]
                     cp += take; stream_pos += take
-                    if only_serialized and len(buf) >= 48 and not _is_serialized_head(buf, sz):
-                        skip = True; buf.clear()
+                    if only_serialized and len(buf) >= 48:
+                        v = _serialized_version(bytes(buf[:48]), sz)
+                        if v is None: skip = True; buf.clear()
+                        elif not 17 <= v <= 23: skip = True; buf.clear(); reason = v
             else:
                 adv = min(clen - cp, end - stream_pos)
                 cp += adv; stream_pos += adv
             if stream_pos == end:
                 if not skip:
                     yield name, bytes(buf)
-                    buf.clear()
-                skip = False
+                    if stats is not None and only_serialized:
+                        stats['nodes'] = stats.get('nodes', 0) + 1; stats['serialized'] = stats.get('serialized', 0) + 1
+                elif stats is not None and only_serialized:
+                    stats['nodes'] = stats.get('nodes', 0) + 1
+                    if reason is None: stats['resource'] = stats.get('resource', 0) + 1
+                    else:
+                        u = stats.setdefault('unsupported', {}); u[reason] = u.get(reason, 0) + 1
+                buf.clear(); skip = False; reason = None
                 ni += 1
                 while ni < n_nodes and nodes[ni][1] == 0:
                     if not only_serialized: yield nodes[ni][2], b''
+                    elif stats is not None:
+                        stats['nodes'] = stats.get('nodes', 0) + 1; stats['resource'] = stats.get('resource', 0) + 1
                     ni += 1
         if ni >= n_nodes: break
 
-def iter_bundle_files(f, only_serialized=False):
+def iter_bundle_files(f, only_serialized=False, stats=None):
     """Stream UnityFS nodes from a seekable binary file → yields (path, bytes) in node order.
     With only_serialized=True, probes each node's 48-byte header first and skips non-serialized blobs (.resS/.resource)
-    without decompressing their remaining blocks."""
+    without decompressing their remaining blocks. stats (a dict), if given, counts nodes, serialized files read,
+    resource blobs skipped and unsupported serialized versions, so no bundle is skipped without a reason."""
     data_start, blocks, nodes = _parse_bundle_header(f)
     if not nodes: return
     u_starts, u_ends, c_starts = [], [], []
@@ -167,7 +183,7 @@ def iter_bundle_files(f, only_serialized=False):
     ordered = all(off >= 0 and sz >= 0 for off, sz, _ in nodes) and all(
         nodes[i][0] + nodes[i][1] <= nodes[i + 1][0] for i in range(len(nodes) - 1))
     if any((fl & 0x3f) == 1 for _, _, fl in blocks) and ordered:
-        yield from _iter_bundle_stream(f, blocks, c_starts, nodes, only_serialized)
+        yield from _iter_bundle_stream(f, blocks, c_starts, nodes, only_serialized, stats)
         return
     cache_bi, cache_data = -1, b''
     def get_block(bi):
@@ -197,7 +213,20 @@ def iter_bundle_files(f, only_serialized=False):
         return bytes(out)
     for off, sz, name in nodes:
         if only_serialized:
-            if sz < 48 or not _is_serialized_head(read_range(off, 48), sz): continue
+            if sz < 48:
+                if stats is not None: stats['nodes'] = stats.get('nodes', 0) + 1; stats['resource'] = stats.get('resource', 0) + 1
+                continue
+            v = _serialized_version(read_range(off, 48), sz)
+            if v is None:
+                if stats is not None: stats['nodes'] = stats.get('nodes', 0) + 1; stats['resource'] = stats.get('resource', 0) + 1
+                continue
+            if not 17 <= v <= 23:
+                if stats is not None:
+                    stats['nodes'] = stats.get('nodes', 0) + 1
+                    u = stats.setdefault('unsupported', {}); u[v] = u.get(v, 0) + 1
+                continue
+        if stats is not None and only_serialized:
+            stats['nodes'] = stats.get('nodes', 0) + 1; stats['serialized'] = stats.get('serialized', 0) + 1
         yield name, read_range(off, sz)
 
 def bundle_files(d):
@@ -572,7 +601,7 @@ def text_assets(d, common):
 def _tables(d, common, want, trees):
     """serialized file → (little-endian, data offset, [(class ID, type hash, type tree or None)], [(path ID, start, size, type index)]): its type table and object table"""
     msz, fsz, ver, doff = struct.unpack_from('>IIII', d, 0)
-    if not 17 <= ver <= 22: raise ValueError(f'serialized file format {ver} is not supported')
+    if not 17 <= ver <= 23: raise ValueError(f'serialized file format {ver} is not supported')
     p = 16; le = d[p] == 0; p += 4
     if ver >= 22: msz, fsz, doff, _ = struct.unpack_from('>Iqqq', d, p); p += 28
     r = Reader(d, le); r.p = p
@@ -584,21 +613,32 @@ def _tables(d, common, want, trees):
         h = d[r.p:r.p + 16]; r.p += 16
         root = None
         if tt:
-            nn, sb = r.u('i'), r.u('i'); raw = [r.u('HBBIIiiiQ' if ver >= 19 else 'HBBIIiii') for _ in range(nn)]   # refTypeHash from format 19
-            buf = d[r.p:r.p + sb]; r.p += sb
-            def st(o):
-                if o & 0x80000000: return common.get(o & 0x7fffffff, f'?{o & 0x7fffffff}')
-                return buf[o:buf.index(b'\0', o)].decode('utf-8', 'replace')
-            stack = []
-            for _v, lv, _tf, to, no, bs, _ix, mf, *_ in raw:
-                nd = Node(st(to), st(no), bs, mf)
-                del stack[lv:]
-                if stack: stack[-1].kids.append(nd)
-                else: root = nd
-                stack.append(nd)
+            blob = None
+            if ver >= 23:
+                r.p += 16   # type tree content hash (XXH3 Hash128), not needed to read the tree
+                blob = r.u('i')
+            if ver < 23 or blob:
+                if ver >= 23:
+                    if d[r.p:r.p + 4] != b'mhtt': raise ValueError(f'serialized file format {ver}: a type tree without the mhtt magic')
+                    r.p += 4
+                    if r.u('i') != ver: raise ValueError(f'serialized file format {ver}: a type tree of another format version')
+                nn, sb = r.u('i'), r.u('i'); raw = [r.u('HBBIIiiiQ' if ver >= 19 else 'HBBIIiii') for _ in range(nn)]   # refTypeHash from format 19
+                buf = d[r.p:r.p + sb]; r.p += sb
+                def st(o):
+                    if o & 0x80000000: return common.get(o & 0x7fffffff, f'?{o & 0x7fffffff}')
+                    return buf[o:buf.index(b'\0', o)].decode('utf-8', 'replace')
+                stack = []
+                for _v, lv, _tf, to, no, bs, _ix, mf, *_ in raw:
+                    nd = Node(st(to), st(no), bs, mf)
+                    del stack[lv:]
+                    if stack: stack[-1].kids.append(nd)
+                    else: root = nd
+                    stack.append(nd)
+            elif trees is not None:
+                root = trees.get((cid, h))   # format 23: the tree is shared, and this file only carries its hash
             if ver >= 21: n = r.u('i'); r.p += 4 * n   # type dependencies
-            if trees is not None and (want is None or cid in want): trees.setdefault((cid, h), root)
         elif trees is not None: root = trees.get((cid, h))
+        if trees is not None and root is not None and (want is None or cid in want): trees.setdefault((cid, h), root)
         tlist.append((cid, h, root))
     objs = []
     for _ in range(r.u('i')):
@@ -606,16 +646,21 @@ def _tables(d, common, want, trees):
         objs.append((pid, start, size, ti))
     return le, doff, tlist, objs
 
-def _is_serialized_head(head, total_size):
-    if total_size < 48 or len(head) < 40: return False
+def _serialized_version(head, total_size):
+    """The format version of a serialized file head, or None when the bytes are no serialized file (a UnityFS resource blob, say)"""
+    if total_size < 48 or len(head) < 40: return None
     ver = struct.unpack_from('>I', head, 8)[0]
-    if not 17 <= ver <= 22 or head[16] not in (0, 1): return False
+    if head[16] not in (0, 1): return None
     if ver >= 22: msz, fsz, doff = struct.unpack_from('>Iqq', head, 20)
     else: msz, fsz, _, doff = struct.unpack_from('>IIII', head, 0)
-    return fsz == total_size and 0 < msz < fsz and doff <= fsz
+    return ver if fsz == total_size and 0 < msz < fsz and doff <= fsz else None
+
+def _is_serialized_head(head, total_size):
+    v = _serialized_version(head, total_size)
+    return v is not None and 17 <= v <= 23
 
 def is_serialized(d):
-    """does it look like a serialized file (big-endian header: format 17..22; from 22 the sizes follow +0x14)"""
+    """does it look like a serialized file (big-endian header: format 17..23; from 22 the sizes follow +0x14)"""
     return _is_serialized_head(d, len(d))
 
 def shader_programs(sh, only=None):
