@@ -808,6 +808,13 @@ JNIEXPORT jboolean JNICALL Java_dev_peanuts_app_Native_graphicsModeSet(JNIEnv *e
 #pragma weak nxhost_drs_set
 void nxhost_drs_set(int min_pct, int max_pct);   // probe.c: Donkey Kong Bananza's dynamic resolution range, % of the window (0 = the game's own)
 JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_drsSet(JNIEnv *env, jclass cls, jint lo, jint hi) { (void)env; (void)cls; if (nxhost_drs_set) nxhost_drs_set(lo, hi); }
+// Resolution scale, live from the in-game panel (Native.resScaleSet): vka_resscale.inc, applied at the next frame boundary
+#pragma weak nxhost_res_scale_set
+int nxhost_res_scale_set(int quarters);
+JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_resScaleSet(JNIEnv *env, jclass cls, jint q) { (void)env; (void)cls; return nxhost_res_scale_set ? nxhost_res_scale_set((int)q) : 0; }
+#pragma weak nxhost_res_scale_get
+int nxhost_res_scale_get(void);
+JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_resScaleGet(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_res_scale_get ? nxhost_res_scale_get() : 0; }
 // The in-game panel's Upscaler rows (SidePanel, GameUpscaler.shown): whether the running game dispatched a network DM_VK_NDSR can replace; -1 when this host cannot say
 #pragma weak nxhost_ndsr_status
 int nxhost_ndsr_status(void);   // vka_ndsr.c

@@ -26,7 +26,8 @@
 // once: by the callback queued for the submission after the last one reserved, or, while im is held, from im->zold when the last holder lets go (im_unhold_locked) or
 // im itself goes (img_destroy). im keeps its identity: its references, holds, map entries, place in the live list and lingering are untouched. Nothing is evicted
 // here (no prune: the next new image's creation makes room), so no other image is freed while a caller holds pointers from this pass.
-uint32_t vka_rs_q = VKRS_ONE;
+_Atomic uint32_t vka_rs_q = VKRS_ONE;
+_Atomic uint32_t vka_rs_req;   // a live request from the launcher (0: none); applied at the next frame boundary
 vka_rs_stat vka_rs_st;
 _Atomic uint32_t vka_rs_sh[3];
 pthread_mutex_t vka_rs_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -50,10 +51,12 @@ void vka_rs_init(void) {
     }
     VLOG("res scale: depth and stencil formats of this device: %s (a scaled depth target keeps its content across a change of scale only with a blit)", b);
     const char *e = getenv("DM_RES_SCALE"); uint32_t q = vkrs_parse(e);
+    uint32_t req = atomic_load_explicit(&vka_rs_req, memory_order_acquire);
+    if (req) { q = req; atomic_store_explicit(&vka_rs_req, 0, memory_order_relaxed); }
     if (e && *e && q == VKRS_ONE && strtod(e, NULL) != 1.0) VRED("res scale: DM_RES_SCALE=%s is not one of 0.5, 0.75, 1, 1.25, 1.5, 2: off", e);
     if (q == VKRS_ONE) return;
     vka_rs_q = q;
-    VLOG("res scale: x%.2f (DM_RES_SCALE=%s): render targets are made at %u/4 of the size the game asks for (a 1920x1080 target: %ux%u), from their first use as a target; restart only",
+    VLOG("res scale: x%.2f (DM_RES_SCALE=%s): render targets are made at %u/4 of the size the game asks for (a 1920x1080 target: %ux%u), from their first use as a target; can change live from the in-game panel",
          q / 4.0, e, q, vkrs_dim(1920, q), vkrs_dim(1080, q));
 }
 // im may be scaled: what it is and how it is filled, and its shape is not denied. Caller holds g_tmu
@@ -142,6 +145,79 @@ int rs_set_locked(vka_img *im, VkCommandBuffer cb, int up, int why, int self) {
                if (r < 0 && !vka_rs_st.deny_full++) VRED("res scale: the table of shapes kept at 1x is full (%d): further shapes may change scale again and again", VKRS_DENY_MAX); }
     rs_event(im, up, why, ow, oh, content);
     return 1;
+}
+// Rebuild a scaled image at the current vka_rs_q (live resolution scale). Caller holds g_tmu and vka_rs_mu; cb has no open render pass.
+// The content is blitted when the format allows it. Returns 1 with the image at the new scale, 0 if it fell back to 1x, -1 if no image could be made.
+static int rs_q_resize_locked(vka_img *im, VkCommandBuffer cb) {
+    int new_rsc = atomic_load_explicit(&vka_rs_q, memory_order_relaxed) != VKRS_ONE;
+    for (int attempt = 0; attempt < 2; attempt++) {
+        int want = attempt == 0 ? new_rsc : 0;
+        if (attempt && !new_rsc) break;
+        tex_t t = {0}; t.serial = im->serial; t.mem = (uint8_t *)im->mem; t.d = im->d; t.L = im->L;
+        if (im->usage & VK_IMAGE_USAGE_STORAGE_BIT) t.d.flags |= NVN_TEXTURE_FLAGS_IMAGE;
+        g_rswant = want; vka_img *n = img_create(&t, &im->f, 0); g_rswant = 0;
+        if (!n) continue;
+        vka_img_barrier(cb, n->img, n->aspect, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+        int color = im->f.kind == 0, blit = im->gpu_owned && rs_blit_ok(im->f.vk);
+        if (blit) {
+            VkImageSubresourceLayers sr = {im->aspect, 0, 0, 1};
+            VkImageBlit b = {sr, {{0, 0, 0}, {(int32_t)im->w, (int32_t)im->h, 1}}, sr, {{0, 0, 0}, {(int32_t)n->w, (int32_t)n->h, 1}}};
+            int lin = color && (feats(im->f.vk) & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT);
+            vk.vkCmdBlitImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, n->img, VK_IMAGE_LAYOUT_GENERAL, 1, &b, lin ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+        } else {
+            VkImageSubresourceRange rg = {n->aspect, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
+            if (n->f.kind >= 3) { VkClearDepthStencilValue z = {0, 0}; vk.vkCmdClearDepthStencilImage(cb, n->img, VK_IMAGE_LAYOUT_GENERAL, &z, 1, &rg); }
+            else { VkClearColorValue z = {{0}}; vk.vkCmdClearColorImage(cb, n->img, VK_IMAGE_LAYOUT_GENERAL, &z, 1, &rg); }
+        }
+        vka_barrier(cb);
+        n->inited = 1; n->refs = INT32_MAX / 2;
+        VkImage oi = im->img; vka_imem om = im->m; void *ov = im->views; uint64_t ob = im->bytes; uint32_t ow = im->w, oh = im->h;
+        im->img = n->img; im->m = n->m; im->views = NULL; im->usage = n->usage; im->cflags = n->cflags; im->nvf = n->nvf; memcpy(im->vf, n->vf, sizeof im->vf); im->bytes = n->bytes; im->fl = n->fl;
+        im->w = n->w; im->h = n->h; im->pool_fit = n->pool_fit; im->rsc = (uint8_t)want;
+        n->img = oi; n->m = om; n->views = ov; n->bytes = 0; n->w = ow; n->h = oh; g_img_bytes -= ob;
+        if (om.z) vka_imem_zowned();
+        if (im->holds) { n->zold = im->zold; im->zold = n; } else vka_after(vka_fence_last() + 1, img_destroy, n);
+        atomic_fetch_add_explicit(&g_tgen, 1, memory_order_release);
+        redirty_ids(im);
+        if (!want && attempt) im->rs_no = 1;   // fallback after the scaled allocation failed
+        return want;
+    }
+    return -1;
+}
+// Live resolution scale (nxhost_res_scale_set): the new factor is kept as a request and applied on the recording thread at the next frame boundary.
+// Every scaled image is rebuilt at the new size together, so shader scale factors and image sizes stay consistent; unscaled targets scale lazily on their next pass as at startup.
+void vka_rs_apply(VkCommandBuffer cb, uint64_t frame) {
+    uint32_t req = atomic_load_explicit(&vka_rs_req, memory_order_acquire);
+    if (!req) return;
+    uint32_t oldq = atomic_load_explicit(&vka_rs_q, memory_order_relaxed);
+    if (req == oldq) { atomic_store_explicit(&vka_rs_req, 0, memory_order_relaxed); return; }
+    static uint64_t last_frame = UINT64_MAX;
+    if (frame == last_frame) return;   // wait until the next frame's first submission
+    last_frame = frame;
+    pthread_mutex_lock(&vka_rs_mu);
+    pthread_mutex_lock(&g_tmu);
+    atomic_store_explicit(&vka_rs_q, req, memory_order_release);
+    atomic_store_explicit(&vka_rs_req, 0, memory_order_relaxed);
+    int n = 0, fail = 0, fallback = 0;
+    for (int i = 0; i < g_nlive; i++) {
+        vka_img *im = g_live[i];
+        if (!im->rsc) continue;
+        int r = rs_q_resize_locked(im, cb);
+        if (r > 0) n++; else if (r == 0) { fallback++; n++; } else { fail++; VRED("res scale: live change: texture serial %llu %ux%u format %#x (VkFormat %d): no image at the new scale or at 1x could be made", (unsigned long long)im->serial, im->d.width, im->d.height, im->d.format, im->f.vk); }
+    }
+    pthread_mutex_unlock(&g_tmu);
+    pthread_mutex_unlock(&vka_rs_mu);
+    VLOG("res scale: live change x%.2f -> x%.2f at frame %llu: %d scaled images resized%s%s", oldq / 4.0, req / 4.0, (unsigned long long)frame, n,
+         fallback ? ", some stayed at 1x after a failed allocation" : "", fail ? ", FAILED for an image (see the red line above)" : "");
+}
+__attribute__((visibility("default"))) int nxhost_res_scale_set(int quarters) {
+    if (quarters != 2 && quarters != 3 && quarters != 4 && quarters != 5 && quarters != 6 && quarters != 8) return (int)atomic_load_explicit(&vka_rs_q, memory_order_relaxed);
+    atomic_store_explicit(&vka_rs_req, (uint32_t)quarters, memory_order_release);
+    return quarters;
+}
+__attribute__((visibility("default"))) int nxhost_res_scale_get(void) {
+    uint32_t req = atomic_load_explicit(&vka_rs_req, memory_order_acquire);
+    return (int)(req ? req : atomic_load_explicit(&vka_rs_q, memory_order_relaxed));
 }
 int vka_tex_rs_can(vka_img *im) { if (!im || im->rs_no) return 0;   // (rs_no is set on the recording thread only, which is the one asking, as rsc in vka_tex_rs_up: a target that cannot be scaled costs a pass no lock)
     pthread_mutex_lock(&g_tmu); int r = rs_can_locked(im); pthread_mutex_unlock(&g_tmu); return r; }
