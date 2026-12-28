@@ -5,7 +5,7 @@ some commit's tools made is one of those only when every REWRITER file of that c
 
 Proof: each covered tool set of the window (below), and each copy alone in the current file's place, rewrites the synthetic modules here byte for byte as
 the current files do (every output file but build_src.sha256, which names the files). A copy whose tool set rewrites them differently is not an equivalent:
-its packs must rewrite. The modules cover each rule a rewriter change has moved since (a Unity 2018 module for the ThreadedStreamBuffer rule, which
+its packs must rewrite. The modules cover each rule a rewriter change has moved since (a poll with the short lock form for the spin waits; a Unity 2018 module for the ThreadedStreamBuffer rule, which
 runs on every such module since that change: the copies of patch_nso.py from before it went then, with the companions and copies no tool set used after;
 a module with both halves of the task ring for the ue3_task_ring rule, with which the copy of patch_nso.py from before it went;
 a main with Unreal Engine 3's GMalloc setup for the ue3_gmalloc rule)
@@ -199,7 +199,8 @@ def corpus():
     x18 = [0xaa0003f2, 0xf9400641, 0x91000652, 0xf9000252, RET]   # mov x18, x0; ldr x1, [x18, #8]; add x18, x18, #1; str x18, [x18]; ret
     tls = [0xd53bd060, 0xf9400000, 0xd4000a01, RET]               # mrs x0, tpidrro_el0; ldr x0, [x0]; svc #0x50; ret
     from test_unity_tsb import unity_2018_module
-    mods = {'exclusive': {0x100: list(EXCLUSIVE)}, 'x18': {0x100: x18, 0x200: caller(0x200, 0x100)}, 'tls': {0x100: tls, 0x300: [NOP, 0xd53bd040, RET]}}
+    from test_spin_waits import SHORT
+    mods = {'spin_short': {0x100: SHORT}, 'exclusive': {0x100: list(EXCLUSIVE)}, 'x18': {0x100: x18, 0x200: caller(0x200, 0x100)}, 'tls': {0x100: tls, 0x300: [NOP, 0xd53bd040, RET]}}
     raws = {name: image(fns) for name, fns in mods.items()}
     raws['unity2018'] = unity_2018_module()[0]   # the ThreadedStreamBuffer rule on a Unity 2018 module with no profile row (test_unity_tsb.py)
     from test_ue3_task_ring import ring_module

@@ -2422,6 +2422,8 @@ elif NAME == 'main' and BUILD_ID in FRAME_STEP:   # stubs without a clock: the s
 # same region over the same back-edges or a wider one over more. Breath of the Wild's job queue (main+0xef62dc) is such a poll: the first item of some jobs is for the
 # thread of core 0, and the others wait until it is taken, taking and releasing the queue's lock on every pass; polled at full speed by two workers, the lock went back and
 # forth between their cores, and the main thread, whose item it was, lost nearly every exclusive store to them (CPU frames of 30-200 ms with three cores spinning there).
+# The 1.6.0 build of that game takes the same lock with a shorter sequence and gives it back with a barrier and a plain store of zero (spin_bare); the search takes that form
+# as a lock too, but only where a loop gets a pause on more of its back-edges by it (spin_region), so every other loop keeps the region it had.
 # Such a pass leaves memory and registers as it found them (a pass with stores, from its last state change on), so only another thread can end the loop, and a pause
 # there changes only timing. R is copied into the patch area; the original back-edges jump to the copy (no pause on the first pass, so a
 # single retry costs nothing), the copy's back-edges go through a spin gate, which the host takes as a yield with the yield back-off (hle_thread.c dm_spin_wait), and exits
@@ -2593,6 +2595,17 @@ def spin_lock(a):
             and l[2].mnemonic in ('b.eq', 'b.ne') and l[2].operands[0].imm == a):
         bn = spin_norm(l[0].reg_name(l[0].operands[1].mem.base)); return ('tst', bn, l[:3], 0, 3, {bn}, {spin_norm(r(l[0], 0)), 'nzcv'})
     return None
+SPIN_DMB = (0xD5033BBF, 0xD5033FBF)   # dmb ish, dmb sy: a store after one comes after every earlier load and store, as a store-release does
+def spin_bare(a):
+    """The short form of a spin lock's acquire at a: ld(a)xr wA,[xN]; cbnz wA,<the load>; st(l)xr wS,wK,[xN]; cbnz wS,<the load> (acquire_lock_sites' shape, w only) → (xN, xK, xA, xS),
+    or None. wK is not zr, and neither it nor xN is written by the sequence. From the bits alone, as rwspin.c bare_c reads it"""
+    if not 0 <= a <= len(IMG) - 16: return None
+    ld, c1, st, c2 = struct.unpack_from('<4I', IMG, a)
+    if ld & 0xFFFF7C00 != 0x885F7C00: return None
+    A, N, S, K = ld & 31, ld >> 5 & 31, st >> 16 & 31, st & 31
+    if c1 != 0x35FFFFE0 | A or st & 0xFFE07C00 != 0x88007C00 or c2 != 0x35FFFFA0 | S: return None
+    if st >> 5 & 31 != N or 31 in (A, N, S, K) or N in (A, S) or K in (A, S): return None
+    return tuple(f'x{r}' for r in (N, K, A, S))
 def spin_store(ins):
     """str / strb / strh / stur / sturb / sturh of a w register or zr to [xN{,#imm}] (no writeback, no register offset) → (value register or None for zr, base register), or None"""
     if ins is None or ins.mnemonic not in ('str', 'strb', 'strh', 'stur', 'sturb', 'sturh') or ins.writeback or len(ins.operands) != 2: return None
@@ -2645,7 +2658,9 @@ class SpinNo(Exception): pass
 def spin_region(T, bes):
     """the spin wait region with head T (bes: the backward branches to T found by the scan) → dict, or None. A store whose value or address a pass changes is no part of a region:
     the paths through it are dropped and the region is found again without them (a poll that takes its item once the wait is over stores the new cursor there). When the paths
-    through stores bring in a register that a pass changes, the region is looked for once more with every store ending its path, as before stores could be part of one"""
+    through stores bring in a register that a pass changes, the region is looked for once more with every store ending its path, as before stores could be part of one.
+    A loop with the short lock form (spin_bare) inside is searched again with it as a lock, and that region is taken only when it has every back-edge of the one found
+    without it and at least one more: no back-edge loses its pause to it"""
     # The decode cache serves one head's searches (up to ten over the same code). Kept for every head it held a detailed capstone instruction
     # for every word any search reached, gigabytes on a large main (Mario Kart World), and on a phone capstone ran out of memory (CS_ERR_MEM)
     # PEANUTS(upstream-candidate): it holds only the words spin_lock, spin_rmw and spin_rw_at decode now (the search reads spin_word), and serves the next heads
@@ -2653,20 +2668,30 @@ def spin_region(T, bes):
     if len(spin_dec) >= 4096: spin_dec.clear()
     hi = max(bes)   # PEANUTS(upstream-candidate): checked once here, not in each of spin_region1's searches (the same T and hi)
     if any(s < hi + 4 and T < e for s, e in DATA_BLOCKS) or not spin_quick(T, hi): return None
-    ban = set()
-    for _ in range(8):
-        g = spin_region1(T, bes, ban, True)
-        if not isinstance(g, set): break
-        ban |= g
+    def with_stores(bare):
+        ban = set()
+        for _ in range(8):
+            g = spin_region1(T, bes, ban, True, bare)
+            if not isinstance(g, set): break
+            ban |= g
+        return g if isinstance(g, dict) else None
+    g = with_stores(False)
     old = spin_region1(T, bes, set(), False)   # the region without stores, which the search took before: the wider one only when it covers its back-edges
-    g = g if isinstance(g, dict) and (not old or old['valid'] <= g['valid']) else old
+    g = g if g and (not old or old['valid'] <= g['valid']) else old
+    if any(spin_bare(a) for a in range(T, hi - 12, 4)):   # (one with a word of the loop after it)
+        b = with_stores(True)
+        if b and (not g or g['valid'] < b['valid']): g = b
     if g:   # PEANUTS(upstream-candidate): the single-word nodes get their instructions now (spin_emit), the search read spin_word's values
         for a, n in g['nodes'].items():
             if n['ins'] == [None]: n['ins'] = [spin_ins(a)]
     return g
-def spin_region1(T, bes, ban, stores):
+def spin_region1(T, bes, ban, stores, bare=False):
+    """One search → the region, None, or the stores that no region can have (a set, for the next search's ban). bare: the short lock form (spin_bare) is an acquire, and a plain
+    store of zero its release where, on the path to it, the pass holds that lock and no load or store comes after a full barrier (SPIN_DMB)"""
     hi = max(bes)
     nodes, back, bad, inner = {}, set(), set(), set()
+    short = lambda a: spin_bare(a) if bare and a + 16 <= hi else None
+    own = short(T)   # the loop begins with its lock's load: then that wait's back-edge is one of the region's own, and only the store half is a node of its own
     todo = [T]
     while todo:
         a = todo.pop()
@@ -2676,12 +2701,18 @@ def spin_region1(T, bes, ban, stores):
         wd = spin_word(a)   # PEANUTS(upstream-candidate): this word's values, decoded once per process (spin_word)
         lk = spin_lock(a) if not rmw and (wd[5] == 1 or wd[5] == 2 and IMG[a + 11] == 0x54 and IMG[a + 4] & 0x1F == 0x1F) else None   # (else spin_lock is None: its first word's mnemonic, the test loop's cmp and b.cond)
         if lk and lk[0] == 'tst' and a == T: lk = None   # the region's own test loop
+        sb = short(a) if wd[5] == 1 and a != T else None
         if rmw:
             n = {'kind': 'rmw', 'base': rmw[0], 'k': rmw[1], 'ins': rmw[3], 'uses': {rmw[0]}, 'defs': rmw[2], 'succ': [a + 16]}
         elif lk:
             n = {'kind': lk[0], 'base': lk[1], 'k': {'acq': 1, 'rel': -1, 'tst': 0}[lk[0]], 'ins': lk[2], 'pre': lk[3], 'uses': lk[5], 'defs': lk[6], 'succ': [a + 4 * lk[4]]}
+        elif sb:
+            n = {'kind': 'acq', 'base': sb[0], 'k': 1, 'ins': [spin_ins(a + 4 * i) for i in range(4)], 'pre': 0, 'uses': {sb[0], sb[1]}, 'defs': {sb[2], sb[3]}, 'succ': [a + 16]}
+        elif own and a == T + 8:
+            n = {'kind': 'acq', 'base': own[0], 'k': 1, 'ins': [spin_ins(a), spin_ins(a + 4)], 'pre': 0, 'uses': {own[0], own[1]}, 'defs': {own[3]}, 'succ': [a + 8]}
         elif stores and wd[3]:   # PEANUTS(upstream-candidate): single words from spin_word; 'ins' [None] until spin_region returns the region
             st = wd[3]; n = {'kind': 'stc', 'st': st, 'ins': [None], 'uses': {st[1]} | ({st[0]} - {None}), 'defs': set(), 'succ': [a + 4]}
+            n['zero'] = bare and struct.unpack_from('<I', IMG, a)[0] & 0xFFFFFC1F == 0xB900001F   # str wzr,[xN]
         else:
             k = wd[0]
             if k is None: bad.add(a); continue
@@ -2689,7 +2720,7 @@ def spin_region1(T, bes, ban, stores):
                 t = spin_bt(struct.unpack_from('<I', IMG, a)[0], a) if wd[1] is None else a + wd[1]
                 succ = [t] if wd[2] else [t, a + 4]
             else: succ = [a + 4]
-            n = {'kind': k, 'ins': [None], 'succ': succ, 'ld': wd[4]}
+            n = {'kind': k, 'ins': [None], 'succ': succ, 'ld': wd[4], 'dmb': bare and struct.unpack_from('<I', IMG, a)[0] in SPIN_DMB}
         pre = n.get('pre', 0)
         if any(a + 4 * (i - pre) in spin_touched for i in range(len(n['ins']))): bad.add(a); continue
         nodes[a] = n
@@ -2699,6 +2730,7 @@ def spin_region1(T, bes, ban, stores):
             if s == T: back.add(a)
             elif T < s <= hi: todo.append(s)
     if not back or inner & set(nodes) or any(s in inner for n in nodes.values() for s in n['succ']): return None
+    if own and any(s in (T + 4, T + 8) and a != s - 4 for a, n in nodes.items() for s in n['succ']): return None   # a way into the loop's own lock past its load
     pred = {}   # PEANUTS(upstream-candidate): prune walks the edges backward (before: every node again until nothing changed; the same set)
     for a, n in nodes.items():
         for s in n['succ']:
@@ -2715,13 +2747,19 @@ def spin_region1(T, bes, ban, stores):
         if 'uses' not in nodes[a]: nodes[a]['uses'], nodes[a]['defs'] = spin_rw_at(a)   # PEANUTS(upstream-candidate): decoded once per process
     # every path from T to a back-edge: no inner cycle, and the exclusive adds on each address (a register between two writes to it) sum to 0
     bad_back, cnt = set(), [0, 0]
-    def walk(a, onpath, ver, delta):
+    freed, plain = set(), set()   # (bare) stores of zero that are the lock's release on a path, and that are not on one
+    def walk(a, onpath, ver, delta, fence):   # fence: a full barrier, and no load or store after it so far
         cnt[1] += 1
         if cnt[1] > SPIN_STEPS: raise SpinNo
         n = nodes[a]
         if n['kind'] in ('rmw', 'acq', 'rel'):   # exclusive adds and lock / unlock pairs, each kind on its own
             key = (n['kind'] != 'rmw', n['base'], ver.get(n['base'], 0)); delta = dict(delta); delta[key] = delta.get(key, 0) + n['k']
             if n['kind'] != 'rmw' and not 0 <= delta[key] <= 1: raise SpinNo   # a release before its acquire or a second acquire: not a lock this pass takes once
+        elif n.get('zero'):
+            key = (True, n['st'][1], ver.get(n['st'][1], 0))
+            if fence and delta.get(key) == 1: delta = dict(delta); delta[key] = 0; freed.add(a)
+            else: plain.add(a)
+        fence = n.get('dmb') or fence and n['kind'] in ('ok', 'br', 'pc') and not n.get('ld')
         if n['defs']: ver = dict(ver); ver.update({r: ver.get(r, 0) + 1 for r in n['defs']})
         for s in n['succ']:
             if s == T:
@@ -2730,9 +2768,11 @@ def spin_region1(T, bes, ban, stores):
                 if any(delta.values()): bad_back.add(a)
             elif s in R:
                 if s in onpath: raise SpinNo
-                walk(s, onpath | {s}, ver, delta)
-    try: walk(T, {T}, {}, {})
+                walk(s, onpath | {s}, ver, delta, fence)
+    try: walk(T, {T}, {}, {}, False)
     except SpinNo: return None
+    if freed & plain: return None   # the release on one path only: as a release before its acquire
+    for a in freed: nodes[a].update(kind='rel', pre=0)
     valid = back - bad_back
     if not valid: return None
     R = prune(valid)
@@ -2762,6 +2802,10 @@ def spin_emit(g):
         if n['kind'] == 'rmw':
             for y in n['ins'][:3]: emit(struct.unpack('<I', y.bytes)[0])
             fixes.append((len(patch), n['ins'][3], a)); emit(0)         # retry: the copy's exclusive load
+        elif n['kind'] == 'acq' and len(n['ins']) < 6:   # the short form, or its store half: while the lock is held it waits in the original loop (as 'tst'), a lost store retries here
+            for i_, y in enumerate(n['ins']):
+                if y.mnemonic == 'cbnz': fixes.append((len(patch), y, ('orig', a) if i_ == 1 and len(n['ins']) == 4 else y.operands[1].imm)); emit(0)
+                else: emit(struct.unpack('<I', y.bytes)[0])
         elif n['kind'] in ('acq', 'rel'):   # copied as they are: their branches stay inside the sequence
             cpy[a] = here() + 4 * n['pre']
             for y in n['ins']: emit(struct.unpack('<I', y.bytes)[0])
@@ -2809,7 +2853,7 @@ spin_heads = sorted(spin_cand)
 # SHA-256 (DM_REWRITE_NATIVE_CACHE, default ~/.cache/dmsh_rwspin; built once, by cc or CC); 0 = none (the Python search below); a path = that library. The
 # library must carry RWSPIN_SHA, rwspin.c's SHA-256 written here: rwspin.c decides which heads have a region, so a change to it changes this file and with
 # it the rewrite key (scripts/pack_android.py rewrite_keys). Without a library, or when the Python cannot answer a question, the Python search runs: the same output
-RWSPIN_SHA = '4df593054538f5ade627a76180627035d19d43b967281cd31493774865c1e6ff'
+RWSPIN_SHA = '18a48b5f66d837308bf3d9bad903fd5a319cbd9a481646d0ec4cea3e549242e6'
 RWSPIN_C = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rwspin_native', 'rwspin.c')
 spin_nat = {}
 def spin_native_lib():
