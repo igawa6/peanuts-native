@@ -375,6 +375,16 @@ static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int
     // 1D and 1D-array textures are one-row 2D / 2D-array images, as nvn_mtl.m makes them: the translator declares every such read as a 2D one (no Dim1D in any DKB module),
     // and Vulkan has no 2D view of a 1D image, so a 1D image read as unbound
     im->layers = is3d || tbuf ? 1 : t->L.layers ? t->L.layers : 1; im->levels = tbuf ? 1 : d->levels ? d->levels : 1; im->samples = d->samples > 1 ? (uint32_t)d->samples : 1;   // tbuf (see above)
+    // a profile's ms_single (the launcher passes DM_VK_MS_SINGLE=1): a multisampled texture is made single-sampled, and shaders read multisampled images as
+    // single-sampled (vka_shader.c ms_single). For NVN's mixed samples: Civilization VII draws a 4x depth prepass, then its lit passes into a 1x colour target with
+    // raster_samples 4, coverage modulation and an EQUAL depth test, which Vulkan without a mixed-sample extension cannot attach (vka_draw.c rp_begin: they drew
+    // without depth). At one sample the prepass and the lit passes rasterize alike, so EQUAL holds; coverage-modulated edges and any MSAA are lost. Pipelines take their
+    // sample count from the attachments (R.samples)
+    if (im->samples > 1 && VKA_ENV("DM_VK_MS_SINGLE", 0)) {
+        static _Atomic int nlog; if (atomic_fetch_add(&nlog, 1) < 8) VLOG("texture serial %llu (format %#x, %dx%d): %u samples made 1 (DM_VK_MS_SINGLE, the profile's ms_single)",
+                                                                           (unsigned long long)t->serial, d->format, d->width, d->height, im->samples);
+        im->samples = 1;
+    }
     if (base >= im->levels || is3d) base = 0;
     im->base = base; im->levels -= base; im->w = im->w >> base ? im->w >> base : 1; im->h = im->h >> base ? im->h >> base : 1;
     im->aspect = aspect_of(f->kind);

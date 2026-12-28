@@ -40,7 +40,7 @@ public final class PnkStore {
     public static final long MAX_PNK_BYTES = 64L << 20;
     private static final String INSTALLED_META = ".installed.json";
     private static final String BASE_SUFFIX = ".pnk-base";   // games/<TITLE_ID>.pnk-base: the game's folder before a kit was placed over it (placeForPack)
-    private static final int MIN_INDEX_COLUMNS = 57;
+    private static final int MIN_INDEX_COLUMNS = 58;
     private static final int CODE_COLUMN = 48;   // Kits.CODE_COLUMN (tests/test_pnk_importer.py holds them equal): this class compiles without Kits in its JVM test
 
     public static final class InstalledKit {
@@ -995,7 +995,7 @@ public final class PnkStore {
 
     /**
      * Appends synthetic `Profile.parse()` rows for installed `.pnk` kits not already present in `apkTable`,
-     * matching the exact column width of `apkTable` (or at least 57 columns) with empty `CODE_COLUMN` (48); a row `parses` refuses is left out.
+     * matching the exact column width of `apkTable` (or at least 58 columns) with empty `CODE_COLUMN` (48); a row `parses` refuses is left out.
      */
     /**
      * Overlays installed `.pnk` kits onto `apkTable`: installed kits supersede matching built-in rows
@@ -1118,6 +1118,7 @@ public final class PnkStore {
         if (anyCol1Equals(rows, "needs_firmware_fonts", "1")) row[53] = "1";
         String onlinePlay = joinTailSpace(rows.get("online_play"));
         if (onlinePlay != null) row[56] = onlinePlay;
+        if (anyCol1Equals(rows, "ms_single", "1")) row[57] = "1";
 
         // Strictly gate code-writing and address-bearing columns (and derived flags from CODE_KEYS) to verified Tier 0/1 kits.
         boolean trusted = "verified".equals(kit.signatureState) && kit.tierLevel <= 1;
