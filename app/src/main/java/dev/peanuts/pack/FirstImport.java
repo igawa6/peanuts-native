@@ -119,7 +119,7 @@ public final class FirstImport {
 
     /**
      * For a game Build still imports (no {@link Game#file}): why a pack of this version does not go in, null when it does. A pack whose version is not a
-     * number cannot be told apart: it goes in, and Build checks its code once the .nup is made (it then makes the code again; the shaders are kept)
+     * number cannot be told apart: it goes in, and Build checks its code once the .nup is made (it then makes the code and the shaders again)
      */
     public static String versionProblem(Game g, String packVersion) {
         if (g.file != null) return null;   // the game file's build IDs decide (BuildCheck), not the version number
