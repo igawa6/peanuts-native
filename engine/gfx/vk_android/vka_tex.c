@@ -719,6 +719,7 @@ int img_pool_dead(vka_img *im) {
 // are written again at this submission (vka_tex_prepare); then everything is uploaded
 static uint64_t g_rebase;
 static int img_rebase(vka_img *im, uint32_t base, VkCommandBuffer cb) {
+    if (im->nkids) return 0;   // (a level child shares this image; the parent is not remade while it has children)
     tex_t t = {0}; t.serial = im->serial; t.d = im->d; t.L = im->L; t.mem = (uint8_t *)im->mem; t.pool = (pool_t *)im->vpool;   // (the pool: a sparse residency image again)
     if (im->usage & VK_IMAGE_USAGE_STORAGE_BIT) t.d.flags |= NVN_TEXTURE_FLAGS_IMAGE;   // (made with storage use, or upgraded to it: its storage use and learned formats stay)
     vka_img *n = img_create(&t, &im->f, base);
@@ -1523,25 +1524,33 @@ void vka_tex_prune_locked(void) {
 // On the Switch textures over the same pool memory are one storage. A texture whose storage is levels k.. of a live image's (nvn_tex_level_of: the same format and the same
 // layout level by level) is a child of that image: par's VkImage seen from level k, not an image of its own. Mario Tennis Fever draws its far shadows through a 3584x3584 depth
 // texture over level 1 of its 7168x7168 shadow map and samples the map: made an image of its own, the far shadows never reached the map (a tree's shadow half drawn).
-// The parent is looked for where its level k would put it (nvn_tex_parent_off, k 1-4), among the live images of that storage address. Only a parent made first, of one layer and
-// one sample, not sparse, soft, zero-shared, video or a child itself; it is not evicted while it has children and neither is remade (img_storage_upgrade). Caller holds g_tmu
+// The parent is looked for at the same storage (k = 0: a proper mip prefix 0..cn-1 of a parent with more levels) and where its level k would put it (nvn_tex_parent_off, k 1-4),
+// among the live images of that storage address. Only a parent made first, of one layer and
+// one sample, not sparse, soft, zero-shared, video, a child itself or in a sparse virtual pool; it is not evicted while it has children and neither is remade (img_storage_upgrade). Caller holds g_tmu
+// Known limit (documented in peanuts-docs/reference/rendering.md): level_child runs before vka_tex_get calls cpuw_take/first_mode, so a block-linear 2D
+// texture (not only compressed formats) whose CPU bytes were written before its image existed, when it attaches to a live parent, adopts the parent's
+// copied mode/content state without consuming its own early-CPU-write mark. The missed early CPU write can persist beyond first use: when the parent is
+// GPU-owned or untracked, every use reads the parent's old content. A child reference also holds the parent (reference and nkids), so while the child
+// reference is retained the parent image cannot be remade or rebased, pruned or swept/evicted, or dropped with a finalized pool; no bounded growth is
+// promised while child references are retained. The equal-shape share path had the same order before level-0 prefixes were shared; k = 0 makes this hit more often.
 static vka_img *level_child(const tex_t *t, const vka_fmt *f) {
     if (!t->mem || t->d.target != NVN_TEXTURE_TARGET_2D) return NULL;
     uint32_t cn = t->d.levels ? t->d.levels : 1;
-    for (unsigned k = 1; k <= 4; k++) {
-        uint64_t off = nvn_tex_parent_off(&t->d, k);
-        if (!off || off > (uintptr_t)t->mem) continue;
+    for (unsigned k = 0; k <= 4; k++) {
+        uint64_t off = k ? nvn_tex_parent_off(&t->d, k) : 0;
+        if (k && (!off || off > (uintptr_t)t->mem)) continue;
         const uint8_t *pm = t->mem - off; int lk; unsigned kk = 0;
         for (vka_img *p = live_first(pm, &lk); p; p = live_next(p, pm, &lk)) {
-            if (p->par || p->base || p->rs || p->soft || p->m.z || p->is_video || p->pdead || img_pool_dead(p) || p->f.vk != f->vk || p->layers != 1 || p->samples != 1 ||
-                k + cn > p->levels || !nvn_tex_level_of(&p->d, &t->d, off, &kk) || kk != k) continue;
+            if (p->mem != pm) continue;   // (the linear fallback offers every live image when the address index has no room)
+            if (p->par || p->base || p->rs || p->soft || p->vpool || p->vtrack || p->vbind || p->m.z || p->is_video || p->pdead || img_pool_dead(p) || p->f.vk != f->vk || p->layers != 1 || p->samples != 1 ||
+                (k > p->levels || cn > p->levels - k) || !nvn_tex_level_of(&p->d, &t->d, off, &kk) || kk != k) continue;
             vka_img *c = calloc(1, sizeof *c);
             if (!c) return NULL;
             c->serial = t->serial; c->mem = t->mem; c->d = t->d; c->L = t->L;
             c->img = p->img; c->f = p->f; c->usage = p->usage; c->aspect = p->aspect; c->cflags = p->cflags; c->nvf = p->nvf; memcpy(c->vf, p->vf, sizeof c->vf); c->fl = p->fl;
             c->w = p->w; c->h = p->h; c->depth = p->depth; c->layers = p->layers; c->levels = p->levels; c->samples = p->samples;
             c->refs = 1; c->inited = 1; c->gpu_owned = p->gpu_owned; c->mode = p->mode; c->pool = p->pool; c->pgen = p->pgen; c->pfin = p->pfin;
-            c->par = p; c->lvk = k; p->refs++; p->nkids++;
+            c->par = p; c->lvk = k; if (p->linger) linger_take(p); else p->refs++; p->nkids++;
             static _Atomic int n; if (atomic_fetch_add(&n, 1) < 16)
                 VLOG("texture serial %llu %ux%u format %#x (%u levels) over level %u of serial %llu's storage (%ux%u, %u levels): that level of its image, not an image of its own",
                      (unsigned long long)t->serial, t->d.width, t->d.height, t->d.format, cn, k, (unsigned long long)p->serial, p->w, p->h, p->levels);
@@ -1826,7 +1835,8 @@ static int linger_keep(vka_img *im, const tex_t *t) {   // the texture object's 
     static int on = -1; if (on < 0) on = VKA_ENV("DM_VK_TEX_LINGER", 1);
     static int fresh = -1; if (fresh < 0) fresh = VKA_ENV("DM_VK_TEX_LINGER_FRESH", 1);   // an image the replay has not drawn yet, used this frame (vka_linger.h, issue #1499)
     uint64_t vka_frame(void);
-    if (!im || !vkln_keep(on, t->mem != NULL, im->gpu_owned, im->refs, im->linger != 0, fresh, im->mode == ST_ZERO, vka_frame(), im->last_frame)) return 0;
+    // A level child is not in g_live and cannot be found again by same_shape; its release drops its reference on the parent instead.
+    if (!im || im->par || !vkln_keep(on, t->mem != NULL, im->gpu_owned, im->refs, im->linger != 0, fresh, im->mode == ST_ZERO, vka_frame(), im->last_frame)) return 0;
     linger_prune_locked();
     if (g_nlinger == LINGER_MAX) { int o = 0; for (int i = 1; i < g_nlinger; i++) if (g_linger[i]->linger < g_linger[o]->linger) o = i; linger_drop_at(o); }
     im->linger = vka_frame() + 1;   // (+1: never 0)
@@ -1902,7 +1912,7 @@ static void img_dead_sweep_locked(uint64_t cur_frame) {
 static void img_written_core(vka_img *im, int color_level, int bc_mode, const bc_rect *rc, const char *file, int line) {   // bc_mode 0=full, 1=rect, 2=deferred
     if (!im) return;
     if (im->par) {
-        img_written_core(im->par, color_level >= 0 ? color_level + (int)im->lvk : -1, rc ? 0 : bc_mode, NULL, file, line);   // a level child's write syncs the parent whole (its rect's level is the parent's already)
+        img_written_core(im->par, color_level, rc ? 0 : bc_mode, NULL, file, line);   // a level child's write syncs the parent whole (color_level is already the parent image's level, vka_img_color_written_nobc passed rt_range/vka_img_lv)
         color_level = -1;   // the Vulkan subresource belongs to the parent
     }
     if (im->is_video) return;

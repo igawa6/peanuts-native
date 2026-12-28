@@ -1,0 +1,25 @@
+format	1
+# NARUTO SHIPPUDEN: Ultimate Ninja STORM TRILOGY (0100EC800800C000): the rewriter's patches of this game's own builds.
+#
+# 1.0.0 (v0) main (577efdfdbb7545cf2053ce028f9347b9). CyberConnect2's NUCC graphics manager keeps a singleton upload NVNcommandBuffer wrapper at [gfx + 0x90c8]
+# with its own nn::os::Mutex at +0x2e0 (locked via main+0x144ed94, unlocked via main+0x144edb8). Four upload helpers record into that single 64 KB command memory
+# pool via AddCommandMemory -> BeginRecording -> CopyBufferToTexture -> EndRecording -> QueueSubmitCommands -> FenceSync -> Flush -> SyncWait:
+# main+0x147dcd4 and main+0x1482bc4 (streaming texture loader thread) lock [cmd + 0x2e0], while main+0x147edfc and main+0x147f020 (CRI Sofdec2 YUV video plane
+# upload) do not. Switching from Storm 1 to Storm 2 overlaps streaming texture loads (main+0x1482bc4) with Storm 2's opening cutscene upload (main+0x147f020),
+# causing BeginRecording re-entered and concurrent overwrites of the CopyBufferToTexture tex_snap record so a Y/U/V R8 plane is created as BC1/BC3 (corrupt red/green
+# vertical stripes or 4x tiled luma).
+# The gates take one recursive host guest lock (OBS_GUEST_LOCK = 38, lock 0; 0x26 enters, 0x126 leaves) around all four upload critical sections
+# (engine/host/hle_thread.c guest_lock). Regions 1 and 4 also acquire two game mutexes (0x147dce4/0x147dcfc and 0x1482bd4/0x1482bec), and region 1 releases its
+# inner mutex at 0x147ded4 right after the release gate at 0x147ded0; because guest lock 0 is always acquired before any game mutex in all four regions, no
+# lock-order inversion is possible. Each of the four regions has a single exit and no external branch into it past entry.
+obs	577efdfdbb7545cf2053ce028f9347b9	0x147dcd4	0x26	52921909	NUCC singleton upload cmdbuf [gfx+0x90c8]: clear-texture upload block entry (mov w9, #0x90c8) takes guest lock 0
+obs	577efdfdbb7545cf2053ce028f9347b9	0x147ded0	0x126	aa1403e0	NUCC singleton upload cmdbuf [gfx+0x90c8]: clear-texture upload block exit after SyncWait (mov x0, x20) gives guest lock 0 back
+obs	577efdfdbb7545cf2053ce028f9347b9	0x147edfc	0x26	d10143ff	NUCC singleton upload cmdbuf [gfx+0x90c8]: unlocked CopyBufferToTexture helper B entry (sub sp, sp, #0x50) takes guest lock 0
+obs	577efdfdbb7545cf2053ce028f9347b9	0x147ef8c	0x126	910143ff	NUCC singleton upload cmdbuf [gfx+0x90c8]: unlocked CopyBufferToTexture helper B exit before ret (add sp, sp, #0x50) gives guest lock 0 back
+obs	577efdfdbb7545cf2053ce028f9347b9	0x147f020	0x26	d10143ff	NUCC singleton upload cmdbuf [gfx+0x90c8]: unlocked Sofdec2 CopyBufferToTexture helper C entry (sub sp, sp, #0x50) takes guest lock 0
+obs	577efdfdbb7545cf2053ce028f9347b9	0x147f1b0	0x126	910143ff	NUCC singleton upload cmdbuf [gfx+0x90c8]: unlocked Sofdec2 CopyBufferToTexture helper C exit before ret (add sp, sp, #0x50) gives guest lock 0 back
+obs	577efdfdbb7545cf2053ce028f9347b9	0x1482bc4	0x26	52921909	NUCC singleton upload cmdbuf [gfx+0x90c8]: streaming texture upload block entry (mov w9, #0x90c8) takes guest lock 0
+obs	577efdfdbb7545cf2053ce028f9347b9	0x1482ea8	0x126	b940b3e9	NUCC singleton upload cmdbuf [gfx+0x90c8]: streaming texture upload block exit after UnlockMutex (ldr w9, [sp, #0xb0]) gives guest lock 0 back
+#
+# How general each patch is and could be (packer/docs_patches.py "Binding", listed in peanuts-docs/agents/game-patches.md)
+binding	what=NUCC upload command buffer lock	now=build	goal=unreviewed	purpose=race	why=missing mutex lock in two of four upload helpers sharing NUCC's singleton NVNcommandBuffer in this build

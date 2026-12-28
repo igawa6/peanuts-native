@@ -1,0 +1,8 @@
+# Fresh save: Trilogy launcher -> Ultimate Ninja STORM 1 -> Title -> Mode Select -> Free Battle (AYN Thor, Turnip 27.0.0-R2).
+# Selects Storm 1 on the launcher, advances past logos/title into Mode Select, then opens Free Battle.
+android_save	new
+android_keys	f90:A~f4,f240:A~f4,f360:A~f4,f480:A~f4,f600:A~f4,f720:A~f4,f840:A~f4,f960:A~f4
+android_secs	60
+android_reach	1200@55
+android_window	35	15
+android_shots	20,40,55
