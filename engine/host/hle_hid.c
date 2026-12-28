@@ -1042,21 +1042,25 @@ HLE_FORCE_BIG("_ZN2nn3hid28ShowControllerFirmwareUpdateERKNS0_27ControllerFirmwa
 // Touch screen: TouchScreenState<N> = { int64 sampling number; int32 count; int32 reserved; TouchState[N] }, filled from the front end's touch points (hle_touch.c touch_fill_n:
 // the Mac's mouse, the iPhone touches no gamepad control takes, DM_KEYS taps) in handheld mode, as on the Switch, whose screen is out of reach when docked: a game may read touches
 // without checking the mode, so in console mode the state stays empty (only the header is written). Super Mario Galaxy's pointer is the touch screen in handheld mode
-int touch_fill_n(void *out, int max, uint64_t now_ns);
-static void touch_read(void *s, int n) {
-    keys_sync();   // DM_KEYS frame steps due in this frame (their touches), before the read
-    if (dm_opmode() == 0) { touch_fill_n(s, n, now_ns()); return; }
+static void touch_read(void *s, int n) { touch_fill_n(s, n, now_ns()); }
+static void touch_empty(void *s, int n) {
+    (void)n;
     int64_t *p = s; p[0] = atomic_fetch_add(&g_sampling, 1) + 1; ((int32_t *)s)[2] = 0; ((int32_t *)s)[3] = 0;
 }
 HLE_FORCE("_ZN2nn3hid21InitializeTouchScreenEv", "connect to the hid touch screen; the host takes touch points from the front end", void, h_hid_InitTouch, void) {}
 // SDK 18 overload with two ints (Super Mario Galaxy); the SDK's own one opens the hid service and aborts in sm::Initialize
 HLE_FORCE("_ZN2nn3hid21InitializeTouchScreenEii", "connect to the hid touch screen (SDK 18 two-argument version); the host takes touch points from the front end", void, h_hid_InitTouch2, int a, int b) { (void)a; (void)b; }
 // GetTouchScreenStates fills every entry the game asks for from the last reads, newest first (hle_touch.c touch_history: why, and Brotato)
-int touch_history(void *s, int N, int n, void (*read)(void *, int));
-static int touch_states(void *s, int N, int n) { return touch_history(s, N, n, touch_read); }
+static int touch_states(void *s, int N, int n, bool current) {
+    if (n <= 0) return 0;
+    keys_sync();   // DM_KEYS steps stay on the guest read path, never on the sampling thread
+    uint64_t now = now_ns();
+    int mode = dm_opmode();
+    return touch_history(s, N, n, now, mode, current, mode == 0 ? touch_read : touch_empty);
+}
 #define TOUCH(N) \
-    HLE_FORCE("_ZN2nn3hid19GetTouchScreenStateILm" #N "EEEvPNS0_16TouchScreenStateIXT_EEE", "touch screen current state (touch points only in handheld mode)", void, h_hid_Touch1_##N, void *s) { touch_read(s, N); } \
-    HLE_FORCE("_ZN2nn3hid20GetTouchScreenStatesILm" #N "EEEiPNS0_16TouchScreenStateIXT_EEEi", "touch screen states: every entry asked for, newest first (touch points only in handheld mode)", int, h_hid_TouchN_##N, void *s, int n) { return touch_states(s, N, n); }   /* touch_states */
+    HLE_FORCE("_ZN2nn3hid19GetTouchScreenStateILm" #N "EEEvPNS0_16TouchScreenStateIXT_EEE", "touch screen current state (touch points only in handheld mode)", void, h_hid_Touch1_##N, void *s) { touch_states(s, N, 1, true); } \
+    HLE_FORCE("_ZN2nn3hid20GetTouchScreenStatesILm" #N "EEEiPNS0_16TouchScreenStateIXT_EEEi", "touch screen states: every entry asked for, newest first (touch points only in handheld mode)", int, h_hid_TouchN_##N, void *s, int n) { return touch_states(s, N, n, false); }   /* touch_states */
 TOUCH(1) TOUCH(2) TOUCH(3) TOUCH(4) TOUCH(5) TOUCH(6) TOUCH(7) TOUCH(8) TOUCH(9) TOUCH(10) TOUCH(11) TOUCH(12) TOUCH(13) TOUCH(14) TOUCH(15) TOUCH(16)
 // Gestures: recognized from the same touch points (hle_touch.c gesture_fill), so only in handheld mode too
 int gesture_fill(void *out, int n, uint64_t now_ns);

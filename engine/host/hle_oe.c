@@ -2,6 +2,7 @@
 // oe::Initialize is in hle_sdkinit.c, not here.
 // Environment switches: DM_OPMODE=0 handheld / 1 console (default: the profile's op_mode, console unless set; console corresponds to the console-mode render profile); DM_LANG=language code (default en-US; a BCP-47 style tag such as fr-FR is mapped to the console's code, dm_lang_code; the iOS app sets it from the IPA's DMLanguage, main.m).
 #include "hle.h"
+#include "front.h"
 #include <ctype.h>
 #include <unistd.h>
 
@@ -11,6 +12,7 @@
 #include <string.h>
 #include <unistd.h>   // sleep (ExecuteProgram waits for the front end to end the process)
 static _Atomic int g_opmode = -1;
+int dm_opmode_cached(void) { return g_opmode; }
 int dm_opmode(void) {
     int m = g_opmode;
     if (m < 0) { const char *e = getenv("DM_OPMODE"); int v = e ? atoi(e) : DM_GAME_OPMODE; int exp = -1; atomic_compare_exchange_strong(&g_opmode, &exp, v); m = g_opmode; }
@@ -296,11 +298,13 @@ static void *g_defres_ev[DEFRES_EV]; static _Atomic int g_defres_n;
 // whose answer changed (30 and 31 for the mode, 300 for the scale), each only when the game turned it on, so a game that re-queries on the first one already sees all of it.
 // m -1 keeps the mode; scale -2 keeps the setting, 3 follows the mode, 0-2 holds that scale in every mode.
 __attribute__((weak)) void dm_hid_opmode_changed(void) {}   // hle_hid.c; the weak default is for builds without it (the unit tests that include this file)
+__attribute__((weak)) void touch_history_opmode_changing(int mode, uint64_t now) {}   // hle_touch.c; the operation-mode test omits the touchscreen
 static pthread_mutex_t g_state_lock = PTHREAD_MUTEX_INITIALIZER;   // two producers (the panel, an overheat downgrade) do not interleave their read and store
 static void oe_state_set(int m, int scale) {
     pthread_mutex_lock(&g_state_lock);
     int om = opmode(), os = gfx_setting(), nm = m < 0 ? om : m, ns = scale == -2 ? os : scale < 0 || scale > 2 ? 3 : scale;
     int scale_changed = gfx_scale_of(ns, nm) != gfx_scale_of(os, om);
+    if (nm != om) touch_history_opmode_changing(nm, now_ns());
     g_opmode = nm; g_gfx_scale = ns;
     pthread_mutex_unlock(&g_state_lock);
     if (nm != om) LOG("oe operation mode %d → %d", om, nm);

@@ -190,17 +190,73 @@ enum { TOUCH_HIST = 16 };
 static pthread_mutex_t g_th_mu = PTHREAD_MUTEX_INITIALIZER;
 static uint8_t g_th[TOUCH_HIST][0x10 + 0x28 * 16];
 static uint32_t g_th_w, g_th_n;   // the next slot to write, how many are kept
-int touch_history(void *s, int N, int n, void (*read)(void *, int)) {   // read(state, N): one TouchScreenState<N> read (hle_hid.c touch_read)
+static uint64_t g_th_ns;
+static uint64_t g_th_reset_ns;
+static int g_th_mode, g_th_next_mode = -1;
+static bool g_th_async;
+
+static void touch_clear_latches(void) {
+    pthread_mutex_lock(&g_tl);
+    memset(g_f, 0, sizeof g_f);
+    pthread_mutex_unlock(&g_tl);
+}
+
+void touch_history_set_async(bool enabled) {
+    pthread_mutex_lock(&g_th_mu);
+    if (g_th_async && !enabled) touch_clear_latches();
+    g_th_async = enabled;
+    g_th_n = g_th_w = 0;
+    pthread_mutex_unlock(&g_th_mu);
+}
+
+// Called before the operation mode is published, with mode writers serialized.
+void touch_history_opmode_changing(int mode, uint64_t now) {
+    pthread_mutex_lock(&g_th_mu);
+    g_th_reset_ns = now;
+    g_th_next_mode = mode;
+    if (g_th_async) {
+        g_th_n = g_th_w = 0;
+        touch_clear_latches();
+    }
+    pthread_mutex_unlock(&g_th_mu);
+}
+
+// With independent sampling, both APIs observe the same samples, so nearby reads share Start/End flags.
+// Otherwise the current API reads directly and the history API records each guest read as before.
+int touch_history(void *s, int N, int n, uint64_t now, int mode, bool current, void (*read)(void *, int)) {
     if (n <= 0) return 0;
     if (n > TOUCH_HIST) n = TOUCH_HIST;
     size_t sz = 0x10 + 0x28 * (size_t)N;
     pthread_mutex_lock(&g_th_mu);
-    uint8_t *cur = g_th[g_th_w % TOUCH_HIST];
-    read(cur, N); g_th_w++; if (g_th_n < TOUCH_HIST) g_th_n++;
+    if (g_th_async && (now < g_th_reset_ns || (g_th_next_mode >= 0 && mode != g_th_next_mode))) {
+        // Discard old reads, including those that saw the old mode while the new mode was being published.
+        memset(s, 0, sz * (size_t)n);
+        pthread_mutex_unlock(&g_th_mu);
+        return n;
+    }
+    bool async = g_th_async && mode == 0;
+    if (g_th_async && g_th_n && mode != g_th_mode) g_th_n = g_th_w = 0;
+    if (current && !async) {
+        read(s, N);
+        pthread_mutex_unlock(&g_th_mu);
+        return 1;
+    }
+    if (!async || !g_th_n || (now >= g_th_ns && now - g_th_ns >= 4000000ull)) {
+        uint8_t *cur = g_th[g_th_w % TOUCH_HIST];
+        if (async) memset(cur, 0, sizeof g_th[0]);
+        read(cur, async ? 16 : N); g_th_w++; if (g_th_n < TOUCH_HIST) g_th_n++;
+        g_th_ns = now; g_th_mode = mode;
+    }
     int64_t oldest = 0;
     for (int i = 0; i < n; i++) {
         uint8_t *o = (uint8_t *)s + sz * (size_t)i;
-        if ((uint32_t)i < g_th_n) { memcpy(o, g_th[(g_th_w - 1 - (uint32_t)i) % TOUCH_HIST], sz); memcpy(&oldest, o, 8); }
+        if ((uint32_t)i < g_th_n) {
+            memcpy(o, g_th[(g_th_w - 1 - (uint32_t)i) % TOUCH_HIST], sz); memcpy(&oldest, o, 8);
+            if (async) {
+                int32_t count; memcpy(&count, o + 8, 4);
+                if (count > N) { count = N; memcpy(o + 8, &count, 4); }
+            }
+        }
         else { memset(o, 0, sz); int64_t v = oldest > 0 ? --oldest : 0; memcpy(o, &v, 8); }
     }
     pthread_mutex_unlock(&g_th_mu);
