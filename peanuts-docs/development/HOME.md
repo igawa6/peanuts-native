@@ -14,6 +14,7 @@ checked by reading the sources (`tests/test_home_views.py`, `test_home_filters.p
 | Compact | a list: small cover, name, state, play time | 1 under 540 dp, 2 from 540 dp |
 | Carousel | the chosen cover in the middle, its neighbours at the sides | a strip |
 | Covers | covers only; the chosen game is named in a bar at the bottom on one screen | 4, 5, 6 |
+| Square | horizontal square-cover strip beneath Home's own header bar (`HomeBar`), with a floating title above the zoomed cover, soft shadow and footer prompts | a strip |
 
 - Two fingers pinch Grid and Covers larger or smaller, one column a step (`HomePinch`): Grid 2 to 7 (5 under 700 dp, 4 under 540 dp), Covers 3 to 10
   (7, 6). The change is kept per view. The covers glide to their new size.

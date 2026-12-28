@@ -290,6 +290,13 @@ public final class PeanutsPrefs {
     /** Settings › App › Look › Theme (dev.peanuts.ui.Themes): the theme's key, "classic" when none was chosen */
     public static String theme(Context c) { return of(c).getString("theme", "classic"); }
     public static void theme(Context c, String key) { of(c).edit().putString("theme", key).commit(); }
+    /** Accent colour override for Silk Wave (dev.peanuts.ui.SwitchAccent): "default" or swatch key */
+    public static String switchAccent(Context c) { return of(c).getString("switch_accent", "default"); }
+    public static void switchAccent(Context c, String key) { of(c).edit().putString("switch_accent", key).commit(); }
+
+    /** Silk Wave Theme Mode: false = Dark, true = Light */
+    public static boolean switchLight(Context c) { return of(c).getBoolean("switch_light", false); }
+    public static void switchLight(Context c, boolean light) { of(c).edit().putBoolean("switch_light", light).commit(); }
     /** Game options › Pictures (dev.peanuts.ui.GamePictures): the game a picture is being picked for, so a pick survives Android making the app anew */
     public static String pictureFor(Context c) { return of(c).getString("picture_for", null); }
     public static void pictureFor(Context c, String titleId) { of(c).edit().putString("picture_for", titleId).apply(); }
@@ -334,9 +341,12 @@ public final class PeanutsPrefs {
     /** Home's Sort: true (default) = Ready, Build needed and Not supported yet stay apart in All, the order applies inside each; false = one list */
     public static boolean librarySortGrouped(Context c) { return of(c).getBoolean("library_sort_grouped", true); }
     public static void librarySortGrouped(Context c, boolean on) { of(c).edit().putBoolean("library_sort_grouped", on).apply(); }
-    /** Home's view (the View button, Settings › App › Look › Home view): "grid" (default), "row", "compact", "carousel" or "covers" (dev.peanuts.ui.HomeViews) */
+    /** Home's view (the View button, Settings › App › Look › Home view): "grid" (default), "row", "compact", "carousel", "covers" or "square" (dev.peanuts.ui.HomeViews) */
     public static String homeView(Context c) { return of(c).getString("home_view", "grid"); }
     public static void homeView(Context c, String key) { of(c).edit().putString("home_view", key).apply(); }
+    /** Home view remembered before Switch auto-activated Square, so picking another theme restores it */
+    public static String homeViewBeforeSwitch(Context c) { return of(c).getString("home_view_before_switch", null); }
+    public static void homeViewBeforeSwitch(Context c, String key) { put(c, "home_view_before_switch", key); }
 
     /** Columns a pinch added to (or took from) a view's grid, by view key (Grid, Covers) */
     public static int homeZoom(Context c, String view) { return of(c).getInt("home_zoom_" + view, 0); }

@@ -214,7 +214,7 @@ public final class Glass {
 
         RingPaint(Context c) {
             d = dp(c);
-            accent = c.getColor(R.color.pn_accent);
+            accent = SwitchAccent.color(c);
             for (Paint p : new Paint[] {glow, tube, inner, fleck}) p.setStyle(Paint.Style.STROKE);
             tube.setStrokeWidth(3f * d);
             inner.setStrokeWidth(Math.max(1f, 1.2f * d));

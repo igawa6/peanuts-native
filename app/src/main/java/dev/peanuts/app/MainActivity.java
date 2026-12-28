@@ -188,6 +188,11 @@ public final class MainActivity extends Activity {
             if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) page(true);
             return true;
         }
+        // handle Home's Game page / Options shortcut (Y) even in touch mode so an unhandled Y never leaves the app
+        if (k == KeyEvent.KEYCODE_BUTTON_Y && !settingsPage && settingsGame == null && !advancedOpen && !dev.peanuts.ui.BuildsPage.showing()) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) dev.peanuts.ui.Library.openSelectedGamePage(this);
+            return true;
+        }
 
         if (PadFocus.isBack(k)) {
             if (e.getAction() == KeyEvent.ACTION_UP) {

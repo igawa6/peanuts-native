@@ -228,6 +228,44 @@
         <item name="pnWarnTint">#FF2B2311</item>
     </style>
 
+    <!-- Switch: Deep Black XMB ground (#0A0A0E) with glowing teal-cyan selection accent -->
+    <style name="PeanutsColors.Switch" parent="">
+        <item name="pnBg">#FF0A0A0E</item>
+        <item name="pnCard">#FF18181F</item>
+        <item name="pnCardStroke">#FF2E2E3A</item>
+        <item name="pnTint">#FF24242E</item>
+        <item name="pnPrimary">#FF1ADAC9</item>
+        <item name="pnPrimaryDeep">#FF00B8A9</item>
+        <item name="pnOnPrimary">#FF041C1A</item>
+        <item name="pnText">#FFFFFFFF</item>
+        <item name="pnText2">#FFC4C6D0</item>
+        <item name="pnAccent">#FF1ADAC9</item>
+        <item name="pnLeaf">#FF6EE69D</item>
+        <item name="pnOnLeaf">#FF072614</item>
+        <item name="pnDanger">#FFFF7B73</item>
+        <item name="pnDangerTint">#FF3B1818</item>
+        <item name="pnWarnTint">#FF382F14</item>
+    </style>
+
+    <!-- Switch Light mode (PeanutsPrefs.switchLight): Pure White XMB ground (#F7F8FA) with crisp blue accent -->
+    <style name="PeanutsSwitch.Light" parent="">
+        <item name="pnBg">#FFF7F8FA</item>
+        <item name="pnCard">#FFFFFFFF</item>
+        <item name="pnCardStroke">#FFDCE0E6</item>
+        <item name="pnTint">#FFEAECEF</item>
+        <item name="pnPrimary">#FF0072C6</item>
+        <item name="pnPrimaryDeep">#FF005AA0</item>
+        <item name="pnOnPrimary">#FFFFFFFF</item>
+        <item name="pnText">#FF1C1E24</item>
+        <item name="pnText2">#FF525660</item>
+        <item name="pnAccent">#FF0072C6</item>
+        <item name="pnLeaf">#FF247A48</item>
+        <item name="pnOnLeaf">#FFFFFFFF</item>
+        <item name="pnDanger">#FFC82820</item>
+        <item name="pnDangerTint">#FFFCE3E1</item>
+        <item name="pnWarnTint">#FFF6E9C8</item>
+    </style>
+
     <!-- Winter, the limited one (unlocked by a file, ThemeUnlock): a snowy night's navy, candlelight gold buttons, an icy focus, fir-green Ready -->
     <style name="PeanutsColors.Winter" parent="">
         <item name="pnBg">#FF0B1426</item>
@@ -323,6 +361,39 @@
     <style name="PeanutsAccent.GreenLight" parent=""><item name="pnPrimary">#FF2E7A4E</item><item name="pnPrimaryDeep">#FF24633F</item><item name="pnOnPrimary">#FFFFFFFF</item><item name="pnAccent">#FF2E7A4E</item></style>
     <style name="PeanutsAccent.LimeLight" parent=""><item name="pnPrimary">#FF4F6B0E</item><item name="pnPrimaryDeep">#FF3F560A</item><item name="pnOnPrimary">#FFFFFFFF</item><item name="pnAccent">#FF4F6B0E</item></style>
     <style name="PeanutsAccent.SilverLight" parent=""><item name="pnPrimary">#FF4A4F57</item><item name="pnPrimaryDeep">#FF3A3E45</item><item name="pnOnPrimary">#FFFFFFFF</item><item name="pnAccent">#FF4A4F57</item></style>
+
+    <!-- System-wide Neon Accent overlays (dev.peanuts.ui.SwitchAccent, applied in Themes.apply across the entire app) -->
+    <style name="PeanutsNeon.CyanDark" parent=""><item name="pnPrimary">#FF00F5FF</item><item name="pnPrimaryDeep">#FF00C4CC</item><item name="pnOnPrimary">#FF002426</item><item name="pnAccent">#FF00F5FF</item></style>
+    <style name="PeanutsNeon.AquaDark" parent=""><item name="pnPrimary">#FF00FFCC</item><item name="pnPrimaryDeep">#FF00CCA3</item><item name="pnOnPrimary">#FF00261F</item><item name="pnAccent">#FF00FFCC</item></style>
+    <style name="PeanutsNeon.BlueDark" parent=""><item name="pnPrimary">#FF3DA6FF</item><item name="pnPrimaryDeep">#FF1488F0</item><item name="pnOnPrimary">#FF041C33</item><item name="pnAccent">#FF3DA6FF</item></style>
+    <style name="PeanutsNeon.IndigoDark" parent=""><item name="pnPrimary">#FF7C8BFF</item><item name="pnPrimaryDeep">#FF596BFF</item><item name="pnOnPrimary">#FF0E1238</item><item name="pnAccent">#FF7C8BFF</item></style>
+    <style name="PeanutsNeon.PurpleDark" parent=""><item name="pnPrimary">#FFC473FF</item><item name="pnPrimaryDeep">#FFA447F5</item><item name="pnOnPrimary">#FF220838</item><item name="pnAccent">#FFC473FF</item></style>
+    <style name="PeanutsNeon.MagentaDark" parent=""><item name="pnPrimary">#FFFF4DF0</item><item name="pnPrimaryDeep">#FFE01FD1</item><item name="pnOnPrimary">#FF33002F</item><item name="pnAccent">#FFFF4DF0</item></style>
+    <style name="PeanutsNeon.PinkDark" parent=""><item name="pnPrimary">#FFFF45A1</item><item name="pnPrimaryDeep">#FFE0197D</item><item name="pnOnPrimary">#FF33001B</item><item name="pnAccent">#FFFF45A1</item></style>
+    <style name="PeanutsNeon.RedDark" parent=""><item name="pnPrimary">#FFFF4D5E</item><item name="pnPrimaryDeep">#FFE02235</item><item name="pnOnPrimary">#FF330008</item><item name="pnAccent">#FFFF4D5E</item></style>
+    <style name="PeanutsNeon.CoralDark" parent=""><item name="pnPrimary">#FFFF7252</item><item name="pnPrimaryDeep">#FFE64A27</item><item name="pnOnPrimary">#FF330E05</item><item name="pnAccent">#FFFF7252</item></style>
+    <style name="PeanutsNeon.OrangeDark" parent=""><item name="pnPrimary">#FFFF9914</item><item name="pnPrimaryDeep">#FFE07B00</item><item name="pnOnPrimary">#FF301900</item><item name="pnAccent">#FFFF9914</item></style>
+    <style name="PeanutsNeon.GoldDark" parent=""><item name="pnPrimary">#FFFFCC00</item><item name="pnPrimaryDeep">#FFE0B000</item><item name="pnOnPrimary">#FF2E2200</item><item name="pnAccent">#FFFFCC00</item></style>
+    <style name="PeanutsNeon.YellowDark" parent=""><item name="pnPrimary">#FFF4FF2B</item><item name="pnPrimaryDeep">#FFD8E600</item><item name="pnOnPrimary">#FF242600</item><item name="pnAccent">#FFF4FF2B</item></style>
+    <style name="PeanutsNeon.LimeDark" parent=""><item name="pnPrimary">#FF9EFF00</item><item name="pnPrimaryDeep">#FF7FD400</item><item name="pnOnPrimary">#FF182900</item><item name="pnAccent">#FF9EFF00</item></style>
+    <style name="PeanutsNeon.GreenDark" parent=""><item name="pnPrimary">#FF00FF6A</item><item name="pnPrimaryDeep">#FF00D658</item><item name="pnOnPrimary">#FF002911</item><item name="pnAccent">#FF00FF6A</item></style>
+    <style name="PeanutsNeon.WhiteDark" parent=""><item name="pnPrimary">#FFFFFFFF</item><item name="pnPrimaryDeep">#FFE0E4E8</item><item name="pnOnPrimary">#FF14181C</item><item name="pnAccent">#FFFFFFFF</item></style>
+
+    <style name="PeanutsNeon.CyanLight" parent=""><item name="pnPrimary">#FF00E5FF</item><item name="pnPrimaryDeep">#FF00C4DC</item><item name="pnOnPrimary">#FF002429</item><item name="pnAccent">#FF007E8F</item></style>
+    <style name="PeanutsNeon.AquaLight" parent=""><item name="pnPrimary">#FF00F5B8</item><item name="pnPrimaryDeep">#FF00D49E</item><item name="pnOnPrimary">#FF00261D</item><item name="pnAccent">#FF00805F</item></style>
+    <style name="PeanutsNeon.BlueLight" parent=""><item name="pnPrimary">#FF1261FF</item><item name="pnPrimaryDeep">#FF004BE0</item><item name="pnOnPrimary">#FFFFFFFF</item><item name="pnAccent">#FF1261FF</item></style>
+    <style name="PeanutsNeon.IndigoLight" parent=""><item name="pnPrimary">#FF4350FF</item><item name="pnPrimaryDeep">#FF2F3CE0</item><item name="pnOnPrimary">#FFFFFFFF</item><item name="pnAccent">#FF4350FF</item></style>
+    <style name="PeanutsNeon.PurpleLight" parent=""><item name="pnPrimary">#FF9300F5</item><item name="pnPrimaryDeep">#FF7800CC</item><item name="pnOnPrimary">#FFFFFFFF</item><item name="pnAccent">#FF8E00EB</item></style>
+    <style name="PeanutsNeon.MagentaLight" parent=""><item name="pnPrimary">#FFFF00E5</item><item name="pnPrimaryDeep">#FFD900C3</item><item name="pnOnPrimary">#FF240020</item><item name="pnAccent">#FFC200AE</item></style>
+    <style name="PeanutsNeon.PinkLight" parent=""><item name="pnPrimary">#FFFF3B9C</item><item name="pnPrimaryDeep">#FFE0197C</item><item name="pnOnPrimary">#FF260013</item><item name="pnAccent">#FFD10068</item></style>
+    <style name="PeanutsNeon.RedLight" parent=""><item name="pnPrimary">#FFFF2E4C</item><item name="pnPrimaryDeep">#FFD91432</item><item name="pnOnPrimary">#FF260006</item><item name="pnAccent">#FFD9002C</item></style>
+    <style name="PeanutsNeon.CoralLight" parent=""><item name="pnPrimary">#FFFF5733</item><item name="pnPrimaryDeep">#FFE03D19</item><item name="pnOnPrimary">#FF290600</item><item name="pnAccent">#FFD43213</item></style>
+    <style name="PeanutsNeon.OrangeLight" parent=""><item name="pnPrimary">#FFFF9100</item><item name="pnPrimaryDeep">#FFE07B00</item><item name="pnOnPrimary">#FF261200</item><item name="pnAccent">#FFBF5F00</item></style>
+    <style name="PeanutsNeon.GoldLight" parent=""><item name="pnPrimary">#FFFFCC00</item><item name="pnPrimaryDeep">#FFE0B000</item><item name="pnOnPrimary">#FF261C00</item><item name="pnAccent">#FF997000</item></style>
+    <style name="PeanutsNeon.YellowLight" parent=""><item name="pnPrimary">#FFE6FF00</item><item name="pnPrimaryDeep">#FFCCDF00</item><item name="pnOnPrimary">#FF1F2400</item><item name="pnAccent">#FF707A00</item></style>
+    <style name="PeanutsNeon.LimeLight" parent=""><item name="pnPrimary">#FF76FF03</item><item name="pnPrimaryDeep">#FF5CE000</item><item name="pnOnPrimary">#FF112600</item><item name="pnAccent">#FF438A00</item></style>
+    <style name="PeanutsNeon.GreenLight" parent=""><item name="pnPrimary">#FF00E676</item><item name="pnPrimaryDeep">#FF00C853</item><item name="pnOnPrimary">#FF002612</item><item name="pnAccent">#FF00853F</item></style>
+    <style name="PeanutsNeon.WhiteLight" parent=""><item name="pnPrimary">#FF263238</item><item name="pnPrimaryDeep">#FF162026</item><item name="pnOnPrimary">#FFFFFFFF</item><item name="pnAccent">#FF37474F</item></style>
 
     <!-- The system bars' icons for a theme whose ground does not follow Android's dark mode (Classic keeps Theme.Peanuts's own) -->
     <style name="PeanutsBars.Dark" parent="">

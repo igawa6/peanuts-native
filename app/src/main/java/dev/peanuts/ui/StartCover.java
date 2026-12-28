@@ -119,7 +119,13 @@ public final class StartCover extends FrameLayout implements Choreographer.Frame
             leaving = true;
             StartCover s = shown;
             s.setAnimating(false);
-            s.animate().alpha(0f).setDuration(Motion.on() ? FADE_MS : 0).setInterpolator(Motion.IN).withEndAction(() -> {
+            long dur = Motion.on() ? FADE_MS : 0;
+            if (dur > 0) {
+                s.col.setPivotX(s.col.getWidth() / 2f);
+                s.col.setPivotY(s.col.getHeight() / 2f);
+                s.col.animate().scaleX(1.36f).scaleY(1.36f).setDuration(dur).setInterpolator(Motion.OUT).start();
+            }
+            s.animate().alpha(0f).setDuration(dur).setInterpolator(Motion.IN).withEndAction(() -> {
                 s.setVisibility(View.GONE);
                 if (s.getParent() == root) root.removeView(s);
                 if (shown == s) shown = null;

@@ -288,7 +288,7 @@ final class HomeDock extends FrameLayout {
         if (old != null) frame.removeView(old);
         TextView t = PUi.text(c, text, 15, R.color.pn_on_primary, 700);
         t.setTag(TAG + ".toast");
-        t.setBackground(PUi.round(PUi.col(c, R.color.pn_primary), PUi.dp(c, 999), 0, 0));
+        t.setBackground(ThemeParts.surface(c, ThemeParts.Part.PILL, PUi.col(c, R.color.pn_primary), PUi.dp(c, 999), 0, 0));
         t.setPadding(PUi.dp(c, 16), PUi.dp(c, 8), PUi.dp(c, 16), PUi.dp(c, 8));
         t.setElevation(PUi.dp(c, 4));
         t.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -336,7 +336,7 @@ final class HomeDock extends FrameLayout {
             b.setOrientation(LinearLayout.HORIZONTAL);
             b.setGravity(Gravity.CENTER_VERTICAL);
             b.setPadding(PUi.dp(c, 20), PUi.dp(c, 10), PUi.dp(c, 20), PUi.dp(c, 10));
-            b.setBackground(PUi.round(PUi.col(c, R.color.pn_card), PUi.dp(c, 22), PUi.col(c, R.color.pn_card_stroke), Math.max(1, PUi.dp(c, 1))));
+            b.setBackground(ThemeParts.surface(c, ThemeParts.Part.CARD, PUi.col(c, R.color.pn_card), PUi.dp(c, 22), PUi.col(c, R.color.pn_card_stroke), Math.max(1, PUi.dp(c, 1))));
             b.setElevation(PUi.dp(c, 5));
             b.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);

@@ -74,7 +74,9 @@ public final class ThemeParts {
         /** PadFocus's two-tone frame on the focused view */
         FRAME,
         /** One ring of glass for the whole window that glides from the control it left to the one it reached ({@link FocusGlide}) */
-        GLIDE
+        GLIDE,
+        /** Sleek thin corner-matched outline that adapts to each view's exact corner radius ({@link FocusFrame}) */
+        SLIM
     }
 
     /** How things move */
@@ -82,7 +84,9 @@ public final class ThemeParts {
         /** Motion's easing: quick out, no overshoot */
         EASED,
         /** A soft spring that settles past its end and back, a little longer */
-        SPRING
+        SPRING,
+        /** Crisp console-style zoom and depth lift on focused items with snappy settle */
+        CRISP
     }
 
     /** One theme's parts */
@@ -91,6 +95,8 @@ public final class ThemeParts {
         private final EnumMap<Part, Boolean> capsules;
         /** Every corner radius is multiplied by this (1: as built) */
         final float corners;
+        /** Optional dedicated corner multiplier for game covers (<= 0 means use {@link #corners}) */
+        final float coverCorners;
         final Focus focus;
         final Feel feel;
         /** A press's ripple colour */
@@ -98,10 +104,11 @@ public final class ThemeParts {
         /** Whether every part is as built (no theme of parts): the builders' own drawables, untouched */
         final boolean built;
 
-        private Look(EnumMap<Part, Material> materials, EnumMap<Part, Boolean> capsules, float corners, Focus focus, Feel feel, int press, boolean built) {
+        private Look(EnumMap<Part, Material> materials, EnumMap<Part, Boolean> capsules, float corners, float coverCorners, Focus focus, Feel feel, int press, boolean built) {
             this.materials = materials;
             this.capsules = capsules;
             this.corners = corners;
+            this.coverCorners = coverCorners;
             this.focus = focus;
             this.feel = feel;
             this.press = press;
@@ -113,15 +120,24 @@ public final class ThemeParts {
         boolean capsule(Part p) { return Boolean.TRUE.equals(capsules.get(p)); }
 
         /** A part's corner radius in this look: the built one scaled, or a capsule's (half the height, which the drawables clamp to) */
-        float radius(Part p, float builtPx) { return capsule(p) ? 9999f : builtPx * corners; }
+        float radius(Part p, float builtPx) {
+            if (capsule(p)) return 9999f;
+            if (p == Part.COVER && coverCorners > 0f) return builtPx * coverCorners;
+            return builtPx * corners;
+        }
 
         /** The press ripple the builders used before parts (peel brown) */
         static final int BUILT_PRESS = 0x336B4423;
 
-        static final Look BUILT = new Look(new EnumMap<>(Part.class), new EnumMap<>(Part.class), 1f, Focus.FRAME, Feel.EASED, BUILT_PRESS, true);
+        static final Look BUILT = new Look(new EnumMap<>(Part.class), new EnumMap<>(Part.class), 1f, 0f, Focus.FRAME, Feel.EASED, BUILT_PRESS, true);
 
         /** A look of parts. material: the material of the page's surfaces (cards, the top strip); the smaller ones follow from it */
         static Look of(Material material, float corners, Focus focus, Feel feel, boolean capsules) {
+            return of(material, corners, 0f, focus, feel, capsules);
+        }
+
+        /** Same as {@link #of(Material, float, Focus, Feel, boolean)} with a dedicated cover corner multiplier */
+        static Look of(Material material, float corners, float coverCorners, Focus focus, Feel feel, boolean capsules) {
             EnumMap<Part, Material> m = new EnumMap<>(Part.class);
             EnumMap<Part, Boolean> cap = new EnumMap<>(Part.class);
             boolean see = material != Material.SOLID;
@@ -138,8 +154,8 @@ public final class ThemeParts {
             m.put(Part.PROGRESS, see ? Material.GLOSS : Material.SOLID);
             m.put(Part.COVER, material == Material.GLASS ? Material.GLOSS : Material.SOLID);   // a rim of light on the cover; the picture stays as it is
             if (capsules) { cap.put(Part.BUTTON, true); cap.put(Part.PRIMARY, true); cap.put(Part.PILL, true); cap.put(Part.FIELD, true); }
-            boolean plain = material == Material.SOLID && corners == 1f && focus == Focus.FRAME && feel == Feel.EASED && !capsules;
-            return new Look(m, cap, corners, focus, feel, see ? 0x33FFFFFF : BUILT_PRESS, plain);
+            boolean plain = material == Material.SOLID && corners == 1f && coverCorners <= 0f && focus == Focus.FRAME && feel == Feel.EASED && !capsules;
+            return new Look(m, cap, corners, coverCorners, focus, feel, see ? 0x33FFFFFF : BUILT_PRESS, plain);
         }
     }
 
@@ -147,6 +163,10 @@ public final class ThemeParts {
 
     /** The glass look (the Theme page's Glass switch): glass pages, frosted controls, capsule buttons, rounder corners, the gliding ring and the spring */
     static final Look GLASS = Look.of(Material.GLASS, 1.25f, Focus.GLIDE, Feel.SPRING, true);
+    /** The square look (the Theme page's Square style switch): crisp square geometry across the entire app (4 dp covers, 5-7 dp cards/buttons/bars, square widgets, thin focus and smooth zoom motion) */
+    static final Look SQUARE = Look.of(Material.SOLID, 0.35f, 0.25f, Focus.SLIM, Feel.CRISP, false);
+    /** Glass + Square combined: glass surfaces with crisp square geometry across every card, bar, button, cover and dialog */
+    static final Look GLASS_SQUARE = Look.of(Material.GLASS, 0.35f, 0.25f, Focus.GLIDE, Feel.SPRING, false);
 
     private static volatile String lookKey;
     private static volatile Look look = Look.BUILT;
@@ -165,6 +185,7 @@ public final class ThemeParts {
     static Look lookOf(Context c, String k) {
         boolean glass = Themes.bends(k) && PeanutsPrefs.glassPanels(c);
         if (Themes.CUSTOM.equals(k)) return CustomTheme.look(c, glass);
+        if (Themes.SWITCH.equals(k)) return glass ? GLASS_SQUARE : SQUARE;
         if (glass) return GLASS;
         return Look.BUILT;
     }
@@ -176,11 +197,20 @@ public final class ThemeParts {
     static String partsStyle(Context c, String k) {
         Look l = lookOf(c, k);
         if (l.built) return null;
+        if (l.coverCorners > 0f) {
+            return l.of(Part.CARD) == Material.GLASS ? "PeanutsParts.GlassSquare" : "PeanutsParts.Square";
+        }
         switch (l.of(Part.CARD)) {
             case GLASS: return "PeanutsParts.Glass";
             case FROST: return "PeanutsParts.Frost";
             default: return null;   // solid pages: the platform's widgets as built
         }
+    }
+
+    /** Corner radius for a surface: clamps explicit 999 dp pills (HomeBar, Continue, chips) to a crisp 7 dp rectangle under Square style */
+    private static float surfaceRadius(Context c, Look l, Part p, float builtPx) {
+        if (l.coverCorners > 0f && !l.capsule(p) && builtPx >= PUi.dp(c, 100)) return PUi.dp(c, 7);
+        return l.radius(p, builtPx);
     }
 
     // ---- What the builders call ----
@@ -196,7 +226,7 @@ public final class ThemeParts {
     }
 
     private static Drawable made(Context c, Look l, Part p, int fill, float radiusPx, int stroke, int strokePx) {
-        float r = l.radius(p, radiusPx);
+        float r = surfaceRadius(c, l, p, radiusPx);
         if (Color.alpha(fill) == 0 && strokePx == 0) return PUi.round(fill, r, 0, 0);
         Material m = l.of(p);
         if (Color.alpha(fill) == 0 && m != Material.SOLID) m = Material.FROST;   // a clear surface with an edge (an outlined button, a quiet tile): a faint frost
@@ -215,7 +245,7 @@ public final class ThemeParts {
         Drawable shape = made(c, l, p, fill, radiusPx, stroke, strokePx);
         GradientDrawable mask = new GradientDrawable();   // opaque, so a clear surface still shows its ripple
         mask.setColor(Color.BLACK);
-        mask.setCornerRadius(l.radius(p, radiusPx));
+        mask.setCornerRadius(surfaceRadius(c, l, p, radiusPx));
         return new RippleDrawable(ColorStateList.valueOf(l.press), shape, mask);
     }
 
@@ -259,8 +289,26 @@ public final class ThemeParts {
      */
     public static Drawable focusFrame(Context c) {
         Look l = look(c);
-        if (l.built || l.focus == Focus.FRAME) return null;
+        if (l.built || l.focus == Focus.FRAME || l.focus == Focus.SLIM) return null;
         return new Glass.Ring(c, l.radius(Part.BUTTON, PUi.dp(c, 14)));
+    }
+
+    /** Whether the controller's focus uses the sleek thin corner-matched outline (FocusFrame) */
+    public static boolean slimFocus(Context c) {
+        Look l = look(c);
+        return !l.built && l.focus == Focus.SLIM;
+    }
+
+    /** Whether covers and controls use crisp zoom and depth lift motion (Motion) */
+    public static boolean crispMotion(Context c) {
+        Look l = look(c);
+        return !l.built && l.feel == Feel.CRISP;
+    }
+
+    /** Focus zoom scale for cover tiles in Grid, Covers and strips: 1.075x under Square style, 1.035x as built */
+    public static float focusScale(Context c) {
+        Look l = look(c);
+        return !l.built && (l.feel == Feel.CRISP || l.coverCorners > 0f) ? 1.075f : 1.035f;
     }
 
     /** Whether the controller's place shows as one gliding ring per window ({@link FocusGlide}) */

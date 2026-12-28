@@ -69,6 +69,17 @@ public final class HomeBar extends LinearLayout {
                 View b = getChildAt(i);
                 if (b.getVisibility() == VISIBLE && b.isFocusable()) return b;
             }
+            if (step < 0 && getParent() instanceof ViewGroup) {   // allow stepping left from Search into the header's Continue pill when shown
+                ViewGroup p = (ViewGroup) getParent();
+                int idx = p.indexOfChild(this) - 1;
+                if (idx >= 0) {
+                    View prev = p.getChildAt(idx);
+                    if (prev.getVisibility() == VISIBLE) {
+                        View hit = prev instanceof ViewGroup && ((ViewGroup) prev).getChildCount() > 0 ? ((ViewGroup) prev).getChildAt(0) : prev;
+                        if (hit.getVisibility() == VISIBLE && hit.isFocusable()) return hit;
+                    }
+                }
+            }
             return focused;
         }
         return super.focusSearch(focused, direction);

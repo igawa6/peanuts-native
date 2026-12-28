@@ -48,6 +48,7 @@ public final class Backdrop {
         float ox = 0, oy = 0, fw = w / d, fh = h / d, hz = fh * 0.56f;
         if (f != null) { ox = f[0]; oy = f[1]; fw = f[2]; fh = f[3]; hz = f[4] * HORIZON_ON_TOP; }
         double t = BackgroundFlow.ms(v) / 1000.0;   // Home's backgrounds stand still while idle (Ambient) or under reduced motion
+        if (Themes.SWITCH.equals(k)) t = SystemClock.uptimeMillis() / 1000.0;
         double[] at = DRAWN.get(v);
         if (at == null) { at = new double[2]; DRAWN.put(v, at); }
         if (!moves(v) || !android.animation.ValueAnimator.areAnimatorsEnabled()) t = at[0];
@@ -116,6 +117,7 @@ public final class Backdrop {
             case Themes.IRIDESCENT: iridescent(c, ox, oy, fw, fh, vw, vh, d, t); break;
             case Themes.GLASS: lens(c, ox, oy, fw, fh, vw, vh, t); break;
             case Themes.GAMEART: GameArt.paint(c, ctx, ox, oy, vw, vh); break;
+            case Themes.SWITCH: switchSurface(c, ctx, ox, oy, fw, fh, vw, vh, !PeanutsPrefs.switchLight(ctx), t); break;
             case Themes.CUSTOM: CustomTheme.paint(c, ctx, ox, oy, fw, fh, vw, vh); break;
             case Themes.WINTER: Winter.paint(c, ox, oy, fw, fh, hz, vw, vh, t); break;
             default: break;
@@ -136,14 +138,26 @@ public final class Backdrop {
         return (T) o;
     }
 
-    /** PeanutBackgroundView's least time between two of its frames (ns): Lens drifts a few dp a second, so 30 frames a second show it as smoothly as 60 */
-    public static long frameNs(View v, long built) { return Themes.GLASS.equals(Themes.current(v.getContext())) ? 32_000_000L : built; }
+    /** PeanutBackgroundView's least time between two of its frames (ns): Lens drifts at 30 fps; Switch XMB glides at 60 fps active / 30 fps ambient */
+    public static long frameNs(View v, long built) {
+        String k = Themes.current(v.getContext());
+        if (Themes.GLASS.equals(k)) return 32_000_000L;
+        if (Themes.SWITCH.equals(k)) return Ambient.awake(SystemClock.uptimeMillis()) ? 16_000_000L : 32_000_000L;
+        return built;
+    }
+
+    /** Switch XMB waves glide continuously on Home (still stops in onPause, screen-off, battery saver, heat, or Reduced Motion) */
+    public static boolean keepsMoving(View v) {
+        Context c = v.getContext();
+        return Themes.SWITCH.equals(Themes.current(c)) && !reduced(c);
+    }
 
     /** PeanutBackgroundView.running(): whether the background animates. Classic's drift and the moving themes stop under reduced motion */
     public static boolean moves(View v) {
         Context c = v.getContext();
         String k = Themes.current(c);
         if (Themes.GAMEART.equals(k)) return GameArt.fading();
+        if (Themes.SWITCH.equals(k)) return !reduced(c);
         if (!(Themes.CLASSIC.equals(k) || Themes.AURORA.equals(k) || Themes.HORIZON.equals(k) || Themes.MONO.equals(k) || Themes.FROST.equals(k) || Themes.IRIDESCENT.equals(k) || Themes.GLASS.equals(k) || Themes.WINTER.equals(k))) return false;
         return !reduced(c);
     }
@@ -583,6 +597,212 @@ public final class Backdrop {
         FILL.setShader(made("film-grain", d, 0, 0, () -> grain(d, 9, 0xFFFFFF, 12)));
         c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
         FILL.setShader(null);
+    }
+
+    // ---- Switch XMB: PlayStation-inspired flowing silk ribbon waves on deep Black (Dark) or crisp White (Light) ----
+
+    private static final Matrix XMB_AT = new Matrix();
+    private static final float[][] XMB_MOTES = stars(24, 37, 1f);
+    private static final float[] XMB_SPEED = {1f / 28f, 1f / 19f, -1f / 23f};
+    private static final float[] XMB_SWAY_AMP = {0.022f, 0.028f, 0.024f};
+    private static final float[] XMB_SWAY_FREQ = {0.42f, 0.53f, 0.61f};
+    private static final float[] XMB_BREATH_FREQ = {0.31f, 0.47f, 0.38f};
+
+    /**
+     * PlayStation XMB-style silky flowing ribbon waves:
+     * Deep pure Black in Dark mode, crisp pure White in Light mode, with 3 independent pre-baked seamless
+     * Gaussian-glowing silk ribbon layers (zero per-frame Path rasterisation or SW Path Mask uploads),
+     * breathing radial neon light blooms, and delicate floating XMB light motes.
+     */
+    private static void switchSurface(Canvas c, Context ctx, float ox, float oy, float fw, float fh, float vw, float vh, boolean dark, double t) {
+        if (fw <= 0f || fh <= 0f) return;
+        int[] cols = dark ? new int[] {0xFF040407, 0xFF0A0A10, 0xFF030306} : new int[] {0xFFFFFFFF, 0xFFF7F8FA, 0xFFEEF1F6};
+        FILL.setShader(made(dark ? "xmb-dark" : "xmb-light", fw, fh, 0,
+                () -> new LinearGradient(0, 0, 0, fh, cols, new float[] {0f, 0.55f, 1f}, Shader.TileMode.CLAMP)));
+        c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
+        FILL.setShader(null);
+
+        int neon = SwitchAccent.borderColor(ctx);
+        String neonHex = Integer.toHexString(neon);
+        int crestCore = mixRgb(neon, 0xFFFFFFFF, dark ? 0.65f : 0.25f);
+        float breath = (float) (0.78 + 0.22 * Math.sin(t * 0.65));
+
+        // Dual breathing radial neon light blooms (cached unit shaders + Matrix transform: zero per-frame allocations)
+        RadialGradient rg1 = made((dark ? "xmb-rg1-d-" : "xmb-rg1-l-") + neonHex, 0, 0, 0, () -> new RadialGradient(0f, 0f, 1f,
+                new int[] {(neon & 0x00FFFFFF) | ((dark ? 48 : 34) << 24), (neon & 0x00FFFFFF) | ((dark ? 18 : 12) << 24), neon & 0x00FFFFFF},
+                new float[] {0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
+        float glowX1 = fw * (0.35f + 0.14f * (float) Math.sin(t * 0.22));
+        float glowY1 = fh * (0.52f + 0.05f * (float) Math.cos(t * 0.28));
+        float rad1 = Math.max(fw, fh) * 0.56f;
+        AT.setScale(rad1, rad1);
+        AT.postTranslate(glowX1, glowY1);
+        rg1.setLocalMatrix(AT);
+        FILL.setShader(rg1);
+        FILL.setAlpha(Math.round(255f * breath));
+        c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
+
+        RadialGradient rg2 = made((dark ? "xmb-rg2-d-" : "xmb-rg2-l-") + neonHex, 0, 0, 0, () -> new RadialGradient(0f, 0f, 1f,
+                new int[] {(neon & 0x00FFFFFF) | ((dark ? 40 : 28) << 24), neon & 0x00FFFFFF},
+                new float[] {0f, 1f}, Shader.TileMode.CLAMP));
+        float glowX2 = fw * (0.70f + 0.12f * (float) Math.cos(t * 0.19));
+        float glowY2 = fh * (0.60f + 0.05f * (float) Math.sin(t * 0.25));
+        float rad2 = Math.max(fw, fh) * 0.50f;
+        AT.setScale(rad2, rad2);
+        AT.postTranslate(glowX2, glowY2);
+        rg2.setLocalMatrix(AT);
+        FILL.setShader(rg2);
+        FILL.setAlpha(Math.round(255f * (1.56f - breath)));
+        c.drawRect(ox, oy, ox + vw, oy + vh, FILL);
+        FILL.setShader(null);
+        FILL.setAlpha(255);
+
+        // 3 independent pre-baked seamless silk-wave layers gliding at incommensurate speeds with gentle vertical sway
+        String prefix = (dark ? "xmb-d-" : "xmb-l-") + neonHex + "-";
+        int layerAlpha = Math.round(255f * (0.86f + 0.14f * breath));
+        for (int l = 0; l < 3; l++) {
+            final int layer = l;
+            Bitmap bmp = made(prefix + "b" + l, fw, fh, 0, () -> xmbLayer(fw, fh, dark, neon, layer));
+            BitmapShader shader = made(prefix + "s" + l, fw, fh, 0, () -> new BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP));
+            float shift = (float) ((t * XMB_SPEED[l]) % 1.0) * fw;
+            float swayY = fh * XMB_SWAY_AMP[l] * (float) Math.sin(t * XMB_SWAY_FREQ[l] + l * 2.1);
+            float scaleY = 1f + 0.065f * (float) Math.sin(t * XMB_BREATH_FREQ[l] + l * 1.4);
+            XMB_AT.setScale(fw / bmp.getWidth(), (fh / bmp.getHeight()) * scaleY);
+            XMB_AT.postTranslate(shift, swayY + fh * 0.56f * (1f - scaleY));
+            shader.setLocalMatrix(XMB_AT);
+            BITMAP.setShader(shader);
+            BITMAP.setAlpha(layerAlpha);
+            c.drawRect(ox, oy, ox + vw, oy + vh, BITMAP);
+        }
+        BITMAP.setShader(null);
+        BITMAP.setAlpha(255);
+
+        // Glowing PS3 XMB floating sparkle motes radiating light in the chosen neon colour
+        int neonRgb = neon & 0x00FFFFFF;
+        int coreRgb = (dark ? crestCore : neon) & 0x00FFFFFF;
+        for (int i = 0; i < XMB_MOTES.length; i++) {
+            float[] m = XMB_MOTES[i];
+            float mx = (float) (((m[0] + t * (0.008 + (i % 5) * 0.0025)) % 1.0) * fw);
+            float my = fh * (0.28f + m[1] * 0.54f) + (float) (Math.sin(t * 0.7 + i * 1.9) * 8.0);
+            float twinkle = (float) (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * (1.1 + (i % 4) * 0.35) + i * 2.3)));
+            int haloA = Math.round(twinkle * m[3] * (dark ? 78 : 56));
+            FILL.setColor((haloA << 24) | neonRgb);
+            c.drawCircle(mx, my, m[2] * 3.8f, FILL);
+            int coreA = Math.round(twinkle * m[3] * (dark ? 210 : 165));
+            FILL.setColor((coreA << 24) | coreRgb);
+            c.drawCircle(mx, my, m[2] * 1.25f, FILL);
+        }
+        FILL.setAlpha(255);
+    }
+
+    /**
+     * Bakes one seamless horizontal-wrapping PlayStation XMB silk ribbon layer at 0.5 px/dp with real
+     * Gaussian-blurred neon glow along each crest. Drawn once per theme colour and field size.
+     */
+    private static Bitmap xmbLayer(float fw, float fh, boolean dark, int neon, int layer) {
+        float q = 0.5f;
+        int bw = Math.max(1, Math.round(fw * q));
+        int bh = Math.max(1, Math.round(fh * q));
+        Bitmap b = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.scale(bw / fw, bh / fh);
+
+        int silkTint = mixRgb(neon, dark ? 0xFFFFFFFF : 0xFF7A889B, dark ? 0.30f : 0.16f);
+        int crestCore = mixRgb(neon, 0xFFFFFFFF, dark ? 0.68f : 0.28f);
+        float s = Math.max(0.5f, fh / 540f);
+
+        // {baseY, amp1, harm1, amp2, harm2, phase, thick, fillAlpha, glowAlpha, midAlpha, crestAlpha, heroFlag}
+        float[][] ribbons;
+        if (layer == 0) {
+            ribbons = new float[][] {
+                    {0.42f, 0.064f, 1f, 0.024f, 2f, 0.2f, 0.115f, dark ? 40 : 44, dark ? 46 : 36, dark ? 86 : 70, dark ? 150 : 126, 0f},
+                    {0.71f, 0.050f, 1f, 0.020f, 2f, 4.4f, 0.088f, dark ? 28 : 30, dark ? 32 : 24, dark ? 58 : 48, dark ? 105 : 88, 0f},
+            };
+        } else if (layer == 1) {
+            ribbons = new float[][] {
+                    {0.51f, 0.082f, 1f, 0.030f, 2f, 1.6f, 0.135f, dark ? 58 : 62, dark ? 74 : 56, dark ? 128 : 108, dark ? 235 : 205, 1f},
+            };
+        } else {
+            ribbons = new float[][] {
+                    {0.57f, 0.070f, 1f, 0.026f, 3f, 2.9f, 0.108f, dark ? 46 : 50, dark ? 56 : 42, dark ? 98 : 84, dark ? 185 : 160, 0f},
+                    {0.64f, 0.056f, 2f, 0.020f, 1f, 0.9f, 0.092f, dark ? 34 : 36, dark ? 40 : 30, dark ? 72 : 58, dark ? 136 : 114, 0f},
+            };
+        }
+
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        Path body = new Path(), crest = new Path();
+        int steps = 64;
+        float[] topY = new float[steps * 3 + 1];
+        float[] botY = new float[steps * 3 + 1];
+
+        for (int r = 0; r < ribbons.length; r++) {
+            float[] rb = ribbons[r];
+            float minY = fh, maxY = 0f;
+            for (int i = -steps; i <= steps * 2; i++) {
+                float u = i / (float) steps;
+                double a1 = 2.0 * Math.PI * u * rb[2] + rb[5];
+                double a2 = 2.0 * Math.PI * u * rb[4] - rb[5] * 1.5;
+                float ty = fh * rb[0] + fh * (float) (rb[1] * Math.sin(a1) + rb[3] * Math.sin(a2));
+                double pinch = 0.45 + 0.55 * Math.sin(2.0 * Math.PI * u + rb[5] * 1.35 + layer);
+                float by = ty + fh * rb[6] * (float) pinch;
+                int idx = i + steps;
+                topY[idx] = ty;
+                botY[idx] = by;
+                if (ty < minY) minY = ty;
+                if (by > maxY) maxY = by;
+            }
+            body.reset();
+            crest.reset();
+            for (int i = -steps; i <= steps * 2; i++) {
+                float x = fw * i / (float) steps;
+                int idx = i + steps;
+                if (i == -steps) {
+                    body.moveTo(x, topY[idx]);
+                    crest.moveTo(x, topY[idx]);
+                } else {
+                    body.lineTo(x, topY[idx]);
+                    crest.lineTo(x, topY[idx]);
+                }
+            }
+            for (int i = steps * 2; i >= -steps; i--) {
+                float x = fw * i / (float) steps;
+                body.lineTo(x, botY[i + steps]);
+            }
+            body.close();
+
+            int fa = Math.round(rb[7]);
+            fill.setShader(new LinearGradient(0f, minY, 0f, Math.max(minY + 1f, maxY),
+                    new int[] {(silkTint & 0x00FFFFFF) | (fa << 24), (neon & 0x00FFFFFF) | ((fa / 2) << 24), neon & 0x00FFFFFF},
+                    new float[] {0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+            c.drawPath(body, fill);
+            fill.setShader(null);
+
+            boolean hero = rb[11] > 0.5f;
+            stroke.setMaskFilter(new BlurMaskFilter((hero ? 10f : 7.5f) * s, BlurMaskFilter.Blur.NORMAL));
+            stroke.setStrokeWidth((hero ? 16f : 11.5f) * s);
+            stroke.setColor((neon & 0x00FFFFFF) | (Math.round(rb[8]) << 24));
+            c.drawPath(crest, stroke);
+
+            stroke.setMaskFilter(new BlurMaskFilter((hero ? 3.5f : 2.5f) * s, BlurMaskFilter.Blur.NORMAL));
+            stroke.setStrokeWidth((hero ? 5.6f : 4.0f) * s);
+            stroke.setColor((neon & 0x00FFFFFF) | (Math.round(rb[9]) << 24));
+            c.drawPath(crest, stroke);
+
+            stroke.setMaskFilter(null);
+            stroke.setStrokeWidth((hero ? 1.65f : 1.15f) * s);
+            stroke.setColor((crestCore & 0x00FFFFFF) | (Math.round(rb[10]) << 24));
+            c.drawPath(crest, stroke);
+        }
+        return b;
+    }
+
+    private static int mixRgb(int a, int b, float t) {
+        int r = Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * t);
+        int g = Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * t);
+        int bl = Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t);
+        return Color.rgb(r, g, bl);
     }
 
     /** n stars: {x, y as parts of the field (y up to maxY), radius dp, alpha}, the same every time */
