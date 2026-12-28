@@ -1047,6 +1047,35 @@ void vka_tex_kind_log(void) {
     }
     pthread_mutex_unlock(&g_tmu);
 }
+// The ctl texlist [<filter>] (vka_ctl.c, at a frame's start): one line per live image, at most 400, with its serial, size, NVN and Vulkan formats, where its content comes from
+// (img_kind), its guest storage (address, size) and block-linear layout (block height and depth as log2 of the GOB count; the packaged byte nvn_texdesc.pkg_block_h when the
+// game gave one) and its use. The filter: none or "all"; "storage", content from guest storage (what the game's CPU wrote or loaded: fonts, menu art); "<w>x<h>"; or an NVN
+// format ("0x25"). A serial it prints is what DM_VK_IMG_DUMP=serial:<n> dumps with the ctl screenshot, so a texture that looks wrong can be found and read without knowing its size
+void vka_tex_list_log(const char *spec) {
+    unsigned W = 0, H = 0; int fmt = -1, storage = 0;
+    if (spec && *spec && strcmp(spec, "all")) {
+        if (!strcmp(spec, "storage")) storage = 1;
+        else if (!strncmp(spec, "0x", 2) || !strncmp(spec, "0X", 2)) fmt = (int)strtol(spec, NULL, 16);
+        else if (sscanf(spec, "%ux%u", &W, &H) != 2) { VLOG("ctl: texlist: the filter is all, storage, <w>x<h> or an NVN format (0x25), not \"%s\"", spec); return; }
+    }
+    pthread_mutex_lock(&g_tmu);
+    uint64_t cur = vka_frame(); int n = 0, shown = 0;
+    for (int i = 0; i < g_nlive; i++) {
+        const vka_img *im = g_live[i]; int k = img_kind(im);
+        if (storage && k != IK_BC && k != IK_RAW && k != IK_SPARSE) continue;
+        if (W && (im->w != W || im->h != H)) continue;
+        if (fmt >= 0 && im->d.format != fmt) continue;
+        if (n++ >= 400) continue;
+        shown++;
+        VLOG("ctl: texlist: serial %llu target %d %ux%ux%u layers %u levels %u (from %u) format %#x vk %d flags %#x, %s; storage %p size %#llx, block height/depth log2 %u/%u, packaged %#x; "
+             "last used %lld frames ago, sampled by %u draws%s%s",
+             (unsigned long long)im->serial, im->d.target, im->w, im->h, im->depth, im->layers, im->levels, im->base, im->d.format, (int)im->f.vk, (unsigned)im->d.flags, ik_name[k],
+             (const void *)im->mem, (unsigned long long)im->L.size, im->L.tileH, im->L.tileD, (unsigned)im->d.pkg_block_h,
+             im->last_frame ? (long long)(cur - im->last_frame) : -1LL, im->nsamp, im->soft ? ", soft" : "", im->is_video ? ", video" : "");
+    }
+    pthread_mutex_unlock(&g_tmu);
+    VLOG("ctl: texlist: %d images at frame %llu%s", n, (unsigned long long)cur, n > shown ? ", the first 400 listed" : "");
+}
 // The image of a soft texture made again from level 0 and uploaded whole from its storage, swapped in place (every serial and view that shares it follows; the texture IDs
 // that name it are written again); the old image goes after the submission being recorded, or once its holders let it go. Caller holds nvn_pool_use and g_tmu; 1 = whole
 static int soft_harden(vka_img *im, VkCommandBuffer cb, const char *why) {
