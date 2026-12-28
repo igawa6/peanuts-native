@@ -54,13 +54,18 @@ def pairs_of(split_dir):
     return out
 
 
+def romfs_files(S, romfs):
+    """A RomFS's files as shader_split.py lists them: [(path, path in the RomFS)]. S: shader_split, whose os reads a .nup's too"""
+    return sorted(((S.os.path.join(dp, f), S.posix_rel(S.os.path.join(dp, f), romfs)) for dp, _, fs in S.os.walk(romfs) for f in fs), key=lambda t: t[1])
+
+
 def scan(romfs, split_dir):
     """shader_split.py's scan of every file of the mod's RomFS (as a full split scans the game's), its package and tables into split_dir. → the files' count"""
     os.environ['DM_SPLIT_SELECTED'] = '0'   # every shader's code: which ones are new is known only after the scan
     os.environ['PN_REUSE'] = '0'            # no kept scan results: those are the game's files' (split_reuse.py)
     sys.path[:0] = [str(TOOLS), str(REPO / 'packer')]
     import shader_split as S
-    files = sorted(((os.path.join(dp, f), S.posix_rel(os.path.join(dp, f), romfs)) for dp, _, fs in os.walk(romfs) for f in fs), key=lambda t: t[1])
+    files = romfs_files(S, romfs)
     say(f'mod shaders: looking for shaders in the mod\'s {len(files):,} files')
     big, todo = S.scan_jobs(files)
     t = S.split_tables([], big, todo, [], int(os.environ.get('J', '1')), None, S.zs_dicts(romfs), None)
@@ -125,6 +130,32 @@ def unpadded(game_lib, mod_lib, pairs, new):
     return [(v, p, sorted(ins[p] - outs[v])) for v, p in sorted(mine) if v in outs and p in ins and ins[p] - outs[v]]
 
 
+def answer_dir(out):
+    """<out>/v-<DMSH_VK_CHAIN>, made, without an earlier run's answer: a failed run leaves neither"""
+    lib_dir = Path(out) / ('v-' + chain_version())
+    lib_dir.mkdir(parents=True, exist_ok=True)
+    for n in (NONE, LIB):
+        if (lib_dir / n).exists(): (lib_dir / n).unlink()
+    return lib_dir
+
+
+def work_dir():
+    work = Path(os.environ.get('PN_MOD_SHADERS_WORK') or tempfile.mkdtemp(prefix='mod_shaders_', dir=os.environ.get('TMPDIR')))
+    shutil.rmtree(work, ignore_errors=True); work.mkdir(parents=True)
+    return work
+
+
+def translate(g, split_dir, keys, out, work):
+    """The keys, of the package and tables in split_dir, translated into <out>/v-<DMSH_VK_CHAIN>/dmsh_vk.lib. → the build's exit code"""
+    prof = profile_copy(g.dir, split_dir, work / 'profile' / g.id)
+    # the results in the work folder (the environment's are the game's own build's), no older library to keep entries from (no manifest names these keys)
+    code = run_build(['--target', 'vulkan', str(split_dir / 'pkg'), str(out)] + sorted(keys),
+                     {'DM_GAME': str(prof), 'DMSH_VK_RESULTS': str(work / 'results'), 'DMSH_VK_DELTA_FROM': '', 'DMSH_VK_ABSENT_FILE': ''})
+    lib = Path(out) / ('v-' + chain_version()) / LIB
+    if code == 0 and not lib.is_file(): raise SystemExit(f'[RED] mod shaders: the build wrote no {lib}')
+    return code
+
+
 def main(argv):
     if len(argv) != 3: raise SystemExit('usage: mod_shaders.py <mod RomFS folder> <game library or -> <output folder>')
     romfs, game_lib, out = argv
@@ -132,12 +163,7 @@ def main(argv):
     sys.path.insert(0, str(REPO / 'games'))
     import game
     g = game.load()
-    lib_dir = Path(out) / ('v-' + chain_version())
-    lib_dir.mkdir(parents=True, exist_ok=True)
-    for n in (NONE, LIB):
-        if (lib_dir / n).exists(): (lib_dir / n).unlink()   # an earlier run's answer goes first: a failed run leaves neither
-    work = Path(os.environ.get('PN_MOD_SHADERS_WORK') or tempfile.mkdtemp(prefix='mod_shaders_', dir=os.environ.get('TMPDIR')))
-    shutil.rmtree(work, ignore_errors=True); work.mkdir(parents=True)
+    lib_dir, work = answer_dir(out), work_dir()
     try:
         split_dir = work / 'split'
         nfiles = scan(romfs, str(split_dir))
@@ -148,12 +174,8 @@ def main(argv):
         if not new:
             (lib_dir / NONE).write_text('the mod\'s files hold no shader the game\'s library lacks\n', encoding='utf-8')
             return 0
-        prof = profile_copy(g.dir, split_dir, work / 'profile' / g.id)
-        # the results in the work folder (the environment's are the game's own build's), no older library to keep entries from (no manifest names the mod's keys)
-        code = run_build(['--target', 'vulkan', str(split_dir / 'pkg'), str(out)] + sorted(new),
-                         {'DM_GAME': str(prof), 'DMSH_VK_RESULTS': str(work / 'results'), 'DMSH_VK_DELTA_FROM': '', 'DMSH_VK_ABSENT_FILE': ''})
+        code = translate(g, split_dir, new, out, work)
         if code != 0: return code
-        if not (lib_dir / LIB).is_file(): raise SystemExit(f'[RED] mod shaders: the build wrote no {lib_dir / LIB}')
         for v, p, miss in unpadded(game_lib, str(lib_dir / LIB), pairs_of(split_dir), new)[:20]:
             say(f'[RED] mod shaders: pixel shader {p} reads locations {miss} that the game\'s vertex shader {v} does not write: they are undefined in its draws')
         return 0

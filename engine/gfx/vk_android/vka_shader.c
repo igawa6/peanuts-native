@@ -119,21 +119,31 @@ unsigned vka_shader_lib_differs(void) { return g_lib_state > 0 ? g_lib.differs :
 // opened when the game's library is, checked as it is (versions or ABI, game), and taken only when the replay reads them as it reads the game's (the same translator
 // answers and ABI differences); a key the game's library lacks is looked up in them in their order (lib_find)
 #define VKA_MOD_LIBS 8
-static vka_shlib g_mlib[VKA_MOD_LIBS]; static unsigned g_nmlib;
+static vka_shlib g_mlib[VKA_MOD_LIBS + 1]; static unsigned g_nmlib;   // + 1: the companion's
+// one of them opened as g_mlib[g_nmlib] (who: "mod" or "companion" in the log); 0 = refused
+static int mod_lib_open(const char *p, const char *who) {
+    char err[256] = ""; vka_shlib *L = &g_mlib[g_nmlib];
+    if (!vka_shlib_open(L, p, DMSH_CHAIN, DMSH_VK_CHAIN, DM_GAME_ID, DMSH_VK_ABI, err, sizeof err)) { VRED("%s shader library %s refused: %s; the %s's own shaders are not drawn", who, p, err, who); return 0; }
+    if (L->differs != g_lib.differs || L->h->subgroup_size != g_lib.h->subgroup_size || L->h->ssbo_align != g_lib.h->ssbo_align) {
+        VRED("%s shader library %s refused: made for other translator answers or another ABI than the game's library (subgroups %u / %u, storage buffers %u / %u); the %s's own "
+             "shaders are not drawn", who, p, L->h->subgroup_size, g_lib.h->subgroup_size, L->h->ssbo_align, g_lib.h->ssbo_align, who);
+        vka_shlib_close(L); return 0;
+    }
+    VLOG("%s shader library %s: %u shaders, %.1f MB, searched after the game's", who, p, L->h->entry_count, L->size / 1e6); g_nmlib++;
+    return 1;
+}
+// The shaders a companion changes (peanuts-docs/development/android/SHADERS.md "Shaders a companion changes"): PN_COMPANION_SHLIB names the library
+// engine/peanuts/mods/companion_shaders.py made of them, as the game has them and changed. It is searched last, and says which programs to watch for a companion's writes
+static const vka_shlib *g_clib;
 static void mod_libs_load(void) {
     const char *env = getenv("DM_VK_SHLIB_MODS"); char *list = env && *env ? strdup(env) : NULL, *save = NULL;
     for (char *p = list ? strtok_r(list, ":", &save) : NULL; p; p = strtok_r(NULL, ":", &save)) {
-        char err[256] = ""; vka_shlib *L = &g_mlib[g_nmlib];
         if (g_nmlib == VKA_MOD_LIBS) { VRED("mod shader library %s left out: only %d are read", p, VKA_MOD_LIBS); continue; }
-        if (!vka_shlib_open(L, p, DMSH_CHAIN, DMSH_VK_CHAIN, DM_GAME_ID, DMSH_VK_ABI, err, sizeof err)) { VRED("mod shader library %s refused: %s; the mod's own shaders are not drawn", p, err); continue; }
-        if (L->differs != g_lib.differs || L->h->subgroup_size != g_lib.h->subgroup_size || L->h->ssbo_align != g_lib.h->ssbo_align) {
-            VRED("mod shader library %s refused: made for other translator answers or another ABI than the game's library (subgroups %u / %u, storage buffers %u / %u); the mod's own "
-                 "shaders are not drawn", p, L->h->subgroup_size, g_lib.h->subgroup_size, L->h->ssbo_align, g_lib.h->ssbo_align);
-            vka_shlib_close(L); continue;
-        }
-        VLOG("mod shader library %s: %u shaders, %.1f MB, searched after the game's", p, L->h->entry_count, L->size / 1e6); g_nmlib++;
+        mod_lib_open(p, "mod");
     }
     free(list);
+    const char *c = getenv("PN_COMPANION_SHLIB");
+    if (c && *c && mod_lib_open(c, "companion")) g_clib = &g_mlib[g_nmlib - 1];
 }
 static const dmsh_vk_entry *lib_find(uint64_t key, const vka_shlib **L) {
     const dmsh_vk_entry *e = vka_shlib_find(&g_lib, key); *L = &g_lib;
@@ -1236,7 +1246,25 @@ static void pr_put(uint64_t s, const vka_progsh *ps) {
     if (!g_pr[j].serial) g_prn++;
     g_pr[j] = (prent){s, *ps};
 }
-void vka_prog_put(uint64_t serial, const vka_progsh *ps) { pthread_mutex_lock(&g_mu); pr_put(serial, ps); pthread_mutex_unlock(&g_mu); }
+// a serial that has shaders keeps them: a companion's write may have given it others (gpb_prog_rekey) while its first draw looked these up
+void vka_prog_put(uint64_t serial, const vka_progsh *ps) { pthread_mutex_lock(&g_mu); if (!pr_find(serial)) pr_put(serial, ps); pthread_mutex_unlock(&g_mu); }
+// The shaders a companion changes (mod_libs_load above; nvn_program.c "Code a companion writes")
+int gpb_shader_watched(const uint8_t key[8]) {
+    static _Atomic int on = -1; int v = atomic_load_explicit(&on, memory_order_relaxed);
+    if (v < 0) { const char *c = getenv("PN_COMPANION_SHLIB"); atomic_store_explicit(&on, v = c && *c, memory_order_relaxed); }
+    if (!v) return 0;
+    pthread_mutex_lock(&g_mu); int ok = lib_load(); pthread_mutex_unlock(&g_mu);
+    return ok && g_clib && vka_shlib_find(g_clib, vka_shlib_key(key));
+}
+int gpb_shader_known(const uint8_t key[8]) { return vka_shader_lib_has(vka_shlib_key(key)); }
+_Atomic unsigned vka_prog_gen;
+void gpb_prog_rekey(uint64_t serial, const uint8_t key[6][8], unsigned n) {
+    vka_progsh ps; memset(&ps, 0, sizeof ps);
+    if (!vka_shaders_by_keys(key, n, ps.sh)) return;   // (a refused shader: the program stays as it is drawn)
+    pthread_mutex_lock(&g_mu); pr_put(serial, &ps); pthread_mutex_unlock(&g_mu);   // a record made before names the serial too (nvn_progsnap.h), so its draws take them as well
+    atomic_fetch_add(&vka_prog_gen, 1);
+    static _Atomic int n_said; if (atomic_fetch_add(&n_said, 1) < 4) VLOG("a companion wrote the code of program serial %llu: drawn with its new shaders from now on", (unsigned long long)serial);
+}
 void gpb_prog_release(prog_t *p) {
     if (!p || !p->serial) return;
     pthread_mutex_lock(&g_mu); prent *e = pr_find(p->serial); if (e) { e->serial = ~0ull; memset(&e->ps, 0, sizeof e->ps); } pthread_mutex_unlock(&g_mu);   // a tombstone

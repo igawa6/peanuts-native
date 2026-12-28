@@ -1623,10 +1623,11 @@ public final class MainActivity extends Activity {
         launchModShaders(g, gd, dump, pickPack);
     }
 
-    /** the shaders the game's files mods bring, translated first where a mod has none for this app version yet (dev.peanuts.build.ModShadersUi); then launch's end */
+    /** the shaders the game's files mods bring and those its companion changes, translated first where one has none for this app version yet (dev.peanuts.build.ModShadersUi); then launch's end */
     private void launchModShaders(Game g, File gd, boolean dump, Runnable pickPack) {
         if (isFinishing() || isDestroyed()) return;
-        if (dev.peanuts.build.ModShadersUi.before(this, g.titleId, new File(g.packDir), dev.peanuts.build.NspDirect.gameHome(gd), true, () -> launchShaders(g, gd, dump, pickPack))) return;   // the mods' home (beside direct/ for a direct NSP/XCI game)
+        if (dev.peanuts.build.ModShadersUi.before(this, g.titleId, new File(g.packDir), dev.peanuts.build.NspDirect.gameHome(gd),   // the mods' home (beside direct/ for a direct NSP/XCI game)
+                dev.peanuts.companion.Companion.shaderChanger(this, new File(g.packDir), g.titleId), gd, true, () -> launchShaders(g, gd, dump, pickPack))) return;
         launchShaders(g, gd, dump, pickPack);
     }
 

@@ -1,4 +1,4 @@
-// the shaders a files mod brings (ModShaders) on the JVM; tests/test_mod_shaders_java.py compiles and runs it
+// the shaders a files mod brings (ModShaders) and those a companion changes (CompanionShaders) on the JVM; tests/test_mod_shaders_java.py compiles and runs it
 package dev.peanuts.mods;
 
 import java.io.File;
@@ -7,6 +7,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+
+import dev.peanuts.companion.CompanionShaders;
 
 /** ModShaders on the JVM (tests/test_mod_shaders_java.py): which mods still need their shaders translated, the start's line, the wait's text. Prints "ok" */
 public final class ModShadersJvmTest {
@@ -23,6 +25,29 @@ public final class ModShadersJvmTest {
     }
 
     static List<String> names(List<ModStore.Mod> mods) { List<String> out = new ArrayList<>(); for (ModStore.Mod m : mods) out.add(m.dir.getName()); return out; }
+
+    static File file(File dir, String name) throws IOException {
+        File f = new File(dir, name);
+        f.getParentFile().mkdirs();
+        Files.write(f.toPath(), new byte[] {1});
+        return f;
+    }
+
+    static void companion(File paints, File plain) throws IOException {
+        file(plain, "dualscreen/manifest.json"); file(paints, CompanionShaders.CHANGES);
+        check(!CompanionShaders.todo(null, V) && !CompanionShaders.todo(plain, V) && CompanionShaders.envLine(plain, V) == null, "no companion, or one that changes no shader: never asked");
+        check(CompanionShaders.todo(paints, V) && CompanionShaders.envLine(paints, V) == null, "asked, and no line before its library");
+        File lib = file(paints, "shaders/v-" + V + "/dmsh_vk.lib");
+        check(!CompanionShaders.todo(paints, V) && (CompanionShaders.ENV + "=" + lib.getPath()).equals(CompanionShaders.envLine(paints, V)), "its library: done, and the start's line");
+        check(CompanionShaders.todo(paints, "000000000000") && CompanionShaders.envLine(paints, "000000000000") == null, "another shader version asks again");
+        for (String answer : new String[] {ModShaders.NONE, ModShaders.FAILED_MARK}) {
+            lib.delete();
+            lib = file(paints, "shaders/v-" + V + "/" + answer);
+            check(!CompanionShaders.todo(paints, V) && CompanionShaders.envLine(paints, V) == null, "the answer none, or a failure: not asked at each start, no line");
+        }
+        String log = ModShaders.MOD_LINE + CompanionShaders.NAME + "\nprogress 0 276 translate\nprogress 69 276 translate\n";
+        check(ModShaders.progressText(log).equals("Companion: translating its new shaders, 276 of them, 25 %."), ModShaders.progressText(log));
+    }
 
     public static void main(String[] args) throws IOException {
         File root = Files.createTempDirectory("mod_shaders_jvm").toFile();
@@ -57,6 +82,7 @@ public final class ModShadersJvmTest {
         check(ModShaders.progressText(log).equals("Skins: finding its shaders."), "the next mod starts over");
         check(ModShaders.waitText(true).endsWith("Then the game starts.") && !ModShaders.waitText(false).contains("game starts"), "the line under it");
         check(ModShaders.logFile(new File("files"), "0100152000022000").getPath().endsWith("0100152000022000.log"), "the log");
+        companion(new File(root, "Paints"), new File(root, "Plain"));
         System.out.println("ok");
     }
 }

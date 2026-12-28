@@ -1,5 +1,6 @@
 // NVN programs: shader keys, the program keys table
 #include "nvn_internal.h"
+#include "nvn_progwatch.h"
 
 // ---------- Programs ----------
 NVN(nvnProgramInitialize, NVNboolean, NVNprogram *p, NVNdevice *d) {
@@ -7,6 +8,7 @@ NVN(nvnProgramInitialize, NVNboolean, NVNprogram *p, NVNdevice *d) {
 }
 static void pk_drop(const prog_t *p);   // program keys by serial (below)
 static int pk_owned_by(const prog_t *p);
+static void pw_drop(uint64_t serial);   // the code a companion writes (below)
 NVN(nvnProgramFinalize, void, NVNprogram *p) {
     // the serial goes from the queues' bindings (record copies, nvn_progsnap.h) only when this object owns its keys: a copy's finalize leaves them to the owner
     pthread_mutex_lock(&g_sub_mu); gpb_prog_forget((const prog_t *)p, pk_owned_by((const prog_t *)p) ? ((const prog_t *)p)->serial : 0); pthread_mutex_unlock(&g_sub_mu);
@@ -45,7 +47,7 @@ uint8_t pk_copy(const prog_t *p, uint8_t key[6][8]) {
 static void pk_drop(const prog_t *p) {
     pthread_mutex_lock(&g_pk_mu);
     prog_keys_t *k = g_pk ? (prog_keys_t *)plat_ptrmap_get(g_pk, pk_id(p)) : NULL;
-    if (k && nvn_pk_may_drop(k->owner, p)) { plat_ptrmap_remove(g_pk, pk_id(p)); free(k); }
+    if (k && nvn_pk_may_drop(k->owner, p)) { plat_ptrmap_remove(g_pk, pk_id(p)); free(k); pw_drop(p->serial); }
     pthread_mutex_unlock(&g_pk_mu);
 }
 
@@ -63,7 +65,8 @@ void nvn_ctl_lens(const void *control, uint32_t *nctl, uint32_t *ncode) {
     memcpy(&own, c + 0x20, 4);
     *nctl = own >= 0x760 && own < 0x880 ? own : 0x880;
 }
-static int keys_hash(const NVNshaderData *sd, int mapped, uint8_t out[8]) {
+// after (may be NULL): the hash after the control section, for a key of the same section with other code (nvn_progwatch.h)
+static int keys_hash(const NVNshaderData *sd, int mapped, uint8_t out[8], plat_sha256_t *after) {
     uint32_t ncode = 0, nctl; void *mb; uint64_t mo;
     if (!sd->control) return 0;
     nvn_ctl_lens(sd->control, &nctl, &ncode);
@@ -79,6 +82,7 @@ static int keys_hash(const NVNshaderData *sd, int mapped, uint8_t out[8]) {
         uint8_t ctl[0x880]; memcpy(ctl, sd->control, nctl); memset(ctl + DM_GAME_SHADER_KEY_SKIP_OFF, 0, DM_GAME_SHADER_KEY_SKIP_LEN);
         plat_sha256_update(&hc, ctl, nctl);
     } else plat_sha256_update(&hc, sd->control, nctl);
+    if (after) *after = hc;
     if (code) plat_sha256_update(&hc, (const void *)(uintptr_t)sd->data, ncode);
     plat_sha256_final(md, &hc); memcpy(out, md, 8);
     return 1;
@@ -94,12 +98,51 @@ int prog_key(const prog_t *p, unsigned st, uint8_t key[8]) {
     if (nvn_prog_snap_key(p, st, key)) return 1;   // a BindProgram record's copy carries the keys SetShaders made
     prog_keys_t *k = pk_get(p, 1);
     // a stage without a control section has no key (0: the replay skips the program's draws); it used to get key 0, logged as a missing shader 0000000000000000
-    if (!(k->ok >> st & 1)) { if (!keys_hash(&p->sd[st], 0, k->key[st])) return 0; nvn_tf_ctl_note(k->key[st], p->sd[st].control); /* transform feedback layout (above) */ k->ok |= (uint8_t)(1u << st); }
+    if (!(k->ok >> st & 1)) { if (!keys_hash(&p->sd[st], 0, k->key[st], NULL)) return 0; nvn_tf_ctl_note(k->key[st], p->sd[st].control); /* transform feedback layout (above) */ k->ok |= (uint8_t)(1u << st); }
     memcpy(key, k->key[st], 8);
     return 1;
 }
 // The Android frame replayer (vka_replay.c): a captured program's stage keys (its shader data is not in the capture)
 void nvn_prog_keys_set(const prog_t *p, const uint8_t key[6][8], uint8_t ok) { prog_keys_t *k = pk_get(p, 1); memcpy(k->key, key, sizeof k->key); k->ok = ok; }
+
+// ---------- Code a companion writes ----------
+// A companion may write a shader's code after SetShaders (Kirby's Return to Dream Land Deluxe's paints Kirby, whose colours are constants in his pixel shaders). The programs
+// that hold a shader of the companion's library (gpb_shader_watched: those its package says it changes, as the game has them and changed) are watched: when their code was
+// written, their keys are made again (nvn_progwatch.h) and the replay draws them with the shaders of the new ones.
+// The write (peanuts.c rt_mem_write) may come with the game's threads stopped, one of them holding a lock: nvn_prog_code_written takes none, it only leaves a mark. The
+// keys are made at the end of the companion's tick, with all the writes of a change in. A key no library has (a change half made, or one the package does not name) leaves
+// the program as it was drawn.
+static nvn_pwatch_tab g_pw;   // under g_pk_mu
+static _Atomic uint64_t g_pw_lo = UINT64_MAX, g_pw_hi; static _Atomic int g_pw_wrote;
+static void pw_span(void) { uint64_t lo, hi; nvn_pwatch_span(&g_pw, &lo, &hi); atomic_store(&g_pw_lo, lo); atomic_store(&g_pw_hi, hi); }
+static void pw_drop(uint64_t serial) { if (g_pw.n) { nvn_pwatch_drop(&g_pw, serial); pw_span(); } }   // g_pk_mu held (pk_drop)
+static void pw_add(const prog_t *p, unsigned st, const plat_sha256_t *ctl) {
+    uint32_t nctl, ncode; nvn_ctl_lens(p->sd[st].control, &nctl, &ncode);
+    nvn_pwatch_t w = {p->serial, p->sd[st].data, ncode, (uint8_t)st, (uint8_t)p->nstage, *ctl};
+    pthread_mutex_lock(&g_pk_mu); if (nvn_pwatch_add(&g_pw, &w)) pw_span(); pthread_mutex_unlock(&g_pk_mu);
+}
+void nvn_prog_code_written(uint64_t addr, uint64_t len) {
+    if (nvn_pwatch_hit(atomic_load(&g_pw_lo), atomic_load(&g_pw_hi), addr, len)) atomic_store(&g_pw_wrote, 1);
+}
+// read: a companion's read of the game's memory (peanuts.c rt_mem_read, 1 = done), which never faults: the game may have given the memory back before its program
+void nvn_prog_code_flush(int (*read)(void *, uint64_t, void *, size_t)) {
+    if (!atomic_load_explicit(&g_pw_wrote, memory_order_relaxed) || !atomic_exchange(&g_pw_wrote, 0)) return;
+    for (unsigned i = 0;; i++) {
+        nvn_pwatch_t w; uint8_t now[8], key[6][8];
+        pthread_mutex_lock(&g_pk_mu); int more = i < g_pw.n; if (more) w = g_pw.w[i]; pthread_mutex_unlock(&g_pk_mu);
+        if (!more) return;
+        void *code = malloc(w.ncode); int ok = code && read(NULL, w.code, code, w.ncode);
+        if (ok) nvn_pwatch_key(&w, code, now);
+        free(code);
+        if (!ok || !gpb_shader_known(now)) continue;
+        pthread_mutex_lock(&g_pk_mu);
+        prog_keys_t *k = g_pk ? (prog_keys_t *)plat_ptrmap_get(g_pk, nvn_pk_id(w.serial)) : NULL;
+        int changed = k && k->ok == (1u << w.nstage) - 1 && memcmp(k->key[w.stage], now, 8);
+        if (changed) { memcpy(k->key[w.stage], now, 8); memcpy(key, k->key, sizeof key); }
+        pthread_mutex_unlock(&g_pk_mu);
+        if (changed) gpb_prog_rekey(w.serial, (const uint8_t (*)[8])key, w.nstage);
+    }
+}
 NVN(nvnProgramSetShaders, NVNboolean, NVNprogram *p, int n, const NVNshaderData *sd) {
     prog_t *o = (prog_t *)p;
     if (n < 0 || n > 6) { LOG("[RED] ProgramSetShaders stage count %d", n); return 0; }
@@ -111,7 +154,11 @@ NVN(nvnProgramSetShaders, NVNboolean, NVNprogram *p, int n, const NVNshaderData 
     prog_keys_t *k = pk_get(o, 1);
     k->ok = 0; k->owner = o;   // the record's owner (nvn_pk_may_drop)
     for (int i = 0; i < n; i++) {
-        if (keys_hash(&sd[i], 1, k->key[i])) { k->ok |= (uint8_t)(1u << i); nvn_tf_ctl_note(k->key[i], sd[i].control); /* transform feedback layout (above) */ }
+        plat_sha256_t ctl;
+        if (keys_hash(&sd[i], 1, k->key[i], &ctl)) {
+            k->ok |= (uint8_t)(1u << i); nvn_tf_ctl_note(k->key[i], sd[i].control);   // transform feedback layout (above)
+            if (gpb_shader_watched(k->key[i])) pw_add(o, (unsigned)i, &ctl);
+        }
         // Diagnostic: trace the loader of selected shader keys (comma-separated hex).
         if (trace && (k->ok & (1u << i))) {
             char key[17]; for (int j = 0; j < 8; j++) snprintf(key + j * 2, 3, "%02x", k->key[i][j]);

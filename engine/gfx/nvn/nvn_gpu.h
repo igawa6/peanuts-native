@@ -19,6 +19,8 @@ void gpb_pool_del(const void *mem);
 void gpb_pool_need(const void *addr, uint64_t len, const char *why);
 void gpb_pool_place(const void *addr, uint64_t len, const char *why);   // as gpb_pool_need for a range the GPU never needs in one piece (a texture's storage): its parts are placed, never joined (vka_mem.c)
 int nvn_shader_pools_deferred(void);                 // nvn_shpool.c "Shader-code pools": 1 = SHADER_CODE pools are not placed for their address (DM_VK_PLACE_SHADER_POOLS=0)
+void nvn_prog_code_written(uint64_t addr, uint64_t len);   // a companion wrote guest memory (any thread; takes no lock): nvn_program.c "Code a companion writes"
+void nvn_prog_code_flush(int (*read)(void *, uint64_t, void *, size_t));   // the companion's tick has ended: the programs whose code it wrote take their new keys (read: peanuts.c rt_mem_read)
 int nvn_shader_code_readable(uint64_t a, uint64_t n);   // nvn_shpool.c: [a, a+n) lies in one live shader-code pool of its table (read on the CPU as guest memory)
 // memory pool Finalize: evict the textures built on this pool (pool object address) from the storage-sharing table
 void gpb_alias_drop_pool(const void *pool);

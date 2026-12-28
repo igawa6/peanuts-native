@@ -2337,10 +2337,11 @@ static int ub_hazard(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], int 
 }
 
 // ---------- Draws ----------
-// A program's shaders by its serial (a program that gets new shaders gets a new serial, nvn_program.c), remembered for the draws after: the shader table's lock and lookup
-// were taken once per stage of every draw
+// A program's shaders by its serial (a program that gets new shaders gets a new serial, nvn_program.c; one whose code a companion wrote keeps it, vka_prog_gen), remembered
+// for the draws after: the shader table's lock and lookup were taken once per stage of every draw
 static struct { uint64_t serial; vka_progsh ps; } g_pm[64];
 int prog_ps(const prog_t *p, vka_progsh *ps) {   // the lookup alone, also for vka_state_op's BindProgram (vka_dstate.c, vka_bindprog.h)
+    static unsigned gen; unsigned g = atomic_load_explicit(&vka_prog_gen, memory_order_acquire); if (g != gen) { memset(g_pm, 0, sizeof g_pm); gen = g; }
     uint64_t sr = p->serial; typeof(g_pm[0]) *m = &g_pm[(sr ^ sr >> 6) & 63];
     if (sr && m->serial == sr) { *ps = m->ps; return 1; }
     if (!vka_prog_shaders(p, ps)) return 0;

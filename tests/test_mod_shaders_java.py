@@ -1,7 +1,8 @@
 """dev.peanuts.mods.ModShaders (the shaders a files mod brings, peanuts-docs/development/android/SHADERS.md "Shaders a mod brings"): which mods of a start still need their shaders
 translated (enabled, with files, neither a library nor the answer "none" for this shader version), the DM_VK_SHLIB_MODS line of a start (first mod first), and the
-wait's text from the packer's log. Plain Java on the JVM (app/src/jvmtest/java/dev/peanuts/mods/ModShadersJvmTest.java); skipped without a JDK. The
-wiring checks say that the start, the install and the packer use it as the host and the tool expect."""
+wait's text from the packer's log; and dev.peanuts.companion.CompanionShaders (the shaders a companion changes, the same page), which gives the same answers for a companion.
+Plain Java on the JVM (app/src/jvmtest/java/dev/peanuts/mods/ModShadersJvmTest.java); skipped without a JDK. The wiring checks say that the start, the install and the packer
+use them as the host and the tools expect."""
 import re
 import shutil
 import subprocess
@@ -11,7 +12,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / 'app/src'
-SRC = [APP / 'main/java/dev/peanuts/mods/ModShaders.java', APP / 'main/java/dev/peanuts/mods/ModStore.java']
+SRC = [APP / 'main/java/dev/peanuts/mods/ModShaders.java', APP / 'main/java/dev/peanuts/mods/ModStore.java', APP / 'main/java/dev/peanuts/companion/CompanionShaders.java']
 TEST = APP / 'jvmtest/java/dev/peanuts/mods/ModShadersJvmTest.java'
 
 
@@ -54,6 +55,23 @@ class Wiring(unittest.TestCase):
         svc = read(APP / 'ondevice/java/dev/peanuts/app/PackService.java')
         self.assertRegex(svc, r'case MSG_MOD_SHADERS:[^\n]*\n\s+modShaders\(m\);')
         self.assertTrue(re.search(r'\{"DM_NUP_FD", ""\}', svc), 'a job\'s .nup descriptor is not passed to the tool\'s workers')
+
+    def test_companion(self):
+        java, tool = read(SRC[2]), read(REPO / 'engine/peanuts/mods/companion_shaders.py')
+        self.assertIn('ENV = "PN_COMPANION_SHLIB", TOOL = "engine/peanuts/mods/companion_shaders.py", CHANGES = "dualscreen/shader_changes.json"', java)
+        self.assertIn('getenv("PN_COMPANION_SHLIB")', read(REPO / 'engine/gfx/vk_android/vka_shader.c'))
+        self.assertIn("CHANGES = 'dualscreen/shader_changes.json'", tool)
+        self.assertIn('Companion.shaderChanger(this, new File(g.packDir), g.titleId), gd, true', read(APP / 'main/java/dev/peanuts/app/MainActivity.java'))
+        self.assertIn('CompanionShaders.envLine(dev.peanuts.companion.Companion.shaderChanger(this, packDir, id)', read(APP / 'main/java/dev/peanuts/app/GameActivity.java'))
+        ui, svc = read(APP / 'main/java/dev/peanuts/build/ModShadersUi.java'), read(APP / 'ondevice/java/dev/peanuts/app/PackService.java')
+        for key in ('KEY_COMPANION', 'KEY_GAME'): self.assertIn(f'CompanionShaders.{key}', ui); self.assertIn(f'CompanionShaders.{key}', svc)
+        self.assertIn('engine.run(dev.peanuts.companion.CompanionShaders.TOOL', svc)
+
+    def test_the_host_makes_the_keys_again(self):   # every write of the companion runtime is seen, and its tick's end takes the new keys
+        rt = read(REPO / 'engine/peanuts/peanuts.c')
+        write = rt[rt.index('static int rt_mem_write('):rt.index('static uint8_t *rt_mem_pointer(')]
+        self.assertEqual(write.count('nvn_prog_code_written(addr, len);'), write.count('return 1;'))
+        self.assertRegex(rt, r'pn_rt_tick\(g_rt\);[^\n]*\n\s+nvn_prog_code_flush\(rt_mem_read\);')
 
 
 if __name__ == '__main__':

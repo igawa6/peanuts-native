@@ -18,6 +18,7 @@
 #include "../host/dm.h"
 #include "../host/hle.h"   // dm_fps_elapsed_step
 #include "../host/plat/plat.h"
+#include "../gfx/nvn/nvn_gpu.h"   // nvn_prog_code_written, nvn_prog_code_flush
 #include <inttypes.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -623,11 +624,12 @@ static int rt_mem_write(void *u, uint64_t addr, const void *buf, size_t len) {
     // written, since a system call into it fails with EFAULT where the game's own store would fault and be let through. A companion's write into such a page (a value in
     // a block the game also hands the GPU) failed until now. The hooks take no lock: table lookups, atomics and mprotect (crash.c), also with the game's threads stopped
     dm_guest_write_prepare((void *)(uintptr_t)addr, len);
-    if (!plat_mem_write(addr, buf, len)) return 1;
+    if (!plat_mem_write(addr, buf, len)) { nvn_prog_code_written(addr, len); return 1; }   // a shader's code, perhaps (nvn_program.c)
     static atomic_int via_pipe, failed;
     int e = errno;
     if (!rt_pipe_write(addr, buf, len)) {
         if (!atomic_exchange(&via_pipe, 1)) __android_log_print(ANDROID_LOG_INFO, "peanuts", "companion guest writes: process_vm_writev failed (errno %d at 0x%" PRIx64 "), writing through a pipe instead", e, addr);
+        nvn_prog_code_written(addr, len);
         return 1;
     }
     if (!atomic_exchange(&failed, 1)) __android_log_print(ANDROID_LOG_WARN, "peanuts", "companion guest write of %zu bytes at 0x%" PRIx64 " failed (vm errno %d, pipe errno %d)", len, addr, e, errno);
@@ -967,6 +969,7 @@ static void *rt_thread(void *arg) {
         }
         if (ms - atomic_load(&g_rd_at_ms) > 2000) rt_ranges_refresh();
         pn_rt_tick(g_rt);   // the frames come through the sink above
+        nvn_prog_code_flush(rt_mem_read);   // the shaders this tick wrote into are drawn as they are now
         int64_t t1 = mono_ns(), d = t1 - t0;
         busy += d; if (d > longest) longest = d; ticks++; hidden += !shown;
         if (t1 - stat_at >= 30000000000ll) {

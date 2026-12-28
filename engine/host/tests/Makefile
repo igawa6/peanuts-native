@@ -87,6 +87,8 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_nvn_progkeys
 # A BindProgram record's own copy of the program and its keys (nvn_progsnap.h)
 	$(B)/t_nvn_progsnap
+# the shader code a companion writes (nvn_progwatch.h)
+	$(B)/t_nvn_progwrite
 	$(B)/t_android_t2tpath
 	$(B)/t_android_imgstore_dc
 	$(B)/t_android_cmdhandle
@@ -626,6 +628,10 @@ run: $(B)/t_nvn_progkeys
 $(B)/t_nvn_progsnap: t_nvn_progsnap.c ../../gfx/nvn/nvn_progsnap.h ../../gfx/nvn/nvn_obj.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I../../gfx/nvn/include -o $@ t_nvn_progsnap.c
 run: $(B)/t_nvn_progsnap
+# the programs whose shader code a companion writes while the game runs (nvn_program.c "Code a companion writes", nvn_progwatch.h): SetShaders, the writes, the end of its tick
+$(B)/t_nvn_progwrite: t_nvn_progwrite.c ../../gfx/nvn/nvn_program.c ../../gfx/nvn/nvn_progwatch.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined $(ASIF) -I.. -I../../gfx/nvn/include $(GINC) -o $@ t_nvn_progwrite.c -lpthread
+run: $(B)/t_nvn_progwrite
 # A scaled texture copy is a blit only into a blit destination; a depth one into a format that is none is a draw (vka_t2tpath.h; vka_exec.c copy_t2t)
 $(B)/t_android_t2tpath: t_android_t2tpath.c $(VKA)/vka_t2tpath.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_t2tpath.c

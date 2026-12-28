@@ -76,6 +76,9 @@ const char *dm_module_dir(void) { return g_pack; }
 const char *dm_main_dir(void) { return g_pack; }
 void dm_guest_heap_range(uint64_t *base, size_t *open_len) { *base = 0; *open_len = 0; }
 void dm_guest_write_prepare(void *addr, size_t len) { (void)addr; (void)len; }
+static uint64_t g_code_addr, g_code_len;   // nvn_program.c "Code a companion writes": the last write it was told of
+void nvn_prog_code_written(uint64_t addr, uint64_t len) { g_code_addr = addr; g_code_len = len; }
+void nvn_prog_code_flush(int (*read)(void *, uint64_t, void *, size_t)) { (void)read; }
 static int (*g_hook)(void *, int, void *);
 void dm_fault_hook_register(int (*fn)(void *addr, int is_write, void *uc)) { g_hook = fn; }
 int plat_mem_read(uint64_t addr, void *out, size_t len) { struct iovec l = {out, len}, r = {(void *)(uintptr_t)addr, len}; return process_vm_readv(getpid(), &l, 1, &r, 1, 0) == (ssize_t)len ? 0 : -1; }
@@ -212,9 +215,11 @@ int main(int argc, char **argv) {
         check(rt_mem_pointer(NULL, hi - 8, 16) == NULL, "nor for a span that ends in it");
         uint32_t w = 0x11111111;
         check(rt_mem_write(NULL, hi, &w, 4) == 0, "nor a write");
+        check(!g_code_len, "a refused write is not told to the replay");
         uint32_t v = 0;
         check(rt_mem_pointer(NULL, lo, 0x1000) != NULL && rt_mem_read(NULL, lo, &v, 4) == 1 && v == 0x5a5a5a5a, "the heap's open part: a pointer and a read");
         check(rt_mem_write(NULL, lo, &w, 4) == 1 && gb[0x1000] == 0x11, "and a write");
+        check(g_code_addr == lo && g_code_len == 4, "which the replay is told of: it may be a shader's code");
         // a module's image and the package's helper block
         v = 1;
         check(rt_mem_pointer(NULL, (uint64_t)(uintptr_t)image + 16, 16) != NULL && rt_mem_read(NULL, (uint64_t)(uintptr_t)image + 16, &v, 4) == 1 && v == 0, "a module's image: a pointer and a read");
