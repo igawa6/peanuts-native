@@ -28,7 +28,8 @@ The app skips mods made for other emulators: folders named `mods`, `load` or `at
 [Mods and cheats](mods-and-cheats.md).
 
 When Home says "No games found in …", put your files in that folder, then tap Settings › Library › **Rescan**. **Rescan**
-reads every folder again, for games you added or removed while the app was open. When Home shows **Allow file access** above
+reads every folder again, for games you added or removed while the app was open. When files are there but give no game,
+both name the first one and say why. When Home shows **Allow file access** above
 the games, tap it and allow the app in Android's settings: dump folders need it, `.nup` files do not. A game that still does
 not show is on [Library and files](../troubleshooting/library-and-files.md).
 

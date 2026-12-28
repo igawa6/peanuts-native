@@ -57,6 +57,7 @@ public final class LibrarySettings {
         card.addView(fontsRow.view);
         PUi.add(card, PUi.body(a, KEYS_FIRMWARE_GUIDANCE), 12);
         rescanRow = new PUi.Setting(a, "🔄", "Rescan", Haptics.on(Haptics.Word.CLICK, v -> { rescanAsked = true; Library.rescan(a); scanned(); })).value(rescanValue(a)).chevron(a);
+        rescanRow.value.setMaxLines(8);   // the files without a game: a sentence for each reason, with a file's name
         card.addView(rescanRow.view);
         // Builds (SettingsSections): when a new build of the queue may start (BuildService.waitFor); the game that builds goes on either way
         PUi.Setting charge = new PUi.Setting(a, "🔌", "Only while charging", null).value("A new build starts only while the phone charges")
@@ -349,7 +350,8 @@ public final class LibrarySettings {
         if (lib != null && lib.scanningNow()) { int n = PeanutsPrefs.roots(a).size(); return "Looking in " + n + (n == 1 ? " folder…" : " folders…"); }
         if (!rescanAsked || lib == null) return "Reads the folders again";
         int n = lib.gamesShown();
-        return "Done: " + n + (n == 1 ? " game" : " games") + " in your library. Tap to read the folders again.";
+        String without = Library.unplacedNow();   // the files that show no game, and why (#3922)
+        return "Done: " + n + (n == 1 ? " game" : " games") + " in your library. " + (without.isEmpty() ? "Tap to read the folders again." : without);
     }
 
     static CharSequence keysValue(Activity a) {
