@@ -97,6 +97,8 @@ static int tb;   // 1: the store was kept as a storage texel buffer's (vka_tex_g
 static uint64_t tracked;
 static void vka_tex_gw_tbuf(uint64_t a, uint64_t n) { (void)a; tracked = n; tb = 1; }
 static void vka_tex_gw_opaque(uint64_t a, uint64_t n) { (void)a; tracked = n; tb = 0; }
+static uint64_t nvn_buf_span(uint64_t a) { (void)a; return 0; }
+static void sb_unsized_note(uint64_t a, uint64_t t, uint64_t b, uint64_t s) { (void)a; (void)t; (void)b; (void)s; }
 static void now(uint64_t size) {
     struct { uint64_t addr, size; } r_[1] = {{0x1000, size}}, *r = r_;
     struct { uint64_t range; } bi_ = {4038272}, *bi = &bi_; int i = 0;
