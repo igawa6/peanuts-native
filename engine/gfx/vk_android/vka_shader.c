@@ -324,6 +324,30 @@ void vka_shader_addr64_hook(int has_int64) {
     if (!on || !vk.vkCreateShaderModule || vk.vkCreateShaderModule == csm_addr64) return;
     g_addr64_chain = vk.vkCreateShaderModule; vk.vkCreateShaderModule = csm_addr64;
 }
+static PFN_vkCreateShaderModule g_rect_chain; static _Atomic uint64_t g_rect_made, g_rect_sites;
+static VkResult VKAPI_CALL csm_rect_uv(VkDevice d, const VkShaderModuleCreateInfo *ci, const VkAllocationCallbacks *a, VkShaderModule *m) {
+    if (!ci || !ci->pCode || ci->codeSize < 20) return g_rect_chain(d, ci, a, m);
+    size_t on = 0; int sites = 0; char err[160] = "";
+    uint32_t *o = vka_spv_rect_uv(ci->pCode, ci->codeSize / 4, &on, &sites, err, sizeof err);
+    if (!o) {
+        if (err[0]) VRED_ONCE("rectangle UV rewrite skipped: %s", err);
+        return g_rect_chain(d, ci, a, m);
+    }
+    VkShaderModuleCreateInfo c2 = *ci; c2.codeSize = on * 4; c2.pCode = o;
+    VkResult r = g_rect_chain(d, &c2, a, m);
+    free(o);
+    if (r) { VRED_ONCE("rectangle UV rewrite: driver returned %d, falling back to original module", r); return g_rect_chain(d, ci, a, m); }
+    uint64_t nm = atomic_fetch_add(&g_rect_made, 1) + 1;
+    uint64_t ns = atomic_fetch_add(&g_rect_sites, (uint64_t)sites) + (uint64_t)sites;
+    if (nm == 1 || !(nm & (nm - 1))) VLOG("rectangle textures: %llu modules patched (%llu 2D sample sites; DM_VK_RECT_UV=0 off)", (unsigned long long)nm, (unsigned long long)ns);
+    return r;
+}
+void vka_shader_rect_uv_hook(void) {
+    int on = VKA_ENV("DM_VK_RECT_UV", 1) != 0;
+    VLOG("rectangle textures (NVN_TEXTURE_TARGET_RECTANGLE): %s", on ? "UV normalized via support_buffer mask (DM_VK_RECT_UV=0 off)" : "off (DM_VK_RECT_UV=0)");
+    if (!on || !vk.vkCreateShaderModule || vk.vkCreateShaderModule == csm_rect_uv) return;
+    g_rect_chain = vk.vkCreateShaderModule; vk.vkCreateShaderModule = csm_rect_uv;
+}
 
 VkShaderModule vka_shader_pfb_pick(VkShaderModule m, int a2c, int alpha_func) {
     if (!m) return m;
