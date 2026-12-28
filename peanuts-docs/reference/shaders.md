@@ -735,6 +735,14 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Reader:** `shader_split.py` `ue3_package` takes the whole-file form; `ue3_body` decodes each block through `_ue3_block_decode` (zlib, then LZ4 when it decodes to the block's raw size, else the Oodle decoder as before) and stops at a zero tail. `ue3_shaders` reads `DNBC` blocks first (`ue3_dnbc_shaders`, `_dnbc_at`, `_ue3_dnbc_extract`) and falls back to Batman's records when a cache holds none. Labels are `#UE3@<block offset>+<record offset>`, and the direct split reads them back (`DIRECT_FORMS`, `ue3_dnbc_direct`). `packer/tests/test_ue3_cache.py` covers each form.
 - **Found on:** BioShock Infinite: The Complete Edition (`0100D560102C8000`, update 1.0.1, no profile on `dev` yet): 34,367 shaders (13,909 vertex, 20,458 pixel) from 451 of its 15,938 RomFS files. Batman: Arkham Knight's split is byte for byte the same with this reader (its Oodle blocks fail the LZ4 try and go to the Oodle decoder).
 
+### Blind Squirrel's chunked shader cache
+
+- **Symptom:** a full RomFS scan finds only the shaders in `main`, then Prepare stops on an unrelated unreadable map package. A profile made from run-time shader captures has no file-backed source for its missing areas.
+- **Cause:** `shadercache.nx` stores NVN records across zlib block boundaries. Version 13 uses `{u32 stored length, zlib stream}` per block; version 28 also has a `u32 raw length`. Scanning each block separately misses records that span two blocks.
+- **Fix:** `ssr_nxcache.py` validates the named cache's framing, joins all decoded blocks, then checks each graphics code area against its control section and record header. A malformed block remains unreadable. A profile generated from the cache targets this file through `shader_map.tsv` and `shader_files.tsv`, so Prepare does not have to scan unrelated map packages; the unreadable-file safety check is unchanged.
+- **Found on:** BioShock Remastered (`0100AD10102B2000`, update 1.0.3): 5,557 blocks, 20,419 distinct cache keys plus 8 in `main`; all 3,382 previously captured gameplay keys are present in the cache. Its profile update is separate from the reader.
+- **Check:** `python3 -m unittest dm.gfx.tests.test_nxcache peanuts.tests.test_shader_readers`.
+
 ### The NDSR pack's record start
 
 - **Symptom:** `draw skipped: no render pipeline (vertex - fragment -)` in a game's final passes; shaders "not in the shader map", all from `agl_ndsr.pck`. A short synthetic pack found by fuzzing raised `struct.error: iterative unpacking requires a buffer of a multiple of 16 bytes` while choosing the record start.
