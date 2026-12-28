@@ -16,6 +16,7 @@ GETTER, DTOR0, DTOR1, CTOR, CALLER = 0x1000, 0x1100, 0x1200, 0x1300, 0x2000
 
 
 def bl(frm, to): return B(frm, to) | 0x80000000
+def mov(d, n): return 0xAA0003E0 | n << 16 | d   # mov xD, xN (orr xD, xzr, xN)
 def put(img, at, *words): struct.pack_into('<' + 'I' * len(words), img, at, *words)
 def store_vt(at): return [ADRP(8, at, VT), ADDI(8, 8, VT & 0xfff), STRX(8, 0), RET]   # the vtable into [x0]
 
@@ -85,6 +86,19 @@ class FindTest(unittest.TestCase):
         calls, _, _, why = find(image(calls=0))
         self.assertIsNone(calls)
         self.assertTrue(why.startswith('[RED] ') , why)
+
+    def test_object_kept_across_a_call_is_found(self):  # a constructor that saves its object (mov x19, x0), calls something, then stores the vtable through x19
+        img = image()
+        put(img, CTOR, mov(19, 0), bl(CTOR + 4, STUB), ADRP(8, CTOR + 8, VT), ADDI(8, 8, VT & 0xfff), STRX(8, 19), RET)
+        calls, vt, slot, why = find(img)
+        self.assertEqual((calls, vt, slot), ((CALLER + 4,), VT, 19), why)
+
+    def test_object_made_by_the_function_is_red(self):  # The Outer Worlds: GCreateMalloc mallocs the object, then the inlined constructor stores the vtable into it
+        img = image()
+        put(img, CTOR, bl(CTOR, STUB), mov(21, 0), ADRP(8, CTOR + 8, VT), ADDI(8, 8, VT & 0xfff), STRX(8, 0), RET)
+        calls, _, _, why = find(img)
+        self.assertIsNone(calls)
+        self.assertTrue(why.startswith('[RED] ') and 'makes itself' in why, why)
 
 
 if __name__ == '__main__':
