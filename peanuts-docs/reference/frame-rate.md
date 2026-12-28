@@ -216,6 +216,14 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Check:** before cutting a game's frame limiter, find what sets its target and whether anything else holds those frames. A limiter that also enforces a slower mode (here N = 2) has to keep it.
 - **Found on:** [Taiko Risshiden V DX](../../games/0100346017304000/README.md), in its menus and town; its movies, paced by their own player, ran at 60.
 
+### Unreal native dynamic resolution (`r.DynamicRes.*`)
+
+- **Symptom:** an Unreal 4/5 game exposes no dynamic resolution setting, or its own setting does not follow the launcher's Dynamic resolution range; fixed-address probes cannot be used because the game changes between main builds.
+- **Cause:** Unreal's own dynamic resolution is driven by four `TAutoConsoleVariable`s (`r.DynamicRes.OperationMode`, `MinScreenPercentage`, `MaxScreenPercentage`, `FrameTimeBudget`). They are registered by name in the engine's data, so `packer/ue_cvar.py` can find their objects in any main build without a build ID, but the host had no code to write them.
+- **Fix:** a profile with an all-zero `drs_ctl` row selects the generic path (`probe.c` `drs_install`). `packer/ue_cvar.py` includes the four names in `NAMES`, so main's fixups carry `UE_CVAR:<name>`. `hle_uecvar.c` (`dm_ue_drs_install`, `dm_ue_drs_set`, `ue_drs_tick`) writes both thread copies of each variable: `DM_DRS=min,max` with `min < 100` sets OperationMode 2, the min/max percentages and FrameTimeBudget = 1000 / the current frame cap (the cap comes from `nxhost_fps_limit_get`, `DM_FPS_LIMIT` or `DM_FPS_TARGET`, default 60); `100,100` sets OperationMode 0 (off, native size); unset or `0` leaves the game's own values alone. The host re-applies the values when the game rewrites them, and uses `dm.h` cvar names up to 48 bytes and 16 entries because `r.DynamicRes.MinScreenPercentage` exceeds the old 32-byte limit.
+- **Found on:** It Takes Two (`010092A0172E4000`), Unreal 4 main; the profile's all-zero row and phone run go with its profile PR. `t_uecvar` covers applying, keeping, re-applying, switching off and a main missing the variables; `packer/tests/test_ue_cvar.py` covers the name search.
+- **Check:** `t_uecvar`, `packer/tests/test_ue_cvar.py`, and `ue_cvar.py` on the game's main: it should report the four `r.DynamicRes.*` objects.
+
 ### Unreal's frame limit and present interval, found by name
 
 - **Symptom:** an Unreal Engine game holds 30 fps with spare CPU and GPU time and asks for present interval 2; `present_interval display` alone does not help, as the engine's game thread sleeps out its own frame limit.
