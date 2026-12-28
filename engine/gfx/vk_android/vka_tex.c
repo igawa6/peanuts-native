@@ -70,7 +70,7 @@ void vka_img_barrier(VkCommandBuffer cb, VkImage img, VkImageAspectFlags aspect,
 }
 
 // ---------- Images by serial ----------
-vksm g_smap;   // (under g_tmu) texture serial -> image; the entry's im NULL = a texture that has no image (format refused)
+vksm g_smap;   // (under g_tmu) texture serial -> image; the entry's im NULL = a texture that has no image (format refused, or in g_nomem: no memory for it now)
 vka_img **g_live; int g_nlive, g_livecap; uint64_t g_live_gen;   // g_live_gen: raised when an image joins or leaves g_live (vka_tex_prepare's sorted list)
 // Live images (2026-11-10): the list (g_live), each image's place in it and chains by storage address (vka_livemap.h). A new texture looked for an image of its storage and
 // shape (vka_tex_get, same_shape) and for a GPU-written image over its storage (gpu_image_over) by walking every live image, and an image that went was looked for in the list
@@ -144,6 +144,29 @@ static void map_del_im(vka_img *im) { if (im && vksm_del_im(&g_smap, im)) atomic
 int cpuw_take(uint64_t s, int add) {   // add: insert; else: remove and say whether it was there
     if (add) { vksm_put(&g_cpuw, s, NULL); return 0; }
     return vksm_del(&g_cpuw, s);
+}
+// Textures whose image could not be made for want of memory (peanuts-docs/reference/rendering.md "A texture first used while memory was short stays without an image"). A refused
+// format lasts, short memory passes: each of them is made again at a later use. Until then its entry in g_smap is NULL and the draws go on without it. All under g_tmu
+static vksm g_nomem;          // their serials (a set, as g_cpuw)
+static uint64_t g_nomem_at;   // now_ns() from which the next may be tried
+static int g_img_nomem;       // memory is why img_create_ made no image (vka_tex_get clears it first)
+// img_create_ made no image, Vulkan's answer was r. 1: log it (a refusal always; for want of memory, which is tried again, the first 64 and then ever fewer)
+static int img_failed(VkResult r) {
+    static uint64_t n;
+    g_img_nomem = r == VK_ERROR_OUT_OF_HOST_MEMORY || r == VK_ERROR_OUT_OF_DEVICE_MEMORY || r == VK_ERROR_TOO_MANY_OBJECTS;
+    return !g_img_nomem || ++n <= 64 || !(n & (n - 1));
+}
+static void nomem_add(uint64_t s) { vksm_put(&g_nomem, s, NULL); g_nomem_at = now_ns() + 1000000000ull; }
+// At a submission's start, outside any render pass: one of them loses its NULL entry, so its next use is a first use again (vka_tex_id_pending ends the pass for it). A try that
+// fails (nomem_add) holds the next one back for a second: while memory stays short that is one try a second for all of them, not one a draw
+void vka_tex_nomem_retry_locked(void) {
+    static size_t at; static uint64_t n;   // at: goes round the set, so one that never fits does not keep the others waiting
+    if (!g_nomem.live || now_ns() < g_nomem_at) return;
+    smap_ent *w, *e;
+    do { if (at >= g_nomem.cap) at = 0; w = &g_nomem.e[at++]; } while (!w->serial || w->serial == VKSM_TOMB);
+    uint64_t s = w->serial; vksm_del_ent(&g_nomem, w);
+    if ((e = map_get(s)) && !e->im) map_del(s);
+    if (++n <= 16 || !(n & (n - 1))) VLOG("texture serial %llu: no image for want of memory, made again at its next use (%zu more wait; %llu so far)", (unsigned long long)s, g_nomem.live, (unsigned long long)n);
 }
 
 void img_destroy(void *arg) {
@@ -465,7 +488,7 @@ static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int
     VkResult r = vk.vkCreateImage(V.dev, &ci, NULL, &im->img);
     if (r && fcand) { fcand = 0; fli.pNext = rawv && V.comp_ctl ? &icc : NULL; ci.pNext = nfl ? &fli : NULL; r = vk.vkCreateImage(V.dev, &ci, NULL, &im->img); }   // (uncompressed refused: no family, as before)
     if (r && res) { VRED_ONCE("sparse residency image of serial %llu: vkCreateImage %d: dense images instead", (unsigned long long)t->serial, r); *why = 2; free(im); return NULL; }
-    if (r) { VRED("texture serial %llu %ux%ux%u format %#x (VkFormat %d) levels %u layers %u samples %u: vkCreateImage %d", (unsigned long long)t->serial, im->w, im->h, im->depth, d->format, f->vk, im->levels, im->layers, im->samples, r); free(im); return NULL; }
+    if (r) { if (img_failed(r)) VRED("texture serial %llu %ux%ux%u format %#x (VkFormat %d) levels %u layers %u samples %u: vkCreateImage %d", (unsigned long long)t->serial, im->w, im->h, im->depth, d->format, f->vk, im->levels, im->layers, im->samples, r); free(im); return NULL; }
     VkMemoryRequirements mr; vk.vkGetImageMemoryRequirements(V.dev, im->img, &mr);
     uint32_t mt = vka_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0); if (mt == UINT32_MAX) mt = vka_mem_type(mr.memoryTypeBits, 0, 0);
     if (res) {   // no memory of its own: tiles bound as the page table maps them (vks_tile), the rest now (vks_new)
@@ -511,7 +534,7 @@ static vka_img *img_create_(const tex_t *t, const vka_fmt *f, uint32_t base, int
         }
     }
     if (!im->m.dm && (r = vka_imem_bind(im->img, mt, &mr, &im->m))) {   // a run of a shared block, or a dedicated allocation (vka_imgmem.c)
-        VRED("texture serial %llu: %llu bytes of image memory not allocated (%d; %.0f MiB in %d images, %llu image allocations, at most %u allocations)", (unsigned long long)t->serial,
+        if (img_failed(r)) VRED("texture serial %llu: %llu bytes of image memory not allocated (%d; %.0f MiB in %d images, %llu image allocations, at most %u allocations)", (unsigned long long)t->serial,
              (unsigned long long)mr.size, r, g_img_bytes / 1048576.0, g_nlive, (unsigned long long)vka_imem_allocations(), V.props.limits.maxMemoryAllocationCount);
         vk.vkDestroyImage(V.dev, im->img, NULL); free(im); return NULL;
     }
@@ -1671,6 +1694,7 @@ vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb) {
             t_new = now_ns();
             linger_prune_locked();   // lingering images past their frames go (linger_keep)
             vka_tex_prune_locked();
+            g_img_nomem = 0;
             int cw = cpuw_take(t->serial, 0), tfcw = vksm_del(&g_tfcpuw, t->serial);   // (tfcw: the follow rule's flush mark put it in g_cpuw)
             mode = first_mode(t, &f, cw, tfcw);
             tf_new = mode == ST_TRACK && g_tf_rule;   // (the rule alone tracks it: vka_tf_takes)
@@ -1679,6 +1703,10 @@ vka_img *vka_tex_get(const tex_t *t, VkCommandBuffer cb) {
             im = img_create_gl(t, &f);   // GL interop
             if (!im) im = img_create(t, &f, soft ? soft_levels(d_levels_of(t)) : base);
             g_zwant = 0;
+            if (!im && g_img_nomem) {   // no memory now: made again later, with the CPU's writes known to it as they were
+                nomem_add(t->serial); if (cw) cpuw_take(t->serial, 1);
+                if (tfcw) vksm_put(&g_tfcpuw, t->serial, NULL);
+            }
             if (im && soft) soft_note(im, t);   // (a soft texture: from level 1, "Soft textures" above)
         }
         if (im && !im->inited) {
@@ -1858,7 +1886,7 @@ int gpb_tex_release(tex_t *t) {
     if (g_ifam.n) vkif_del(&g_ifam, t->serial);   // image families: its description goes (its image keeps the allocation until it goes)
     smap_ent *e = map_get(t->serial); vka_img *im = e ? e->im : NULL;
     if (e) map_del(t->serial);
-    cpuw_take(t->serial, 0); vksm_del(&g_tfcpuw, t->serial);
+    cpuw_take(t->serial, 0); vksm_del(&g_tfcpuw, t->serial); vksm_del(&g_nomem, t->serial);
     if (im && !linger_keep(im, t)) unref_locked(im);   // a GPU-drawn image lingers (linger_keep)
     pthread_mutex_unlock(&g_tmu);
     return 1;
