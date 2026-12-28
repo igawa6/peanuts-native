@@ -306,7 +306,15 @@ static int player_of(uint32_t id) {   // the reported player on npad id; -1 when
 // (styles_now), so no game is left without input.
 static _Atomic int g_styles_set;
 static int styles_set(void) { return atomic_load(&g_styles_set); }
-static uint32_t style_for_player(uint32_t id, int p) { return p < 0 || !styles_set() ? 0 : id == NPAD_HANDHELD ? STYLE_HANDHELD : STYLE_FULLKEY; }   // styles_set
+// A controller on No n is a Pro Controller (full key) unless the game's supported styles leave that out: then the first of dual Joy-Con, right Joy-Con, left Joy-Con the game
+// supports, as a console would have the player attach. Just Dance 2020 supports only Handheld, JoyLeft and JoyRight (0x1a) and asks for one Joy-Con held upright: docked, a full
+// key controller was no controller to it ("The main Joy-Con is disconnected. Press A or + to take control of navigation") and no press reached its menus
+static uint32_t g_styles_supported = 0xffffffffu;
+static uint32_t npad_style(void) {
+    uint32_t sup = g_styles_supported;
+    return sup & STYLE_FULLKEY ? STYLE_FULLKEY : sup & STYLE_JOYDUAL ? STYLE_JOYDUAL : sup & STYLE_JOYRIGHT ? STYLE_JOYRIGHT : sup & STYLE_JOYLEFT ? STYLE_JOYLEFT : STYLE_FULLKEY;
+}
+static uint32_t style_for_player(uint32_t id, int p) { return p < 0 || !styles_set() ? 0 : id == NPAD_HANDHELD ? STYLE_HANDHELD : npad_style(); }   // styles_set
 static uint32_t style_of(uint32_t id) { return style_for_player(id, player_of(id)); }
 static int32_t ax(uint64_t v, int i) { return (int16_t)(v >> (16 * i)); }
 static int32_t pick(int32_t a, int32_t b) { return (a < 0 ? -a : a) >= (b < 0 ? -b : b) ? a : b; }   // whichever of two sources is deflected more
@@ -507,6 +515,10 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
         b |= atomic_load(&g_sc_btn) | atomic_exchange(&g_sc_latch, 0);
         uint64_t c = atomic_load(&g_sc_axes); for (int i = 0; i < 4; i++) a[i] = pick(a[i], ax(c, i));
     }
+    // one Joy-Con has one stick: the right Joy-Con's is the right stick, the left one's the left stick; the host's sources (a pad's left stick, DM_KEYS LUp) are merged into it
+    { uint32_t st = style_for_player(id, pl);
+      if (st == STYLE_JOYRIGHT) { a[2] = pick(a[2], a[0]); a[3] = pick(a[3], a[1]); a[0] = a[1] = 0; }
+      else if (st == STYLE_JOYLEFT) { a[0] = pick(a[0], a[2]); a[1] = pick(a[1], a[3]); a[2] = a[3] = 0; } }
     s->lx = a[0]; s->ly = a[1]; s->rx = a[2]; s->ry = a[3];
     b &= 0xffffull;
     if (s->lx < -STICK_THRESH) b |= 1u << 16;
@@ -522,7 +534,9 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
       if (gate) { int32_t g[4] = {s->lx, s->ly, s->rx, s->ry}; gate(id == NPAD_HANDHELD ? 8 : (int)id, &b, g); s->lx = g[0]; s->ly = g[1]; s->rx = g[2]; s->ry = g[3]; } }
 
     s->buttons = b;
-    s->attributes = ATTR_CONNECTED | (id == NPAD_HANDHELD ? ATTR_WIRED | ATTR_LEFT_CONN | ATTR_LEFT_WIRED | ATTR_RIGHT_CONN | ATTR_RIGHT_WIRED : ATTR_LEFT_CONN | ATTR_RIGHT_CONN);
+    { uint32_t st = style_for_player(id, pl);
+      s->attributes = ATTR_CONNECTED | (id == NPAD_HANDHELD ? ATTR_WIRED | ATTR_LEFT_CONN | ATTR_LEFT_WIRED | ATTR_RIGHT_CONN | ATTR_RIGHT_WIRED
+                                       : st == STYLE_JOYRIGHT ? ATTR_RIGHT_CONN : st == STYLE_JOYLEFT ? ATTR_LEFT_CONN : ATTR_LEFT_CONN | ATTR_RIGHT_CONN); }
 }
 // the companion runtime and the pad (engine/peanuts). Two directions, as Eden Duo's controller focus mode has them:
 //   dm_pad_raw: what player 1 holds as fill composes it for the game (keyboard / touch / the companion's own presses, the controller and the controllers merged into player 1,
@@ -599,9 +613,14 @@ HLE_FORCE("_ZN2nn3hid22SetSupportedNpadIdTypeEPKjm", "supported controller ids; 
     note_merged();
     usable_changed();   // controllers on players the game no longer reads move to free ones it reads
 }
-static uint32_t g_styles_supported = 0xffffffffu;
 HLE_FORCE("_ZN2nn3hid24SetSupportedNpadStyleSetENS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", "supported controller styles; the host records them and picks the reported style from them", void, h_hid_SetStyles, uint32_t styles) {
+    uint32_t was = npad_style();
     if (styles != g_styles_supported) LOG("hid supported controller styles %#x", styles); g_styles_supported = styles;
+    uint32_t now = npad_style();
+    if (now != was) {   // the controllers on No n change style (npad_style): their style events fire, as at a reconnect
+        LOG("hid: controllers on No n reported as %s (the game supports no full key controller)", now == STYLE_JOYDUAL ? "dual Joy-Con" : now == STYLE_JOYRIGHT ? "a right Joy-Con" : now == STYLE_JOYLEFT ? "a left Joy-Con" : "full key");
+        if (styles_set()) for (uint32_t id = 0; id < DM_PLAYERS; id++) if (style_of(id)) style_changed(id);
+    }
     if (styles) styles_now("the game set its supported styles");
 }
 HLE_FORCE("_ZN2nn3hid15GetNpadStyleSetERKj", "controller style query; follows DM_OPMODE", uint32_t, h_hid_GetStyle, const uint32_t *id) { return style_of(*id); }

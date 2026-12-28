@@ -503,6 +503,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Resolved** on Android by [The controller applet as a join screen](#the-controller-applet-as-a-join-screen): there the applet itself assigns the players, as on a console.
 - **Found on:** [Orbitals](../../games/040032B023CA4000/README.md) on an AYN Thor (the built-in Odin Controller and an Xbox Wireless Controller over Bluetooth); the controller listed again also on [Super Mario Bros. Wonder - Nintendo Switch 2 Edition](../../games/040015100B514001/README.md) (device 18 on player 2, device 19 on player 3: Wonder reads players 1 to 4, and asked for three players).
 
+### A game that supports no Pro Controller reads no input on a numbered npad
+
+- **Symptom:** docked (or on any numbered npad), the game runs but no button reaches it: it waits at its first screen ("PRESS +"), or asks for a Joy-Con ("The main Joy-Con is disconnected. Press A or + to take control of navigation"). The log has `hid supported controller styles 0x1a` (or `0x1e`, any set without bit 0, full key).
+- **Cause:** the host reported every controller on No1-No8 as a Pro Controller (full key) whatever `SetSupportedNpadStyleSet` said. A game that leaves full key out reads only the npad states of the styles it supports, so it saw no controller; on a console the player attaches one the game takes.
+- **Fix:** `hle_hid.c` `npad_style`: a controller on No n is full key while the game supports it, else the first of dual Joy-Con, right Joy-Con and left Joy-Con the game supports. A single Joy-Con has one stick (the host's stick sources go on the right stick for a right Joy-Con, the left one for a left Joy-Con) and one side's attributes. When `SetSupportedNpadStyleSet` changes the style, the npads' style events fire, as at a reconnect. Handheld mode is unchanged (the Handheld npad). `t_hid` covers each case.
+- **Found on:** Just Dance 2020 (`0100DDB00DB38000`, 0x1a: Handheld, left and right Joy-Con; a right Joy-Con now, the song plays); Cartoon Network: Battle Crashers (`0100085003A2A000`, 0x1e: every style but full key; dual Joy-Cons now, the street fights play).
+
 ### The game swaps or disconnects controllers
 
 - **Symptom:** after a second controller presses L + R at Super Mario Bros. Wonder's title, that controller does nothing, and only player 1's controller (or, on the next screen, neither) drives the game.
