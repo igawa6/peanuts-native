@@ -13,6 +13,7 @@
 #   scan     scan(ss, path, rel, head, args, found, trees) → scan_file's result (rel, uniq_keys(found), var_pairs(found), trees, or another extra), or None
 #            when the file is not one after all: the next reader then tries it, with what found holds
 #   SINGLE_STAGE (optional) the label tags of its shaders whose every shader is a program of one stage, as a main reader's
+#   KIND, TAG (optional) its name in shader_map.tsv's kind line and the label tag that shows one of its shaders is in the map, as a main reader's KIND
 # ss is shader_split itself (its helpers, constants and the pool's state, looked up when called): a reader imports no shader_split. No two readers claim the
 # same magic or tag (tests/test_shader_readers.py, which also tries each reader's claim on a sample of its own).
 # The order is the order the readers had in scan_file_in: a reader of '*' jobs comes before linkdata, the catch-all of archive jobs, and a reader of
@@ -28,13 +29,14 @@ import ssr_vfs3, ssr_arh, ssr_nlg, ssr_idrk, ssr_trinity, ssr_pdat, ssr_zip, ssr
 import ssr_ttdat, ssr_idcl, ssr_cpk, ssr_mvgl, ssr_kpka, ssr_smash_arc, ssr_drp, ssr_bdt, ssr_bl, ssr_tiger, ssr_vc2k, ssr_linkdata, ssr_bnd2_v2, ssr_bnd2, ssr_p3a, ssr_iga, ssr_rpf6, ssr_pkd, ssr_heaps, ssr_kt, ssr_ue3, ssr_telltale
 import ssr_vc2k_main
 import ssr_rfx
-import ssr_rfrm, ssr_snowdrop, ssr_mtarc, ssr_bea, ssr_gfpak, ssr_vbf, ssr_ycd, ssr_hvp, ssr_eabig, ssr_fzlc, ssr_rdhs, ssr_nmpl
+import ssr_rfrm, ssr_snowdrop, ssr_mtarc, ssr_bea, ssr_gfpak, ssr_vbf, ssr_ycd, ssr_hvp, ssr_eabig, ssr_fzlc, ssr_rdhs, ssr_nmpl, ssr_parc
+import ssr_parc_main
 
 ANY_JOB = '*'
 ORDER = (ssr_rfx, ssr_vfs3, ssr_arh, ssr_nlg, ssr_idrk, ssr_trinity, ssr_pdat, ssr_zip, ssr_ue_legacy, ssr_ue_io, ssr_frostbite, ssr_pkz, ssr_cra, ssr_d3cpk,
          ssr_ttdat, ssr_idcl, ssr_cpk, ssr_mvgl, ssr_kpka, ssr_smash_arc, ssr_drp, ssr_bdt, ssr_bl, ssr_tiger, ssr_vc2k, ssr_linkdata, ssr_bnd2_v2, ssr_bnd2, ssr_p3a, ssr_iga, ssr_rpf6, ssr_pkd, ssr_heaps, ssr_kt, ssr_ue3, ssr_telltale,
-         ssr_rfrm, ssr_snowdrop, ssr_mtarc, ssr_bea, ssr_gfpak, ssr_vbf, ssr_ycd, ssr_hvp, ssr_eabig, ssr_fzlc, ssr_rdhs, ssr_nmpl)
-MAIN = (ssr_vc2k_main,)
+         ssr_rfrm, ssr_snowdrop, ssr_mtarc, ssr_bea, ssr_gfpak, ssr_vbf, ssr_ycd, ssr_hvp, ssr_eabig, ssr_fzlc, ssr_rdhs, ssr_nmpl, ssr_parc)
+MAIN = (ssr_vc2k_main, ssr_parc_main)
 SINGLE_STAGE = tuple(t for m in MAIN + ORDER for t in getattr(m, 'SINGLE_STAGE', ()))
 KINDS = tuple((m.KIND, m.TAG) for m in MAIN if getattr(m, 'KIND', None))
 HEAD = 16   # the bytes of a file's start scan_file_in reads
@@ -71,4 +73,12 @@ def scan_main(ss, img, label):
     """The shaders the main readers (MAIN) find in one main's data, in MAIN's order"""
     out = []
     for m in MAIN: out += m.scan_main(ss, img, label)
+    return out
+
+def main_spans(ss, img):
+    """The (start, end) spans of main's data claimed by a main reader, which raw_shaders must leave out"""
+    out = []
+    for m in MAIN:
+        f = getattr(m, 'claimed_spans', None)
+        if f: out += f(ss, img)
     return out
