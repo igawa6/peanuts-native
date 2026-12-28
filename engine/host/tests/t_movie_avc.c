@@ -183,6 +183,14 @@ static void drain(int nout) {
     assert(!h_movie_AcqOut(self, &idx, &pts, &flags, &left) && pts == 999 && flags == 4 && !left);
     assert(md_rel(&d, idx));
     assert(h_movie_AcqOut(self, &idx, &pts, &flags, &left) == MD_NO_OUTPUT);
+    // an end-of-stream packet without a time ends the stream at its last picture; after a flush there is none, and a time of its own is kept (above)
+    for (int k = 0; k < 2; k++) {
+        assert(!h_movie_Flush(self) && !d.last_pts);
+        if (!k) d.last_pts = 64066667;
+        assert(!h_movie_AcqIn(self, &idx, &left) && !h_movie_SendIn(self, idx, 0, 0, 0, 4));
+        assert(!h_movie_AcqOut(self, &idx, &pts, &flags, &left) && pts == (k ? 0 : 64066667) && flags == 4 && !left);
+        assert(md_rel(&d, idx));
+    }
     md_defer_drop(&d);
     md_job(&d, MDJ_QUIT); pthread_join(d.wk, NULL);
     for (int i = 0; i < MD_NOUT; i++) free(d.out[i].frm);
