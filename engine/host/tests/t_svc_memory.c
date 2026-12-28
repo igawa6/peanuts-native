@@ -39,7 +39,7 @@ int svc_thread(int num, uint64_t *regs) { (void)num; (void)regs; return 0; }
 void dm_backtrace(uint64_t fp) { (void)fp; }
 void guest_clock_read_wait(void) {}
 uint64_t guest_ns(void) { return 0; }
-uint64_t guest_ticks(void) { return 0; }
+uint64_t guest_ticks(void) { return 0x5eed; }
 uint64_t dm_entropy64(void) { return 0; }
 int thr_limit_used(void) { return 0; }
 int dm_ue_heap_owns(uint64_t a, uint64_t n) { (void)a; (void)n; return 0; } // No Unreal allocator is installed in this fixture.
@@ -84,6 +84,7 @@ void dm_guest_write_prepare(void *addr, size_t size) {
 
 static int fail_protect, fail_mmap;
 static uint64_t *failure_regs, failure_input[3];
+static unsigned failure_svc;
 static int64_t failure_mapped;
 static size_t failure_heap;
 static int failure_nmap;
@@ -102,9 +103,11 @@ static void *memory_mmap(void *addr, size_t size, int prot, int flags, int fd, o
 static _Noreturn void memory_abort(void) {
     // Only the production fatal path reaches this wrapper; assertion failures
     // cannot pass these checks. No guest return or metadata publication allowed.
+    // A heap that shrinks has its new size out before the pages go (SetHeapSize).
+    size_t heap_now = failure_svc == 1 && failure_input[1] < failure_heap ? failure_input[1] : failure_heap;
     if (!fail_protect || errno != EACCES || !failure_regs ||
         memcmp(failure_regs, failure_input, sizeof failure_input) ||
-        g_alias_mapped != failure_mapped || g_heap_cur != failure_heap ||
+        g_alias_mapped != failure_mapped || g_heap_cur != heap_now ||
         g_nmap != failure_nmap || prepares != failure_prepares) _exit(78);
     _exit(77);
 }
@@ -122,6 +125,9 @@ static uint64_t map(uintptr_t d, uintptr_t s, size_t n) { return call(4, d, s, n
 static uint64_t unmap(uintptr_t d, uintptr_t s, size_t n) { return call(5, d, s, n); }
 static uint64_t info(unsigned id) {
     uint64_t r[31] = {0, id}; svc_dispatch(0x29, r, 0); assert(!r[0]); return r[1];
+}
+static int unknown(uint64_t id) {   // ResultInvalidEnumValue, x1 as it was
+    uint64_t r[31] = {0, id}; svc_dispatch(0x29, r, 0); return r[0] == 0xf001 && r[1] == id;
 }
 typedef struct { uint64_t base, size; uint32_t state, attr, perm, ipc, device, reserved; } memory_info;
 static memory_info query(uintptr_t a) {
@@ -141,7 +147,7 @@ static void fatal(unsigned svc, uint64_t x0, uint64_t x1, uint64_t x2) {
     fflush(NULL); pid_t pid = fork(); assert(pid >= 0);
     if (!pid) {
         alarm(5);
-        uint64_t r[31] = {x0, x1, x2}; failure_regs = r;
+        uint64_t r[31] = {x0, x1, x2}; failure_regs = r; failure_svc = svc;
         memcpy(failure_input, r, sizeof failure_input);
         failure_mapped = g_alias_mapped; failure_heap = g_heap_cur;
         // Releases first replace the mapping, then fall back to mprotect. Both
@@ -208,7 +214,7 @@ static void ownership(void) {
     assert(!pages(1, alias + 15 * P, 2 * P));
     expect(alias + P, alias + P, 2 * P, 5, 1, 0);
     assert(*(uint8_t *)(alias + P) == 0x34);
-    expect(UINTPTR_MAX, UINTPTR_MAX - P + 1, P, 0, 0, 0);
+    { memory_info top = query(UINTPTR_MAX); assert(!(top.base + top.size) && !top.state && !top.attr && !top.perm); }   // the last span ends at 2^64
     assert(call(2, alias + P, P, 3) == BAD && call(3, alias + P, P, 0) == BAD);
     assert(unmap(stack + P, alias + P, P) == BAD);
     assert(unmap(stack + P, alias + 4 * P, 2 * P) == BAD);
@@ -534,10 +540,40 @@ static void hook_tables(uint8_t *text) {   // main's rewriter tables: a site at 
     snprintf(p, sizeof p, "%s/main.orig.bin", hook_dir);
     assert((f = fopen(p, "wb")) && fwrite(orig, sizeof orig, 1, f) == 1); fclose(f);
 }
+// svcMapProcessCodeMemory (hle_svc.c process_code) beside what else the address space holds: views of main, a thread's stack, the hook module's own pages, the heap's size. The calls
+// themselves, their refusals and the code that runs there: tests/test_hook_code_memory.py
+static void code_memory(uintptr_t rw, uintptr_t text, uintptr_t hook) {
+    enum { PG = 0x4000, H = 0xFFFF8001, CC = 0x100000 };
+    assert(!resize(0x400000));
+    uintptr_t src = heap + 0x200000 + P, far = heap + 0x400000 - 2 * PG;   // (the source need not lie on a host page)
+    memset((void *)src, 0x31, 2 * PG); memset((void *)far, 0x32, 2 * PG);
+    assert(!call4(0x74, rw, H, text, 2 * PG));                                // a view of main
+    assert(call4(0x77, H, rw + PG, src, 2 * PG) == BAD && !g_nmap);           // is no place for code
+    assert(call4(0x77, H, hook, src, PG) == BAD && !g_nmap);                  // nor are the hook module's own pages
+    assert(!call4(0x77, H, rw + 2 * PG, src, 2 * PG) && !call4(0x77, H, stack, far, 2 * PG));   // beside the view, and in the stack region
+    expect(rw + 2 * PG, rw + 2 * PG, 2 * PG, 8, 0, 0); expect(rw, rw, 2 * PG, 0x0F, 0, 3);
+    expect(src, src, 2 * PG, 5, 1, 0); expect(stack + PG, stack, 2 * PG, 8, 0, 0);
+    assert(call4(0x74, rw + 3 * PG, H, text, PG) == BAD && call4(0x74, rw + CC, H, src, PG) == BAD);   // no view over it, nor of its source
+    assert(map(stack + PG, heap, P) == BAD && map(stack + 4 * PG, src, P) == BAD);                       // no stack over it, nor from its source
+    assert(unmap(stack, far, 2 * PG) == BAD && call4(0x75, stack, H, far, 2 * PG) == BAD && g_nmap == 2);
+    assert(resize(0x200000) == BAD && g_heap_cur == 0x400000);
+    svc_hook_views_check();
+    assert(!call4(0x75, rw, H, text, 2 * PG));                                // the view goes, the code stays
+    expect(rw, (uintptr_t)g_as, rw + 2 * PG - (uintptr_t)g_as, 0, 0, 0);
+    assert(!call4(0x73, H, rw + 3 * PG, PG, 3)); *(uint8_t *)(rw + 3 * PG) = 0x33;
+    assert(!call4(0x73, H, rw + 2 * PG, 2 * PG, 5));
+    expect(rw + 2 * PG, rw + 2 * PG, PG, 8, 0, 5); expect(rw + 3 * PG, rw + 3 * PG, PG, 9, 0, 5);   // AliasCode, and AliasCodeData once it was writable
+    unsigned was = prepares;
+    assert(!call4(0x78, H, stack, far, 2 * PG) && prepares == was);           // never writable: the source still holds the bytes
+    assert(!call4(0x78, H, rw + 2 * PG, src, 2 * PG) && prepares > was && !g_nmap);
+    assert(*(uint8_t *)far == 0x32 && *(uint8_t *)(src + PG - 1) == 0x31 && *(uint8_t *)(src + PG) == 0x33 && *(uint8_t *)(src + 2 * PG - 1) == 0x31);
+    expect(src, heap, 0x400000, 5, 0, 3);
+    assert(!resize(0));
+}
 static void hook_run(void) {
     enum { PG = 0x4000, H = 0xFFFF8001 };
     g_hook_pack = 0;
-    assert(!info(65001) && !info(65000));                        // without a hook module: unknown, as before
+    assert(unknown(65001) && unknown(65000));                    // without a hook module: unknown, as before
     { uint64_t r[31] = {0xdead}; svc_dispatch(0x1E, r, 0); assert(!r[0] && r[1]); }   // GetSystemTick: x0 = Result 0, the tick in x1
     uintptr_t rw = (uintptr_t)g_as + 0x100000, some = 0x10000;   // free ASLR space before the alias region; a host address below every region
     g_hook_pack = 0;
@@ -551,7 +587,7 @@ static void hook_run(void) {
     uint8_t *a = (uint8_t *)(((uintptr_t)raw + 0x3fff) & ~(uintptr_t)0x3fff), *b = a + 3 * RTLD_PAGE;
     assert(raw && !mprotect(a, 3 * RTLD_PAGE + 0x18000, PROT_READ | PROT_WRITE));
     g_rtld = a; g_hook_pack = 1;
-    assert(info(65001) == H && !info(65000));
+    assert(info(65001) == H && unknown(65000));
     { uint64_t r[31] = {0xdead}; svc_dispatch(0x1E, r, 0); assert(r[0] && r[0] == r[1]); }   // in a hook run the tick is in x0 as well
     g_mod[0] = (module_t){.name="main", .base=b, .size=0x18000, .text_end=0x8000, .ro_off=0x8000, .data_off=0xc000, .patch_off=0x14000,
                           .key_page_off=0x10000, .key_page_size=0x4000, .build_id="00112233445566778899aabbccddeeff", .loaded=1};
@@ -601,6 +637,7 @@ static void hook_run(void) {
     assert(!call4(0x73, H, hk + 0x4000, PG, 5) && !call4(0x73, H, hk + 0x4000, PG, 3) && !call4(0x73, H, hk + 0x4000, PG, 1));
     assert(call4(0x74, hk, H, (uintptr_t)b, PG) == BAD && !g_npmap);   // MAP_FIXED over a module's pages
     assert(call4(0x74, hk - PG, H, (uintptr_t)b, 2 * PG) == BAD && !g_npmap);
+    code_memory((uintptr_t)g_as + 0x300000, (uintptr_t)b, hk);
     g_mod[1].hook = 0;
     assert(call4(0x73, H, hk + 0x4000, PG, 3) == BAD);                  // a module the hook pack did not name
     g_nmod = 1; memset(&g_mod[1], 0, sizeof g_mod[1]); assert(mmap((void *)hk, 0x8000, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) == (void *)hk);
