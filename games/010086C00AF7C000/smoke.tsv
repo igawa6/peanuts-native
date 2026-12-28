@@ -1,0 +1,8 @@
+# Boot smoke route (scripts/device_smoke.py): a fresh save, through the legal and autosave notices to the 4++ title screen, no presses.
+# AYN Thor (8 GB, Android 13), Turnip Gen8 patched V41: frame 300 about 13 s and frame 600 about 23 s after Play; the title comes about 43 s after Play, 30 fps.
+android_save	new
+android_secs	90
+android_reach	1500@90
+android_window	60	20
+android_shots	20,45,85
+android_hang	20
