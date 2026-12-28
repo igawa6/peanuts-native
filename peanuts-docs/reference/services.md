@@ -1456,6 +1456,14 @@ The collector also reads `.nrolz` containers, which Super Mario Sunshine 1.1.4 u
 - **Fix:** implement eventfd counters (descriptors 512..575) directly in `engine/host/hle_net.c`: tracking counts, nonblocking modes and semaphore semantics with `pthread_cond_timedwait` for poll/select.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../games/0400486024DEC000/README.md).
 
+### Process-local UDP loopback works offline
+
+- **Symptom:** starting a single-player campaign in Divinity: Original Sin 2 stalls on the loading screen with an empty progress bar because RakNet's startup self-test fails to create and exchange a 4-byte local UDP datagram.
+- **Cause:** on hardware, Horizon's BSD service allows IPv4 UDP sockets to bind wildcard/loopback addresses and exchange datagrams locally even when offline. Failing `Socket(AF_INET, SOCK_DGRAM, ...)` unconditionally blocked engines that rely on local UDP loopback between their own threads.
+- **Fix:** implement process-local IPv4 UDP loopback (descriptors 576..639, above `pn_net.c` 3..511, co-op 256..319 and eventfds 512..575) in `engine/host/hle_net.c` / `hle_net.h` and wire the plain SDK aliases in `engine/host/hle_offline.c` (ported from `seedds/nxnative` commit `72047f1a`, MIT). No host socket is opened; remote IPv4 addresses, TCP and IPv6 still return `ENETDOWN`, co-op virtual sockets keep precedence when `DM_COOP` has an active LDN session, and blocking waits keep `dm_thread_native_wait` brackets.
+- **Check:** `engine/host/tests/t_net_loopback.c`, `t_net_eventfd.c` and `t_net_coop.c`.
+- **Found on:** Divinity: Original Sin 2 - Definitive Edition (`010027400CDC6000`).
+
 ### An asynchronous play report opens prepo:u
 
 - **Symptom:** crash or abort at the first gameplay transition when sending an asynchronous play report (`nn::prepo::PlayReport::Send`).
