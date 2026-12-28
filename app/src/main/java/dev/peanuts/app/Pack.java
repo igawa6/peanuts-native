@@ -581,6 +581,28 @@ final class Pack {
     }
 
     /**
+     * The add-ons a .nup (or an NSP) game holds in its own file that this pack has no aoc row for, by index: the file got them after the pack was made. The game
+     * is told it does not own them (aocLinks goes by the rows), and the library may lack their shaders. The pack step writes a row for every add-on of the file
+     * (scripts/pack_dump.py nup_scan), so a finished build leaves none here. Empty too for a folder game, for a file that cannot be read, and for one that
+     * nup_scan refuses as a whole (an add-on that is not the game's, or has no RomFS): no build could settle those
+     */
+    List<Integer> addonsWithoutRow(File game) {
+        List<Integer> out = new ArrayList<>();
+        if (!Nup.isNup(game)) return out;
+        try {
+            long app = Long.parseUnsignedLong(titleId, 16) & Profile.TITLE_NUMBER & ~0xFFL;   // the application: the add-ons are its own whichever program the pack is of
+            for (Nup.Pkg p : Nup.open(game).of(Nup.ADDON)) {
+                long index = (p.titleId & Profile.TITLE_NUMBER) - app - 0x1000;   // pack_dump.py dlc_index
+                if (index < 1 || index > 2000 || p.romfsDir == Nup.NONE) return List.of();
+                if (!aoc.containsKey((int) index)) out.add((int) index);
+            }
+        } catch (IOException | NumberFormatException e) {
+            return List.of();
+        }
+        return out;
+    }
+
+    /**
      * The links GameActivity makes in DM_AOC_DIR (hle_fs.c aoc_dir), link name → target. A folder game: &lt;index&gt; → its DLC's RomFS folder in the game
      * folder, for each aoc row whose folder is there (as before). A .nup game: &lt;index&gt;.nup → a .nup file (the host picks the addon package by the index,
      * NUP.md), for each aoc row: the game's own .nup when it has that addon, else the .nup the row names (relative to the folder holding the game) when it is

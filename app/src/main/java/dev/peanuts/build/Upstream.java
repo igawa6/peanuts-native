@@ -182,6 +182,12 @@ final class Upstream {
         return s == null ? null : s.toString();
     }
 
+    /** Pack.addonsWithoutRow(game): the add-ons in the .nup that the pack was made without, as a reason for the log, null for none */
+    static String packAddons(Object pack, File game) throws ReflectiveOperationException {
+        java.util.List<?> l = (java.util.List<?>) call(k("Pack"), pack, "addonsWithoutRow", new Class<?>[] {File.class}, game);
+        return l.isEmpty() ? null : "the pack was made without add-on content the game file has: " + l;
+    }
+
     // ---- Job ----
 
     static File jobFileOf(File work) throws ReflectiveOperationException {
