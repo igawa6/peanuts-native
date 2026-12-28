@@ -729,6 +729,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (env.contains("DM_VK_TU_FLUSHALL=1")) env.add("TU_DEBUG=flushall");
         // DM_VK_IR3_NOPREAMBLE=1 (a game option) is IR3_SHADER_DEBUG=nopreamble for the same reason: Turnip's shader compiler reads it once, at its first device
         if (env.contains("DM_VK_IR3_NOPREAMBLE=1")) env.add("IR3_SHADER_DEBUG=nopreamble");
+        // DM_VK_TU_NO_LRZ_FC=1 (a game option) is TU_DEBUG=nolrzfc the same way: Turnip keeps its low-resolution depth but clears it without the fast clear. With both options
+        // on, one line holds both flags (the last TU_DEBUG line is the one Turnip gets)
+        if (env.contains("DM_VK_TU_NO_LRZ_FC=1")) env.add(env.contains("DM_VK_TU_FLUSHALL=1") ? "TU_DEBUG=flushall,nolrzfc" : "TU_DEBUG=nolrzfc");
         // DM_VK_BAR_SPLIT=1 (a game option; an option can only say 1) is DM_VK_BAR_KEEP=0: the replay ends the draw pass at every game barrier. A DM_VK_BAR_KEEP
         // line of env.txt or the game's settings comes later and wins
         if (env.contains("DM_VK_BAR_SPLIT=1")) env.add("DM_VK_BAR_KEEP=0");
