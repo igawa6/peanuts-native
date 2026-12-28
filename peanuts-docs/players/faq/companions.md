@@ -167,7 +167,8 @@ load**, **Not now**, **On the TV**, **Beside the game** or **On the device's scr
   by cable or wireless shows the game's companion. With Settings › Screens › **TV and monitors** set to play on the TV,
   the game goes to the TV and its companion stays on this device.
 - **Swap screens** (Settings › Screens, on a device with a second screen): games start on the other screen and the
-  companion on this one, for a clip-on top screen. It applies from the next game start.
+  companion on this one, for a clip-on top screen. It applies from the next game start. When that screen goes away while
+  you play, in sleep for example, the game goes back to it once it is there again.
 
 The app takes the device's own second screen for the companion: the first one Android reports besides the main one. A
 TV or monitor never counts as the device's second screen. Only the AYN Thor is tested as a dual-screen device.
