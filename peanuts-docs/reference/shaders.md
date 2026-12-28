@@ -366,6 +366,14 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Fix:** `shader_split.py` `pg_sized_shader` recognizes the self-described section boundaries and NVN magics (`0x12345678` for graphics code, `0x12345679` for compute, `0x98761234` for control). The prefix must be aligned and in bounds, both sections must fit, the record must end with its control section, and the control's code length at `+0x704` must agree. Graphics stages come from SPH; the compute magic identifies compute. The reader emits `#PGSO` records so the existing single-stage cover pairing applies. Recognition needs no title or filename rule, and the shader translation chain is unchanged.
 - **Found on:** [NieR:Automata The End of YoRHa Edition](../../games/010056B015FE8000/README.md): the objects in five DAT shader archives inside `data000.cpk`; the game note records the census and the runtime-key checks.
 
+### Level-5 HBH1 shader files
+
+- **Symptom:** the shader split finds no shaders in `main` or the RomFS although a CRI CPK archive and loose files beside it hold shader stages, and the pack then refuses for an empty shader library.
+- **Cause:** the stages use Level-5's `HBH1` container. The little-endian words at +0x24 and +0x28 give the offset and size of an `NXGL` block in the file. The version 1 block, at its own +0x08, gives the code offset, code size, control offset and control size in four words, all relative to the block. Compute stages may have no code header.
+- **Fix:** `packer/shader_split.py` (`hbh1_shader`) and the `ssr_hbh1.py` reader recognize `HBH1` in loose files and in decoded CPK entries (`scan_blob`), check the `HBH1` and `NXGL` ranges and the NVN control and code headers, and tag the stages `#HBH1@` in `SINGLE_STAGE` so single-stage vertex shaders receive the pixel input cover.
+- **Check:** `packer/tests/test_split_hbh1.py` exercises loose and CPK-contained stages, all four stages, truncated graphics headers and invalid ranges; `tests/test_shader_readers.py` checks the reader's claim and registration.
+- **Found on:** Yo-kai Watch 4++ (`010086C00AF7C000`; the game profile follows in a separate PR): 1,337 stages in `data/nx/shader/shader.cpk` and 16 loose `.csb` files, 1,353 unique. Ported from nxnative's HBH1 reader, where it was first found on Yo-kai Gakuen Y: Waiwai Gakuen Seikatsu.
+
 ### Level-5 NNDXDHSC shader objects
 
 <!-- the Level-5 NNDXDHSC reader, GitHub PR #243 -->
