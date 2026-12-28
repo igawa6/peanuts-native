@@ -224,6 +224,14 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Found on:** [Octopath Traveler 0](../../games/01005270232F2000/README.md), [OCTOPATH TRAVELER II](../../games/0100A3501946E000/README.md), [DRAGON QUEST VII Reimagined](../../games/0100A9D01C446000/README.md), [DRAGON QUEST XI S](../../games/01006C300E9F0000/README.md), [SHIN MEGAMI TENSEI V: Vengeance](../../games/010069C01AB82000/README.md), [FINAL FANTASY RESONANCE](../../games/0100606026F12000/README.md) and its [Asian release](../../games/0100B8A026F14000/README.md), which had 13 rows of fixed addresses until 2026-10-30. Checked offline on 61 mains: it finds exactly those rows' objects in the six on the drives (DRAGON QUEST XI S and SHIN MEGAMI TENSEI V: Vengeance from the archive drive), including DRAGON QUEST XI S's `t.MaxFPS` constructor, which the host's earlier run-time search (`dm_ue_cvar`) passed over to the next variable's registration; nothing in a game that is not Unreal. Open: [OCTOPATH TRAVELER](../../games/010057D006492000/README.md)'s inlined constructors keep a page base in `x22` from far before the name and store the value pointer at an offset from it (`str x0, [x22, #0x5e8]`), a form the search does not follow: its variables are not found (no write, no red line without a target).
 - **Check:** `packer/tests/test_ue_cvar.py` (synthetic code: the constructor form with the object loaded first, the register form with a base constructor between, a lookup, a double registration, UTF-32 names); `t_fpslock` (the rows from main's table, a present interval alone, a main without variables); `ue_cvar.py <main>...` prints what it finds in each.
 
+### A 40 or 45 cap in an Unreal game whose config sets no frame limit
+
+- **Symptom:** the caps 60, 30, 20 and 15 hold, 40 and 45 do not: the game runs at the rate of its own present interval, or at about 60 fps. The log has `Unreal rhi.SyncInterval cannot hold 40 fps` and never a `t.MaxFPS` line.
+- **Cause:** `t.MaxFPS` is 0, no limit, in a game whose config does not set it. `hle_fpslock.c` took 0 for a value not set yet and never wrote it, and the present interval holds whole vsyncs only.
+- **Fix:** at a cap that does not divide 60 the host writes the limit over the 0 and the present interval to 1, so the limit paces the game. A whole-vsync cap after that gives the 0 back, and no cap gives back what the game had; a limit the game sets meanwhile is the one given back.
+- **Found on:** The Outer Worlds (0100626011656000).
+- **Check:** `t_fpslock` (case 25). On an AYN Thor the 40 cap gives 39.8 fps and the 45 cap 44.4 to 44.8.
+
 ### Frostbite's simulation rate, found by name
 
 - **Symptom:** a Frostbite game holds 30 fps with spare CPU and GPU time. Raising only the frame limit and the present interval gives 60 frames a second with the game at half speed (the match clock at 3.6 game seconds a second instead of 7.5).

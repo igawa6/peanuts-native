@@ -108,6 +108,13 @@ static void check(int which) {
         *(uintptr_t *)(base + 0x8adca10 + 0x10) = which == 13 ? 0 : (uintptr_t)object;
         sync = (int32_t *)object; sync[0] = sync[1] = which == 10 ? 1 : 2;
     }
+    if (which == 25) {   // The Outer Worlds: an Unreal main whose config sets no frame limit (0), the cap 45 from the start
+        strcpy(g_mod[0].build_id, "0123456789abcdef0123456789abcdef"); setenv("DM_FPS_TARGET", "45", 1);
+        cvar(DM_GAME_UE_FPS_CVAR, 0x7c738d0); cvar("rhi.SyncInterval", 0x7b32690);
+        *(uintptr_t *)(base + 0x7c738d0 + 0x10) = (uintptr_t)object;
+        *(uintptr_t *)(base + 0x7b32690 + 0x10) = (uintptr_t)(object + 16);
+        f = (float *)object; sync = (int32_t *)(object + 16); sync[0] = sync[1] = 2;
+    }
     if (which == 17) setenv("DM_FPS_TARGET", "30", 1);
     if (which == 15) { dm_mods_ready = 0; assert(dm_fps_lock_rates() == 0 && !dm_fps_lock_engine()); dm_mods_ready = 1; }   // asked before the loader relocated the modules (the launcher's panel): not latched
     if (which == 18) setenv("DM_FPS_TARGET", "0", 1);
@@ -119,7 +126,7 @@ static void check(int which) {
     if (which & 1) assert(dm_fps_lock_engine() == engine);   // the graphics layer's present cap may ask before the first present (the acquire)
     dm_fps_lock_tick();
     assert(dm_fps_lock_engine() == engine);
-    assert(dm_fps_lock_unreal() == (which >= 8 && which <= 13 && which != 12));   // Unreal's variables found by name (8: the frame limit; 9 to 13: the present interval alone)
+    assert(dm_fps_lock_unreal() == ((which >= 8 && which <= 13 && which != 12) || which == 25));   // Unreal's variables found by name (8: the frame limit; 9 to 13: the present interval alone)
     if (which == 0) {
         assert(*unity == 60 && writes == 1);
         dm_fps_lock_tick(); assert(writes == 1);
@@ -136,6 +143,16 @@ static void check(int which) {
     }
     else if (which == 7) assert(fabsf(*f - (1000.0f / 60 - 0.5f)) < 0.001f && writes == 1);
     else if (which == 8) assert(f[0] == 60 && f[1] == 60 && sync[0] == 1 && sync[1] == 1 && writes == 4);
+    else if (which == 25) {
+        assert(f[0] == 45 && f[1] == 45 && sync[0] == 1 && sync[1] == 1);   // the limit paces it, at interval 1
+        writes = 0; dm_fps_lock_tick(); assert(!writes);
+        dm_fps_target_set(20, "test"); dm_fps_lock_tick(); assert(f[0] == 0 && f[1] == 0 && sync[0] == 3 && sync[1] == 3);   // whole vsyncs: no limit again
+        writes = 0; dm_fps_lock_tick(); assert(!writes);
+        dm_fps_target_set(40, "test"); dm_fps_lock_tick(); assert(f[0] == 40 && f[1] == 40 && sync[0] == 1 && sync[1] == 1);
+        dm_fps_target_set(0, "test"); dm_fps_lock_tick(); assert(f[0] == 0 && f[1] == 0 && sync[0] == 2 && sync[1] == 2);   // the game's own
+        dm_fps_target_set(45, "test"); dm_fps_lock_tick(); f[0] = f[1] = 30; dm_fps_lock_tick(); assert(f[0] == 45 && f[1] == 45);   // the game sets a limit later: held, and given back
+        dm_fps_target_set(0, "test"); dm_fps_lock_tick(); assert(f[0] == 30 && f[1] == 30 && sync[0] == 2);
+    }
     else if (which == 9) {
         assert(sync[0] == 1 && sync[1] == 1 && writes == 2);
         dm_fps_lock_tick(); assert(writes == 2);
@@ -356,7 +373,7 @@ int main(void) {
     { pid_t p = fork(); assert(p >= 0); if (!p) { step_check(); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     { pid_t p = fork(); assert(p >= 0); if (!p) { limit_state_check(); _exit(0); } int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0); }
     // Each process starts the production one-time initialization with a fresh build and target.
-    for (int i = 0; i < 25; i++) {   // 25 (case 22, FC 27 1.8d.f570; 23, a malformed fps_lock row; 24, FPSLocker rows first)
+    for (int i = 0; i < 26; i++) {   // 26 (case 22, FC 27 1.8d.f570; 23, a malformed fps_lock row; 24, FPSLocker rows first; 25, an Unreal main without a frame limit)
         pid_t p = fork(); assert(p >= 0);
         if (!p) { check(i); _exit(0); }
         int status; assert(waitpid(p, &status, 0) == p); assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
