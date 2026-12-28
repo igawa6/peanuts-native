@@ -300,6 +300,8 @@ def header(g):
     if avl not in ('on', 'off'): sys.exit(f'{g.id}: avc_low_latency must be on or off: {avl}')   # PEANUTS
     auc = g.get('audio_clock', 'frames')   # PEANUTS: frames = the audio follower reads the game's pace from its presented frames (peanuts_audiosync.c); own = the game steps by measured time, none counted
     if auc not in ('frames', 'own'): sys.exit(f'{g.id}: audio_clock must be frames or own: {auc}')   # PEANUTS
+    auf = g.get('audio_follow', 'on')   # off = the audio follower (peanuts_audiosync.c) leaves this game's sound at its own speed; PN_AUDIO_FOLLOW overrides
+    if auf not in ('on', 'off'): sys.exit(f'{g.id}: audio_follow must be on or off: {auf}')   # PEANUTS
     ikbd = g.get('ikb_appear_delay', '0')   # PEANUTS: Calc ticks between InlineKeyboard::Appear and prompting (hle_swkbd.c h_ikb_Appear); 0 = default (1 tick)
     if not ikbd.isdigit() or int(ikbd) > 120: sys.exit(f'{g.id}: ikb_appear_delay must be 0 (default 1 tick) to 120: {ikbd}')   # PEANUTS
     ikbwg = g.get('ikb_word_guard', 'off')   # PEANUTS: on/off (default off): fire UnsetUserWordInfo released callback only when SetUserWordInfo registered words (hle_swkbd.c)
@@ -543,6 +545,7 @@ def header(g):
          f'#define DM_GAME_VCONV_RANGE {HOST_ON_VALUE[vcr]}',   # nvn_mtl.m vc_on: 0 not set (the host's default, on), 1 on, 2 off
          f'#define DM_GAME_AVC_LOW_LATENCY {int(avl == "on")}',   # PEANUTS
          f'#define DM_GAME_AUDIO_CLOCK_OWN {int(auc == "own")}',   # PEANUTS
+         f'#define DM_GAME_AUDIO_FOLLOW_OFF {int(auf == "off")}',   # PEANUTS
          f'#define DM_GAME_DEPTH_MODE {1 if dmo_raw == "gl" else 2 if dmo_raw == "zero" else 0}',   # PEANUTS: vka_pso.c pcl_open
          f'#define DM_GAME_IKB_APPEAR_DELAY {int(ikbd)}',   # PEANUTS
          f'#define DM_GAME_IKB_WORD_GUARD {1 if ikbwg == "on" else 0}',   # PEANUTS
