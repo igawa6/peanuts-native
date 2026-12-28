@@ -12,7 +12,7 @@ game's `<title ID>.profile.bin` at run time, or `libnxhost_<title ID>.so` in a p
 | `net/` | online play on Nextendo Network, off unless a profile allows it ([net/README.md](net/README.md)) |
 | `coop/` | Peanuts Co-op: a game's local wireless mode carried over IP, used by Peanuts Local ([coop/README.md](coop/README.md)) |
 | `profile/` | the generic host's runtime profile: `gen_runtime_profile.py` writes `<title ID>.profile.bin`, `profile_rt.c` reads it |
-| `reuse/` | what a rebuild keeps from earlier builds: shaders, rewrites, split results, and `equiv.tsv` ([INCREMENTAL-BUILD.md](../../peanuts-docs/development/INCREMENTAL-BUILD.md)) |
+| `reuse/` | what a rebuild keeps from earlier builds: shaders, rewrites, split results, and `equiv.tsv` ([INCREMENTAL-BUILD.md](../../peanuts-docs/development/INCREMENTAL-BUILD.md)); `own_shaders.py`: the shaders of a version the profile does not know |
 | `pack_worker/` | small native helpers of the phone's build (`nxpack_worker`, AES, Yaz0) |
 | `mods/` | `mod_shaders.py`: the shaders a files mod brings |
 | `peanuts.c`, `peanuts_*.c`, `*.h` | host-side features: the companion's reader, amiibo, audio sync, the frame-time graph, the GPU floor, cheats, Smoother next start, Peanuts Local's room, the `.nup` and NSP RomFS readers |

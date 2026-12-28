@@ -1023,6 +1023,7 @@ VK_BUILD_WIN = REPO / 'packer/vk_android_win.py'   # vk_android_build.py with wh
 SPLIT = REPO / 'packer/shader_split.py'
 AOC_SEP = '\x1f'   # shader_split.py's LIST_SEP, between its add-on roots: a path may hold a comma
 VK_LIB, VK_PREFIX = 'dmsh_vk.lib', 'v-'   # dmsh_abi_vk.h DMSH_VK_LIB_FILE / DMSH_VK_DIR_PREFIX
+OWN_LIB = 'dmsh_vk_own.lib'   # beside VK_LIB: the shaders only the installed game version has, of a phone's Try anyway build (engine/peanuts/reuse/own_shaders.py)
 
 
 def vk_chain():   # DMSH_VK_CHAIN of this source tree, as the host is compiled with (engine/gfx/nvn/dmsh_chain_vk.h)
@@ -1312,8 +1313,10 @@ def pack_shaders(a, g, work, out, vdir, parts=None, aoc=()):
     if not (lib / dmsh_chain.STAMP).is_file():   # a library copied without its stamp: written from its header (library_current took it from there)
         st = lib_stamp(lib); dmsh_chain.write_stamp(str(lib), st['game'], st['inputs'])
         if WINDOWS: write_lf(lib / dmsh_chain.STAMP, (lib / dmsh_chain.STAMP).read_text(encoding='utf-8'))   # written in text mode: CR LF there
-    for f in (VK_LIB, dmsh_chain.STAMP):
+    if not (lib / OWN_LIB).is_file(): (dst / OWN_LIB).unlink(missing_ok=True)   # an earlier build's: this one has none
+    for f in (VK_LIB, dmsh_chain.STAMP, OWN_LIB):
         s_, d_ = lib / f, dst / f
+        if f == OWN_LIB and not s_.is_file(): continue
         if d_.is_file() and d_.stat().st_size == s_.stat().st_size and d_.stat().st_mtime_ns == s_.stat().st_mtime_ns: continue
         tmp = d_.with_name(f + '.partial')
         if f == VK_LIB: copy_counted(s_, tmp, 'copying the shaders into the build')  # build text in the player's words (0.1.8)
