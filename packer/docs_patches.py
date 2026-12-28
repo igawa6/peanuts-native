@@ -18,7 +18,7 @@ SDK_DATA = REPO / 'packer/sdk_patches.tsv'   # its rows (CUTS, BINDING), which i
 HOST = ['engine/host', 'engine/gfx', 'engine/mods']   # tracked files only (a mod library's code is a game's too): engine/host/gen and other build output are git-ignored
 HOST_EXT = ('.c', '.m', '.mm', '.h', '.swift')
 # What a build-keyed host table does (the table's name in the source; a row of another table is listed under its own name)
-TABLES = {'fps_lock': 'engine frame limit set to fps_target (profile fps_lock row)', 'drs_floor': 'dynamic-resolution floor kept by the host (profile drs_floor row)'}
+TABLES = {'fps_lock': 'engine frame limit set to fps_target (profile fps_lock row)', 'drs_floor': 'dynamic-resolution floor kept by the host (profile drs_floor row)', 'drs_api': 'live dynamic-resolution adapter (profile drs_api row)'}
 # Profile keys that are not behaviour switches: per-game data or controls, not something the host does differently
 NOT_SWITCHES = {'pad_layout', 'depth_mode', 'mem_used', 'sys_resource', 'address_space', 'fastboot_env', 'devtools', 'romfs_substitute', 'screen_mode_note'}   # fastboot_env: a test-run preset (DM_FASTBOOT), not a change to how the game runs
 
@@ -229,6 +229,8 @@ SWITCH_BINDING = [
      'why': "the framework at a fixed global per main build; a fingerprint of its frame function (the step pick from the mode, then the update loop over the count and the present interval set to it) could find it in the game's updates"}),
     ('drs_ctl', '', {'what': "the dynamic resolution's range steered while the game runs (DM_DRS, the Android launcher's Dynamic resolution)", 'now': 'build', 'goal': 'engine', 'purpose': 'rendering',
      'why': "four places in sead / agl's MaintainGpuPercentage controller, at fixed offsets per main build (each checked for its instruction); a fingerprint of the controller could find them in other games on that engine"}),
+    ('drs_api', '', {'what': "the game's own dynamic-resolution interface steered while it runs (DM_DRS, the Android launcher's Dynamic resolution)", 'now': 'build', 'goal': 'engine', 'purpose': 'rendering',
+     'why': "a declarative state descriptor or a registered C provider per main build (pn_drs.h); the profile names the interface's scale field and checks its instructions before writing"}),
     ('graphics_scale', '', {'what': "the Switch 2 graphics scale and operation mode for each Game resolution choice (DM_GRAPHICS_SCALE, DM_OPMODE; the Android launcher)", 'now': 'game', 'goal': 'game', 'purpose': 'rendering',
      'why': "the game sizes its 3D scenes by the graphics scale, not by its window; which crop each scale gives was measured on the game"}),
     ('screen_mode', 'free', {'what': "the Android launcher's Console mode row stays a choice for a game whose op_mode is handheld", 'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
@@ -475,8 +477,8 @@ def host_rows(builds):   # {build ID: [(file, line, what)]}: rows and checks of 
         for n, line in enumerate(p.read_text(encoding='utf-8', errors='replace').split('\n'), 1):
             c = line.split('\t')
             key = c[0]
-            if not ((key == 'fps_lock' and len(c) >= 7) or (key == 'drs_floor' and len(c) >= 6)): continue
-            label = c[6 if key == 'fps_lock' else 5].strip()
+            if not ((key == 'fps_lock' and len(c) >= 7) or (key == 'drs_floor' and len(c) >= 6) or (key == 'drs_api' and len(c) >= 5)): continue
+            label = c[6 if key == 'fps_lock' else 5 if key == 'drs_floor' else 4].strip()
             what = f"{TABLES[key]}: {label}"
             e = classify(HOST_BINDING, key, label, c[1])
             if e is None: raise SystemExit(f'{rel(p)}:{n}: an {key} row docs_patches.py HOST_BINDING does not classify')

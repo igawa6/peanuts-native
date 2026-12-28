@@ -42,6 +42,7 @@ public final class Profile {
     String fpsPlan120 = "";   // static timing plan, selected at launch only
     String fpsLocker = "";   // reviewed build-gated FPSLocker memory writes, serialized by build.gradle
     String drsFloors = "";   // game.tsv drs_floor rows (build.gradle drsFloorOf): a native dynamic resolution's verified floor, passed as DM_DRS_FLOOR_ROWS at every start (hle_fpslock.c)
+    String drsApis = "";     // game.tsv drs_api rows (build.gradle drsApiOf): live dynamic-resolution adapters, passed as DM_DRS_API_ROWS at every start (pn_drs.c)
     String fpsLocks = "";   // game.tsv fps_lock rows (build.gradle fpsLockOf): the engine frame-limit rows the host sets to the frame rate cap, passed as DM_FPS_LOCK_ROWS at every start (hle_fpslock.c)
     int fpsLimitMin = 20;   // checked lower bound for timing correction plans
     int fpsLimitMax = 60;   // launcher-only opt-in to higher caps; does not change the runtime profile ABI
@@ -55,7 +56,7 @@ public final class Profile {
     String screenModeNote = "";   // screen_mode_note: the sentence under the Console mode row, "" without one
     boolean firmwareFonts;   // needs_firmware_fonts 1: the game stops at boot with Android's fallback font
     String fpsRates = "";   // "40,45" when every Android build's main has an engine row of a rate kind (game.tsv fps_lock, build.gradle fpsRatesOf): the host holds every rate whatever the build, known before a run without a pack (FrameRateCaps.startRates)
-    boolean drs;   // game.tsv has drs_ctl rows (build.gradle drsOf): the host can steer the game's dynamic resolution (Prefs.drsGame)
+    boolean drs;   // game.tsv has drs_ctl or drs_api rows (build.gradle drsOf): the host can steer the game's dynamic resolution (Prefs.drsGame)
     String recommend = "";   // game.tsv recommend rows (build.gradle recommendOf): "<match>|<setting>=<value> …", ';' between them; the recommended settings per phone (Recommend, Prefs.recommended)
     String skipLayers = "";   // game.tsv skip_layers (build.gradle skipLayersOf): pixel shader keys whose draws the Speedhack setting drops (Prefs.skipLayersGame), "" = not offered
     String presetFrom = "";   // game.tsv res_preset_from rows (build.gradle presetFromOf): "<old id>=<id>", ';' between them; a stored Resolution that the profile no longer has takes the id it maps to (ResPresets.mapStored)
@@ -564,6 +565,7 @@ public final class Profile {
             p.fpsLocks = c.length > 54 ? c[54] : "";   // fps_lock
             p.drsFloors = c.length > 55 ? c[55] : "";   // drs_floor
             p.onlinePlay = c.length > 56 ? c[56] : "";   // online_play (Nextendo)
+            p.drsApis = c.length > 57 ? c[57] : "";   // drs_api (live dynamic-resolution adapters)
             out.add(p);
         }
         return Collections.unmodifiableList(out);

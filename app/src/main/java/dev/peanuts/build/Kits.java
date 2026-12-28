@@ -228,8 +228,8 @@ public final class Kits {
      * fps_plan_120, aspect_plan (DM_ASPECT_PLAN), ue_malloc (DM_UE_MALLOC) and drs_floor (DM_DRS_FLOOR_ROWS), by the game.tsv key; and the options column, whose
      * seventh field of an option is its code words (option_patch, DM_OPTION_PATCHES). Only a signed index row may fill them (unsignedRowProblem)
      */
-    static final int[] WRITES_COLUMNS = {33, 36, 39, 49, 55};
-    static final String[] WRITES_KEYS = {"fpslocker_plan", "fps_plan_120", "aspect_plan", "ue_malloc", "drs_floor"};
+    static final int[] WRITES_COLUMNS = {33, 36, 39, 49, 55, 57};
+    static final String[] WRITES_KEYS = {"fpslocker_plan", "fps_plan_120", "aspect_plan", "ue_malloc", "drs_floor", "drs_api"};
     static final int OPTIONS_COLUMN = 20;
 
     /** index(): the APK's table with the fetched rows of its games in place, then the data-only games it adds; the APK's table when fetched is not an index of this app version */

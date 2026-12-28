@@ -407,7 +407,7 @@ public final class Prefs {
         return setting;
     }
 
-    /** Dynamic resolution, for games whose profile has drs_ctl rows (the host steers them: probe.c drs_install): the range the render size moves in, as % of the window,
+    /** Dynamic resolution, for games whose profile has drs_ctl or drs_api rows (the host steers them: probe.c drs_install, pn_drs.c): the range the render size moves in, as % of the window,
      *  always up to 100 %; {100, 100} is off: the full size and no upscaling. Stored as an index into DRS, the main screen's default then each game's own */
     static boolean drsGame(String titleId) { Profile p = Profile.of(titleId); return p != null && p.drs; }
     /** A game whose DLSS runs on the host's GSR2 stand-in (game.tsv dlss_standin): its Upscaler row in Game settings and the in-game panel offers the stand-in's modes, with Motion clarity and Temporal sharpness (GameUpscaler, DlssTune) */

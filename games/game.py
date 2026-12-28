@@ -365,6 +365,16 @@ def header(g):
         if len(r) != 5 or not re.fullmatch(r'[0-9a-f]{32}', r[0]) or not all(re.fullmatch(r'0x[0-9a-fA-F]+', x) for x in r[1:]):
             sys.exit(f"{g.id}: drs_ctl takes <main build ID (32 hex)> <parameter object probe> <pick> <budget load> <preset flag> (offsets): {r}")
         drs.append('{' + q(r[0]) + ', ' + ', '.join(r[1:]) + '}')
+    # drs_api: live dynamic-resolution adapters, one row per main build: <main build ID> <kind> <spec> <name> (Android build.gradle drsApiOf, host pn_drs.c; kind state is the
+    # declarative state adapter of pn_drs_api_rows.h, any other kind names a C provider registered with PN_DRS_PROVIDER). The build and the C parser validate the spec strictly.
+    seen_api = set()
+    for r in g.values('drs_api') if g.get('drs_api', '') else []:
+        if (len(r) != 4 or not re.fullmatch(r'[0-9a-f]{32}', r[0]) or r[0] in seen_api or not re.fullmatch(r'[a-z0-9_]{1,23}', r[1])
+                or not re.fullmatch(r'[A-Za-z0-9@_.:=+|&/-]{1,480}', r[2]) or not re.fullmatch(r"[A-Za-z0-9 ._()'+:-]{1,47}", r[3])):
+            sys.exit(f"{g.id}: drs_api takes <main build ID (32 hex)> <kind> <spec> <name>, one row per main build: {r}")
+        seen_api.add(r[0])
+    if seen_api and (g.get('drs_ctl', '')):
+        sys.exit(f"{g.id}: drs_api and drs_ctl cannot both be set (one live dynamic-resolution adapter per game)")
     # Game resolution by the Switch 2 graphics scale (the Android launcher, build.gradle resolutionOf; the host reads DM_GRAPHICS_SCALE and DM_OPMODE, nothing is generated):
     # <the launcher's choice: WxH or original> <scale 0|1|2> <console|handheld>, for a game that sizes its scenes by the scale rather than its window
     if g.get('graphics_scale', ''):

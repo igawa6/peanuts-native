@@ -1,5 +1,6 @@
 // Probes DM_PROBE: when the debugger needs a system authorization prompt on the Mac, use this to print registers and a backtrace at a guest address.
 #include "dm.h"
+#include "pn_drs.h"
 #include <math.h>
 #include <signal.h>
 #include <dlfcn.h>
@@ -549,6 +550,7 @@ static void drs_auto(ucontext_t *uc) {
 static _Atomic int g_drs_clamp_on;
 static void drs_hit(ucontext_t *uc) { if (!atomic_load(&g_drs_params)) { atomic_store(&g_drs_params, PLAT_UC_X(uc, 10)); drs_apply(); } }
 __attribute__((visibility("default"))) void nxhost_drs_set(int min_pct, int max_pct) {
+    if (pn_drs_set(min_pct, max_pct)) return;   // a profile drs_api row's adapter handles this game (pn_drs.h)
     if (min_pct < 10) min_pct = 0; if (max_pct > 100) max_pct = 100; if (min_pct > max_pct) min_pct = max_pct;
     atomic_store(&g_drs_want, min_pct > 0 ? (uint32_t)min_pct << 16 | (uint32_t)max_pct : 0); drs_apply();
     if (g_drs_mod && !atomic_exchange(&g_drs_clamp_on, 1)) {
@@ -578,7 +580,11 @@ static void drs_install(void) {
     nxhost_drs_set(lo, hi);   // (also the game's own: its range clamps the controller's own picks)
 }
 void probe_install(void) {
-    drs_install();
+    module_t *dm = NULL; for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) dm = &g_mod[i];
+    if (pn_drs_install(dm)) {   // drs_api row: a declarative state adapter or a registered provider owns the slider
+        const char *e = getenv("DM_DRS");
+        if (e && *e) { int lo = 0, hi = 0; if (sscanf(e, "%d,%d", &lo, &hi) == 2) nxhost_drs_set(lo, hi); else LOG("[RED] dynamic resolution: DM_DRS=%s: expected min,max", e); }
+    } else drs_install();
     crash_set_trap_hook(probe_hit);
     const char *every = getenv("DM_PROBE_EVERY");
     if (every) g_probe_every = (unsigned)strtoul(every, NULL, 10);

@@ -638,7 +638,7 @@ public final class PnkFeedClientJvmTest {
                 + "option\tDM_EVIL\tEvil\tNo.\trestart\noption_group\tevil\tEvil\tNo\n"
                 + "fps_decouple\t1\ndrs_ctl\t1\naspect\t21:9\nvariant\tevil\td\tEvil\nue_malloc\t" + b32 + "\tUE5\t0x1\t0x2\t0x3\t0x4\n");
 
-        String[] apkT2 = new String[57];
+        String[] apkT2 = new String[58];
         Arrays.fill(apkT2, "");
         apkT2[0] = idT2;
         apkT2[1] = "APK Base";
@@ -699,14 +699,14 @@ public final class PnkFeedClientJvmTest {
                 "title_id\t0x" + idT2Bad + "\nname\tT2 BadRec\nstatus\tplayable\n"
                 + "recommend\tany\tfps_cap=45\n"
                 + "recommend\tdriver.name=bad\tpso_async=off\n");
-        String[] apkRecValid = new String[57];
+        String[] apkRecValid = new String[58];
         Arrays.fill(apkRecValid, "");
         apkRecValid[0] = idT2Valid;
         apkRecValid[1] = "APK Valid";
         apkRecValid[20] = "DM_FOO|Foo|1|0";
         apkRecValid[22] = "perf|Perf|720p";
         apkRecValid[24] = "any|upscaler=bilinear";
-        String[] apkRecBad = new String[57];
+        String[] apkRecBad = new String[58];
         Arrays.fill(apkRecBad, "");
         apkRecBad[0] = idT2Bad;
         apkRecBad[1] = "APK Bad";
