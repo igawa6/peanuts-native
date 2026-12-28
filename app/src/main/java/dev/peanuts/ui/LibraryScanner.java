@@ -114,6 +114,8 @@ final class LibraryScanner {
         File launch;
         /** The pack found for it (null until READY) */
         File packDir;
+        /** A game this app does not support, and the player has something of it all the same (Library.mine, once it is scanned): Home never leaves it out (HomeFilters.leftOut) */
+        boolean mine;
         Title(String titleId) { this.titleId = titleId; }
         /** The newest update's version, else the base's */
         long version() { long v = base != null ? base.version : 0; for (Source u : updates) v = Math.max(v, u.version); return v; }
@@ -249,11 +251,8 @@ final class LibraryScanner {
         if (t.launch == null) return null;
         for (Upstream.Entry e : list)
             if (e.ready && samePath(e.gameDir, t.launch.getPath()) && !Upstream.otherProgram(e.titleId, t.titleId, e.gameDir)) return new File(e.packDir);   // not another game's of a collection's .nup
-        for (File h : new File[] {t.home, t.home == null ? null : t.home.getParentFile()}) {
-            if (h == null) continue;
-            File[] kids = new File(h, t.titleId + "-work").listFiles(File::isDirectory);
-            if (kids != null) for (File k : kids) if (new File(k, "pack.tsv").isFile()) return k;
-        }
+        File work = LibraryWalk.workPack(t.home, t.titleId);
+        if (work != null) return work;
         // The build folder's own place (<build folder>/<title ID>/pack, where a build with that folder set writes): a pack put there that no finished build
         // listed (copied from a PC, or left when its list entry went) was not seen until it was moved. Taken only when it starts the game as it is (Game.ready,
         // the check Play makes: the title, no unfinished module, the game's build, a shader library), so a pack a build is still writing is not called ready

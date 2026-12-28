@@ -106,6 +106,11 @@ public final class GamePagePort {
         return new String[] {Folders.save(c, titleId, gameDir).getPath(), String.valueOf(Prefs.folder(c, "save_" + titleId) != null)};
     }
 
+    /** Whether the player has a save of the game, any user's (SavesFolder.holds); also when that cannot be ruled out: a save folder picked for it, or the saves folder out of reach */
+    public static boolean hasSave(Context c, String titleId, String gameDir) {
+        return Prefs.folder(c, "save_" + titleId) != null || AppStorage.saveFolderProblem(c, titleId) != null || SavesFolder.holds(Folders.save(c, titleId, gameDir));
+    }
+
     /**
      * A game's page at its Build area (dev.peanuts.ui.GameSheet.open: a cover's tap on a game without a build, Update shaders, a stopped build's Open the game
      * page): the game in upstream's list, else a page made for the game the library found (its .nup, dump folder or base file as the game's folder until the
