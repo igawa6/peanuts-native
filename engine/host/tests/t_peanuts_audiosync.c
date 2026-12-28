@@ -2,8 +2,8 @@
 // 1. Fixed tempos (pn_as_force) on a sine: the output's length is the input's / tempo, its pitch stays (only the resampler's 1 % below 0.99), no step larger than
 //    the sine's own (no click where the stretch starts, splices or stops).
 // 2. A tempo of 1 on noise: the output is the input, sample for sample.
-// 3. The automatic mode in real time (about 9 s): a game at 0.85 of its pace keeps the sound within 1 % until two resyncs, then the sound follows the game's pace
-//    and <DM_TEMP>/audio_follow is written; the next start follows from the start; a game at its full pace is not taken for one that resyncs; a game on an
+// 3. The automatic mode in real time (about 25 s; its tempo takes 5 s for its 1 %): a game at 0.85 of its pace keeps the sound within 1 %, also after two resyncs
+//    and with an old <DM_TEMP>/audio_follow; a game at its full pace is not taken for one that resyncs; a game on an
 //    elapsed-time frame step at 30 fps keeps the sound at its full pace.
 #include "../../peanuts/peanuts_audiosync.c"
 #include <stdio.h>
@@ -90,14 +90,14 @@ int main(void) {
     char dir[] = "/tmp/t_audiosync_XXXXXX", mark[300];
     if (!mkdtemp(dir)) { perror("mkdtemp"); return 1; }
     setenv("DM_TEMP", dir, 1); snprintf(mark, sizeof mark, "%s/audio_follow", dir);
-    start(0.85); play(500, 0.85);
-    snprintf(what, sizeof what, "automatic, a game at 0.85 of its pace, no resync yet: tempo %.3f (the inaudible part only, 0.99)", pn_as_ratio());
+    start(0.85); play(1200, 0.85);
+    snprintf(what, sizeof what, "automatic, a game at 0.85 of its pace, no resync yet: tempo %.3f (within 1 %%, 0.99)", pn_as_ratio());
     check(fabs(pn_as_ratio() - P_LO) < 0.002, what);
     pn_as_resync(mono_ns()); play(100, 0.85); pn_as_resync(mono_ns()); play(500, 0.85);   // (#600)
-    snprintf(what, sizeof what, "after two resyncs within 60 s (a frame rate cap below the game's rate): tempo %.3f stays the inaudible part, nothing kept", pn_as_ratio());
+    snprintf(what, sizeof what, "after two resyncs within 60 s (a frame rate cap below the game's rate): tempo %.3f stays within 1 %%, nothing kept", pn_as_ratio());
     check(fabs(pn_as_ratio() - P_LO) < 0.002 && access(mark, F_OK) != 0 && atomic_load(&g_told), what);
     { FILE *f = fopen(mark, "w"); if (f) { fputs("1\n", f); fclose(f); } }   // a finding an earlier version kept
-    start(0.85); play(500, 0.85);
+    start(0.85); play(1200, 0.85);
     snprintf(what, sizeof what, "a finding kept by 0.1.8 does not turn full following on: tempo %.3f", pn_as_ratio());
     check(fabs(pn_as_ratio() - P_LO) < 0.002, what);
     unlink(mark);
@@ -105,7 +105,7 @@ int main(void) {
     snprintf(what, sizeof what, "a game at its full pace: two resyncs are not taken as the game's (tempo %.3f, no finding kept)", pn_as_ratio());
     check(!atomic_load(&g_coupled) && access(mark, F_OK) != 0 && pn_as_ratio() >= P_LO && pn_as_ratio() <= 1.0, what);
     // a game on an elapsed-time frame step at a 30 fps cap: its game time is real time, so the sound keeps its full pace (counted at 1 / 60 a frame it read as half
-    // speed and held the sound at the inaudible part, 1 % slow)
+    // speed and held the sound 1 % slow)
     start(1.0); { uint64_t g0 = atomic_load(&g_game_ns), t0 = mono_ns(); play_elapsed(300);
       double r = (double)(atomic_load(&g_game_ns) - g0) / (double)(mono_ns() - t0);
       snprintf(what, sizeof what, "an elapsed-time frame step at 30 fps: game time %.3f of real time (want 1; 1 / 60 a frame gives 0.5), tempo %.3f", r, pn_as_ratio());
