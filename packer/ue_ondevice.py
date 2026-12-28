@@ -8,7 +8,7 @@
 #     served before the SDK starts, no boot): a process of its own, nxpack_worker under the linker (DM_UE_HOST, as the split's pool workers) loading the library (DM_UE_HOST_LIB) and calling
 #     nxhost_main with the rewritten modules (DM_UE_MODULES, the pack folder), requests over its stdin / stdout (uepak.OodleHost's protocol). The results are the job output uepak.finish reads.
 # A folder whose stamp matches the paks is reused, as on the Mac.
-import hashlib, os, shlex, struct, subprocess, sys, tempfile, time
+import hashlib, json, os, shlex, struct, subprocess, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, HERE)
 import uepak
@@ -33,14 +33,12 @@ class DeviceOodle(uepak.OodleHost):
 class OozWorker(uepak.OodleHost):
     """uepak.OodleHost with the worker from the open-source ooz decoder (third_party/ooz; ooz_split.argv: the PC builder's program, DM_OODLE_OOZ, or the phone's
     library in a worker process, DM_OODLE_OOZ_LIB); a failure names it, not the game's decoder"""
+    who = 'the ooz worker (DM_OODLE_OOZ / DM_OODLE_OOZ_LIB; not the game\'s own decoder)'
     def __init__(self, argv):   # PEANUTS: the command as ooz_split.argv gives it
         import ooz_split; ooz_split.mark()
         self.err = tempfile.TemporaryFile()
         self.p = subprocess.Popen(list(argv), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.err, env=dict(os.environ, DM_OODLE_SERVE='1'))
         self.n = 0
-    def __call__(self, comp, n):
-        try: return super().__call__(comp, n)
-        except ValueError as e: raise ValueError(str(e).replace('the game\'s Oodle in the Mac host', 'the ooz worker (DM_OODLE_OOZ / DM_OODLE_OOZ_LIB; not the game\'s own decoder)')) from None   # PEANUTS: names the phone's library too
 
 
 def stamp(romfs):
@@ -116,12 +114,14 @@ def decode(romfs, main_nso, out):
                 magic, count = struct.unpack('<II', f.read(8))
                 if magic != uepak.JOB_MAGIC or count != n: raise ValueError('the Oodle job file does not match its listing')
                 o.write(struct.pack('<II', uepak.OUT_MAGIC, n))
+                with open(os.path.join(work, 'job.json')) as j: recs = json.load(j)['records']   # (archive, shader) of each block, for its error
                 for k in range(n):
                     size, raw = struct.unpack('<II', f.read(8))
-                    d = dec(f.read(size), raw)
+                    d = uepak.decode_block(dec, f.read(size), raw, recs[k][0], f'shader {recs[k][1]}')
                     o.write(struct.pack('<I', len(d))); o.write(d)
                     if k % 2000 == 0: print(f'ue: decoded {k:,} of {n:,}', flush=True)
             os.replace(os.path.join(work, 'oodle.job.out.partial'), os.path.join(work, 'oodle.job.out'))
+    except uepak.EmptyBlock as e: raise uepak.EmptyBlock(str(e).replace(romfs.rstrip('/') + '/', '/', 1)) from None   # the card names the file by its place in the game
     finally:
         if dec: dec.close()
     uepak.finish(work, part)

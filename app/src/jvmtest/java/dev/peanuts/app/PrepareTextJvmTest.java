@@ -226,13 +226,20 @@ public final class PrepareTextJvmTest {
         check(PrepareText.toolStopped(rw, 1, on + "RuntimeError: subst fail 1234 ldr x0, [x1]", log).id.equals(PrepareText.ID_EXCEPTION), "another exception of the rewriter");
         check(PrepareText.toolStopped(rw, 1, "[RED] patch_nso.py ended with exit code -9 on main:", log).id.equals(PrepareText.ID_KILLED), "a rewriter the system ended");
         check(PrepareText.toolStopped(rw, 1, on + "subsdk0: the build with this mod is refused", log).id.equals(PrepareText.ID_STOPPED), "the rewriter's own words");
-        // a finished split whose container has compressed blocks without data (shader_split.py empty_block, GitHub #2706): the damaged file's card, no Retry
+        // a finished split whose container has compressed blocks without data (uepak.py empty_block, GitHub #2706): the damaged file's card, no Retry
         f = PrepareText.blocksEmpty(step, "/Game/Paks/pakchunk10-Switch.utoc#Game/a.uasset", 1390, "Not read: x\n" + log);
         plain(f.text, "a file with empty blocks");
         check(f.id.equals(PrepareText.ID_DAMAGED) && f.fix.equals(PrepareText.FIX_NONE) && f.cause.equals(PrepareText.CAUSE_DAMAGED)
                 && f.text.equals(step + " stopped. A game file is damaged: Game › Paks › pakchunk10-Switch.utoc (1,390 of its parts have no data). Copy or dump the game again, then import it again."),
                 "empty blocks: " + f.text);
         check(PrepareText.blocksEmpty(step, "/a.bin", 1, "").text.contains("a.bin (1 of its parts has no data)"), "one");
+        // the program that unpacks the game's files ended by itself (uepak.py STOPPED, GitHub #3376): neither the files nor their format, and Retry
+        f = PrepareText.unpackerStopped(step, 57326, "Not unpacked: x\n" + log);
+        plain(f.text, "an unpacker that stopped");
+        check(f.id.equals(PrepareText.ID_STOPPED) && f.fix.equals(PrepareText.FIX_RETRY) && f.cause.isEmpty() && f.detail.startsWith("build-tool-stopped: " + step) && f.detail.contains(log)
+                && f.text.equals(step + " stopped: the app's unpacker ended on this phone before it could read 57,326 of the game's compressed files. " + PrepareText.RETRY_SHARE),
+                "the unpacker stopped: " + f.text + " / " + f.detail);
+        check(PrepareText.unpackerStopped(step, 1, "").text.contains("could read one of the game's compressed files."), "one file");
         check(PrepareText.failureSummary(step, "Legacy error", "").equals("Legacy error"), "old job without separate details");
         check(PrepareText.failureSummary(step, "", "").equals(step + " stopped. " + PrepareText.RETRY_SHARE), "empty failure");
         // a game file whose index points outside it (shader_split.py damaged(), GitHub issue #561): no Retry, its cause for the build, the file in the player's words

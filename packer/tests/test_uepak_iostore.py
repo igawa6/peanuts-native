@@ -131,6 +131,27 @@ class IoStore(unittest.TestCase):
         entries, _ = self.run_job(decode)
         self.assertEqual(self.shaders(entries[0]), [raw]); self.assertEqual(len(calls), 3)
 
+    def test_a_block_that_is_not_decoded_names_its_place(self):   # both layers: a container's block, and a shader group (GitHub #2369: neither was in the log)
+        raw = b'LSLG' + b'compressed shader' * 50; stored = zlib.compress(raw)
+        def decode(data, size):
+            if zlib.decompress(data) == bad: raise ValueError('refused')
+            return zlib.decompress(data)
+        for bad, place in ((stored, 'Game.utoc: chunk 0, block 0'), (raw, 'Game.utoc: chunk 0, shader group 0')):
+            container(self.romfs, 'Game.utoc', [(GROUP, stored)], compressed=True)
+            container(self.romfs, 'Game_0_P.utoc', [(LIB, library([(GROUP, raw, stored)]))], compressed=True)
+            with self.subTest(place), self.assertRaisesRegex(ValueError, rf'RomFS/{place} \(sha256 [0-9a-f]{{16}}\): refused$'): self.run_job(decode)
+
+    def test_an_empty_group_is_a_damaged_file_on_the_phone(self):   # ue_ondevice.decode with a worker process: the words and the file's place in the game, for the app's card
+        import os, ue_ondevice
+        container(self.romfs, 'Game/Paks/Game.utoc', [(LIB, library([(GROUP, bytes(100), bytes(40))])), (GROUP, bytes(40))])
+        worker = self.root / 'worker'
+        worker.write_text(f'#!{sys.executable}\nimport struct, sys\nwhile len(h := sys.stdin.buffer.read(16)) == 16:\n    sys.stdin.buffer.read(struct.unpack("<QQ", h)[0]); '
+                          'sys.stdout.buffer.write(bytes(8)); sys.stdout.buffer.flush()\n', encoding='utf-8'); worker.chmod(0o755)
+        with patch.object(uepak, 'nso_image', return_value=(b'', 0, 0)), patch.object(uepak, 'unreal_paks', return_value=[]), \
+             patch.dict(os.environ, DM_OODLE_OOZ=str(worker), DM_SPLIT_DECODER_OFF='', DM_OODLE_OOZ_USED=''), self.assertRaises(ValueError) as e:
+            ue_ondevice.decode(str(self.romfs), 'unused-main', str(self.root / 'out'))
+        self.assertEqual(str(e.exception), '/Game/Paks/Game.utoc: the game file is damaged: a compressed block of 40 bytes has no data (all of it zeros), chunk 1, shader group 0')
+
     def test_missing_group_names_library_and_chunk(self):
         container(self.romfs, 'Game_0_P.utoc', [(LIB, library([(GROUP, b'missing', b'missing')]))])
         with self.assertRaisesRegex(ValueError, rf'Game_0_P.utoc: shader group 0 \({GROUP.hex()}\).*no container'):

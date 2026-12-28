@@ -201,6 +201,13 @@ class Fallback(Env):
         with self.assertRaises(MemoryError): self.run_main([MemoryError('oom')])
         self.assertFalse((self.tmp / 'reuse/ooz.refused').exists())
 
+    def test_an_empty_block_is_not_a_fallback(self):   # the file has a hole there, for the game's own decoder too
+        import uepak
+        why = '/a.utoc: ' + uepak.empty_block(bytes(40))
+        for e in (uepak.EmptyBlock(why), SystemExit('[RED] ' + why)):
+            with self.assertRaisesRegex(type(e), 'the game file is damaged'): self.run_main([e])
+        self.assertFalse((self.tmp / 'reuse/ooz.refused').exists())
+
     def test_ooz_not_used_no_rerun(self):
         calls, saved = self.run_main(['plain'], used=False, differs=lambda out: 'differs')
         self.assertEqual(len(calls), 1); self.assertEqual(saved, ['plain'])
