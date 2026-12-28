@@ -25,6 +25,7 @@ Everything here was learned on Diablo II: Resurrected (SDK ~12, NVN 53, the orig
 | A run on the phone, its log, switches, saves | [peanuts-docs/development/android/TESTING.md](../development/android/TESTING.md) |
 | A game that does not reach its frame loop | [03-bringup.md](03-bringup.md), then the symptom index |
 | Rendering or shaders | [peanuts-docs/development/android/SHADERS.md](../development/android/SHADERS.md), [04-graphics.md](04-graphics.md), then [rendering](../reference/rendering.md), [shaders](../reference/shaders.md) and [NVN objects](../reference/nvn-objects.md) |
+| A mod or a companion that changes a game's shaders | [peanuts-docs/development/changing-shaders.md](../development/changing-shaders.md) |
 | Work on one game, or a change to its profile | its note, `games/<id>/README.md`, then [games/README.md](../../games/README.md) for the keys |
 | Another title | `scripts/build_ipa_from_nsp.py` on its dump folder (survey: `<dump folder>/<title ID>_survey/survey.md`), then the pages above |
 | Packing, building, the launcher, GPU drivers | [app/README.md](../../app/README.md); the upstream tools in [peanuts-docs/development/development.md](../development/development.md) |

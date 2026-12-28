@@ -69,7 +69,7 @@ public final class PackService extends Service {
     static final int MSG_REGISTER = 1, MSG_UNREGISTER = 2, MSG_STATE = 3;
     /** the in-place shader upgrade (upgrade below, dev.peanuts.build.ShaderUpgrade): asked by a bound client with replyTo, answered with MSG_UPGRADE_DONE */
     static final int MSG_UPGRADE = 4, MSG_UPGRADE_DONE = 5;
-    /** the shaders of a game's files mods (modShaders below, dev.peanuts.mods.ModShaders): asked with replyTo, answered with MSG_MOD_SHADERS_DONE; MSG_MOD_SHADERS_STOP ends it */
+    /** the shaders of a game's files mods and those its companion changes (modShaders below, dev.peanuts.mods.ModShaders, dev.peanuts.companion.CompanionShaders): asked with replyTo, answered with MSG_MOD_SHADERS_DONE; MSG_MOD_SHADERS_STOP ends it */
     static final int MSG_MOD_SHADERS = 6, MSG_MOD_SHADERS_DONE = 7, MSG_MOD_SHADERS_STOP = 8;
     private static final String TAG = "nxpack", CHANNEL = "pack";
     private static final int NOTE = 1;
@@ -1086,15 +1086,17 @@ public final class PackService extends Service {
      * its files hold that the game's library lacks (the pack's of this version, else the one that plays meanwhile), or "none". One tool at a time, as the upgrade
      * (its flag: a job that starts meanwhile waits for it); a build or a check running: BUSY. MSG_MOD_SHADERS_STOP interrupts it (STOPPED; the next start asks
      * again). Answered with MSG_MOD_SHADERS_DONE (code: DONE, the first failing tool's code, BUSY, STOPPED; a line saying what happened); the tool's output goes to
-     * ModShaders.logFile, whose progress the client shows
+     * ModShaders.logFile, whose progress the client shows. A companion that changes shaders (CompanionShaders) is asked in the same message and done last, with its own
+     * tool, which reads the shaders from the game's files
      */
     private void modShaders(Message m) {
         Messenger to = m.replyTo;
         Bundle d = m.getData();
         String title = d.getString(dev.peanuts.mods.ModShaders.KEY_TITLE, ""), pack = d.getString(dev.peanuts.mods.ModShaders.KEY_PACK, "");
         ArrayList<String> mods = d.getStringArrayList(dev.peanuts.mods.ModShaders.KEY_MODS);
+        String companion = d.getString(dev.peanuts.companion.CompanionShaders.KEY_COMPANION), game = d.getString(dev.peanuts.companion.CompanionShaders.KEY_GAME, "");
         if (to == null) return;
-        String busy = mods == null || mods.isEmpty() || !title.matches("[0-9A-Fa-f]{16}") ? "nothing to translate"
+        String busy = (mods == null || mods.isEmpty()) && companion == null || !title.matches("[0-9A-Fa-f]{16}") ? "nothing to translate"
                 : engine.simulated() ? "a simulated packer" : worker != null ? "a build or a full check runs" : null;
         if (busy != null || shortTool != null) { modShadersDone(to, dev.peanuts.mods.ModShaders.BUSY, busy != null ? busy : shortTool + " runs"); return; }
         shortTool = "mod shaders";
@@ -1122,10 +1124,23 @@ public final class PackService extends Service {
                 engine.clearenv();
                 for (String[] kv : env) PackEngine.setenv(kv[0], kv[1]);
                 int ok = 0;
-                for (String md : mods) {
+                List<String> dirs = new ArrayList<>(mods == null ? List.of() : mods);
+                if (companion != null) dirs.add(companion);
+                for (String md : dirs) {
                     File mod = new File(md);
-                    Files.write(log.toPath(), (dev.peanuts.mods.ModShaders.MOD_LINE + mod.getName() + "\n").getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND);
-                    code = engine.run(dev.peanuts.mods.ModShaders.TOOL, new String[] {new File(mod, "romfs").getPath(), lib == null ? "-" : lib.getPath(), new File(mod, "shaders").getPath()}, log.getPath());
+                    boolean comp = md.equals(companion);
+                    code = dev.peanuts.mods.ModShaders.FAILED;   // until its tool has run
+                    if (comp) {   // what its tool needs beyond the mods' to read the game's files, as the split step has it: a picked .nup's descriptor, a direct dump's keys and library
+                        File g = new File(game), keys = dev.peanuts.PeanutsPrefs.keysFile(this);
+                        PackEngine.setenv("DM_NUP_FD", Nup.picked(g) ? nupFd(g) + ":" + g.getAbsolutePath() : "");
+                        PackEngine.setenv("DM_NX_KEYS", keys.isFile() ? keys.getPath() : "");
+                        PackEngine.setenv("DM_NXIMPORT_LIB", ((dalvik.system.BaseDexClassLoader) getClassLoader()).findLibrary("nximport") == null ? "" : "libnximport.so");
+                        if (keys.isFile()) dev.peanuts.build.NspDirect.setKeysPath(keys.getPath());
+                    }
+                    Files.write(log.toPath(), (dev.peanuts.mods.ModShaders.MOD_LINE + (comp ? dev.peanuts.companion.CompanionShaders.NAME : mod.getName()) + "\n").getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND);
+                    String libArg = lib == null ? "-" : lib.getPath(), out = new File(mod, "shaders").getPath();
+                    code = comp ? engine.run(dev.peanuts.companion.CompanionShaders.TOOL, new String[] {mod.getPath(), toolRomfs(new File(pack), new File(game)), libArg, out}, log.getPath())
+                            : engine.run(dev.peanuts.mods.ModShaders.TOOL, new String[] {new File(mod, "romfs").getPath(), libArg, out}, log.getPath());
                     Log.i(TAG, "mod shaders: " + mod + ": exit " + code);
                     if (code != 0) {   // the tool failed on this mod: marked, so each start does not translate it again (a reinstall or a new shader version tries anew)
                         if (code != PackEngine.INTERRUPTED) try { File shaders = dev.peanuts.mods.ModShaders.dir(mod, dev.peanuts.app.BuildConfig.NX_DMSH_VK_CHAIN); shaders.mkdirs(); new File(shaders, dev.peanuts.mods.ModShaders.FAILED_MARK).createNewFile(); } catch (java.io.IOException ignored) { }
@@ -1133,7 +1148,7 @@ public final class PackService extends Service {
                     }
                     ok++;
                 }
-                line = code == 0 ? ok + " mod" + (ok == 1 ? "" : "s") + " done" : code == PackEngine.INTERRUPTED ? "stopped" : "the tool ended with code " + code;
+                line = code == 0 ? ok + (companion != null ? " of the mods and the companion" : ok == 1 ? " mod" : " mods") + " done" : code == PackEngine.INTERRUPTED ? "stopped" : "the tool ended with code " + code;
                 if (code == PackEngine.INTERRUPTED) code = dev.peanuts.mods.ModShaders.STOPPED;
             } catch (Throwable e) {   // the end below runs whatever happened: a flag left set would hold every later job's start
                 Log.e(TAG, "mod shaders", e);
@@ -1150,6 +1165,14 @@ public final class PackService extends Service {
             }
         }, "nxpack-mod-shaders");
         t.start();
+    }
+
+    /** The game's RomFS as the tools take it, of the version the pack plays: a folder, &lt;file&gt;.nup:&lt;selector&gt;/romfs or a direct dump's (Pack.romfsPath gives the host's name for that one) */
+    private static String toolRomfs(File pack, File game) throws IOException {
+        Pack p = Pack.read(pack);
+        String r = DumpLayout.Direct.is(game) ? DumpCheck.versionPath(game, Long.parseLong(p.gameVersion(game)), "romfs") : p.romfsPath(game);
+        if (r == null) throw new IOException("no RomFS in " + game);
+        return r;
     }
 
     private static void modShadersDone(Messenger to, int code, String line) {

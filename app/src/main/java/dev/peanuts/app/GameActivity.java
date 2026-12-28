@@ -1153,6 +1153,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             if (modOverlay != null) env.add(modOverlay);
             String modShaders = dev.peanuts.mods.ModRuntime.shadersEnv(modHome, id, packDir, BuildConfig.NX_DMSH_VK_CHAIN);   // the same mods' own shaders (vka_shader.c)
             if (modShaders != null) env.add(modShaders);
+            String companionShaders = dev.peanuts.companion.CompanionShaders.envLine(dev.peanuts.companion.Companion.shaderChanger(this, packDir, id), BuildConfig.NX_DMSH_VK_CHAIN);   // the shaders the companion changes (vka_shader.c)
+            if (companionShaders != null) env.add(companionShaders);
             env.addAll(dev.peanuts.mods.ModRuntime.addOnOverlayEnv(modHome, id, packDir));   // mods for the game's add-on content (#633)
             env.addAll(dev.peanuts.mods.ModRuntime.sdcardEnv(modHome, id, packDir));   // the SD card, with the mods' SD card files first (Cobalt)
             File fpsRomfs = fpsVariantAtStart == null ? null : pack.variantRomfs(fpsVariantAtStart);   // the frame rate variant's game data (made by the pack step from the player's own files), first: its code needs it

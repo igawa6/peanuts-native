@@ -267,6 +267,10 @@ void gpb_reg_samp(int id, const samp_par *p);
 void gpb_prog_release(prog_t *p);
 void gpb_prog_forget(const prog_t *p, uint64_t serial);   // program finalize, submit lock held: drop it from every queue's bindings (serial: the one it retires, or 0; nvn_progsnap.h nvn_prog_bound_gone)
 void gpb_prog_prefetch(const prog_t *p);   // makes a new program's shader parts in the background (vka_shader.c)
+// The shaders a companion changes (nvn_program.c "Code a companion writes"; vka_shader.c)
+int gpb_shader_watched(const uint8_t key[8]);   // the companion's library has it
+int gpb_shader_known(const uint8_t key[8]);     // a library has it
+void gpb_prog_rekey(uint64_t serial, const uint8_t key[6][8], unsigned n);   // the program of serial draws with the shaders of these stage keys from now on
 // New serial (> 0, globally increasing)
 uint64_t nvn_new_serial(void);
 // Serials handed out from now on are above s (engine/gfx/tests/nvn_replay.m: the objects of a capture keep the live run's serials)

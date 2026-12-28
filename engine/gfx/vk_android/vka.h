@@ -624,6 +624,7 @@ void vka_pso_prefetch_line(char *out, size_t n);
 void vka_tex_bindless_ready(void);   // (vka_tex_desc.c) before a pipeline layout is made
 size_t vka_shader_drop_modules(void);   // (vka_shader.c) the end of the preparing step
 void vka_prog_put(uint64_t serial, const vka_progsh *ps);   // a program made by the host itself (the selftest), by serial
+extern _Atomic unsigned vka_prog_gen;   // goes up when a serial gets other shaders (gpb_prog_rekey): what was remembered by serial before is out of date
 vka_shader *vka_shader_make(const vka_shlib *L, uint64_t key);
 const char *vka_shader_lib_path(void);   // the library file loaded ("" before or without one): this version's, or an older one of the same ABI or of a compatible older one (vka_abi_compat.h)
 uint64_t vka_shader_lib_id(void);        // the library played, as a hash of its header (loaded first if needed); 0 = none (the pipeline cache file's stamp, vka_pso.c)

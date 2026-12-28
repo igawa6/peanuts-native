@@ -14,7 +14,7 @@ game's `<title ID>.profile.bin` at run time, or `libnxhost_<title ID>.so` in a p
 | `profile/` | the generic host's runtime profile: `gen_runtime_profile.py` writes `<title ID>.profile.bin`, `profile_rt.c` reads it |
 | `reuse/` | what a rebuild keeps from earlier builds: shaders, rewrites, split results, and `equiv.tsv` ([INCREMENTAL-BUILD.md](../../peanuts-docs/development/INCREMENTAL-BUILD.md)) |
 | `pack_worker/` | small native helpers of the phone's build (`nxpack_worker`, AES, Yaz0) |
-| `mods/` | `mod_shaders.py`: the shaders a files mod brings |
+| `mods/` | `mod_shaders.py`: the shaders a files mod brings; `companion_shaders.py`: the shaders a companion changes |
 | `peanuts.c`, `peanuts_*.c`, `*.h` | host-side features: the companion's reader, amiibo, audio sync, the frame-time graph, the GPU floor, cheats, Smoother next start, Peanuts Local's room, the `.nup` and NSP RomFS readers |
 | `nsp_romfs.py` | a RomFS view over encrypted dumps for `packer/romfs.py` (NSP Direct) |
 

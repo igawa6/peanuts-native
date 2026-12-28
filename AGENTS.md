@@ -39,7 +39,7 @@ The project lives at `github.com/igawa6/peanuts-native`. Pull requests go to `de
 | A crash, a hang, a `[RED]` line, a wrong picture, a player's issue | `python3 packer/log_digest.py <log>`, then [the symptom index](peanuts-docs/agents/symptoms.md): search it for the text of the log. It leads to the [reference](peanuts-docs/reference/README.md) entry and the games it was found on |
 | A run on the phone, its log, switches, saves | [TESTING.md](peanuts-docs/development/android/TESTING.md) |
 | A game that does not reach its frame loop | [03-bringup.md](peanuts-docs/agents/03-bringup.md), then the symptom index |
-| Rendering or shaders | [SHADERS.md](peanuts-docs/development/android/SHADERS.md), [04-graphics.md](peanuts-docs/agents/04-graphics.md) |
+| Rendering or shaders | [SHADERS.md](peanuts-docs/development/android/SHADERS.md), [04-graphics.md](peanuts-docs/agents/04-graphics.md); for mods and companions [changing-shaders.md](peanuts-docs/development/changing-shaders.md) |
 | One game, or a change to its profile | its note `games/<title ID>/README.md`, then [games/README.md](games/README.md) |
 | A new game | [NEW-GAME.md](peanuts-docs/development/NEW-GAME.md), and [08-new-game-pr.md](peanuts-docs/agents/08-new-game-pr.md) before the pull request |
 | The app, packing, GPU drivers | [app/README.md](app/README.md) |

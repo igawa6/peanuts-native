@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import dev.peanuts.companion.CompanionShaders;
 import dev.peanuts.mods.ModShaders;
 import dev.peanuts.mods.ModStore;
 import dev.peanuts.ui.PUi;
@@ -33,6 +34,7 @@ import dev.peanuts.ui.Sheet;
  * behind a wait dialog with the progress, "Translating mod shaders", and then the game starts (play) or nothing more happens. "Play without them" / "Not now"
  * stops the packer's tool: the game then starts without the mods' new shaders (their models' draws are left out, as before), and the next start asks again.
  * A tool that failed is not asked again in this process (its log says why); the packer busy with a build or a check: the start goes on, and asks next time.
+ * A start asks for the shaders the title's companion changes too (dev.peanuts.companion.CompanionShaders), in the same way.
  */
 public final class ModShadersUi {
     private ModShadersUi() {}
@@ -51,13 +53,17 @@ public final class ModShadersUi {
      * it has answered, however it ended), or it runs already (this request is dropped, as a second Play under the dialog must not start a second game); false
      * when no mod needs it (the caller goes on at once). gameHome: where the game's mods are (ModRuntime.home). Main thread
      */
-    public static boolean before(Activity a, String titleId, File packDir, File gameHome, boolean play, Runnable then) {
+    public static boolean before(Activity a, String titleId, File packDir, File gameHome, boolean play, Runnable then) { return before(a, titleId, packDir, gameHome, null, null, play, then); }
+
+    /** As above, with the title's companion that changes shaders (Companion.shaderChanger; null: none) and the game whose files it changes them from */
+    public static boolean before(Activity a, String titleId, File packDir, File gameHome, File companion, File game, boolean play, Runnable then) {
         if (running) { Log.i(TAG, "mod shaders: " + titleId + ": another start while they are being translated: dropped"); return true; }
         if (titleId == null || packDir == null || gameHome == null) return false;
         List<ModStore.Mod> todo = dev.peanuts.mods.ModRuntime.shadersTodo(gameHome, titleId, packDir, dev.peanuts.app.BuildConfig.NX_DMSH_VK_CHAIN);
         ArrayList<String> ask = new ArrayList<>();
         for (ModStore.Mod m : todo) if (!failed.contains(m.dir.getPath())) ask.add(m.dir.getPath());
-        if (ask.isEmpty()) return false;
+        String comp = CompanionShaders.todo(companion, dev.peanuts.app.BuildConfig.NX_DMSH_VK_CHAIN) && !failed.contains(companion.getPath()) ? companion.getPath() : null;
+        if (ask.isEmpty() && comp == null) return false;
         Context app = a.getApplicationContext();
         File log = ModShaders.logFile(app.getFilesDir(), titleId);
         Handler ui = new Handler(Looper.getMainLooper());
@@ -66,12 +72,12 @@ public final class ModShadersUi {
 
         Sheet.Body box = new Sheet.Body(a);
         TextView text = box.text(ModShaders.progressText(null));
-        box.note(ModShaders.waitText(play));
+        box.note(ask.isEmpty() ? CompanionShaders.waitText() : ModShaders.waitText(play));
         android.widget.ProgressBar bar = PUi.progress(a);
         bar.setIndeterminate(true);
         bar.setMax(1000);
         box.group(bar);
-        AlertDialog wait = PUi.sheet(a, "Translating mod shaders", box).setCancelable(false)
+        AlertDialog wait = PUi.sheet(a, ask.isEmpty() ? "Translating companion shaders" : "Translating mod shaders", box).setCancelable(false)
                 .setNegativeButton(play ? "Play without them" : "Not now", (d, w) -> {
                     try { if (service[0] != null) service[0].send(Message.obtain(null, 8)); } catch (RemoteException e) { /* the packer is gone: its answer ends the wait */ }   // PackService.MSG_MOD_SHADERS_STOP
                 }).create();
@@ -88,7 +94,7 @@ public final class ModShadersUi {
             if (code == ModShaders.DONE) Log.i(TAG, "mod shaders: " + titleId + ": " + line);
             else Log.w(TAG, "mod shaders: " + titleId + ": not translated (" + (code == ModShaders.BUSY ? "the packer is busy" : code == ModShaders.STOPPED ? "stopped" : "error, code " + code)
                     + "): " + line + "; the game goes on without them (log " + log + ")");
-            if (code != ModShaders.DONE && code != ModShaders.BUSY && code != ModShaders.STOPPED) failed.addAll(ask);
+            if (code != ModShaders.DONE && code != ModShaders.BUSY && code != ModShaders.STOPPED) { failed.addAll(ask); if (comp != null) failed.add(comp); }
             if (resume[0] != null) resume[0].run();
         };
         Messenger reply = new Messenger(new Handler(Looper.getMainLooper(), m -> {
@@ -105,6 +111,7 @@ public final class ModShadersUi {
                 d.putString(ModShaders.KEY_TITLE, titleId);
                 d.putString(ModShaders.KEY_PACK, packDir.getPath());
                 d.putStringArrayList(ModShaders.KEY_MODS, ask);
+                if (comp != null) { d.putString(CompanionShaders.KEY_COMPANION, comp); d.putString(CompanionShaders.KEY_GAME, game.getPath()); }
                 m.setData(d);
                 m.replyTo = reply;
                 try { service[0].send(m); } catch (RemoteException e) { end.accept(ModShaders.BUSY, "the packer could not be asked: " + e); }

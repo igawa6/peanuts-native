@@ -679,6 +679,14 @@ public final class Companion {
         } catch (RuntimeException e) { return true; }
     }
 
+    /** The folder of the title's companion beside its pack, as the runtime finds it, when its package says that it changes shaders (CompanionShaders) and the title's Second screen is not Off; else null */
+    public static java.io.File shaderChanger(android.content.Context c, java.io.File packDir, String titleId) {
+        java.io.File root = packDir == null || packDir.getAbsoluteFile().getParentFile() == null ? null : new java.io.File(packDir.getAbsoluteFile().getParentFile(), "peanuts");
+        String name = root == null || CompanionSection.secondScreen(c, titleId).equals(CompanionSection.OFF) ? null : CompanionSection.packageFor(root, titleId);
+        java.io.File dir = name == null ? null : new java.io.File(root, name);
+        return CompanionShaders.changes(dir) ? dir : null;
+    }
+
     /** The game's launch environment: PN_COMPANION=off when the title's Second screen is Off, so the host loads no companion at all (engine/peanuts/peanuts.c rt_start) */
     public static void env(android.content.Context c, String titleId, java.util.List<String> env) {
         if (!CompanionSection.secondScreen(c, titleId).equals(CompanionSection.OFF)) return;

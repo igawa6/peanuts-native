@@ -2341,6 +2341,15 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Found on:** [Mario Kart 8 Deluxe](../../games/0100152000022000/README.md#found-on-this-game) 4.0.1 with a custom-track mod: a run logged 20 different missing shaders (the log stops at 32 lines), every one held only by the mod's effect files (`course.ptcl`); its files hold 1,170 shaders the game's library lacks. With the mod's library, none was missing in the races driven on an AYN Thor (Android 13).
 
 
+### What a companion changes in the game's shaders is not drawn (Android)
+
+- **Symptom:** a look picked on the companion's page, such as a character's colour, makes what it changes go missing from the next scene on (the character a dark silhouette, or nothing but its outline); the game's own look draws right. The log has one `[RED] vk: shader … (program stage …) is not in the shader library` line per new look and scene, for keys that are not in the profile's `shader_map.tsv`. The same companion works on Eden Duo.
+- **Cause:** the companion writes into the code of the game's shaders. Eden Duo compiles the changed code; here a shader is found by the hash of its control section and code in a library made before the game runs, a changed one is not in it, and its draws are skipped. What other shaders draw, such as an outline, stays.
+- **Fix:** a companion's package names the shaders it changes and the bits it writes (`dualscreen/shader_changes.json`), and the packer makes and translates them from the player's game files before a start (`engine/peanuts/mods/companion_shaders.py`, `PN_COMPANION_SHLIB`). A look picked while the game runs shows at once: the keys of the programs the companion wrote into are made again (`nvn_program.c` `nvn_prog_code_flush`): [Shaders a companion changes](../development/android/SHADERS.md#shaders-a-companion-changes). How a companion's author names them: [Changing a game's shaders](../development/changing-shaders.md).
+- **Check:** the start's log has `companion shader library … : <n> shaders, searched after the game's`, the first looks picked log `a companion wrote the code of program serial …`, and no `is not in the shader library` line names what it changes. `t_nvn_progwrite` covers the keys made again.
+- **Found on:** [Kirby's Return to Dream Land Deluxe](../../games/01006B601380E000/README.md) 1.0.0 with its companion 1.0.0 on an AYN Thor: the log's one missing key, `d72ffe55a88dd8ee`, is Kirby's pixel shader `86662cdbd1958006` with the companion's purple written into it.
+
+
 ### A compute shader's spin lock on a compare-and-swap hangs the GPU
 
 - **Symptom:** (Android) the device is lost (`[RED] vk: GPU hang: … -4 (the device is lost)`) at the same point of a game every time, whatever the frame rate; the stuck submission holds a compute dispatch, and skipping that one dispatch (`DM_VK_DISPATCH_SKIP_KEY=<key>`) ends the hang.
