@@ -84,6 +84,10 @@ typedef struct {
 } cap_ops;
 // Walks one record (op, payload of size - 8 bytes); 0 = an op the walk does not know (the capture fails rather than write host pointers)
 int cap_rec_fields(uint32_t op, uint8_t *payload, uint32_t size, const cap_ops *ops, void *ctx);
+// A copy of a record: the object pointers that named a copy inside the source's payload (the textures of SetRenderTargets, the texture copies and clears and DLSS:
+// nvn_record.c tex_snap) name the same copy in the new payload. CopyCommands (nvn_cmdmem.c cmd_copy_list) copies a recording record by record, and the game may record over
+// the source's memory once the copy is made, as NVN allows. A pointer elsewhere (the host's copy of a program: ps_bind; a texture tex_snap kept by address) is kept
+void cap_rec_moved(uint32_t op, uint8_t *payload, const uint8_t *from, uint32_t size);
 // The pointers inside a tex_t snapshot: mem (an address) and pool (a pool object)
 int cap_tex_fields(tex_t *t, const cap_ops *ops, void *ctx);
 // Layout fingerprint of every payload struct the walk knows (text): stored in the capture, compared by the replayer
