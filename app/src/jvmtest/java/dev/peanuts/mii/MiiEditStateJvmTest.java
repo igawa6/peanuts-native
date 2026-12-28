@@ -13,7 +13,39 @@ public final class MiiEditStateJvmTest {
     static int fails;
     static void check(boolean ok, String what) { if (!ok) { fails++; System.out.println("FAIL " + what); } }
 
+    private static void gameEditor() {
+        MiiStore.Mii a = MiiEditState.forGame(null), b = MiiEditState.forGame(null);
+        byte[] made = MiiEditState.gameResult(a, null);
+        check(made.length == 0x58 && MiiEditState.checked(made) != null, "create returns a complete CharInfo");
+        check(!Arrays.equals(a.createId, b.createId), "each new game Mii gets its own ID");
+
+        made[38] = 3; made[44] = 2;
+        byte[] original = made.clone();
+        MiiStore.Mii copy = MiiEditState.forGame(made);
+        check(Arrays.equals(made, MiiEditState.gameResult(copy, made)), "an untouched Mii keeps its non-editable fields too");
+        copy.name = "Zoë";
+        copy.set("hair_type", 131);
+        MiiStore.Mii restored = MiiEditState.mii(MiiEditState.mii(copy));   // activity recreated
+        byte[] result = MiiEditState.gameResult(restored, made);
+        MiiStore.Mii edited = MiiEditState.checked(result);
+        check(edited != null && Arrays.equals(edited.createId, a.createId) && edited.name.equals("Zoë") && edited.get("hair_type") == 131,
+                "the game gets the edits under the same ID");
+        check(result[38] == 3 && result[43] == 0 && result[44] == 2, "region and type survive recreation");
+        check(Arrays.equals(original, made), "editing and discarding leave the game's input untouched");
+
+        check(MiiEditState.checked(null) == null, "no Mii returned on cancellation");
+        check(MiiEditState.forGame(new byte[0]) == null && MiiEditState.forGame(Arrays.copyOf(made, made.length + 1)) == null, "malformed edits never create a new Mii");
+        for (int[] bad : new int[][] {{16, 0}, {36, 1}, {38, 4}, {43, 2}, {44, 4}, {49, 132}, {65, 2}}) {
+            byte[] invalid = made.clone();
+            invalid[bad[0]] = (byte) bad[1];
+            check(MiiEditState.forGame(invalid) == null, "reject bad game CharInfo field at " + bad[0]);
+        }
+        Arrays.fill(made, 0, 16, (byte) 0);
+        check(MiiEditState.checked(made) == null, "a result needs an identity");
+    }
+
     public static void main(String[] a) {
+        gameEditor();
         Random r = new Random(7);
         MiiStore.Mii m = MiiStore.random("Zoë", r);
         m.set("hair_type", 131); m.set("eyebrow_y", 3); m.set("mole_y", 30);

@@ -210,6 +210,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             dev.peanuts.launch.RecentGames.touch(this, getIntent().getStringExtra("peanuts_list_id") != null ? getIntent().getStringExtra("peanuts_list_id") : id, getIntent().getStringExtra("name"));   // last-3-played dynamic shortcuts (LAUNCHERS.md), by the title ID the list holds (an edition's start: MainActivity.start)
         }
         TextInput.screen(this);
+        MiiApplet.screen(this);
         CtrlScreen.screen(this);   // the controller applet's join screen shows on this screen (again, when the game was waiting on it as the screen was recreated)
         UserPicker.screen(this);   // the user selector shows on this screen, as the input box   // the keyboard applet's input box shows on this screen (again, when the game was waiting on it as the screen was recreated)
         // The host starts once per process. A screen created again while it runs (Android recreated the activity: "Don't keep activities", a font or language
@@ -1372,7 +1373,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         int hostPaused = Native.paused();
         if (hostPaused < 0) Native.lifecycle(5);   // a host without nxhost_paused: its pause is not known, so it is continued and paused again by the setting alone
         // Pause-on-return only after a real trip to the background: a screen recreated while it showed (a wallpaper colour or theme change) does not pause the game
-        if (hostPaused == 1 || hostInBackground && Prefs.pauseOnReturn(this, titleId()) && !dev.peanuts.local.LocalStart.active()) { paused = true; Native.lifecycle(4); pausedView.setVisibility(View.VISIBLE); }   // not in a local room (LocalStart)
+        if (hostPaused == 1 || hostInBackground && !MiiApplet.editing() && Prefs.pauseOnReturn(this, titleId()) && !dev.peanuts.local.LocalStart.active()) { paused = true; Native.lifecycle(4); pausedView.setVisibility(View.VISIBLE); }   // not in a local room (LocalStart)
         ui.postDelayed(this::fpsTick, 500);
         pinStart();
         skipStart();
@@ -1417,6 +1418,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         dev.peanuts.launch.PlayTime.flush(this);   // total play time, what is still in memory
         if (isFinishing()) dev.peanuts.online.OnlineBeat.end(this);   // the online start's end to Nextendo
         TextInput.gone(this);
+        MiiApplet.gone(this);
         UserPicker.gone(this);
         CtrlScreen.gone(this);
         ui.removeCallbacksAndMessages(null);
@@ -1985,7 +1987,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // back from the background: stays suspended (4 before 2, so the host never lets it run in between) until the tap
         long ctlAt = controllersOpenAt; controllersOpenAt = 0;   // back from the Controllers page the game menu opened: no pause, unless the page went to the background or it is long ago
         boolean fromControllers = ctlAt > 0 && android.os.SystemClock.elapsedRealtime() - ctlAt < CONTROLLERS_NO_PAUSE_MS && dev.peanuts.controllers.PadPrefs.pageLeftAt(this) < ctlAt;
-        if (stopped && !paused && !fromControllers && Prefs.pauseOnReturn(this, titleId()) && !getIntent().getBooleanExtra("no_pause", false) && !dev.peanuts.local.LocalStart.active()) {   // not in a local room (LocalStart)
+        if (stopped && !paused && !fromControllers && Prefs.pauseOnReturn(this, titleId()) && !MiiApplet.editing() && !getIntent().getBooleanExtra("no_pause", false) && !dev.peanuts.local.LocalStart.active()) {   // not in a local room (LocalStart)
             paused = true; Native.lifecycle(4);
             if (!controls.editing()) pausedView.setVisibility(View.VISIBLE);   // the layout editor stays usable; its Done shows Paused (onEditEnd)
         }
@@ -2002,6 +2004,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (audio != null && audioMode != null) Native.audioInterrupt(AudioFocus.interrupts(audio.getMode()));
         Native.lifecycle(2);
     }
+    @Override protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == MiiApplet.REQUEST) MiiApplet.result(resultCode, data);
+    }
+
     @Override protected void onResume() {
         super.onResume();
         resumedNow = true;   // also before the start: start() can come after the first onResume (the readiness check), and hostSetup() then starts the sensors

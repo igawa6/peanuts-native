@@ -89,6 +89,7 @@ void nxhost_fps_decouple_set(int on);
 void nxhost_fps_hold60_set(int on);   // hle_fpslock.c: a steps framework held at one step a frame at the cap of 60, live from the in-game panel   // hle_fpslock.c: sead's controller at the measured rate, live from the in-game panel
 #pragma weak nxhost_text_input_callback
 #pragma weak nxhost_user_select_callback
+#pragma weak nxhost_mii_edit_callback
 #pragma weak nxhost_ctrl_callback
 #pragma weak nxhost_ctrl_state
 #pragma weak nxhost_ctrl_button
@@ -287,6 +288,56 @@ static void user_select_setup(JNIEnv *env) {
     nxhost_user_select_callback(user_select, NULL);
 }
 
+// As for the user selector, only the helper enters ART. The game owns the CharInfo, including when it edits a copy of a saved Mii.
+static jclass g_mii_class; static jmethodID g_mii_ask;
+typedef struct { const uint8_t *initial; uint8_t *out; int size, ok; } mii_req;
+static void *mii_edit_thread(void *p) {
+    mii_req *q = p;
+    JNIEnv *env = NULL;
+    JavaVMAttachArgs a = {JNI_VERSION_1_6, "nxmii", NULL};
+    if ((*g_vm)->AttachCurrentThread(g_vm, &env, &a) != JNI_OK) {
+        fprintf(stderr, "[RED] [nxlaunch] Mii editor: cannot attach to the VM\n");
+        return NULL;
+    }
+    jbyteArray in = NULL;
+    if (q->initial) {
+        in = (*env)->NewByteArray(env, q->size);
+        if (!in) goto done;
+        (*env)->SetByteArrayRegion(env, in, 0, q->size, (const jbyte *)q->initial);
+        if ((*env)->ExceptionCheck(env)) goto done;
+    }
+    jbyteArray result = (*env)->CallStaticObjectMethod(env, g_mii_class, g_mii_ask, in);
+    if (!(*env)->ExceptionCheck(env) && result && (*env)->GetArrayLength(env, result) == q->size) {
+        (*env)->GetByteArrayRegion(env, result, 0, q->size, (jbyte *)q->out);
+        q->ok = !(*env)->ExceptionCheck(env);
+    }
+done:
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env); (*env)->ExceptionClear(env);
+        fprintf(stderr, "[RED] [nxlaunch] Mii editor: cannot get a result, cancelling\n");
+    }
+    (*g_vm)->DetachCurrentThread(g_vm);
+    return NULL;
+}
+static int mii_edit(const uint8_t *initial, uint8_t *out, int size) {
+    mii_req q = {initial, out, size, 0};
+    pthread_t t; int e = pthread_create(&t, NULL, mii_edit_thread, &q);
+    if (e) { fprintf(stderr, "[RED] [nxlaunch] Mii editor: cannot start its thread: %s\n", strerror(e)); return 0; }
+    pthread_join(t, NULL);
+    return q.ok;
+}
+static void mii_edit_setup(JNIEnv *env) {
+    if (!nxhost_mii_edit_callback) return;
+    jclass k = (*env)->FindClass(env, "dev/peanuts/app/MiiApplet");
+    g_mii_ask = k ? (*env)->GetStaticMethodID(env, k, "ask", "([B)[B") : NULL;
+    if (!g_mii_ask || (!g_vm && (*env)->GetJavaVM(env, &g_vm) != JNI_OK) || !(g_mii_class = (*env)->NewGlobalRef(env, k))) {
+        (*env)->ExceptionClear(env);
+        fprintf(stderr, "[RED] [nxlaunch] Mii editor: no MiiApplet.ask, the applet cancels\n");
+        return;
+    }
+    nxhost_mii_edit_callback(mii_edit);
+}
+
 // ---- The controller applet's join screen (nxhost_ctrl_callback): the host says when it opens and ends, from the guest thread that waits on it; CtrlScreen.changed shows or
 // hides the screen on the UI thread and returns at once, on a thread of this shim attached for the call. The screen reads the state (Native.ctrlState) while it shows ----
 static jclass g_cs_class; static jmethodID g_cs_changed;
@@ -420,6 +471,7 @@ JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_start(JNIEnv *env, jclass cls
             nxhost_lifecycle ? "yes" : "not in this build");
     text_input_setup(env);
     user_select_setup(env);
+    mii_edit_setup(env);
     ctrl_setup(env);
     exec_program_setup(env);
     pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, HOST_STACK);

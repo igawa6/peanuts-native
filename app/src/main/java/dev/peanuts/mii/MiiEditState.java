@@ -21,6 +21,33 @@ final class MiiEditState {
     /** The Mii back from {@link #mii(MiiStore.Mii)}; null when the bytes are not a CharInfo */
     static MiiStore.Mii mii(byte[] b) { return b != null && b.length == MiiStore.CHARINFO ? MiiImport.fromCharInfo(b, 0) : null; }
 
+    /** A game edits a private copy of its CharInfo. Only a creation request gets a fresh ID. */
+    static MiiStore.Mii forGame(byte[] initial) {
+        return initial == null ? MiiStore.fromDefault(0, "Mii") : checked(initial);
+    }
+
+    /** Reject a malformed game record before the importer can clamp its values or supply a missing name. */
+    static MiiStore.Mii checked(byte[] b) {
+        if (b == null || b.length != MiiStore.CHARINFO || (b[16] == 0 && b[17] == 0) || b[36] != 0 || b[37] != 0) return null;
+        if ((b[38] & 0xff) > 3 || (b[43] & 0xff) > 1 || (b[44] & 0xff) > 3) return null;
+        for (MiiStore.Field f : MiiStore.FIELDS) {
+            int value = b[f.offset] & 0xff;
+            if (value < f.min || value > f.max) return null;
+        }
+        return mii(b);   // also rejects an empty create ID
+    }
+
+    /** Keep the game's font region, type and region move, which the editor has no controls for. */
+    static byte[] gameResult(MiiStore.Mii edited, byte[] initial) {
+        byte[] result = mii(edited);
+        if (initial != null) {
+            result[38] = initial[38];
+            result[43] = initial[43];
+            result[44] = initial[44];
+        }
+        return result;
+    }
+
     /** The Undo steps in the order given (the editor's: newest first), at most UNDO_KEPT of them */
     static byte[] undo(Iterable<Map<String, Integer>> steps) {
         int n = MiiStore.FIELDS.size(), k = 0;

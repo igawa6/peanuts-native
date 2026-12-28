@@ -19,6 +19,7 @@ int front_text_input(const char *title, const char *sub, const char *guide, cons
 }
 // User selector (front.h): the launcher's picker over the game (input_android.c, GameActivity's UserPicker); -2 without its callback (the host takes the preselected user)
 int front_user_select(const char *const *names, const int *offered, int n, int def) { return android_user_select(names, offered, n, def); }
+int front_mii_edit(const uint8_t *initial, uint8_t *out) { return android_mii_edit(initial, out); }
 // Controller applet (front.h): the launcher's join screen over the game (input_android.c, GameActivity's CtrlScreen); -2 without its callback (the host answers at once)
 int front_controller_support(const void *arg, int *count) { return android_controller_support(arg, count); }
 int main(int argc, char **argv);

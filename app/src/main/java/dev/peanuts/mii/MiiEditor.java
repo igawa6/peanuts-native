@@ -42,14 +42,16 @@ import dev.peanuts.users.Bottom;
 
 /**
  * The Mii editor, a part any page opens for a result: {@link #edit} with a Mii's create ID (or null for a new one), and {@link #result} gives the create ID of
- * the Mii that was saved, or null when the player went back without saving. The profile picture opens it ("New Mii", "Edit this Mii"), the Mii list does, and
- * later a game asking for a Mii can. Every screen gets the same panel, all of it on the screen with the D-pad: the parts' tabs, a switch between the part's
+ * the Mii that was saved, or null when the player went back without saving. A game opens it with {@link #forGame} and gets a CharInfo back without changing
+ * the player's Mii list. Every screen gets the same panel, all of it on the screen with the D-pad: the parts' tabs, a switch between the part's
  * Style, Colour and Size and place, and that view. The live Mii (MiiView) sits above the panel on a screen held upright, beside it on a wide one, and on the
  * device's second screen when it has one (the Thor's bottom screen: big, turned by touch, the part dragged into place there). Random and Undo are in the
  * header, Done saves.
  */
 public final class MiiEditor extends Activity {
     public static final String EXTRA_MII = "dev.peanuts.mii";
+    private static final String ACTION_GAME = "dev.peanuts.mii.GAME";
+    private static final String EXTRA_CHAR_INFO = "dev.peanuts.mii.charInfo";
 
     /** Opens the editor on Mii id (its create ID, 32 hex digits), or on a new Mii when id is null; not for a new one while there are 100 already */
     public static void edit(Activity a, int request, String id) {
@@ -62,6 +64,19 @@ public final class MiiEditor extends Activity {
 
     /** The saved Mii's create ID from the editor's result, or null when it was left without saving */
     public static String result(int resultCode, Intent data) { return resultCode == RESULT_OK && data != null ? data.getStringExtra(EXTRA_MII) : null; }
+
+    /** Open for a game with the CharInfo to edit, or null to create a Mii. */
+    public static Intent forGame(Context context, byte[] initial) {
+        Intent i = new Intent(context, MiiEditor.class).setAction(ACTION_GAME);
+        if (initial != null) i.putExtra(EXTRA_CHAR_INFO, initial.clone());
+        return i;
+    }
+
+    /** A complete CharInfo for the calling game, or null on cancellation or a bad result. */
+    public static byte[] gameResult(int resultCode, Intent data) {
+        byte[] info = resultCode == RESULT_OK && data != null ? data.getByteArrayExtra(EXTRA_CHAR_INFO) : null;
+        return MiiEditState.checked(info) == null ? null : info;
+    }
 
     // ---- What each tab edits ----
 
@@ -111,6 +126,8 @@ public final class MiiEditor extends Activity {
     private List<MiiStore.Mii> all;
     private MiiStore.Mii m;
     private int index = -1;
+    private boolean game;
+    private byte[] initial;
     private byte[] original;
     private final ArrayDeque<Map<String, Integer>> undo = new ArrayDeque<>();
     private int tab, view;   // the part, and its view (views())
@@ -141,12 +158,19 @@ public final class MiiEditor extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        game = ACTION_GAME.equals(getIntent().getAction());
+        if (game) {
+            initial = getIntent().getByteArrayExtra(EXTRA_CHAR_INFO);
+            m = MiiEditState.forGame(initial);
+            if (m == null) { setResult(RESULT_CANCELED); finish(); return; }
+        } else {
+            all = MiiStore.load(getFilesDir());
+            String id = getIntent().getStringExtra(EXTRA_MII);
+            for (int i = 0; id != null && i < all.size(); i++) if (MiiStore.hex(all.get(i).createId).equals(id)) index = i;
+            m = index >= 0 ? all.get(index).copy(all.get(index).name) : MiiStore.fromDefault(0, "Mii " + (all.size() + 1));
+            if (index >= 0) keepId(m, all.get(index));
+        }
         parts = MiiGl.available(this);
-        all = MiiStore.load(getFilesDir());
-        String id = getIntent().getStringExtra(EXTRA_MII);
-        for (int i = 0; id != null && i < all.size(); i++) if (MiiStore.hex(all.get(i).createId).equals(id)) index = i;
-        m = index >= 0 ? all.get(index).copy(all.get(index).name) : MiiStore.fromDefault(0, "Mii " + (all.size() + 1));
-        if (index >= 0) keepId(m, all.get(index));
         original = MiiStore.charInfo(m);
         restore(saved);
         dev.peanuts.app.PadFocus.watch(getWindow());   // a controller's focus frame, as on Home and in Settings
@@ -212,7 +236,7 @@ public final class MiiEditor extends Activity {
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(16), dp(12), dp(16), dp(8));
         frame.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        LinearLayout head = PUi.header(this, PUi.back(this, v -> leave()), index >= 0 ? "Edit " + m.name : "New Mii", null);
+        LinearLayout head = PUi.header(this, PUi.back(this, v -> leave()), index >= 0 || initial != null ? "Edit " + m.name : "New Mii", null);
         // Random, Undo and Done as icons (a die, an arrow turning back, a check), so the title keeps its room on a phone; the controller's Y and X do the same
         head.addView(headIcon("random", "Random", PUi.Kind.TONAL, Feel.button(v -> random())), square(8));
         undoButton = headIcon("undo", "Undo", PUi.Kind.TONAL, Feel.button(v -> undo()));
@@ -633,9 +657,13 @@ public final class MiiEditor extends Activity {
 
     // ---- Done and Back ----
 
-    private boolean changed() { return !java.util.Arrays.equals(original, MiiStore.charInfo(m)) || index < 0; }
-
     private void done() {
+        if (game) {
+            Feel.done(this);
+            setResult(RESULT_OK, new Intent().putExtra(EXTRA_CHAR_INFO, MiiEditState.gameResult(m, initial)));
+            finish();
+            return;
+        }
         if (index < 0 && all.size() >= MiiStore.MAX_MIIS) { dev.peanuts.ui.Toasts.makeText(this, "There are already " + MiiStore.MAX_MIIS + " Miis. Delete one first.", Toast.LENGTH_LONG).show(); return; }
         if (index >= 0) all.set(index, m); else all.add(m);
         try { MiiStore.save(getFilesDir(), all); }
@@ -680,7 +708,8 @@ public final class MiiEditor extends Activity {
     }
 
     private void leave() {
-        if (!changed() || index < 0 && undo.isEmpty()) { setResult(RESULT_CANCELED); finish(); return; }
+        boolean unchanged = !game && index < 0 ? undo.isEmpty() : java.util.Arrays.equals(original, MiiStore.charInfo(m));
+        if (unchanged) { setResult(RESULT_CANCELED); finish(); return; }
         AlertDialog d = new dev.peanuts.ui.Sheet(this).setTitle("Leave without saving?").setMessage("The changes to this Mii are not kept.")
                 .setPositiveButton("Leave", (x, w) -> { setResult(RESULT_CANCELED); finish(); }).setNegativeButton("Keep editing", null).create();
         Feel.dialog(d);

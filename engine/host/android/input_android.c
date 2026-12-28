@@ -28,7 +28,7 @@ static nxin_touch g_touch; static int g_touch_init;
 static uint64_t g_shake_btn;
 static pad_motion_cal g_pm_cal[DM_PLAYERS];   // each controller's rest offset of the gyro (pad_motion.h), under g_mu
 static int g_pm_log[DM_PLAYERS];
-static int g_held;   // the text input box is up: pad and touch events are dropped (android_text_input)
+static int g_held;   // number of applets holding pad and touch input (input_hold)
 static uint64_t g_since[DM_PLAYERS];   // when each player's controller connected (now_ns), for pad_slot_back
 // The controller applet's join screen (android_controller_support), under g_mu: while g_joining the pad keys go to g_join, and the guest thread waits on g_join_cv
 static pad_join g_join; static int g_joining;
@@ -382,7 +382,7 @@ void nxhost_text_input_callback(nxhost_text_input_fn fn, void *ctx) {
 }
 static void input_hold(int on) {
     pthread_mutex_lock(&g_mu);
-    g_held = on;
+    g_held += on ? 1 : -1;   // a second request can be cancelled while the first editor is still open
     for (int p = 0; p < DM_PLAYERS; p++) if (pad_slot_mask(&g_slots) >> p & 1) { memset(&g_pad[p], 0, sizeof g_pad[p]); g_pad[p].map = map_for(g_slots.owner[p]); publish_pad(p); }
     touch_release_all();
     pthread_mutex_unlock(&g_mu);
@@ -412,6 +412,20 @@ int android_user_select(const char *const *names, const int *offered, int n, int
     if (dm_thread_native_wait) dm_thread_native_wait(0);
     input_hold(0);
     return r;
+}
+
+// The editor is another activity. Mark the guest as waiting before opening it so onStop can suspend the other threads.
+static nxhost_mii_edit_fn _Atomic g_mii_edit;
+void nxhost_mii_edit_callback(nxhost_mii_edit_fn fn) { atomic_store(&g_mii_edit, fn); }
+int android_mii_edit(const uint8_t *initial, uint8_t *out) {
+    nxhost_mii_edit_fn fn = atomic_load(&g_mii_edit);
+    if (!fn) return 0;
+    input_hold(1);
+    if (dm_thread_native_wait) dm_thread_native_wait(1);
+    int result = fn(initial, out, DM_MII_CHARINFO_SIZE);
+    if (dm_thread_native_wait) dm_thread_native_wait(0);
+    input_hold(0);
+    return result;
 }
 
 // ---- Controller applet: the join screen (pad_join.h), drawn by the launcher (CtrlScreen.java), fed here by the pad keys (nxhost_input_key) and the screen's buttons ----
