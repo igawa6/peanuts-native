@@ -197,6 +197,7 @@ static int init_once(void) {
 #undef I
     uint32_t npd = 1; VkPhysicalDevice pd[1];
     if (vk.vkEnumeratePhysicalDevices(V.inst, &npd, pd) < 0 || !npd) { VRED("no Vulkan physical device"); return 0; }
+    vka_driver_check();   // before the version below: the phone's own driver may answer for a custom one that did not load
     V.pd = pd[0];
     vk.vkGetPhysicalDeviceProperties(V.pd, &V.props); vk.vkGetPhysicalDeviceMemoryProperties(V.pd, &V.memp);
     if (V.props.apiVersion < VK_API_VERSION_1_3) { VRED("device %s is Vulkan %u.%u: the replay needs 1.3", V.props.deviceName, VK_API_VERSION_MAJOR(V.props.apiVersion), VK_API_VERSION_MINOR(V.props.apiVersion)); return 0; }

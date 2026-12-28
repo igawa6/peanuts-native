@@ -151,7 +151,7 @@ public final class ReadinessActivity extends Activity {
         List<Readiness.Check> phone = phoneChecks(c);
         GpuDriver.Info d = GpuDriver.selected(c);
         List<Readiness.Check> gpu = new ArrayList<>();
-        gpu.add(new Readiness.Check("GPU and driver", stale ? Readiness.Status.WARNING : f.containsKey("gpu.name") ? Readiness.Status.INFO : f.containsKey("error") ? Readiness.Status.FAIL : Readiness.Status.WARNING, Readiness.gpu(f)
+        gpu.add(new Readiness.Check("GPU and driver", stale || Readiness.notLoaded(f) != null ? Readiness.Status.WARNING : f.containsKey("gpu.name") ? Readiness.Status.INFO : f.containsKey("error") ? Readiness.Status.FAIL : Readiness.Status.WARNING, Readiness.gpu(f)
                 + (stale ? ". The GPU driver was changed while this screen was open: leave it and open it again to check the new one." : ""), "driver"));
         gpu.add(new Readiness.Check("GPU driver picked", Readiness.Status.INFO, (d == null ? "System" : d.label()) + " (Settings › GPU driver).", "driver"));
         r.sections.add(new Section("This phone", phone));
