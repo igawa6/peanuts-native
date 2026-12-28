@@ -567,6 +567,15 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Found on:** DOOM Eternal (`0100B1A00D8CE000`), about 13,000 registered textures, on an Adreno 840 phone, in a build with the same scan. No frame has been measured with this change yet.
 - **Check:** `make -C engine/host/tests nvn-ftix` runs random adds, deletes, removals and flushes on two copies of the list and compares the linear flush with the indexed one.
 
+### Evicting many images walked the texture registry once for each (Android)
+
+- **Symptom:** a hitch every 60 frames in a game with dynamic resolution, on the frames where the log has a `dead GPU-written images: … evicted` line with hundreds of images; or a long frame at an `image cache pruned: evicted N images` line.
+- **Cause:** the texture IDs that name an evicted image are written again (`vka_tex_desc.c` `redirty_ids`), and finding them looks up every registered ID. The sweep of dead images and the prune did that for each image, all in one frame and under `g_tmu`: images times registered IDs.
+- **Fix:** every game (`vka_tex.c` `img_dead_sweep_locked`, `vka_tex_prune_locked`; `vka_tex_desc.c` `vka_ids_collect`): the images that go, or may go, are marked, one walk lists the IDs of each, and each eviction writes its image's list again. The lock is held from the walk to the last eviction, so the lists are what a walk for each would find. Which images go, their order and the budget (`DM_VK_PRUNE_MS`) are unchanged. An image evicted alone still walks once.
+- **Check:** `tests/test_evict_one_walk.py` runs the replay's own code over 10,000 IDs: a sweep of 320 images makes 10,000 lookups instead of 3,200,000, and the same IDs are written again.
+- **Open:** what the driver takes to free each image stays ([A texture cache prune that holds one frame for a second](memory.md#a-texture-cache-prune-that-holds-one-frame-for-a-second)). Not run on a phone.
+- **Found on:** [DOOM Eternal](../../games/0100B1A00D8CE000/README.md) (GitHub issue igawa6/peanuts-native #3845), Adreno 840: 113,664 IDs, 300 to 700 dead images a sweep, about 0.49 ms an image. In about 10 minutes 80 frames took over 100 ms, 73 of them on a sweep; with the reporter's own patch for one walk a sweep, a sweep took about 10 ms.
+
 ### The list of registered textures grows without end (texture follow)
 
 - **Symptom:** (Android) a game starts at full speed and slows down over minutes, match by match, with the GPU mostly idle; `registered` in the log's `texture follow up to frame` lines only climbs (2,900 to 81,500 in one session), and with `DM_VK_TEX_FOLLOW=0` the game keeps its speed.
