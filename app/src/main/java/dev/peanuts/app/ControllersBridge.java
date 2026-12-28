@@ -24,6 +24,11 @@ public final class ControllersBridge {
     public static void editPadMap(android.app.Activity a, Runnable done) { PadMapUi.forDefault(a, done); }
     public static boolean ownPadMap(Context c) { return Prefs.open(c, "launcher").contains("pad_map"); }
 
+    /** The type a player is presented to games as (DM_PAD_TYPE): "pro" / "dual" / "left" / "right"; "" never chosen. titleId null: for every game */
+    public static String padType(Context c, String titleId, int player) { return Prefs.padType(c, titleId, player); }
+    public static void padType(Context c, String titleId, int player, String t) { Prefs.padType(c, titleId, player, t); }
+    public static boolean ownPadType(Context c, String titleId, int player) { return Prefs.ownPadType(c, titleId, player); }
+
     /** The in-game panel's Player 1: the chosen controller's descriptor, "" for automatic */
     public static String padFirst(Context c) { return Prefs.padFirst(c); }
     public static void padFirst(Context c, String key) { Prefs.padFirst(c, key); }

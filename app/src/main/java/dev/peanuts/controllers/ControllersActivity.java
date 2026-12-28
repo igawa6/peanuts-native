@@ -117,6 +117,8 @@ public final class ControllersActivity extends Activity implements InputManager.
 
     public static void open(Context c) { open(c, null, null); }
 
+    /** The game the page was opened over, else null (Settings): what a per-game setting is kept for (the Button mapping's base, the pad type) */
+    private String titleId;
     /** Over a game: players, each player's device id (-1 for none), so the tabs are the game's players; titleId, whose own Button mapping is the base */
     public static void open(Context c, int[] players, String titleId) {
         Intent i = new Intent(c, ControllersActivity.class);
@@ -132,11 +134,12 @@ public final class ControllersActivity extends Activity implements InputManager.
     private String base() { return ControllersBridge.padMap(this, null); }
 
     /** Over a game with a Button mapping of its own (Game settings): the controller's own buttons go over that one in it */
-    private boolean gameOwnMap() { String t = getIntent().getStringExtra("title"); return t != null && !ControllersBridge.padMap(this, t).equals(base()); }
+    private boolean gameOwnMap() { return titleId != null && !ControllersBridge.padMap(this, titleId).equals(base()); }
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         gamePlayers = getIntent().getIntArrayExtra("players");
+        titleId = getIntent().getStringExtra("title");
         if (saved != null) { player = saved.getInt("player"); int m = saved.getInt("mode"); mode = m == BUTTONS || m == STICKS || m == TEST ? m : PAGE; }
         LinearLayout root = new LinearLayout(this);
         root.setBackgroundColor(PUi.col(this, R.color.pn_bg));
@@ -477,6 +480,7 @@ public final class ControllersActivity extends Activity implements InputManager.
             LinearLayout list = PUi.add(right, PUi.listCard(this), land ? 0 : 12);
             list.addView(item("Test every button", "Every press only lights up, also B, L and R", v -> { mode = TEST; render(); }));
             list.addView(item("Controller type", type(d, k), null));
+            list.addView(item("Present to games as", padTypeLine(), v -> padType()));   // PEANUTS: DM_PAD_TYPE, per game
             View buttons = item("Buttons", buttonsLine(s), v -> { mode = BUTTONS; render(); });
             list.addView(buttons);
             list.addView(item(s.setUp ? "Set up again" : "Set up", s.setUp ? "Press each button once" : "Not set up yet. Press each button once, about a minute", v -> startWizard(d)));
@@ -752,6 +756,39 @@ public final class ControllersActivity extends Activity implements InputManager.
             scan(); player = 0; render();
         }).setNegativeButton("Cancel", null).show();
     }
+
+    // PEANUTS begin: what kind of controller the game sees on this player (DM_PAD_TYPE). A game that asks for Joy-Con only reads nothing from a Pro
+    // Controller, so a Pro stands in for a Joy-Con pair, or one Joy-Con held sideways (its face buttons then go to that Joy-Con's SL and SR and its stick
+    // also to the D-pad; hle_hid.c joycon_half). Kept per player, and taken at the game's next start, as the host reads it from the environment.
+    private static final String[] PAD_TYPE_KEYS = {"pro", "dual", "left", "right"};
+    private static final String[] PAD_TYPE_NAMES = {"Pro", "Joy-Con pair", "Joy-Con (L)", "Joy-Con (R)"};
+
+    private String padTypeName(String key) {
+        for (int i = 0; i < PAD_TYPE_KEYS.length; i++) if (PAD_TYPE_KEYS[i].equals(key)) return PAD_TYPE_NAMES[i];
+        return PAD_TYPE_NAMES[0];
+    }
+
+    /** The effective type, and where it came from: this game's own or the one for every game */
+    private String padTypeLine() {
+        String key = ControllersBridge.padType(this, titleId, player + 1);
+        if (titleId == null) return padTypeName(key) + ". For every game";
+        return padTypeName(key) + (ControllersBridge.ownPadType(this, titleId, player + 1) ? ". Just this game" : ". For every game");
+    }
+
+    private void padType() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(PUi.small(this, "What games see on player " + (player + 1) + ". A game that asks for Joy-Con only (Snipperclips, for one) finds no controller in a Pro, "
+                + "so a Pro can stand in for a Joy-Con pair or a single Joy-Con held sideways: its face buttons then press that Joy-Con's SL and SR, and its stick presses the D-pad too. "
+                + (titleId == null ? "Kept for every game; a game opened from its own page can be given a type of its own."
+                                   : "Kept for this game alone; Settings' Controllers page sets the type for every game.")
+                + " It counts from the game's next start."));
+        String cur = ControllersBridge.padType(this, titleId, player + 1);
+        int sel = 0; for (int i = 0; i < PAD_TYPE_KEYS.length; i++) if (PAD_TYPE_KEYS[i].equals(cur)) sel = i;
+        PUi.add(box, new PUi.Segmented(this, PAD_TYPE_NAMES, sel, i -> ControllersBridge.padType(this, titleId, player + 1, PAD_TYPE_KEYS[i])), 10);
+        PUi.sheet(this, "Present to games as", box).setPositiveButton("Done", (x, w) -> render()).setOnCancelListener(x -> render()).show();
+    }
+    // PEANUTS end
 
     private void rumble(InputDevice d) {
         PadSetup s = PadPrefs.get(this, d);
