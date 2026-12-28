@@ -5,6 +5,7 @@ device paths push-pack.py refuses, and the scripts' syntax (Python 3.9's; nup-ex
 import contextlib, importlib.util, io, os, sys, tempfile, tokenize, unittest
 from collections import namedtuple
 from pathlib import Path
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'scripts'))
@@ -112,14 +113,14 @@ class Build(unittest.TestCase):
             with self.assertRaises(SystemExit): pb.check_device_steps(app, 'Game')
             pb.check_device_steps(app, 'Game', {'DM_UE_DECODE': ''}) if marker == '/ue_shaders/' else None   # the Unreal step done here: not refused
 
-    def decode_case(self, rows, env=None, linux=True, unoodle=('/w/unoodle', ''), nxaes=('/w/pymod', ''), mac=False):
+    def decode_case(self, rows, env=None, linux=True, unoodle=('/w/unoodle', ''), nxaes=('/w/pymod', ''), mac=False, windows=False):
         """pc_decode for the made-up profiles {title ID: a shader_map.tsv row} with the builds stubbed -> {title ID: its settings, or the refusal's text}"""
         keep = {k: os.environ.pop(k, None) for k in ('DM_OODLE_OOZ', 'DM_OODLE_HOST', 'DM_OODLE_MODULES', 'DM_UE_SHADERS', 'PYTHONPATH')}
         real = pb.REPO, pb.LINUX, pb.MAC, pb.build_unoodle, pb.build_nxaes
         decode = {'0100000000000001': 'oodle', '0100000000000002': 'oodle', '0100000000000003': 'unreal'}
         out = {}
         try:
-            with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), patch.object(pb, 'WINDOWS', windows):
                 pb.REPO, pb.LINUX, pb.MAC, pb.build_unoodle, pb.build_nxaes = Path(d), linux, mac, lambda: unoodle, lambda: nxaes
                 os.environ.update(env or {})
                 for app, row in rows.items():
@@ -146,7 +147,7 @@ class Build(unittest.TestCase):
         self.assertEqual(got['0100000000000004'], {})
 
     def test_pc_decode_not_available(self):
-        """Neither Linux nor macOS: nothing changes. No worker: the Oodle game stops before the import, the Unreal one is left to check_device_steps' refusal. No _nxaes: the same"""
+        """An unsupported platform gets no decoder. No worker: the Oodle game stops before the import, the Unreal one is left to check_device_steps' refusal. No _nxaes: the same"""
         self.assertEqual(self.decode_case(self.ROWS, linux=False), {app: {} for app in self.ROWS})
         got = self.decode_case(self.ROWS, unoodle=(None, 'no C++ compiler'))
         self.assertTrue(got['0100000000000001'].startswith('[RED] ')); self.assertIn('no C++ compiler', got['0100000000000001']); self.assertIn('Build in the Peanuts app', got['0100000000000001'])
@@ -157,6 +158,20 @@ class Build(unittest.TestCase):
         # the game's own decoder is set for the Oodle game (a Mac host): the worker is not added
         got = self.decode_case(self.ROWS, env={'DM_OODLE_HOST': 'h', 'DM_OODLE_MODULES': 'm'}, unoodle=(None, 'x'))
         self.assertEqual(got['0100000000000001'], {})
+
+    def test_pc_decode_windows(self):
+        """Only a listed Unreal game without Oodle can use the module shipped with the Windows packer."""
+        app = '0100000000000003'
+        empty = {key: {} for key in self.ROWS}
+        with patch.dict(sys.modules, _nxaes=object()):
+            got = self.decode_case(self.ROWS, linux=False, windows=True, nxaes=(None, 'no compiler'))
+            self.assertEqual(got, {**empty, app: {'DM_UE_DECODE': ''}})
+            self.assertEqual(self.decode_case({app: 'a\\tromfs/x.bfres\\n'}, linux=False, windows=True), {app: {}})
+        with patch.dict(sys.modules, _nxaes=None):
+            self.assertEqual(self.decode_case(self.ROWS, linux=False, windows=True), empty)
+        with tempfile.TemporaryDirectory() as d, patch.dict(sys.modules, _nxaes=object()):
+            Path(d, '1.ushaderbytecode').touch()
+            self.assertEqual(self.decode_case(self.ROWS, linux=False, windows=True, env={'DM_UE_SHADERS': d}), empty)
 
     def test_pc_decode_mac(self):
         """macOS (x86-64 or arm64): the worker as on Linux; the Unreal games without _nxaes (uepak.py has CommonCrypto there), so its build is not needed"""
@@ -179,12 +194,11 @@ class Build(unittest.TestCase):
     def test_cluster_warning(self):
         """A shader cache on a drive with large allocation units (exFAT's 1 MiB) is warned about, at the nearest folder that exists; a local disk's 4 KiB,
         and a drive statvfs cannot read, are not"""
-        real = os.statvfs
         seen = []
         def fake(unit):
             def f(p): seen.append(str(p)); return type('S', (), {'f_frsize': unit})()
             return f
-        try:
+        with patch.object(os, 'statvfs', create=True):   # Windows has no statvfs
             with tempfile.TemporaryDirectory() as d:
                 missing = Path(d, 'Game [0100000000000001]-work', 'android-shaders', 'lib')
                 os.statvfs = fake(1 << 20)
@@ -198,16 +212,14 @@ class Build(unittest.TestCase):
                 def broken(p): raise OSError('no drive')
                 os.statvfs = broken
                 self.assertIsNone(pb.cluster_warning(missing))
-        finally:
-            os.statvfs = real
 
     def test_shader_cache(self):
         """The cache folder the cluster warning looks at: both spellings of --shader-cache, else the default beside the game"""
         game = Path('/g/Game.nsp')
         self.assertEqual(pb.shader_cache(game, 'app', ['--shader-cache', '/c/one', '--x']), Path('/c/one'))
         self.assertEqual(pb.shader_cache(game, 'app', ['--x', '--shader-cache=/c/two']), Path('/c/two'))
-        self.assertEqual(pb.shader_cache(game, 'app', ['--shader-cache']), Path('/g/app-work/android-shaders/lib'))
-        self.assertEqual(pb.shader_cache(game, None, []), Path('/g/Game-work/android-shaders/lib'))
+        self.assertEqual(pb.shader_cache(game, 'app', ['--shader-cache']), game.resolve().parent / 'app-work/android-shaders/lib')
+        self.assertEqual(pb.shader_cache(game, None, []), game.resolve().parent / 'Game-work/android-shaders/lib')
 
     def test_real_worker_build(self):
         """build_unoodle on this machine: the worker, or a reason; never an exception. (tests/test_unoodle.py tests the worker itself)"""

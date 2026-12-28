@@ -17,8 +17,8 @@
 # Importer: --importer, else NX_IMPORTER, else built into .build/nximport (needs cmake and a C compiler).
 # Oodle and Unreal games (games/<title ID>/pc_build.tsv), on Linux and macOS (x86-64 or arm64): the Oodle decoding worker unoodle (third_party/ooz, a GPL-3.0-or-later program
 # of its own, built into .build/ooz with a C++ compiler and patch) and, for the Unreal ones on Linux, the _nxaes module (.build/pymod, a C compiler
-# and Python's headers; macOS has CommonCrypto); the pack step then gets DM_OODLE_OOZ and DM_UE_DECODE. Every other game with such a step, and Windows, is refused
-# as before (peanuts-docs/development/BUILDER.md).
+# and Python's headers; macOS has CommonCrypto); the pack step then gets DM_OODLE_OOZ and DM_UE_DECODE. On Windows the packer's Python can already have
+# _nxaes. It can then decode the games marked unreal (no Oodle worker needed). See peanuts-docs/development/BUILDER.md.
 # --any-version packs an update the game's profile (games/<titleID>/game.tsv) has no build row for. --force-nup rebuilds a .nup that is already there.
 # The icon: for .nsp/.xci/.nsz/.xcz inputs the title's icon is written beside the .nup as "<the .nup's name without .nup>.png" (the app and push-pack.py use it; a failure only warns).
 # Output: the .nup (beside the first input unless --nup) and the pack (<titleID>-work/android-pack beside the .nup, as pack_android.py writes it).
@@ -346,13 +346,14 @@ def pc_decode(app, name=None):
       DM_OODLE_OOZ   the unoodle worker, for a game whose pc_build.tsv says decode oodle on Linux or macOS when the worker builds; one already set (your own worker) is used
                      for any game. pack_android.py takes that decoder's output only when the split's shader keys are exactly the profile's.
       DM_UE_DECODE   for a game with /ue_shaders/ rows: the split decodes the Unreal archives itself, as the phone's does ('' here; main() names the folder);
-                     with PYTHONPATH naming the folder of _nxaes.
+                     with PYTHONPATH naming the folder of _nxaes on Linux.
     A decode oodle game without /ue_shaders/ rows (Arceus and Z-A) whose worker cannot be had stops here, before the import, unless the game's own decoder is set (DM_OODLE_HOST)."""
     label = f'{name or app} ({app})'
     given = os.environ.get('DM_OODLE_OOZ')
     if given and not Path(given).expanduser().is_file(): die(f'DM_OODLE_OOZ names {given}, which is not a file')
     decode = pc_build(app)[0]
-    if not given and not ((LINUX or MAC) and decode in ('oodle', 'unreal')): return {}
+    windows_ue = WINDOWS and decode == 'unreal'
+    if not given and not windows_ue and not ((LINUX or MAC) and decode in ('oodle', 'unreal')): return {}
     ue = profile_has(app, '/ue_shaders/')
     env = {}
     if given:
@@ -370,15 +371,20 @@ def pc_decode(app, name=None):
         env['DM_OODLE_OOZ'] = str(exe)
         say(f'{label}: its Oodle streams are decoded here by {exe} (the open-source ooz decoder, not the game\'s own; third_party/ooz); '
             'the pack is made only if every shader key is the profile\'s')
-    if ue and not folder_given('DM_UE_SHADERS', '*.ushaderbytecode') and MAC:
-        env['DM_UE_DECODE'] = ''   # uepak.py reads the pak index's AES through macOS's own CommonCrypto: no _nxaes
-    elif ue and not folder_given('DM_UE_SHADERS', '*.ushaderbytecode'):
+    if not ue or folder_given('DM_UE_SHADERS', '*.ushaderbytecode'): return env
+    if windows_ue:
+        # The Windows packer can ship the module. Try loading it with the interpreter that will run the split before importing the game.
+        try: import _nxaes  # noqa: F401
+        except (ImportError, OSError) as e:
+            say(f'[RED] {label}: the Windows packer could not load _nxaes: {e}')
+            return {}
+    elif not MAC:   # uepak.py uses CommonCrypto on macOS
         pymod, why = build_nxaes()
         if not pymod:
             say(f'[RED] {why}')
             return {}
         env['PYTHONPATH'] = str(pymod) + (os.pathsep + os.environ['PYTHONPATH'] if os.environ.get('PYTHONPATH') else '')
-        env['DM_UE_DECODE'] = ''
+    env['DM_UE_DECODE'] = ''
     return env
 
 

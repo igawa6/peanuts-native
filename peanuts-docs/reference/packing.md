@@ -2,6 +2,13 @@
 
 ## Build tools
 
+### Windows asks to build on the device for Unreal archives the PC can read
+
+- **Symptom:** the PC stops before import at `Unreal shader archive decoding`, even with the Windows packer's Python.
+- **Cause:** `pc_decode` only enabled the archive reader on Linux and macOS. It never checked whether the Windows environment already supplied the module that reader needs.
+- **Fix:** for a game marked `decode unreal` with archive rows, check that Python can load `_nxaes` before starting import. Keep a supplied archive folder and leave Oodle and unlisted games alone. See [PC builds](../development/BUILDER.md#oodle-and-unreal-games-a-pc-builds-itself).
+- **Found on:** [DRAGON QUEST I & II HD-2D Remake](../../games/0100D7C01F254000/README.md#files-and-shaders) 1.0.2 on Windows, with its PC decode row.
+
 ### Homebrew .NET is on PATH but apphosts cannot find the runtime
 
 - **Symptom:** the shader translator (a standalone .NET apphost) stops with exit code 131 and `.NET location: Not found`, even though `dotnet` is on `PATH`.
