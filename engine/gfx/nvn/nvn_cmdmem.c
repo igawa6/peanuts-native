@@ -1,5 +1,6 @@
 // NVN command buffers: command memory, host-lent segments, command arena rooms, the memory callback, copied and called command lists
 #include "nvn_internal.h"
+#include "nvn_cmdcopy.h"   // relocate inline texture snapshots in cmd_copy_list
 __attribute__((weak)) int dm_ue_malloc_ue4_20(void) { return 0; }   // hle_uemalloc.c; graphics unit tests have no host allocator
 
 // ---------- Command buffer: record into the game's command memory, perform CPU-visible side effects at submit ----------
@@ -254,7 +255,9 @@ static void cmd_copy_list(cmd_t *o, const uint8_t *s) {
             static int once; if (!once++) LOG("[RED] CopyCommands: record %u of the source list at %p is not a record (op %u, size %u): the copy stops there", n, (const void *)s, h.op, h.size);
             return;
         }
-        memcpy(cmd_alloc(o, h.size), s, h.size);
+        uint8_t *d = cmd_alloc(o, h.size);
+        memcpy(d, s, h.size);
+        nvn_cmd_copy_reloc(h.op, s + 8, d + 8, h.size - 8);
         s += h.size;
     }
 }
