@@ -72,6 +72,7 @@ static int pstate_fill(pstate *P, vka_shader *const sh[VKA_NSTAGE], const vka_la
     g_pstate_calls++;
     return 1;
 }
+static void vka_shader_hold(vka_shader *const sh[VKA_NSTAGE], int on) { (void)sh; (void)on; }
 static void *gpl_link(pstate *P, const vka_gkey *k, int mode) { (void)P; (void)k; (void)mode; return (void *)(uintptr_t)1; }
 
 PREC_HASH
