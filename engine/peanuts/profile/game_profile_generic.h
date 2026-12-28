@@ -89,6 +89,7 @@
 #define DM_GAME_POOL_GIVEBACK_ASYNC (g_profile.pool_giveback_async)   // game.tsv pool_giveback async (vka_mem.c giveback_async)
 #define DM_GAME_NCENTROID_INPUT (g_profile.ncentroid_input)   // game.tsv centroid_input rows times two: the words of centroid_input (vka_shader.c vka_shader_centroid_loc)
 #define DM_GAME_ND16_PASS_END (g_profile.nd16_pass_end)   // game.tsv d16_pass_end rows (vka_draw.c d16_pass_end)
+#define DM_GAME_TICK_POLL_US (g_profile.tick_poll_us)   // game.tsv tick_poll: microseconds slept before each read of a caught counter poll, 0 off (hle.c tick_poll_cfg)
 // END GENERATED: scalar-defines
 
 // Presence macros (gen_runtime_profile.py PRESENCE): none today. A call site that tests one with #ifdef reads g_profile.has_x at run time under

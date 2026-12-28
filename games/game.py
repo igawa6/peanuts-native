@@ -319,6 +319,8 @@ def header(g):
     if sbg != 'on' and g.values('sb_gw'): sys.exit(f"{g.id}: sb_gw is on for every game (DM_VK_SB_GW=0 turns it off for a diagnostic run): only `on` is read, and it changes nothing: {sbg}")   # PEANUTS
     mfb = g.get('mem_fileback', 'on')   # Android: file-backed pools' default (vka_mem.c fb_kinds; DM_MEM_FILEBACK overrides): off for a game that makes and finalizes shader-code pools all the time
     if mfb not in ('on', 'off'): sys.exit(f"{g.id}: mem_fileback must be on or off: {mfb}")
+    tpl = g.get('tick_poll', '0')   # Android: microseconds a guest thread sleeps before each read of a counter poll the host catches (hle.c tick_poll; DM_TICK_POLL_US overrides); 0 = off
+    if not tpl.isdigit() or int(tpl) > 1000: sys.exit(f'{g.id}: tick_poll takes microseconds, 0 (off) to 1000: {tpl}')
     pgb = g.get('pool_giveback', 'sync')   # Android: where a finalized pool's placed memory is given back (vka_mem.c gpb_pool_del; DM_VK_GIVEBACK_ASYNC overrides): sync on the game's thread, async on a worker
     if pgb not in ('sync', 'async'): sys.exit(f"{g.id}: pool_giveback must be sync or async: {pgb}")
     tbc = g.get('tbuf_copy', 'on')   # PEANUTS: Android: copy read-only texel buffers <= 1 MiB into scratch per submission (vka_draw.c tbuf_view; DM_VK_TBUF_COPY overrides): on / off
@@ -554,6 +556,7 @@ def header(g):
          f'#define DM_GAME_SB_GW {int(sbg == "on")}',   # PEANUTS: sb_gw as written (the replay no longer reads it: vka_draw.c stage_writes)
          f'#define DM_GAME_MEM_FILEBACK {int(mfb == "on")}',
          f'#define DM_GAME_POOL_GIVEBACK_ASYNC {int(pgb == "async")}',
+         f'#define DM_GAME_TICK_POLL_US {int(tpl)}',
          f'#define DM_GAME_TBUF_COPY_OFF {int(tbc == "off")}',   # PEANUTS: tbuf_copy (0 = copy read-only texel buffers <= 1 MiB, as before; 1 = view in place where aligned)
          f'#define DM_GAME_ROMFS_SUBST {q(rsub)}',
          f'#define DM_GAME_WINDOW_FN {{{", ".join(wfn) or "{\"\", 0, 0, 0, 0}"}}}', f'#define DM_GAME_NWINDOW_FN {len(wfn)}',

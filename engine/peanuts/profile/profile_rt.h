@@ -113,6 +113,7 @@ typedef struct {
     uint64_t centroid_input[16];   // game.tsv centroid_input: pixel shader key, input location, two words a row (vka_shader.c centroid_input)
     uint32_t nd16_pass_end;   // game.tsv d16_pass_end rows (vka_draw.c d16_pass_end)
     uint64_t d16_pass_end[8];   // game.tsv d16_pass_end: pixel shader keys (vka_draw.c d16_pass_end)
+    uint32_t tick_poll_us;   // game.tsv tick_poll: microseconds slept before each read of a caught counter poll, 0 off (hle.c tick_poll_cfg)
 // END GENERATED: struct-fields
 } dm_game_profile_t;
 

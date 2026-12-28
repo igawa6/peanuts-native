@@ -147,7 +147,7 @@ KNOWN_GAME_KEYS = {
     'res_preset_from', 'romfs_check', 'romfs_marker', 'romfs_substitute', 'sb_gw', 'scene_arg', 'scene_output', 'scene_scale',
     'scene_scale_palette', 'shader_groups', 'shader_key_skip', 'shader_note', 'shader_versions', 'skip_layers',
     'stdalloc_cap', 'subgroup_one_lane', 'sys_resource', 'tex_dirty_upload', 'tex_flush_upload',
-    'tex_soft', 'thermal_cap', 'title_id', 'ue_fps_cvar', 'ue_texture_pool', 'variant', 'variant_romfs', 'vconv_range',
+    'tex_soft', 'thermal_cap', 'tick_poll', 'title_id', 'ue_fps_cvar', 'ue_texture_pool', 'variant', 'variant_romfs', 'vconv_range',
     'window_fn', 'zip_store',
 }
 NOTE_NEG_PLAY = re.compile(r"\b(not\s+(yet\s+)?(playable|played|running|run|tested)|does\s+not\s+play|doesn't\s+play|cannot\s+play|can't\s+play|never\s+played)\b", re.I)
