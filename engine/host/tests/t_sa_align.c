@@ -4,6 +4,9 @@
 #include <stdio.h>
 #include <string.h>
 
+static size_t g_free; static int g_asked;
+static size_t free_now(const void *h) { (void)h; g_asked++; return g_free; }
+
 int main(void) {
     const char *why;
     // On for every game; the profile key forces what is now the default; DM_ALLOC_BIG_ALIGN decides one run either way
@@ -20,6 +23,18 @@ int main(void) {
     assert(sa_align_for(0x1000000, 1) == 0x10000);
     assert(sa_align_for(0x10000, 0) == 0);
     assert(sa_align_for(0, 1) == 0);
+
+    // The alignment in small heaps too only when asked for by name
+    assert(sa_align_forced(NULL, 0) == 0 && sa_align_forced("", 0) == 0 && sa_align_forced(NULL, 1) == 1 && sa_align_forced("1", 0) == 1 && sa_align_forced("0", 1) == 0);
+    // A 2 MB heap is small however often it is asked; a heap once seen with 8 MB free stays large when it fills up, and is not asked again
+    static sa_heaps h; static char heap[SA_HEAPS + 8];
+    g_free = 0x1f0000; assert(!sa_heap_big(&h, &heap[0], free_now) && !sa_heap_big(&h, &heap[0], free_now) && g_asked == 2);
+    g_free = SA_SMALL_HEAP; assert(sa_heap_big(&h, &heap[1], free_now) && g_asked == 3);
+    g_free = 0x10000; assert(sa_heap_big(&h, &heap[1], free_now) && g_asked == 3 && !sa_heap_big(&h, &heap[0], free_now));
+    // More large heaps than remembered: judged by their free space each time. An SDK without the call: large, as before
+    g_free = 1u << 30; for (int i = 0; i < SA_HEAPS + 8; i++) assert(sa_heap_big(&h, &heap[i], free_now));
+    g_free = 0; assert(sa_heap_big(&h, &heap[2], free_now) && !sa_heap_big(&h, &heap[SA_HEAPS + 7], free_now));
+    assert(sa_heap_big(&h, &heap[SA_HEAPS + 7], NULL));
 
     // Counters: requests, bytes, pool-shaped sizes (whole 4 KB pages), fallbacks, failures; logged at powers of two and at the first 8 fallbacks / failures
     sa_stats s; memset(&s, 0, sizeof s);

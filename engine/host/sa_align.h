@@ -12,6 +12,11 @@
 // the same pages; the pages left before a block (0 to 60 KB) are free for any later allocation that fits them, so the most it can hold unused is 60 KB per live aligned block.
 // A heap with a free span big enough for the block but not for the block plus 60 KB refuses the aligned request; the hook then asks again without the alignment, as hardware
 // would have been asked (a fallback, counted and logged).
+//
+// A small heap keeps the SDK's alignment: up to 60 KB lost per block is nothing to a heap a game takes GPU pools from, and most of what is left in a 2 MB malloc heap. The Outer
+// Worlds' libpng asks such a heap, 0.3 MB of it free, for the four 64 KB blocks of a deflate stream: they fit side by side, but not each on a boundary, and the second was refused.
+// Its save thumbnail then held a PNG header alone, and the save list that reads it jumped through an error handler that was never set (memory.md). A heap counts as small until
+// 8 MB of it have been seen free at one of these requests (sa_heap_big), so a large heap that fills up later keeps the alignment.
 #ifndef DM_SA_ALIGN_H
 #define DM_SA_ALIGN_H
 #include <stdatomic.h>
@@ -21,6 +26,8 @@
 
 #define SA_BIG_ALIGN 0x10000u          // the GPU's big page: a pool's GPU address on hardware is aligned to it
 #define SA_PAGE 0x1000u                // NVN's pool storage alignment and size granularity
+#define SA_SMALL_HEAP 0x800000u        // a heap never seen with this much free keeps the SDK's alignment
+#define SA_HEAPS 32                    // large heaps remembered; past them a heap is asked for its free space each time
 #define SA_PAD_MAX (SA_BIG_ALIGN - SA_PAGE)   // the most an aligned block can leave unused before it (whole pages, see above)
 
 // Whether large blocks are aligned: DM_ALLOC_BIG_ALIGN (0 / 1, one run) wins, else on for every game. The profile key alloc_big_align on forces it as before and is now the
@@ -28,6 +35,26 @@
 static inline int sa_align_mode(const char *env, int profile_on, const char **why) {
     if (env && *env) { *why = "DM_ALLOC_BIG_ALIGN"; return atoi(env) != 0; }
     *why = profile_on ? "game profile alloc_big_align on, also the default" : "the default for every game";
+    return 1;
+}
+// Whether the alignment holds in small heaps too: asked for by name, for one run or by the profile
+static inline int sa_align_forced(const char *env, int profile_on) { return env && *env ? atoi(env) != 0 : profile_on; }
+
+typedef struct { _Atomic(const void *) big[SA_HEAPS]; } sa_heaps;
+// Whether a heap has room for the alignment. free_size is the SDK's GetTotalFreeSize (NULL in an SDK without it: every heap counts as large, as before)
+static inline int sa_heap_big(sa_heaps *h, const void *heap, size_t (*free_size)(const void *)) {
+    if (!free_size) return 1;
+    int i = 0;
+    for (; i < SA_HEAPS; i++) {
+        const void *p = atomic_load_explicit(&h->big[i], memory_order_relaxed);
+        if (p == heap) return 1;
+        if (!p) break;
+    }
+    if (free_size(heap) < SA_SMALL_HEAP) return 0;
+    for (; i < SA_HEAPS; i++) {
+        const void *none = NULL;
+        if (atomic_compare_exchange_strong_explicit(&h->big[i], &none, heap, memory_order_relaxed, memory_order_relaxed) || none == heap) break;
+    }
     return 1;
 }
 // The alignment Allocate(size) asks for: 64 KB for 64 KB and more while on, else 0 (the SDK's own Allocate(size))

@@ -171,11 +171,12 @@ HLE_FORCE("getenv", "the game profile's game_env answers its names; the SDK's ow
 // Unicorn Overlord 1.05 (main c841ffe2…), the same engine: operator new (main+0x5a55d4) takes the calling thread's ring heap (bump allocator main+0x5b8504: cursor +0x20 starts at the base) and one kept base 0.
 //   Past the title screen the first allocation from it returned 0, which operator new's null check skipped, and the next returned 0x200; its constructor (main+0x5a3224 via main+0x4c754) wrote to 0x268.
 // This was the profile key alloc_big_align (those two games' five profiles); it is now the default for every game, so a pool's storage from the SDK's allocator gets the alignment
-//   its GPU address has on hardware whatever engine cuts it. DM_ALLOC_BIG_ALIGN=0 turns it off for one run. An aligned request the heap refuses is asked again without the
+//   its GPU address has on hardware whatever engine cuts it, except in a heap too small for it (sa_heap_big). DM_ALLOC_BIG_ALIGN=0 turns it off for one run. An aligned request the heap refuses is asked again without the
 //   alignment (the request hardware would have seen). Counters and the cost model: sa_align.h; the log line at the 1st, 2nd, 4th … aligned block gives them with the heap's free space
 static void *(*g_sa_alloc)(void *, size_t), *(*g_sa_alloc_al)(void *, size_t, size_t);
 static size_t (*g_sa_free_size)(const void *), (*g_sa_free_big)(const void *);   // GetTotalFreeSize / GetAllocatableSize, for the log line only (NULL in an SDK without them)
-static int g_sa_big_align;
+static int g_sa_big_align, g_sa_forced;
+static sa_heaps g_sa_heaps;
 static sa_stats g_sa_st;
 static pthread_once_t g_sa_once = PTHREAD_ONCE_INIT;
 static void sa_init(void) {
@@ -185,13 +186,13 @@ static void sa_init(void) {
     if (!g_sa_alloc || !g_sa_alloc_al) die("StandardAllocator::Allocate not found in the SDK");
     g_sa_free_size = ms ? module_sym(ms, "_ZNK2nn3mem17StandardAllocator16GetTotalFreeSizeEv") : NULL;
     g_sa_free_big = ms ? module_sym(ms, "_ZNK2nn3mem17StandardAllocator18GetAllocatableSizeEv") : NULL;
-    const char *why; g_sa_big_align = sa_align_mode(getenv("DM_ALLOC_BIG_ALIGN"), DM_GAME_ALLOC_BIG_ALIGN, &why);
-    LOG("StandardAllocator::Allocate: allocations ≥ 64 KB %s (%s; a memory pool's GPU address on hardware, see sa_align.h)", g_sa_big_align ? "are 64 KB aligned" : "keep the SDK's alignment", why);
+    const char *why; g_sa_big_align = sa_align_mode(getenv("DM_ALLOC_BIG_ALIGN"), DM_GAME_ALLOC_BIG_ALIGN, &why); g_sa_forced = sa_align_forced(getenv("DM_ALLOC_BIG_ALIGN"), DM_GAME_ALLOC_BIG_ALIGN);
+    LOG("StandardAllocator::Allocate: allocations ≥ 64 KB %s (%s; a memory pool's GPU address on hardware, see sa_align.h)", !g_sa_big_align ? "keep the SDK's alignment" : g_sa_forced ? "are 64 KB aligned" : "are 64 KB aligned in heaps seen with 8 MB free", why);
 }
-HLE_FORCE("_ZN2nn3mem17StandardAllocator8AllocateEm", "blocks of 64 KB and more 64 KB aligned for every game (a memory pool's GPU address on hardware, sa_align.h; DM_ALLOC_BIG_ALIGN=0 off), smaller ones passed straight to the SDK", void *, h_mem_SAAllocate, void *self, size_t size) {
+HLE_FORCE("_ZN2nn3mem17StandardAllocator8AllocateEm", "blocks of 64 KB and more 64 KB aligned for every game, except in a small heap (a memory pool's GPU address on hardware, sa_align.h; DM_ALLOC_BIG_ALIGN=0 off), smaller ones passed straight to the SDK", void *, h_mem_SAAllocate, void *self, size_t size) {
     pthread_once(&g_sa_once, sa_init);
     size_t al = sa_align_for(size, g_sa_big_align);
-    if (!al) return g_sa_alloc(self, size);
+    if (!al || (!g_sa_forced && !sa_heap_big(&g_sa_heaps, self, g_sa_free_size))) return g_sa_alloc(self, size);
     void *p = g_sa_alloc_al(self, size, al); int res = 1;
     if (!p) { p = g_sa_alloc(self, size); res = p ? 2 : 0; }
     if (sa_note(&g_sa_st, size, res)) {
