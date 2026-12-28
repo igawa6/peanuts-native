@@ -249,6 +249,17 @@ static void test_walk(void) {
         int i = (2 - bank) * TREG_PAGE + 7;
         CHECK(treg_id(i) == s.tex_base + 7 && treg_at(i) == treg_lookup(treg_id(i)), "capture lost the pool ID");
     }
+    // The first two pages are direct-only. A pool walk must still reach the
+    // third page, then the last representable slot, in registration order.
+    {
+        *treg_add(TREG_GPU - 1) = 903;
+        int cursor = 0, base = -1;
+        const treg_ent *page = treg_gpu_page(&cursor, &base);
+        CHECK(page && base == 0 && page[7] == 900, "missed pool page after direct binds");
+        page = treg_gpu_page(&cursor, &base);
+        CHECK(page && base == TREG_GPU - TREG_PAGE && page[TREG_PAGE - 1] == 903, "last pool slot");
+        CHECK(!treg_gpu_page(&cursor, &base), "direct-only page exposed to Vulkan");
+    }
     s.tex_base = 100;
     // the fallback arrays of dynamic texture handles (Octopath Traveler 0's particle vertex shaders): element k is slot k (combined, else separate), the sampler
     // the separate sampler k or the combined handle's; c2 contains indices, the descriptors name resources in the selected pool.
