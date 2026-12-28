@@ -941,7 +941,8 @@ void gpb_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNc
                  (uint64_t)r->xoffset / bw + ((uint64_t)r->width + bw - 1) / bw <= lp / bpb && (uint64_t)r->yoffset / bh + ((uint64_t)rh + bh - 1) / bh <= lr &&
                  (is3d ? (uint64_t)r->zoffset + nz <= lz : (uint64_t)layer0 + r->zoffset + nz <= t->L.layers);
     vka_img *im = inside && vka_ok() ? vka_tex_acquire(t->serial) : NULL;
-    int gpu = im && im->gpu_owned, done = 0; const char *how = "storage";
+    const vka_img *ow = im && im->par ? im->par : im;   // (a level child's content is its parent image's)
+    int gpu = ow && ow->gpu_owned, done = 0; const char *how = "storage";
     // Vulkan's copy takes offsets on block corners and an extent of whole blocks or one reaching the level's edge, no larger than the level in texels; else the storage is read
     if (gpu && !(r->xoffset % bw) && !(r->yoffset % bh) && (!(r->width % bw) || (uint64_t)r->xoffset + r->width >= lw) && (!(rh % bh) || (uint64_t)r->yoffset + rh >= lh)) {
         NVNcopyRegion g = *r;
