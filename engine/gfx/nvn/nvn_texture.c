@@ -166,7 +166,7 @@ NVN(nvnTextureInitialize, NVNboolean, NVNtexture *t, const NVNtextureBuilder *b)
     // See SetPackagedTextureData. Linear textures are not re-uploaded as packaged: they are created on the pool buffer (tex_linear), whatever the pool's CPU access, and read what was copied in
     if (s->pkg_data && o->mem) {
         memcpy(o->mem, s->pkg_data, o->L.size);
-        if (!(o->d.flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET))) gpb_tex_cpu_written(o);
+        gpb_tex_explicit_write(o, !(o->d.flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET)));
     }
     OLOG("Texture %p %ux%ux%u lv%u fmt=%#x tgt=%d flags=%#x size=%#llx", (void *)t, o->d.width, o->d.height, o->d.depth,
          o->d.levels, o->d.format, o->d.target, o->d.flags, o->L.size);
@@ -460,7 +460,7 @@ static void write_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r
             return;
         }
         if (rc > 0) {
-            gpb_tex_cpu_written(t);
+            gpb_tex_explicit_write(t, 1);
             if (t->d.flags & NVN_TEXTURE_FLAGS_VIDEO_DECODE)
                 ONCE_LOG("WriteTexels: wrote a linear video texture (%ux%u, stride %zu)", t->d.width, t->d.height, stride);
         }
@@ -501,7 +501,7 @@ static void write_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r
         if (!is3d || z == nz - 1) nvn_swizzle(&t->d, level, layer, lin, lp, t->mem);
     }
     free(lin);
-    gpb_tex_cpu_written(t);
+    gpb_tex_explicit_write(t, 1);
 }
 NVN(nvnTextureWriteTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r, const void *src) { write_texels(CTX(t), (const view_t *)v, r, src, 0, 0); }
 // with the source's row and image strides in bytes (0 = tightly packed, as WriteTexels)

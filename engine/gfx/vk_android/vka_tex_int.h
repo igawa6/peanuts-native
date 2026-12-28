@@ -83,6 +83,7 @@ extern vka_gwr g_tfgw;
 void tf_mark_mode0(uint64_t serial);
 void tf_img_mode0(vka_img *im);
 void tf_img_untracked(vka_img *im);
+void tex_cpu_write_inval_locked(const tex_t *t, vka_img *self_im, int whole);
 extern uint64_t g_recorded_fence;
 extern uint64_t g_img_bytes;
 extern vksm_epochs g_tmap_gen;
@@ -164,6 +165,7 @@ void wb_cancel_locked(vka_img *im);
 int tiled_wb_kind(const vka_img *im);
 void redo_forget_locked(vka_img *im);
 void rw_cancel_locked(vka_img *im, int drop_refs);
+void rw_fallback_whole_locked(vka_img *im);
 // vka_tex_desc.c
 void relist_forget_locked(vka_img *im);
 extern int g_ntd;

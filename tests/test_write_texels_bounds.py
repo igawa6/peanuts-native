@@ -34,6 +34,7 @@ typedef struct { uint32_t magic; nvn_texdesc d; nvn_texlayout L; uint8_t *mem; }
 typedef struct { uint8_t set_levels : 1, set_layers : 1; uint8_t base_level; uint16_t min_layer; } view_t;
 static void dm_guest_write_prepare(void *p, size_t n) { (void)p; (void)n; }
 static void gpb_tex_cpu_written(const tex_t *t) { (void)t; g_written++; }
+static void gpb_tex_explicit_write(const tex_t *t, int mark_cpu) { (void)t; if (mark_cpu) g_written++; }
 static void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src, size_t row, size_t img) {
     (void)t; (void)level; (void)layer0; (void)r; (void)src; (void)row; (void)img; g_written++;
 }

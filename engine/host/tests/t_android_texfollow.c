@@ -89,6 +89,61 @@ int main(void) {
     CHECK(vka_gwr_max(&s, 0x1000000 + 10 * 0x100 + 0x80, 0x1000000 + 11 * 0x100, ep, NULL) == 0, "between two of many");
     vka_gwr_free(&s);
 
+    // vka_gwr_clear: empty / disjoint / touching, full cover, right trim, left trim (sorted order preserved),
+    // middle split into two remnants of the same owner, misaligned 16 KiB 64x64 vs 64x128 spans, re-add, and drop-all
+    vka_gwr cs = {0};
+    own g1 = {11, 0}, g2 = {22, 0}, g3 = {33, 0}, g4 = {44, 0}, g5 = {55, 0};
+    CHECK(vka_gwr_clear(&cs, 0x1000, 0x2000) == 0, "clear on empty set");
+    CHECK(vka_gwr_add(&cs, 0x1000, 0x3000, &g1) && vka_gwr_add(&cs, 0x2000, 0x5000, &g2) &&
+          vka_gwr_add(&cs, 0x4000, 0x6000, &g3) && vka_gwr_add(&cs, 0x8000, 0x9000, &g4), "seed clear set");
+    CHECK(vka_gwr_clear(&cs, 0x3000, 0x3000) == 0 && vka_gwr_clear(&cs, 0x6000, 0x8000) == 0, "empty / touching / gap clear is a no-op");
+    CHECK(cs.n == 4, "no-op kept all 4 entries");
+    // Full cover of g4 only
+    CHECK(vka_gwr_clear(&cs, 0x8000, 0x9000) == 1 && cs.n == 3 && vka_gwr_max(&cs, 0x8000, 0x9000, ep, NULL) == 0, "full cover removes g4");
+    // Left head cover of g1 [0x1000,0x3000) and g2 [0x2000,0x5000) -> g1 [0x2800,0x3000), g2 [0x2800,0x5000)
+    CHECK(vka_gwr_clear(&cs, 0x1000, 0x2800) == 2 && cs.n == 3, "left trim touches g1 and g2");
+    for (int i = 1; i < cs.n; i++) CHECK(cs.e[i - 1].lo <= cs.e[i].lo, "sorted after left trim");
+    CHECK(vka_gwr_max(&cs, 0x1000, 0x2800, ep, NULL) == 0, "trimmed prefix cleared");
+    CHECK(vka_gwr_max(&cs, 0x2800, 0x2fff, ep, NULL) == 22, "trimmed g1+g2 tail kept (g2 newest)");
+    CHECK(vka_gwr_max(&cs, 0x2800, 0x2fff, ep, &g2) == 11, "g1 tail still present");
+    // Right tail cover of g3 [0x4000,0x6000)
+    CHECK(vka_gwr_clear(&cs, 0x5800, 0x7000) == 1 && vka_gwr_max(&cs, 0x5800, 0x7000, ep, NULL) == 0, "right trim clears g3 tail");
+    CHECK(vka_gwr_max(&cs, 0x4000, 0x5800, ep, NULL) == 33, "g3 prefix kept");
+    // Middle split of g2 [0x2800,0x5000) + g3 [0x4000,0x5800) via [0x3800,0x4800)
+    // Expected: g1 [0x2800,0x3000), g2_L [0x2800,0x3800), g2_R [0x4800,0x5000), g3 [0x4800,0x5800)
+    CHECK(vka_gwr_clear(&cs, 0x3800, 0x4800) == 2 && cs.n == 4, "middle split of g2 + left trim of g3");
+    for (int i = 1; i < cs.n; i++) CHECK(cs.e[i - 1].lo <= cs.e[i].lo, "sorted after middle split");
+    CHECK(vka_gwr_max(&cs, 0x3800, 0x4800, ep, NULL) == 0, "middle hole cleared");
+    CHECK(vka_gwr_max(&cs, 0x3000, 0x3800, ep, NULL) == 22 && vka_gwr_max(&cs, 0x4800, 0x4fff, ep, &g3) == 22, "both g2 remnants readable");
+    CHECK(vka_gwr_max(&cs, 0x4800, 0x5800, ep, NULL) == 33, "g3 remnant readable");
+    // Re-add g2 after split replaces BOTH split remnants with one full entry
+    CHECK(vka_gwr_add(&cs, 0x2000, 0x5000, &g2) && cs.n == 3, "re-add replaces both split remnants");
+    // Split again and verify vka_gwr_drop removes ALL remnants of g2
+    CHECK(vka_gwr_clear(&cs, 0x3000, 0x3800) == 1 && cs.n == 4, "split g2 again");
+    CHECK(vka_gwr_drop(&cs, &g2) && cs.n == 2 && !vka_gwr_drop(&cs, &g2), "drop removes all remnants of g2");
+    CHECK(vka_gwr_max(&cs, 0x2000, 0x5000, ep, NULL) == 33, "only g1/g3 left after dropping split g2");
+    CHECK(vka_gwr_max(&cs, 0x2000, 0x3000, ep, NULL) == 11, "g1 intact after dropping g2");
+    // Misaligned 16 KiB (64x64 RGBA8 = 0x4000) overlapping 64x128 (0x8000) across 0x200-aligned pool offsets
+    vka_gwr_clear(&cs, 0, 0x10000);
+    CHECK(cs.n == 0, "full wipe leaves 0 entries");
+    CHECK(vka_gwr_add(&cs, 0x4080587600ull, 0x4080587600ull + 0x8000ull, &g5), "add 64x128 span at 0x200-aligned offset");
+    CHECK(vka_gwr_clear(&cs, 0x4080587600ull + 0x4200ull, 0x4080587600ull + 0x8200ull) == 1, "clear overlapping 64x64 span");
+    CHECK(vka_gwr_max(&cs, 0x4080587600ull, 0x4080587600ull + 0x4200ull, ep, NULL) == 55, "uncovered head of 64x128 survives");
+    CHECK(vka_gwr_max(&cs, 0x4080587600ull + 0x4200ull, 0x4080587600ull + 0x8200ull, ep, NULL) == 0, "written 64x64 span cleared");
+    // Growth during middle split (fill exact cap then split)
+    vka_gwr_free(&cs);
+    own split_own[256];
+    for (int i = 0; i < 256; i++) {
+        split_own[i].epoch = 1000 + (uint64_t)i; split_own[i].dead = 0;
+        uint64_t base = 0x100000ull + (uint64_t)i * 0x1000ull;
+        CHECK(vka_gwr_add(&cs, base, base + 0x800ull, &split_own[i]), "fill initial cap");
+    }
+    CHECK(cs.n == 256 && cs.cap == 256, "at exact cap 256");
+    CHECK(vka_gwr_clear(&cs, 0x100200ull, 0x100400ull) == 1 && cs.n == 257 && cs.cap == 512, "middle split grows cap cleanly");
+    for (int i = 1; i < cs.n; i++) CHECK(cs.e[i - 1].lo <= cs.e[i].lo, "sorted after growing split");
+    CHECK(vka_gwr_drop(&cs, &split_own[0]) && cs.n == 255, "drop removes both grown remnants");
+    vka_gwr_free(&cs);
+
     // the re-upload decision, as the prepare meets it
     uint64_t epoch = 0, up;
     up = epoch;                                   // uploaded at epoch 0

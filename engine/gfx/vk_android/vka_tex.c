@@ -600,7 +600,7 @@ uint64_t tf_gpu_over(const uint8_t *mem, uint64_t n, vka_img *self) {   // calle
 }
 static void tf_gpu_wrote_locked(vka_img *im) {   // caller holds g_tmu: a GPU write into im (draw, copy, clear, shader store)
     im->tf_gpu = ++g_tf_epoch;
-    if (!im->tf_in && im->mem && im->L.size && nvn_tex_follow()) im->tf_in = (uint8_t)vka_gwr_add(&g_tfgw, (uint64_t)(uintptr_t)im->mem, (uint64_t)(uintptr_t)im->mem + im->L.size, im);
+    if (im->tf_in != 1 && im->mem && im->L.size && nvn_tex_follow()) im->tf_in = (uint8_t)vka_gwr_add(&g_tfgw, (uint64_t)(uintptr_t)im->mem, (uint64_t)(uintptr_t)im->mem + im->L.size, im);
 }
 // A followed image (vka_img.tf) whose storage the CPU wrote again: uploaded unless a GPU-written image over its storage was written after its last upload (vka_tf_reupload_ok).
 // Declined, it stops following with no upload: the GPU's content there is newer than anything the storage can say (1 = declined). Caller holds g_tmu
@@ -1836,6 +1836,51 @@ static int linger_keep(vka_img *im, const tex_t *t) {   // the texture object's 
 static void linger_take(vka_img *im) {   // im taken over by a texture: the lingering reference becomes that texture's
     for (int i = 0; i < g_nlinger; i++) if (g_linger[i] == im) { g_linger[i] = g_linger[--g_nlinger]; break; }
     im->linger = 0;
+}
+// An explicit CPU texture write (WriteTexels / packaged texture data) overwrites pool storage: drop lingering GPU-written images
+// over [lo, hi), trim/split matching g_tfgw spans (marking trimmed images tf_in = 2 so the next GPU write restores the full span),
+// clear gpu_owned on whole-covered live images, and schedule whole re-uploads for affected live sibling images. Caller holds g_tmu.
+void tex_cpu_write_inval_locked(const tex_t *t, vka_img *self_im, int whole) {
+    if (!t || !t->mem || !t->L.size || pool_sparse(t->pool)) return;
+    uint64_t lo = (uint64_t)(uintptr_t)t->mem, hi = lo + t->L.size;
+    for (int i = 0; i < g_nlinger; ) {
+        vka_img *o = g_linger[i];
+        if (o->mem && !o->vpool && (uint64_t)(uintptr_t)o->mem < hi && lo < (uint64_t)(uintptr_t)o->mem + o->L.size)
+            linger_drop_at(i);
+        else i++;
+    }
+    int cleared = vka_gwr_clear(&g_tfgw, lo, hi);
+    vka_img *self_top = self_im && self_im->par ? self_im->par : self_im;
+    if (!whole && !cleared && self_top && !self_top->gpu_owned && self_top->wt) {
+        int lk;
+        for (vka_img *o = live_first(t->mem, &lk); o; ) {
+            vka_img *next = live_next(o, t->mem, &lk);
+            if (o != self_top && !o->gpu_owned && !o->vpool && !img_pool_dead(o)) {
+                tf_img_mode0(o);
+                rw_fallback_whole_locked(o);
+            }
+            o = next;
+        }
+        return;
+    }
+    for (int i = g_nlive - 1; i >= 0; i--) {
+        vka_img *o = g_live[i];
+        if (!o->mem || o->vpool || img_pool_dead(o)) continue;
+        uint64_t olo = (uint64_t)(uintptr_t)o->mem, ohi = olo + o->L.size;
+        if (ohi <= lo || olo >= hi) continue;
+        int span_covered = lo <= olo && ohi <= hi;
+        if (o->tf_in) o->tf_in = span_covered ? 0 : 2;
+        if (o->gpu_owned) {
+            if (whole && span_covered) {
+                o->gpu_owned = 0;
+                if (o->tf_in) { vka_gwr_drop(&g_tfgw, o); o->tf_in = 0; }
+                if (o != self_top) { tf_img_mode0(o); rw_fallback_whole_locked(o); }
+            }
+        } else if (o != self_top) {
+            tf_img_mode0(o);
+            rw_fallback_whole_locked(o);
+        }
+    }
 }
 
 void gpb_tex_init(const tex_t *t) {
