@@ -419,6 +419,14 @@ Games read this count as a position in their own command memory and size their h
 - **Check:** the CPU-only `t_gfx_suspend` runs the real submit entry on two threads with a prepare step held by semaphores. It checks that the step runs outside the gate as host work, that the queued second submission is not in flight, that the suspend returns while the step holds the lock, that nothing commits in the background, and that both submissions finish after resume. With the gate taken before the lock it fails before suspending.
 - **Found on:** no game named in the source (general: every NVN game with a prewarm list; a first start without the Metal cache takes longest). **Open:** not yet run by going to the background during a real game's prepare step on an iPhone.
 
+### Going to the background while the replay waits for a pipeline (Android)
+
+- **Symptom:** the app can freeze when the player leaves the game or pauses it, until Android or the player closes it. The log has no `[nvn] graphics suspended: in-flight GPU work drained` line for that pause.
+- **Cause:** `gpb_drain` (`vka_exec.c`, from `dm_gfx_suspend` on the app's UI thread) paused the pipeline threads first and then waited for the replay. With background pipelines (`DM_VK_PSO_ASYNC`), the replay waits for the pipeline of a draw or dispatch that is not skipped (a small target, memory written). A thread that held that job stopped at the pause while it waited its turn at the compile gate, and the compute lane stopped with the job still queued. Neither the replay nor the UI thread could go on, and only the next submission or the resume lifts the pause. The same order let a submission still queued lift the pause as it began, so the threads went on compiling in the background.
+- **Fix:** general: `gpb_drain` pauses the threads last, after the presents, the submissions and the queue are done. The gate that `dm_gfx_suspend` closed keeps new submissions out until the resume. The pipeline cache is still saved before the drain, so a slow drain does not hold the save back.
+- **Check:** `tests/test_suspend_drain_order.py` runs `gpb_drain`, the pause and the compile gate from the host's source with a job at the gate, a job still queued, and submissions still queued. With the old order the first two hang and the third ends with the threads running.
+- **Found on:** no game: found by reading the code, not reproduced. **Open:** not run on a phone. The compute lane also waits for free memory with a job in hand (`DM_VK_CS_LANE` `mem=`), and a drain that needs that job still waits as long.
+
 ### A GPU command buffer that never completes
 
 - **Symptom:** frames stop, no crash, the main thread sits in `nvnSyncWait(sync, -1)`, and the watchdog's wait-state line shows the main fence one short (`main fence submitted N / completed N-1`).
