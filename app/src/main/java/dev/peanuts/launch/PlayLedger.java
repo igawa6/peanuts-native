@@ -57,6 +57,12 @@ public final class PlayLedger {
         if (old != null) m.put(k, new Entry(old.ms, old.last, ms));
     }
 
+    /** Removes the title's play time from the ledger; returns whether an entry was there */
+    public static boolean clear(Map<String, Entry> m, String titleId) {
+        if (m == null || titleId == null || titleId.isEmpty()) return false;
+        return m.remove(titleId.toUpperCase(Locale.ROOT)) != null;
+    }
+
     /** The short form for a stat tile: "<1m", "42m", "12h05m", "120h" */
     public static String compact(long ms) {
         long min = ms / 60_000;

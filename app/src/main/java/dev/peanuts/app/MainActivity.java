@@ -1032,7 +1032,7 @@ public final class MainActivity extends Activity {
         pack.addView(new Ui.Setting(this, "📁", "Folders", v -> Folders.dialog(this, g)).value("Game, pack and save folders").chevron(this).view);
         Ui.add(content, Ui.section(this, "More"), 16);
         LinearLayout more = Ui.add(content, Ui.listCard(this), 6);
-        CharSequence played = dev.peanuts.launch.PlayTime.line(this, g.titleId); if (played != null) more.addView(new Ui.Setting(this, "⏱️", "Played", null).value(played).view);   // total play time (dev.peanuts.launch.PlayTime)
+        CharSequence played = dev.peanuts.launch.PlayTime.line(this, g.titleId); if (played != null) more.addView(new Ui.Setting(this, "⏱️", "Played", v -> confirmResetPlayTime(g, played)).value(played).chevron(this).view);   // total play time (dev.peanuts.launch.PlayTime)
         if (noProfile == null && Shortcuts.supported(this))
             more.addView(new Ui.Setting(this, "🏠", "Add to home screen", v -> Shortcuts.pin(this, g)).value("A shortcut that starts this game").chevron(this).view);
         String siteUid = SiteLink.on() ? SiteLink.uidFor(this, g.titleId) : null;
@@ -1483,6 +1483,17 @@ public final class MainActivity extends Activity {
         } else if (pack.romfs(game) == null) return "No RomFS in " + game + " (looked for " + pack.romfsRel + ", romfs/ and updates/<version>/romfs).";
         Game.put(this, new Game(id, pack.name.isEmpty() ? id : pack.name, game.getPath(), packDir.getPath()), replace);
         return null;
+    }
+
+    /** Reset one game's recorded play time (dev.peanuts.launch.PlayTime): saves and settings stay */
+    private void confirmResetPlayTime(Game g, CharSequence played) {
+        Ui.confirmDanger(this, "Reset play time?",
+                "Clears the recorded play time for " + g.name + " (" + played + "). Your saves and settings stay.",
+                "Reset", () -> {
+                    dev.peanuts.launch.PlayTime.clear(this, g.titleId);
+                    refresh();
+                    manage(g);
+                });
     }
 
     /** Remove from the list (the Manage sheet): says exactly what goes (the list entry) and what stays (the folders and the saves) */

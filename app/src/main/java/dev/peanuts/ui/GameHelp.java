@@ -65,7 +65,7 @@ public final class GameHelp {
         m.put("Folders", "Where the game's files, its pack and its saves are.");
         m.put("Add to home screen", "A shortcut on the phone's home screen that starts this game.");
         // Help
-        m.put("Played", "The time you played this game in this app, counted only while it runs.");
+        m.put("Played", "The time you played this game in this app, counted only while it runs. Press to reset it.");
         m.put("Try again", "Your report about this game is marked fixed in the version you have: play it, then say Fixed or Still broken.");
         m.put("Share log…", "Sends the newest log of a run or a build of this game, for a bug report.");
         m.put("Share log", "Sends the newest log of a run of this game, for a bug report.");

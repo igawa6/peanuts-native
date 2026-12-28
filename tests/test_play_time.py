@@ -51,6 +51,16 @@ public class Driver {
         eq("42m", PlayLedger.compact(42 * 60_000L), "compact m");
         eq("12h05m", PlayLedger.compact(725 * 60_000L), "compact h m");
         eq("120h", PlayLedger.compact(120 * 3_600_000L + 7 * 60_000L), "compact many h");
+        eq(false, PlayLedger.clear(again, null), "clear null");
+        eq(false, PlayLedger.clear(again, ""), "clear empty");
+        eq(false, PlayLedger.clear(again, "0100999000000000"), "clear missing");
+        eq(true, PlayLedger.clear(again, "0100abc000000000"), "clear case folded");
+        eq(false, PlayLedger.clear(again, "0100ABC000000000"), "clear twice");
+        eq(1, again.size(), "one title left after clear");
+        eq(60_000L, PlayLedger.total(again), "total updated after clear");
+        Map<String, PlayLedger.Entry> cleared = PlayLedger.parse(PlayLedger.format(again));
+        eq(1, cleared.size(), "clear round trip");
+        eq(true, cleared.get("0100ABC000000000") == null, "cleared title absent after round trip");
         System.out.println("ok");
     }
 }
@@ -134,6 +144,16 @@ class Hooks(unittest.TestCase):
     def test_settings_total(self):
         src = (JAVA / 'dev/peanuts/ui/LibrarySettings.java').read_text(encoding='utf-8')
         self.assertIn('dev.peanuts.launch.PlayTime.totalLine(a)', src)
+
+    def test_reset_play_time_on_game_page(self):
+        own = (JAVA / 'dev/peanuts/launch/PlayTime.java').read_text(encoding='utf-8')
+        clear = own.split('public static boolean clear(Context c, String titleId) {', 1)[1].split('\n    }\n', 1)[0]
+        self.assertIn('PlayLedger.clear(m, key)', clear)
+        self.assertIn('StandardCopyOption.ATOMIC_MOVE', clear)
+        self.assertIn('sessionFile(c)', clear)
+        main = (JAVA / 'dev/peanuts/app/MainActivity.java').read_text(encoding='utf-8')
+        self.assertIn('confirmResetPlayTime(g, played)', main)
+        self.assertIn('dev.peanuts.launch.PlayTime.clear(this, g.titleId);', main)
 
 
 if __name__ == '__main__':
