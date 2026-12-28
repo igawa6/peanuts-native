@@ -86,20 +86,25 @@ def patches_for(patch_dirs, build_id):
     return out
 
 
-def apply_patches(image, patch_paths):
+# How far into bss a patch may write: the bytes from the end of data up to there become part of the module's file (write_nso)
+BSS_MAX = 128 << 20
+
+
+def apply_patches(image, patch_paths, bss=0):
     """mod.image (packer/nso.py's Module.image: text+ro+data at their memory offsets, bss excluded) with every
     patch file in patch_paths applied in order. A record's offset counts the NSO file's 0x100-byte header before the
     image (ips.py's header comment), so image offset = record offset - 0x100, and what a record has inside the header
-    is left out, as Atmosphère does. Refuses to grow the image (a code mod replacing or editing existing bytes, never
-    one that appends new ones past the module's own layout — that would move every segment after it and is not
-    representable by an in-place IPS/IPS32 patch here)."""
-    out = bytearray(image)
+    is left out, as Atmosphère does. bss: the module's (Module.bss). Atmosphère patches the module as it is mapped, with
+    its zeroed bss after data, so a record may lie there too: the image then grows to the end of the last such record,
+    and write_nso stores the grown part with data. A record past the module's end, or more than BSS_MAX into its bss,
+    is refused (a code mod edits a module's own bytes; new ones after it would move what follows)."""
+    out, limit = bytearray(image), len(image) + min(bss, BSS_MAX)
     for path in patch_paths:
         try:
             with open(path, 'rb') as f:
                 data = f.read()
             if path.lower().endswith('.pchtxt'): data = ips.parse_pchtxt(data.decode('utf-8', errors='replace'))   # its records, the same offsets as an IPS's
-            out = ips.apply(out, data, max_size=len(image), header=ips.NSO_HEADER)
+            out = ips.apply(out, data, max_size=limit, header=ips.NSO_HEADER)
         except ips.Error as e:
             raise ips.Error(f'{path}: {e}') from None
         except OSError as e:   # found a moment ago and gone or unreadable now (the mod deleted during its build): the same refusal, not a traceback
@@ -109,18 +114,23 @@ def apply_patches(image, patch_paths):
 
 def write_nso(mod, image, path):
     """A new NSO0 file at path: image's bytes (packer/patch_ips.py's own apply_patches() output, or the
-    module's own image unmodified) stored uncompressed at mod's original segment layout, build ID and bss
-    unchanged, with every segment's hash-check flag cleared so nso.py's load() (and so patch_nso.py) accepts the
+    module's own image unmodified) stored uncompressed at mod's original segment layout, its build ID unchanged. An
+    image that a patch made longer (apply_patches: its bss) gives data that much more and bss that much less, so the module
+    takes the same memory. Every segment's hash-check flag is cleared so nso.py's load() (and so patch_nso.py) accepts the
     edited bytes without re-validating them against the original module's SHA-256 — see nso.py's
     test_damaged_bytes_of_the_right_size for the same escape hatch this reuses."""
     if len(image) < mod.text_end:
         raise ips.Error('the patched image is shorter than the text segment: a patch cannot shrink a module')
+    grown = max(0, len(image) - len(mod.image))
+    if grown > mod.bss:
+        raise ips.Error(f'the patched image reaches {grown:#x} bytes past the data segment, the module has {mod.bss:#x} of bss')
     hdr = bytearray(0x100)
     hdr[:4] = b'NSO0'
     hdr[0x40:0x60] = mod.build_id
-    struct.pack_into('<I', hdr, 0x3c, mod.bss)
+    struct.pack_into('<I', hdr, 0x3c, mod.bss - grown)
     body = b''
     for i, (mo, sz) in enumerate(mod.segments):
+        if i == len(mod.segments) - 1: sz += grown   # bss follows data
         seg = bytes(image[mo:mo + sz])
         if len(seg) != sz:
             raise ips.Error(f'segment {i} ({nso.NAMES[i]}) is {len(seg)} bytes at offset {mo:#x}, the module declares {sz:#x}')
@@ -148,7 +158,7 @@ def main(argv):
         write_nso(mod, mod.image, out)
         return 0
     try:
-        image = apply_patches(mod.image, paths)
+        image = apply_patches(mod.image, paths, mod.bss)
     except ips.Error as e:
         sys.exit(f'[RED] {e}')
     write_nso(mod, image, out)

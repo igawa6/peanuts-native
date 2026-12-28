@@ -602,7 +602,7 @@ def apply_mod_patches(name, src, patch_dirs, out, changed=None):
         print(f'mod: no exefs_patches for {name} build {build_id16} in {", ".join(str(d) for d in patch_dirs)}: unpatched', flush=True)
         return src
     try:
-        image = patch_ips.apply_patches(mod.image, paths)
+        image = patch_ips.apply_patches(mod.image, paths, mod.bss)
     except ips_mod.Error as e:
         raise Error(f'{name}: {e}') from None
     dest_dir = out / '.mod-src' / name
