@@ -12,6 +12,8 @@ picks the release (`UpdateCheck`); everything after that is here, through marked
   (`Updates.betaChanged`, [RELEASING.md](../project/RELEASING.md#beta-channel)).
 - **Update** downloads, checks and hands the file to Android, which always asks. Leaving the page does not stop the download; the app closing pauses it.
 - Every failure says what happened, what is kept and what to do (`Problem`), with the button that does it. The installed app stays as it is, always.
+  When only another release can help (the file is gone, or may not be installed), the page also has **Check again**, and **Check for updates** asks again
+  instead of only opening the page.
 - After the update a pop-up says so. Settings › App › **Changelog** opens the notes of the version that runs in the same view: kept by the update, else asked of GitHub
   once when the player opens it, and shown without internet after that.
 
