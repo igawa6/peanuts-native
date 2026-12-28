@@ -98,6 +98,7 @@ int nx_nca_open(NxNca *n, const NxContainer *c, const NxEntry *e);
 int nx_nca_open_store(NxNca *n, const NxContainer *c, const NxEntry *e, NxStore *store);
 void nx_nca_close(NxNca *n);
 int nx_nca_find_section(const NxNca *n, int fs_type);   // the first section of that type (an ExeFS is the lowest PFS0), -1 none
+int nx_nca_no_romfs(const NxNca *n);   // the NCA's section list has no RomFS at all. When the base's program NCA and its update's both have none, the program has no data (ANIMAL WELL: all of it is in main) and its RomFS is empty
 int nx_nca_set_base(NxNca *patch, int sec, NxNca *base, int base_sec);   // a BKTR section's base RomFS section; loads the tables
 int nx_nca_set_update_base(NxNca *upd, int sec, NxNca *base, int base_sec, uint32_t version);   // the same for an update's RomFS over its game's base, whose program NCA may have no RomFS (base_sec < 0)
 // the section's bytes: decrypted, virtual for BKTR, and for a compressed section the data level [data_off, data_off + the decompressed size) decompressed

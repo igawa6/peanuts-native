@@ -48,6 +48,46 @@ static int makes(const char *nup, const char **in, int n, const char *tid, const
     return 1;
 }
 
+// The RomFS of a .nup's package of that kind (0 the base, 1 an update), from its record in the table of contents: -2 no such package, -1 none (0xFFFFFFFF), else how many
+// entries its directory has (0: an empty RomFS)
+static int64_t romfs_of(const char *nup, int kind) {
+    uint8_t h[0x30], r[0x40], d[0x18]; uint32_t npk, id, kids; int64_t got = -2; FILE *f = fopen(nup, "rb"); if (!f) return -3;
+    if (fseek(f, 0x80, SEEK_SET) || fread(h, 1, sizeof h, f) != sizeof h) { fclose(f); return -3; }
+    memcpy(&npk, h + 4, 4);
+    for (uint32_t i = 0; i < npk && got == -2; i++) {
+        if (fseek(f, (long)(0x80 + 0x30 + 0x40 * i), SEEK_SET) || fread(r, 1, sizeof r, f) != sizeof r) { got = -3; break; }
+        if (r[0x18] != kind) continue;
+        memcpy(&id, r + 0x10, 4); if (id == 0xFFFFFFFFu) { got = -1; break; }
+        if (fseek(f, (long)(0x80 + 0x30 + 0x40 * npk + 0x18 * id), SEEK_SET) || fread(d, 1, sizeof d, f) != sizeof d) { got = -3; break; }
+        memcpy(&kids, d + 12, 4); got = kids;
+    }
+    fclose(f); return got;
+}
+
+// A program with no data (issue #977, ANIMAL WELL: neither the base's program NCA nor the update's has a RomFS section): its base package gets an empty romfs directory. Only
+// the NCAs' own section lists say so: a stub base whose update brings the data, a base whose update was left out and an update without its base keep a package with none
+static void no_data(const FxKeys *k, const char *dir) {
+    const uint64_t id = 0x0100FACE00C0C000ull; FxGame g, stub; char tid[17], nup[500];
+    snprintf(tid, sizeof tid, "%016llx", (unsigned long long)id); snprintf(nup, sizeof nup, "%s/nodata.nup", dir);
+    fx_base_no_romfs = 1; fx_game(k, dir, "stub", id, 0, 0, &stub); fx_upd_no_romfs = 1; fx_game(k, dir, "nodata", id, 0, 0, &g); fx_base_no_romfs = fx_upd_no_romfs = 0;
+    const char *in[] = { g.base, g.upd }, *alone[] = { g.upd }, *sin[] = { stub.base, stub.upd };
+    nximport_set_keep_base(0);
+    CHECK(makes(nup, in, 2, tid, NULL, "base,update/131072") && romfs_of(nup, 0) == 0 && romfs_of(nup, 1) == -1, "no data in the base nor the update: the base stays, with an empty RomFS (%lld), the update has none (%lld)",
+          (long long)romfs_of(nup, 0), (long long)romfs_of(nup, 1));
+    CHECK(makes(nup, in, 1, tid, NULL, "base") && romfs_of(nup, 0) == 0, "the base alone: an empty RomFS (%lld)", (long long)romfs_of(nup, 0));
+    CHECK(makes(nup, alone, 1, tid, NULL, "update/131072") && romfs_of(nup, 1) == -1, "the update without its base: none, the base may hold the data (%lld)", (long long)romfs_of(nup, 1));
+    { NxTake t = { 0, NULL, 0 }; CHECK(makes(nup, sin, 2, tid, &t, "base") && romfs_of(nup, 0) == -1, "a stub base whose update was left out: none, the update has the data (%lld)", (long long)romfs_of(nup, 0)); }
+    CHECK(makes(nup, sin, 2, tid, NULL, "update/131072") && romfs_of(nup, 1) > 0, "a stub base and the update that brings the data: the update's RomFS (%lld)", (long long)romfs_of(nup, 1));
+    nximport_set_keep_base(1);
+    CHECK(makes(nup, sin, 2, tid, NULL, "base,update/131072") && romfs_of(nup, 0) == -1 && romfs_of(nup, 1) > 0, "the same with the base kept: the base has none (%lld)", (long long)romfs_of(nup, 0));
+    nximport_set_keep_base(0);
+    // a sparse RomFS section with no entries (Castlevania: Belmont's Curse's base) is a section all the same: its data is in the update
+    { NxNca n; NxSparse sp; memset(&n, 0, sizeof n); memset(&sp, 0, sizeof sp); n.sec[0].present = 1; n.sec[0].fs_type = NX_FS_PFS0;
+      CHECK(nx_nca_no_romfs(&n), "an NCA with an ExeFS alone has no RomFS section");
+      n.sec[1].present = 1; n.sec[1].fs_type = NX_FS_ROMFS; n.sec[1].sparse = &sp;
+      CHECK(nx_nca_find_section(&n, NX_FS_ROMFS) < 0 && !nx_nca_no_romfs(&n), "an empty sparse one is not that"); }
+}
+
 int main(void) {
     const char *td = getenv("TMPDIR"); char dir[400], keys[500], one[500], nup[500], tid[17], a1[40], a2[40], both[120], all[200], sel[200]; FxKeys k; FxGame g; FxAddon d1, d2;
     snprintf(dir, sizeof dir, "%s/take_test-XXXXXX", td && *td ? td : "/tmp");
@@ -98,6 +138,8 @@ int main(void) {
       CHECK(bases == 1 && upds == 1 && dlcs == NA, "merged NSP probe finds base (%d), update (%d) and all %d add-ons", bases, upds, dlcs);
       free(all_info);
       for (int i = 0; i < NA; i++) { for (int f = 0; f < many[i].nf; f++) free((void *)many[i].f[f].data); free(many[i].f); } }
+
+    no_data(&k, dir);
 
     { DIR *d = opendir(dir); struct dirent *e; char p[800]; while (d && (e = readdir(d))) if (e->d_name[0] != '.') { snprintf(p, sizeof p, "%s/%s", dir, e->d_name); remove(p); } if (d) closedir(d); rmdir(dir); }
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "PASS", checks, fails);

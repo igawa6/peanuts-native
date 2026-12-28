@@ -225,7 +225,7 @@ public final class DumpLayout {   // the library previews the same snapshot as P
         return romfs ? nonEmpty(new File(verDir, "romfs")) : new File(verDir, sub).exists();
     }
 
-    /** The .nup package of a version's code (romfs false) or RomFS: the version's own when it has that part, else the base's */
+    /** The .nup package of a version's code (romfs false) or RomFS: the version's own when it has that part, else the base's (a RomFS with files before an empty one) */
     static String selector(File nup, long v, boolean romfs) {
         String own = Nup.versionSelector(v);
         if (v == 0) return own;
@@ -235,6 +235,7 @@ public final class DumpLayout {   // the library previews the same snapshot as P
             Nup.Pkg p = n.find(own), b = n.base();
             if (p != null && (romfs ? hasRomfs(n, p) : p.exefsDir != Nup.NONE)) return own;
             if (p != null && b != null && (romfs ? hasRomfs(n, b) : b.exefsDir != Nup.NONE)) return "base";   // only for a version the .nup has
+            if (romfs && p != null && b != null && p.romfsDir == Nup.NONE && b.romfsDir != Nup.NONE) return "base";   // a program with no data: the importer gives its base an empty romfs directory
         } catch (IOException e) {
             // the version's own: reading it reports the error
         }
@@ -246,14 +247,17 @@ public final class DumpLayout {   // the library previews the same snapshot as P
         return d != null && d.childCount > 0;
     }
 
-    /** Whether a version has a RomFS (its own or the base's) with files */
+    /**
+     * Whether a version has a RomFS (its own or the base's) with files. In a .nup an empty romfs directory counts too: the importer writes one only where the game's own
+     * NCAs have no RomFS section (ANIMAL WELL: all its data is in main; NUP.md). A package with none (Nup.NONE) is one whose data is missing
+     */
     static boolean hasRomfs(File dump, long v) {
         try {
             if (Nup.isNup(dump)) {
                 String sel = selector(dump, v, true);
                 Nup n = Nup.open(Nup.holder(dump, sel));
                 Nup.Pkg p = n.find(sel);
-                return p != null && hasRomfs(n, p);
+                return p != null && n.dir(p.romfsDir) != null;
             }
             if (Direct.is(dump)) return Direct.filesExist(dump);   // direct NSP/XCI RomFS
             return nonEmpty(new File(path(dump, v, "romfs")));
