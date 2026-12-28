@@ -165,7 +165,8 @@ Each connected gamepad is a player of its own. The quick menu's **Controllers > 
 - **What it does:** the game's vibration, on the controller or on the phone when there is no controller. Per game; Settings has the default.
 - **When to toggle:** off if it is too much or drains the battery faster for you (battery effect not measured yet).
 - **What to expect:** in the quick menu it applies at once, including turning it on in a game that started with it off. <!-- in-game menus -->
-- **Default:** on.
+- **Only on the controller:** **Settings > Controls > Controllers > Rumble on the controller only** keeps the phone still in every game, with no controller connected and with one that cannot rumble. Changed from a running game, it applies when you return to it. A handheld's own controls keep their rumble, since the device's motor is theirs. Some handhelds' controls look like a separate controller to Android (the AYN Odin 2 Portal's): they do not rumble with this on.
+- **Default:** on; **Rumble on the controller only** is off.
 
 ## Button mapping
 - **What it does:** one row per Switch button with the controller button that presses it. Tap a row, then press a button on the controller; it swaps with the one it replaces. **Save** stores it, **Reset to default** drops it. The on-screen controls are not changed.

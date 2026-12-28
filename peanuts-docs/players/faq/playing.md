@@ -100,7 +100,8 @@ The defaults for every game are in Settings › Controls:
 - **Controller: in-game panel**: what opens the game menu on a controller: **Home, or hold − and + (half a second)**, **Home button only**,
   **Hold − and + only (half a second)** or **Off**.
 - **Quick menu button**: a button of your own for the quick menu (next question).
-- **Rumble**: the game's vibration, on the controller or, without one, on the phone.
+- **Rumble**: the game's vibration, on the controller or, without one, on the phone. **Controllers > Rumble on the controller only** keeps
+  the phone still.
 
 A game's page has its own **Controls** area with **Rumble**, **Button mapping**, **Motion sensitivity** (how far the phone's gyro turns the
 aim, from the next start) and **On-screen controller** (the same page, for that game only). The quick menu's **Controls** tab changes the on-screen controls, rumble and motion sensitivity while you play, and
