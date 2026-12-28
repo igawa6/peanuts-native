@@ -1600,7 +1600,7 @@ def jump_scheduled_offsets(insl, j, image, ro, function):
     return targets, head
 
 
-def jump_guarded_paths(insl, j):   # PEANUTS(upstream-candidate): Spyro Reignited Trilogy 1.01 main+0x22eb86c
+def jump_guarded_paths(insl, j, *, piece=False):   # PEANUTS(upstream-candidate): Spyro Reignited Trilogy 1.01 main+0x22eb86c
     """ldrsw xE,[xB,xI,lsl #2]; add x18,xE,xB; br x18, with the bounds check on each path into the load: Spyro Reignited Trilogy 1.01 (Unreal Engine 4.20) main+0x22eb864 is
     reached by two b.ls after cmp w18,#4 and by the fall-through of a third cmp w18,#4; b.hi, and its index was copied far before (mov w0,w18 at +0x22eb7a0, ahead of another
     switch on x0). The address-order walk of check_before_copy stops at a block in between that writes x18 and leaves the function's switch (+0x22eb844). Accepted when every edge
@@ -1651,14 +1651,42 @@ def jump_guarded_paths(insl, j):   # PEANUTS(upstream-candidate): Spyro Reignite
         if tb is None or tb < 0 or tb + 4 * n2 > len(IMG): return None
         return {tb + struct.unpack_from('<i', IMG, tb + 4 * z)[0] for z in range(n2)}
     # every other indirect branch of the function must be a table whose targets are known: each is a predecessor of its targets (and of nothing else)
-    tables = []
+    tables, unknown = [], []
     for i, p in enumerate(insl):
         if p.mnemonic == 'br' and i != j:
             t = plain_table(i)
-            if t is None: return None
-            tables.append((i, t))
+            if t is None:
+                if not piece: return None
+                unknown.append(i)
+            else: tables.append((i, t))
     for i, t in tables:
         for x in t: preds.setdefault(x, []).append(i)
+    if unknown:
+        # Grow the interval around this switch to returns, including both ends of each direct or known table
+        # edge it touches. A branch over the entire interval connects two other functions (Edith Finch, #3161).
+        index = {p.address: i for i, p in enumerate(insl)}
+        edges = {}
+        for target, sources in preds.items():
+            if target not in index: continue
+            dst = index[target]
+            for src in sources:
+                edges.setdefault(src, []).append(dst)
+                edges.setdefault(dst, []).append(src)
+        lo = hi = j   # scanned [lo, hi), still to cover [left, right]
+        left = right = j
+        while lo > left or hi <= right:
+            if lo > left:
+                lo -= 1
+                i = lo
+            else:
+                i = hi
+                hi += 1
+            if i and insl[i - 1].mnemonic != 'ret': left = min(left, i - 1)
+            if i + 1 < len(insl) and insl[i].mnemonic != 'ret': right = max(right, i + 1)
+            for other in edges.get(i, ()):
+                left, right = min(left, other), max(right, other)
+        if any(lo <= i < hi for i in unknown): return None
+        return jump_guarded_paths(insl[lo:hi], j - lo)
     if any(t in (add.address, insl[j].address) for t in preds): return None   # nothing enters between the load and the br
     guards = []   # the cmp of each edge into the load
     for i in preds.get(L, []):
@@ -2184,6 +2212,8 @@ def analyse_fn(fa, fb):
                         tgt, scheduled_dispatches[ins.address] = scheduled
                 if not tgt: tgt = jump_guarded_paths(insl, j)   # PEANUTS(upstream-candidate): the same bounds check on each path into the load, the index copied before them all
                 if not tgt: tgt = masked_table(insl, j, 0, len(IMG))   # DRAGON BALL FighterZ 1.33 main+0x252b78: the bound on a masked copy, the index masked again from the source
+                if not tgt and (not bounds or ins.address >= bounds[1]) and func_of(ins.address) != (fa, fb):   # only pieces() outside a known unwind extent
+                    tgt = jump_guarded_paths(insl, j, piece=True)
                 assert tgt, f'jump table {ins.address:x}'
                 tabjumps[ins.address] = tgt; continue
             jumps[ins.address] = (base, width)

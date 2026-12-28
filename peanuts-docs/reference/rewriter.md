@@ -94,6 +94,13 @@ To enroll a cut for any game's own module:
 - **Fix:** `jump_guarded_paths`, tried after every other form so their sites come out the same: every edge into the load must be a guard of one register against one bound, and every path back from each guard (direct branches, fall-through, and the function's other switches, each a table of known targets) must meet `mov wI, wS` before a write of either register, a call or the function's start. Tests: `test_jump_copies.py` `GuardedPaths`.
 - **Found on:** Spyro Reignited Trilogy 1.01 (`010077B00E046000`) `main+0x22eb86c`, five targets; its `main`, `subsdk0` and `sdk` rewrite on the PC and on the phone.
 
+### A guarded switch shares a piece with an unrelated indirect branch
+
+- **Symptom:** Prepare stops at `AssertionError: jump table 194af8c` even though each path into the offset load checks the same bound.
+- **Cause:** without per-function unwind records, `pieces()` can put many functions in one instruction list. An unresolved indirect branch in another function prevents the guarded-path check from proving the index copy.
+- **Fix:** when every recognizer has failed in a split range outside a known unwind extent, grow an interval around the switch to the surrounding returns. For every direct branch or known switch edge with an endpoint inside, include the other end and repeat. An edge that jumps over the entire interval connects neither endpoint to the switch. Repeat the original check inside the interval. The smaller range must contain the table base, the guards, the copy when needed and all targets. An unresolved branch inside still rejects the switch.
+- **Found on:** [What Remains of Edith Finch, main+0x194af8c](https://github.com/igawa6/peanuts-native/issues/3161). On AYN Thor, the v0 build failed at this switch on dev. With the fix, the check narrowed a piece of 65,529 instructions to 419 and Android Prepare rewrote all three modules. Synthetic tests cover a branch over the whole interval and incoming edges that bypass the index copy.
+
 ### 64-bit bounds check of the index
 
 - **Symptom:** `jump table <addr>` assertion in `patch_nso.py` on an offset table whose index is checked with a 64-bit compare (`cmp x22, #0x10; …; b.hi; adrp x18 + add x18; mov x0, x18; ldrsw x18, [x0, x22, lsl #2]; add x18, x18, x0; br x18`).
