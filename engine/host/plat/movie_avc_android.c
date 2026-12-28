@@ -19,6 +19,7 @@ struct mavc {
     nx_yuv_layout L; int bt709, full;
     struct { uint8_t *nv12; int w, h; int64_t pts; } q[QMAX]; int nq;
     int pending, eos_sent, eos_done;
+    int internal_eos;   // the EOS queued by mavc_end_drain (the player sent none): its output is not the player's EOS
     uint8_t *au; size_t aucap;
     int red, red_fmt, rgba;
     int reorder;   // the max_num_reorder_frames the decoder's SPS was given 
@@ -40,14 +41,14 @@ static int reorder_auto(void) { static int v = -1; if (v < 0) { const char *e = 
 #define WAIT_MISSES_MAX 3   // a decoder that ignores low latency keeps a picture back however long a packet waits: after this many, packets stop waiting
 
 mavc *mavc_new(void) { mavc *a = calloc(1, sizeof *a); if (!a) die("movie: AVC decoder allocation failed"); return a; }
-static void close_codec(mavc *a) { if (a->c) { AMediaCodec_stop(a->c); AMediaCodec_delete(a->c); a->c = NULL; } a->pending = a->eos_sent = a->eos_done = 0; }
+static void close_codec(mavc *a) { if (a->c) { AMediaCodec_stop(a->c); AMediaCodec_delete(a->c); a->c = NULL; } a->pending = a->eos_sent = a->eos_done = a->internal_eos = 0; }
 static void held_free(mavc *a) { for (int i = 0; i < a->nheld; i++) free(a->held[i].d); a->nheld = 0; a->held_bytes = 0; }
 void mavc_drop(mavc *a) {
     held_free(a); if (a->rm_state != RM_NONE) avc_rm_restart(&a->rm);   // held packets belong to the old position; the measurement goes on from the new one
     for (int i = 0; i < a->nq; i++) free(a->q[i].nv12);
     a->nq = 0;
     if (a->c && (a->pending || a->eos_sent)) AMediaCodec_flush(a->c);   // the decoder's own pictures belong to the old position too; csd given at configure is sent again by MediaCodec
-    a->pending = a->eos_sent = a->eos_done = 0;
+    a->pending = a->eos_sent = a->eos_done = a->internal_eos = 0;
 }
 void mavc_free(mavc *a) { if (!a) return; mavc_drop(a); close_codec(a); free(a->held); free(a->au); free(a); }
 int mavc_queued(const mavc *a) { return a->nq; }
@@ -249,6 +250,7 @@ static void check_bound(mavc *a, const au_ctx *c, int64_t pts_us) {
 int mavc_decode(mavc *a, const uint8_t *p, int n, int64_t pts_us) {
     au_ctx c = {a, 0, 0, 0, 0}; each_nal(p, (size_t)n, au_add, &c);
     if (!c.len) return 0;
+    if (a->internal_eos && a->eos_done && !c.picture) return 0;   // the player's end-of-stream after the host's own drain: hle_movie carries the flag back once
     if (a->rm_state == RM_HOLD) { int h = hold_au(a, &c, pts_us); if (h <= 0) return h; }
     if (a->rm_state == RM_BOUND && c.picture && !a->dirty) check_bound(a, &c, pts_us);
     if (a->dirty || !a->c) {
@@ -258,7 +260,10 @@ int mavc_decode(mavc *a, const uint8_t *p, int n, int64_t pts_us) {
     return send_au(a, a->au, c.len, pts_us, c.picture);
 }
 static int send_au(mavc *a, const uint8_t *au, size_t len, int64_t pts_us, int picture) {
-    if (a->eos_sent) { AMediaCodec_flush(a->c); a->pending = a->eos_sent = a->eos_done = 0; }   // packets after the end of a stream without a seek: a new stream
+    if (a->eos_sent) {   // packets after the end of a stream without a seek: a new stream
+        if (a->internal_eos) LOG("[RED] movie: %s: a picture after the host's end-of-stream drain: the decoder restarts (first case)", a->name);
+        AMediaCodec_flush(a->c); a->pending = a->eos_sent = a->eos_done = a->internal_eos = 0;
+    }
     ssize_t i = input_slot(a);
     if (i < 0) { if (!a->red++) LOG("[RED] movie: %s takes no input (first case): a packet is dropped", a->name); return -1; }
     size_t cap = 0; uint8_t *b = AMediaCodec_getInputBuffer(a->c, (size_t)i, &cap);
@@ -287,6 +292,18 @@ static void drain_all(mavc *a) {   // every picture of the decoder into the queu
     if (!a->c || a->eos_done) return;
     if (!a->eos_sent) { ssize_t i = input_slot(a); if (i < 0) return; AMediaCodec_queueInputBuffer(a->c, (size_t)i, 0, 0, 0, AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM); a->eos_sent = 1; }
     for (int k = 0; k < 50 && !a->eos_done && a->nq < QMAX; k++) drain(a, 20000);
+}
+int mavc_end_drain(mavc *a) {   // the player stopped sending without an end-of-stream packet: queue one to MediaCodec so its held pictures come out
+    if (!a || !a->c || a->eos_done || a->rm_state == RM_HOLD) return 0;   // while measuring, the held packets' own end path decides
+    if (!a->eos_sent) {
+        ssize_t i = input_slot(a);
+        if (i < 0) return 0;
+        if (AMediaCodec_queueInputBuffer(a->c, (size_t)i, 0, 0, 0, AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) != AMEDIA_OK) return 0;
+        a->eos_sent = 1; a->internal_eos = 1;
+        LOG("[movie] AVC: no packet waits and no picture is ready: the host drains its end of stream (the player sent none)");
+    }
+    drain_all(a);
+    return 1;
 }
 int mavc_take(mavc *a, int flush, uint8_t *dst, int w, int h, int64_t *pts_us) {
     if (flush && a->rm_state == RM_HOLD) finish_measure(a, 1, NULL);   // the stream ended inside the window: every picture of it was measured
