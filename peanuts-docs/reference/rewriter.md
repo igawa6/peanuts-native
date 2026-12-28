@@ -220,6 +220,14 @@ To enroll a cut for any game's own module:
 - **Found on:** Warm Snow 2.1.4, `main` build `306fc054203275803dcbceba7fb7c392`, at `+0x53e9c`. Ori and the Blind Forest: Definitive Edition, `main` build `228b944fcb08ae56180369be66727558`, at `+0x108bb70`, `+0x108ca70`, `+0x13ff8f0`, `+0x14008a0`.
 - **Check:** `packer/tests/test_tail_call.py` covers both forms and rejects each broken proof with synthetic AArch64 instructions; no game assets are required by the tests. The function form was measured on real framed tail calls through other registers in Unity mains, whose shapes it must accept.
 
+### Frameless paired-load tail calls at the unwind boundary
+
+- **Symptom:** `AssertionError: jump table 365508` or `AssertionError: jump table 39b528` on a frameless IL2CPP thunk.
+- **Cause:** the thunk loads the method pointer first in an `ldp` pair, stores outgoing stack arguments and ends with `br x18`. The disassembly extends to the next function and includes an alignment word outside the thunk's unwind range.
+- **Fix:** after the table recognizers fail, `tail_call_paired_padded` requires a continuous, frameless body ending at the FDE boundary, with only `udf #0` allowed between that boundary and the next function. The final write to `x18` or `w18` must be a fixed-offset `ldp` with `x18` first and no writeback. Only fixed-offset stack stores without writeback may follow the load before the branch. The rewriter emits the indirect tail-call stub through `x16`.
+- **Found on:** Grindstone 1.1.36, Unity 2021.3.8f1 IL2CPP, `main` build `55256d2f9eec453eba2b1671b4da5808`.
+- **Check:** `test_tail_call.py` exercises the instruction guards. `test_jump_copies.py` checks stub emission and rejected boundaries on a synthetic NSO.
+
 ## Exclusive windows
 
 ### Exit stub order in exclusive windows

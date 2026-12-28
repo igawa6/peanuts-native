@@ -2066,6 +2066,30 @@ def half_count(insl, ld, base):
         tb = ok[0] if len(ok) == 1 else None
     e = entries(tb) if tb is not None else None
     return max(e) + 1 if fits(e) else None
+def tail_call_paired_padded(insl, j, fn_end):
+    """Recognize a frameless paired load into the terminal br x18 at an unwind extent."""
+    if fn_end is None or insl[j].address + 4 != fn_end: return False
+    if any(b.address != a.address + 4 for a, b in zip(insl, insl[1:])): return False
+    if any((p.mnemonic, p.op_str) != ('udf', '#0') for p in insl[j + 1:]): return False
+
+    body = insl[:j]
+    writes = [{p.reg_name(r) for r in p.regs_access()[1]} for p in body]
+    flow = (CS_GRP_JUMP, CS_GRP_CALL, CS_GRP_RET, CS_GRP_INT, CS_GRP_IRET)
+    if any(regs & {'sp', 'wsp', 'x29', 'w29', 'fp', 'x30', 'w30', 'lr'} or any(p.group(g) for g in flow)
+           or p.mnemonic in ('udf', 'brk', 'hlt', 'eret')
+           or (p.mnemonic == 'stp' and p.op_str.startswith(('x29, x30, ', 'fp, lr, ')))
+           for p, regs in zip(body, writes)):
+        return False
+
+    load = next((k for k in range(j - 1, -1, -1) if writes[k] & {'x18', 'w18'}), None)
+    if load is None: return False
+    p = body[load]
+    if p.mnemonic != 'ldp' or not re.fullmatch(r'x18, x\d+, \[(x\d+|sp)(, #(0x[0-9a-f]+|\d+))?\]', p.op_str):
+        return False
+    return all(p.mnemonic in ('str', 'stp') and re.fullmatch(r'[^\[]+\[sp(, #(0x[0-9a-f]+|\d+))?\]', p.op_str)
+               for p in body[load + 1:])
+
+
 def disasm_fn(fa, fb):
     """A function's instructions. Capstone stops at the first word it cannot decode, so go on after it: Monster Hunter Rise main+0x6b34540 is a trap word (0xe7ffdefe)
     in the middle of a function, and the br x18 jump table after it (main+0x6b346d0) was never seen"""
@@ -2177,13 +2201,17 @@ def analyse_fn(fa, fb):
                 if not tgt:
                     if scheduled_bounds is None:
                         scheduled_bounds = dict(nso_code.fde_ranges(IMG))
-                    fn_start, _ = func_of(ins.address)
+                    fn_start, fn_limit = func_of(ins.address)
                     fn_end = scheduled_bounds.get(fn_start)
                     bounds = (fn_start, fn_end) if fn_end is not None else None
                     if scheduled := jump_scheduled_offsets(insl, j, IMG, MOD.segments[1], bounds):
                         tgt, scheduled_dispatches[ins.address] = scheduled
                 if not tgt: tgt = jump_guarded_paths(insl, j)   # PEANUTS(upstream-candidate): the same bounds check on each path into the load, the index copied before them all
                 if not tgt: tgt = masked_table(insl, j, 0, len(IMG))   # DRAGON BALL FighterZ 1.33 main+0x252b78: the bound on a masked copy, the index masked again from the source
+                if not tgt and insl[0].address == fn_start and insl[-1].address + 4 == fn_limit:
+                    if tail_call_paired_padded(insl, j, fn_end):
+                        tails.append(ins.address)
+                        continue
                 assert tgt, f'jump table {ins.address:x}'
                 tabjumps[ins.address] = tgt; continue
             jumps[ins.address] = (base, width)
