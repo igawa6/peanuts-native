@@ -570,6 +570,7 @@ int vka_tex_id_pending_rec(int id, uint8_t dim);
 int vka_tex_id_premake_rec(int id, VkCommandBuffer cb, uint8_t dim, int dry, uint64_t sub);   // per-submission premake memo for table-pool handles (vka_tex_desc.c)
 int vka_tex_id_storage_pending(int id);            // texture ID id's image exists without storage use and would be remade with it at its next storage binding (a draw ends its pass first)
 int vka_tex_id_decl_pending(int id, VkFormat decl, int mark);   // texture ID id's image has storage use but its format list lacks decl, the format a shader image declares: remade with it outside the pass (a draw ends its pass first; once per image and format)
+int vka_tex_id_has_nvn_image(int id);   // 1 when texture ID id was created with NVN_TEXTURE_FLAGS_IMAGE (0x4), not an image upgraded for storage later (vka_tex_desc.c)
 int vka_tex_id_tbuf(int id, int want, int storage, uint64_t *addr, uint64_t *bytes, VkFormat *fmt, uint32_t *texel);   // a buffer texture's elements as a texel buffer: guest address, bytes, view format (vka_tex_desc.c)
 int vka_tex_id_tbuf_rec(int id, int want, int storage, uint64_t *addr, uint64_t *bytes, VkFormat *fmt, uint32_t *texel);   // recording-thread memo for vka_tex_id_tbuf (vka_tex_desc.c)
 int vka_tex_id_class(int id);                       // the numeric class of texture ID id's view format: 1 uint, 2 sint, 0 other
@@ -606,7 +607,7 @@ typedef struct vka_shader {
     uint64_t chash;                     // its library entry's hash (vka_shlib_entry_hash), for the pipeline cache's stamp (vka_pso.c); 0 = not in the library
     vkrs_fb rs_fb;                      // the 2D textures it fetches from or sizes by pixel (vkrs_spv_scan, #703): the ones rs_fetch_fix brings to one scale
     vkid_tab idecl;                     // its set 0 shader images that declare a format (vka_imgdecl.h): viewed in that format (vka_draw.c)
-    uint8_t idecl_views;                // its idecl formats are also the views of those images (DM_VK_IMG_DECL); without, idecl only tells img_retype what each access is
+    uint8_t idecl_views;                // 1: idecl formats are the views of those images; 2: only textures created with NVN_TEXTURE_FLAGS_IMAGE (DM_VK_IMG_DECL); 0: idecl only tells img_retype what each access is
     uint8_t rs_fetch;                   // it reads the support buffer's render_scale[1 + i] (a fetch by pixel or a size query of a 2D texture: vka_resscale.h vkrs_spv_scan), read only while DM_RES_SCALE is on
 } vka_shader;
 // An instanced variant's key (vka_draw.c's instanced runs): its base shader's key XOR this. It is no key of the shader library, and the variant depends on the uniform

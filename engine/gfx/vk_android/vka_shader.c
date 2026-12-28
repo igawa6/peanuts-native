@@ -1106,18 +1106,20 @@ vka_shader *vka_shader_make(const vka_shlib *L, uint64_t key) {
         if (m && V.memu && (e->stage == DMSH_VK_STAGE_TS || e->stage == DMSH_VK_STAGE_MS)) {}   // drawn through compute: its converted modules are made at its first draw (vka_memu.c)
         else if (m) s->mods[DMSH_VK_MOD_BASE] = spv_module(L, e, m, key, &why, err, sizeof err, e->stage == DMSH_VK_STAGE_FS && VKA_ENV("DM_VK_FOUT_COMPS", 1) ? s->fcomp : NULL, DMSH_VK_MOD_BASE); // (PR #164)
         if (m && !why && vka_rs_on() && s->mods[DMSH_VK_MOD_BASE]) rs_scan(s, L, s->e, m);   // DM_RES_SCALE: its use of the translator's scale code (above)
-        // the formats its shader images declare (vka_imgdecl.h), when it has any. Not on Qualcomm's driver (512.676, Adreno 740): an R32_UINT / R32G32_UINT view
-        // puts that format in the image's format list, the driver then makes the image without UBWC, and Kirby Star Allies' G-buffer, drawn uncompressed, came out in five
-        // vertical strips (DM_VK_UBWC=0 gives the same strips with no such view); the declared format's views stay off there (peanuts-docs/reference/rendering.md)
+        // the formats its shader images declare (vka_imgdecl.h), when it has any. On Qualcomm's driver (512.676, Adreno 740): an R32_UINT / R32G32_UINT view puts that format
+        // in the image's format list, the driver then makes the image without UBWC, and Kirby Star Allies' G-buffer, drawn uncompressed, came out in five vertical strips
+        // (DM_VK_UBWC=0 gives the same strips with no such view). Default 2 there limits declared-format views to textures created with NVN_TEXTURE_FLAGS_IMAGE (e.g. FFT window
+        // targets, whose flags already disable UBWC/force storage), leaving non-IMAGE G-buffer targets (Kirby) uncompressed-free (peanuts-docs/reference/rendering.md)
         // A compute shader's formats are read there too: img_retype (vka_draw.c) tells a raw access from a formatted one by them (vka_imgdecl.h vkid_float_rule)
-        s->idecl_views = (uint8_t)(VKA_ENV("DM_VK_IMG_DECL", V.driver_id != VK_DRIVER_ID_QUALCOMM_PROPRIETARY) != 0);
+        int dcl = VKA_ENV("DM_VK_IMG_DECL", V.driver_id == VK_DRIVER_ID_QUALCOMM_PROPRIETARY ? 2 : 1);
+        s->idecl_views = (uint8_t)(dcl <= 0 ? 0 : dcl >= 2 ? 2 : 1);
         if (m && !why && (s->idecl_views || e->stage == DMSH_VK_STAGE_CS)) {
             int img = 0; for (uint32_t k = 0; k < s->e->bind_count; k++) img |= s->b[k].desc == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
             size_t nb = 0; char e3[96]; uint32_t *w = img ? vka_shlib_spirv(L, m, &nb, e3, sizeof e3) : NULL;
             if (w) { int nd = vkid_spv_scan(w, nb / 4, &s->idecl); free(w);
                      if (nd && s->idecl_views) { uint64_t k = atomic_fetch_add(&g_idecl, 1) + 1;   // which games it changes: the count at 1, 2, 4, 8, ...
-                               if (k == 1 || !(k & (k - 1))) VLOG("shader images in their declared format: %llu shaders declare one (this one %016llx, %d image%s; DM_VK_IMG_DECL=0 off)",
-                                                                  (unsigned long long)k, (unsigned long long)key, nd, nd == 1 ? "" : "s"); } }
+                               if (k == 1 || !(k & (k - 1))) VLOG("shader images in their declared format: %llu shaders declare one (this one %016llx, %d image%s; mode %u, DM_VK_IMG_DECL=0 off)",
+                                                                  (unsigned long long)k, (unsigned long long)key, nd, nd == 1 ? "" : "s", (unsigned)s->idecl_views); } }
         }
         if (!why && e->stage == DMSH_VK_STAGE_GS && VKA_ENV("DM_VK_GS_CLAIM", 1)) {   // memory writes: made once per primitive (vka_spv_gs_claim)
             char e2[256] = ""; s->gs_fx = gs_words(s, NULL, NULL, e2, sizeof e2);

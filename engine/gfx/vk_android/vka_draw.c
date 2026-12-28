@@ -1812,7 +1812,7 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
                 // declared-format view (#1094), which would read the aliased original
                 else if (tid && storage && st == 5 && g_csa_n && csa_find(r[i].binding, r[i].elem, &v, &fmt)) tid = 0;
 
-                else if (tid && storage && sh->idecl_views && vkid_find(&sh->idecl, r[i].binding) && !idecl_floatized(&r[i], vkid_find(&sh->idecl, r[i].binding)) && ((v = vka_tex_id_view_decl(tid, g_cb, r[i].dim, wbf_view_of_binding(storage, r[i].flags, DMSH_VK_BF_RW), (VkFormat)vkid_find(&sh->idecl, r[i].binding), &fmt))
+                else if (tid && storage && vka_imgdecl_use_decl(sh->idecl_views, sh->idecl_views == 2 && vka_tex_id_has_nvn_image(tid)) && vkid_find(&sh->idecl, r[i].binding) && !idecl_floatized(&r[i], vkid_find(&sh->idecl, r[i].binding)) && ((v = vka_tex_id_view_decl(tid, g_cb, r[i].dim, wbf_view_of_binding(storage, r[i].flags, DMSH_VK_BF_RW), (VkFormat)vkid_find(&sh->idecl, r[i].binding), &fmt))
                          || (idecl_fallback(sh, r[i].binding, tid, (VkFormat)vkid_find(&sh->idecl, r[i].binding)), 0))) {}   // in the format the shader declares (vka_imgdecl.h); no such view: the texture's own view below
                 else if (tid) v = vka_tex_id_view_samp_rec(tid, storage ? 0 : r[i].sid, g_cb, r[i].dim, wbf_view_of_binding(storage, r[i].flags, DMSH_VK_BF_RW), &fmt);   // (a shader image only read: not a GPU write)   // with the binding's sampler (vka_tex_desc.c fb_view_levels); report the final view format
                 if (tid && v) class_note(sh, st, &r[i], tid, storage);
@@ -2135,7 +2135,7 @@ static int make_images(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], in
             } else if (vka_tex_id_pending_rec(r[i].tid, r[i].dim) || (r[i].what == VKA_R_IMG && vka_tex_id_storage_pending(r[i].tid))) {
                 any = 1; if (dry) return 1;
                 vka_tex_id_view(r[i].tid, g_cb, r[i].dim, wbf_view_of_binding(r[i].what == VKA_R_IMG, r[i].flags, DMSH_VK_BF_RW), NULL);
-            } else if (r[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE && sh[st]->idecl_views) {   // a storage image whose list lacks the format the shader declares: remade with it here, outside the pass (vka_tex_id_decl_pending)
+            } else if (r[i].desc == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE && vka_imgdecl_use_decl(sh[st]->idecl_views, sh[st]->idecl_views == 2 && vka_tex_id_has_nvn_image(r[i].tid))) {   // a storage image whose list lacks the format the shader declares: remade with it here, outside the pass (vka_tex_id_decl_pending)
                 VkFormat dcl = (VkFormat)vkid_find(&sh[st]->idecl, r[i].binding), got;
                 if (dcl && !idecl_floatized(&r[i], dcl) && vka_tex_id_decl_pending(r[i].tid, dcl, !dry)) {
                     any = 1; if (dry) return 1;
@@ -3739,7 +3739,7 @@ static VkPipeline img_retype(vka_shader *cs, const vka_layout *lay, VkPipeline p
             if (vka_tex_id_class_rec(r[i].tid) != 0) continue;   // (an integer texture: the declared class is its own)
             VkFormat tf; int tb = vka_tex_id_texel(r[i].tid, &tf); uint64_t bit = 1ull << r[i].binding;
             int k = imf == 1 ? (tf == VK_FORMAT_R16G16B16A16_SFLOAT ? VKID_F_H4 : tf == VK_FORMAT_R16G16_SFLOAT ? VKID_F_H2 : VKID_F_CAST)
-                             : vkid_float_rule(vkid_find(&cs->idecl, r[i].binding), (uint32_t)tf, tb, cs->idecl_views);
+                             : vkid_float_rule(vkid_find(&cs->idecl, r[i].binding), (uint32_t)tf, tb, vka_imgdecl_use_decl(cs->idecl_views, cs->idecl_views == 2 && vka_tex_id_has_nvn_image(r[i].tid)));
             if (k == VKID_F_NONE) continue;
             flm |= bit; if (k == VKID_F_H4) h4 |= bit; else if (k == VKID_F_H2) h2 |= bit;
         }

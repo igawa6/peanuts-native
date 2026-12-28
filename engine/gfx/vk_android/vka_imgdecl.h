@@ -47,11 +47,14 @@ static inline int vkid_spv_scan(const uint32_t *w, size_t nw, vkid_tab *t) {
 // in the shader facts the translator declares a surface access an integer image: a raw one (SULD.B / SUST.B) R32 / R32G32 / R32G32B32A32 by its size, a formatted one
 // (SULD.D) R32G32B32A32. On the Switch a raw access moves the texel's bits and a formatted one hands the shader the texel converted to 32-bit floats. Which binding is read
 // as a float image in the texture's own format, by the declared format decl (VkFormat, 0 = none known), the texture's format tex, its texel size tex_bytes (0 = not a plain
-// colour texel) and whether the declared format's views are on (decl_views, DM_VK_IMG_DECL): VKID_F_NONE keeps the integer image (its declared-format view, or the class
-// twin as before); VKID_F_CAST the floats bit-cast (exact for a formatted read, and for a raw read of 32-bit float channels); VKID_F_H4 / VKID_F_H2 a raw read of an RGBA16F /
-// RG16F texel, its halves packed into the words. A raw read of any other texel (RGBA8, R11G11B10, RGB10A2, a 16-bit UNORM...) needs its bits, which only a view in the
-// declared format gives (Kirby Star Allies, Ocarina of Time, FIFA 18's image_raw32): never floatized. A raw read the size of the texel with declared-format views on: that view
-// already gives the bits, and no shader variant is made
+// colour texel) and whether the declared format's views are on (decl_views, DM_VK_IMG_DECL: 0 = off, 1 = all, 2 = NVN_TEXTURE_FLAGS_IMAGE only via vka_imgdecl_use_decl):
+// VKID_F_NONE keeps the integer image (its declared-format view, or the class twin as before); VKID_F_CAST the floats bit-cast (exact for a formatted read, and for a raw
+// read of 32-bit float channels); VKID_F_H4 / VKID_F_H2 a raw read of an RGBA16F / RG16F texel, its halves packed into the words. A raw read of any other texel (RGBA8,
+// R11G11B10, RGB10A2, a 16-bit UNORM...) needs its bits, which only a view in the declared format gives (Kirby Star Allies, Ocarina of Time, FIFA 18's image_raw32): never
+// floatized. A raw read the size of the texel with declared-format views on: that view already gives the bits, and no shader variant is made
+static inline int vka_imgdecl_use_decl(uint8_t decl_views, int has_nvn_image) {
+    return decl_views == 1 || (decl_views == 2 && has_nvn_image);
+}
 enum { VKID_F_NONE = 0, VKID_F_CAST = 1, VKID_F_H4 = 2, VKID_F_H2 = 3 };
 enum { VKID_R32_UINT = 98, VKID_R32_SINT = 99, VKID_R32_SFLOAT = 100, VKID_R32G32_UINT = 101, VKID_R32G32_SINT = 102, VKID_R32G32_SFLOAT = 103,
        VKID_R32G32B32A32_UINT = 107, VKID_R32G32B32A32_SINT = 108, VKID_R32G32B32A32_SFLOAT = 109, VKID_R16G16_SFLOAT = 83, VKID_R16G16B16A16_SFLOAT = 97 };

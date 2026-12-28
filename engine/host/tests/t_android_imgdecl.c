@@ -76,6 +76,14 @@ int main(void) {
     CHECK(vkid_float_rule(107, 109, 16, 1) == VKID_F_NONE, "R32G32B32A32 of RGBA32F with views: the R32G32B32A32_UINT view");
     CHECK(vkid_float_rule(98, 83, 4, 1) == VKID_F_NONE, "raw R32 of RG16F with views: the R32_UINT view");
 
+    // DM_VK_IMG_DECL modes: 0 off, 1 all storage images, 2 NVN_TEXTURE_FLAGS_IMAGE only (Qualcomm default)
+    CHECK(!vka_imgdecl_use_decl(0, 0) && !vka_imgdecl_use_decl(0, 1), "mode 0: declared views off regardless of NVN IMAGE flag");
+    CHECK(vka_imgdecl_use_decl(1, 0) && vka_imgdecl_use_decl(1, 1), "mode 1: declared views on for all storage images");
+    CHECK(!vka_imgdecl_use_decl(2, 0), "mode 2: non-IMAGE target (e.g. Kirby G-buffer) stays on mode 0 semantics");
+    CHECK(vka_imgdecl_use_decl(2, 1), "mode 2: NVN_TEXTURE_FLAGS_IMAGE target (e.g. FFT window target) uses declared views");
+    CHECK(vkid_float_rule(101, 97, 8, vka_imgdecl_use_decl(2, 0)) == VKID_F_H4, "mode 2 non-IMAGE RGBA16F: packs halves like mode 0");
+    CHECK(vkid_float_rule(101, 97, 8, vka_imgdecl_use_decl(2, 1)) == VKID_F_NONE, "mode 2 IMAGE RGBA16F: keeps declared R32G32_UINT view like mode 1");
+
     printf("t_android_imgdecl: %s\n", fails ? "FAILED" : "ok");
     return fails != 0;
 }
