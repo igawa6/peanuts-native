@@ -28,6 +28,14 @@ int main(void) {
     assert(vkdi_expanded_count(2, 4) == 5);
     assert(vkdi_expanded_count(2, UINT32_MAX - 1) == UINT32_MAX);
     assert(!vkdi_expanded_count(2, UINT32_MAX));
+    // Quad lists: the shared pattern and a run of consecutive indices (no wrap past UINT32_MAX).
+    uint32_t qo[12], qs[8] = {7, 8, 9, 10, 11, 12, 13, 14};
+    vkdi_quad_fill(qo, 0, 2);
+    assert(qo[0] == 0 && qo[2] == 2 && qo[3] == 0 && qo[5] == 3 && qo[6] == 4 && qo[11] == 7);
+    assert(vkdi_quad_run(qs, 8));
+    qs[5] = 99; assert(!vkdi_quad_run(qs, 8)); qs[5] = 12;
+    uint32_t wrap[4] = {UINT32_MAX - 1, UINT32_MAX, 0, 1}; assert(!vkdi_quad_run(wrap, 4));
+    assert(!vkdi_quad_run(qs, 0));
     puts("t_android_draw_range: ok");
     return 0;
 }
