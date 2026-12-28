@@ -113,6 +113,14 @@ final class ThemeRing {
                 case Themes.WINTER:   // a wreath, with a bow at the bottom
                     Winter.ring(c, p, cx, cy, r, d, alpha, corner);
                     break;
+                case Themes.SWITCH:   // Unified Switch theme: glowing neon selection frame with soft outer halo
+                    p.setColor(accent);
+                    p.setAlpha(alpha * 76 / 255);
+                    stroke(c, cx, cy, r + 3 * d, 5.5f);
+                    p.setColor(accent);
+                    p.setAlpha(alpha);
+                    stroke(c, cx, cy, r, 3.2f);
+                    break;
                 case Themes.CUSTOM:   // the player's accent
                     p.setColor(accent);
                     p.setAlpha(alpha);

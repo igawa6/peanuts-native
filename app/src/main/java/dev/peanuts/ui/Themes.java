@@ -23,9 +23,10 @@ public final class Themes {
     private Themes() {}
 
     public static final String CLASSIC = "classic", BLACK = "black", AURORA = "aurora", CONTOURS = "contours", HORIZON = "horizon", PAPER = "paper",
-            MONO = "mono", FROST = "frost", IRIDESCENT = "iridescent", GLASS = "glass", GAMEART = "gameart", CUSTOM = "custom", WINTER = "winter";
+            MONO = "mono", FROST = "frost", IRIDESCENT = "iridescent", GLASS = "glass", GAMEART = "gameart", SWITCH = "switch",
+            CUSTOM = "custom", WINTER = "winter";
     /** In the order the Theme page shows them */
-    public static final String[] ALL = {CLASSIC, BLACK, AURORA, CONTOURS, HORIZON, PAPER, MONO, FROST, IRIDESCENT, GLASS, GAMEART, CUSTOM};
+    public static final String[] ALL = {CLASSIC, SWITCH, BLACK, AURORA, CONTOURS, HORIZON, PAPER, MONO, FROST, IRIDESCENT, GLASS, GAMEART, CUSTOM};
     /** Limited themes: on the Theme page (first) only once a file unlocked them (ThemeUnlock, Winter) */
     static final String[] LIMITED = {WINTER};
 
@@ -62,10 +63,27 @@ public final class Themes {
     /** Chooses a theme for this process and the next ones. The caller recreates what shows (ThemePage) */
     public static void choose(Context c, String k) {
         k = known(k);
+        String was = current(c);
         if (GLASS.equals(k) && !PeanutsPrefs.glassPanelsSet(c)) PeanutsPrefs.glassPanels(c, true);   // Lens is made for glass: on, until the player sets it
+        if (SWITCH.equals(k) && !SWITCH.equals(was)) {
+            String curView = PeanutsPrefs.homeView(c);
+            if (!HomeViews.KEYS[HomeViews.SQUARE].equals(curView)) {
+                PeanutsPrefs.homeViewBeforeSwitch(c, curView);
+                PeanutsPrefs.homeView(c, HomeViews.KEYS[HomeViews.SQUARE]);
+            }
+        } else if (!SWITCH.equals(k) && SWITCH.equals(was)) {
+            String prevView = PeanutsPrefs.homeViewBeforeSwitch(c);
+            if (prevView != null && !prevView.isEmpty()) {
+                if (HomeViews.KEYS[HomeViews.SQUARE].equals(PeanutsPrefs.homeView(c))) {
+                    PeanutsPrefs.homeView(c, prevView);
+                }
+                PeanutsPrefs.homeViewBeforeSwitch(c, null);
+            }
+        }
         ThemeParts.changed();
         PeanutsPrefs.theme(c, k);
         key = k;
+        revision++;
         Motion.refreshSoon();
         Context app = c.getApplicationContext();
         apply(app, app.getTheme(), false);
@@ -88,6 +106,7 @@ public final class Themes {
             case IRIDESCENT: return "Iridescent";
             case GLASS: return "Lens";
             case GAMEART: return "Game art";
+            case SWITCH: return "Silk Wave";
             case CUSTOM: return "Custom";
             case WINTER: return "Winter";
             default: return "Classic";
@@ -107,6 +126,7 @@ public final class Themes {
             case IRIDESCENT: return "Colours that shift like a soap bubble, slowly.";
             case GLASS: return "Clear glass panels that bend the light flowing behind them.";
             case GAMEART: return "The game you are on fills both screens, softly blurred.";
+            case SWITCH: return "Silk Waves on Black or White with glowing neon focus.";
             case CUSTOM: return "Your own picture or colour, with your accent.";
             case WINTER: return "Limited edition, winter 2026. Snow falls softly over both screens.";
             default: return "Peanuts drifting across both screens. Follows Android’s dark mode.";
@@ -114,6 +134,7 @@ public final class Themes {
     }
 
     static String known(String k) {
+        if ("switchdark".equals(k) || "switchlight".equals(k)) return SWITCH;
         if (k != null) {
             for (String a : ALL) if (a.equals(k)) return a;
             for (String a : LIMITED) if (a.equals(k)) return a;
@@ -124,15 +145,16 @@ public final class Themes {
     /** Whether a theme has a background glass can bend (Theme page › Glass): every one but Classic (its peanuts are drawn apart) and Black */
     public static boolean bends(String k) { return !CLASSIC.equals(k) && !BLACK.equals(k); }
 
-    /** Whether the theme's ground is light whatever Android's dark mode says: Paper, Liquid frost, and Custom on its Light ground */
-    public static boolean light(Context c, String k) { return PAPER.equals(k) || FROST.equals(k) || CUSTOM.equals(k) && CustomTheme.light(c); }
+    /** Whether the theme's ground is light whatever Android's dark mode says: Paper, Liquid frost, Switch in Light mode, and Custom on its Light ground */
+    public static boolean light(Context c, String k) { return PAPER.equals(k) || FROST.equals(k) || (SWITCH.equals(k) && PeanutsPrefs.switchLight(c)) || CUSTOM.equals(k) && CustomTheme.light(c); }
 
-    /** The theme's PeanutsColors style name (its name on screen, but for the two whose name has a space and the one named for its look) */
+    /** The theme's PeanutsColors style name (its name on screen, but for the ones whose name has a space or the one named for its look) */
     static String style(String k) {
         switch (known(k)) {
             case GAMEART: return "GameArt";
             case FROST: return "Frost";
             case GLASS: return "Glass";
+            case SWITCH: return "Switch";
             default: return name(k);
         }
     }
@@ -179,11 +201,21 @@ public final class Themes {
         if (t == null) return;
         String k = current(c);
         if (!colours(c, t, k)) return;   // a build without the Peanuts overlay
+        applyAccent(c, t, k);
         parts(c, t, k);
         if (bars && !CLASSIC.equals(k)) {
             int b = id(c, light(c, k) ? "PeanutsBars.Light" : "PeanutsBars.Dark", "style");
             if (b != 0) t.applyStyle(b, true);
         }
+    }
+
+    /** Applies Switch's chosen Neon accent overlay (SwitchAccent) on top of the Switch theme */
+    static void applyAccent(Context c, Resources.Theme t, String k) {
+        if (!SWITCH.equals(k)) return;
+        String style = SwitchAccent.styleName(SwitchAccent.current(c), light(c, k));
+        if (style == null) return;
+        int accentId = id(c, style, "style");
+        if (accentId != 0) t.applyStyle(accentId, true);
     }
 
     /**
@@ -199,6 +231,10 @@ public final class Themes {
             t.applyStyle(accent, true);
             return true;
         }
+        if (SWITCH.equals(k) && PeanutsPrefs.switchLight(c)) {
+            int lightColors = id(c, "PeanutsSwitch.Light", "style");
+            if (lightColors != 0) { t.applyStyle(lightColors, true); return true; }
+        }
         int colors = id(c, "PeanutsColors." + style(k), "style");
         if (colors == 0) return false;
         t.applyStyle(colors, true);
@@ -211,14 +247,34 @@ public final class Themes {
         int id = name == null ? 0 : id(c, name, "style");
         if (id == 0) return;
         t.applyStyle(id, true);
-        int still = PeanutsPrefs.motionReduced(c) ? id(c, "PeanutsParts.Still", "style") : 0;   // Motion: Reduced: pages and dialogs only fade
+        String stillName = "PeanutsParts.Square".equals(name) ? "PeanutsParts.SquareStill"
+                : "PeanutsParts.GlassSquare".equals(name) ? "PeanutsParts.GlassSquareStill" : "PeanutsParts.Still";
+        int still = PeanutsPrefs.motionReduced(c) ? id(c, stillName, "style") : 0;   // Motion: Reduced: pages and dialogs only fade
         if (still != 0) t.applyStyle(still, true);
     }
 
+    private static volatile int revision;
+    private static final java.util.WeakHashMap<Activity, Integer> APPLIED_REV = new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<Activity, Boolean> LIVE_PEANUTS = new java.util.WeakHashMap<>();
     private static volatile java.lang.ref.WeakReference<Activity> resumed = new java.lang.ref.WeakReference<>(null);
 
     /** The app's own screen in front in this process (an activity under Theme.Peanuts, not a game's), or null: Toasts shows its glass notes there */
     static Activity resumed() { return resumed.get(); }
+
+    /** Recreates live Peanuts activities behind the caller (such as MainActivity behind ThemePage) while ThemePage still covers them,
+     *  so pressing Back reveals the new theme immediately without flashing the previous theme. */
+    static void syncBehind(Activity except) {
+        for (Activity a : new java.util.ArrayList<>(LIVE_PEANUTS.keySet())) {
+            if (a == null || a == except || a instanceof ThemePage || a.isFinishing() || a.isDestroyed()) continue;
+            if (needsRecreate(a)) a.recreate();
+        }
+    }
+
+    /** Whether activity a was created under an older theme revision and still needs recreation */
+    static boolean needsRecreate(Activity a) {
+        Integer r = APPLIED_REV.get(a);
+        return r == null || r != revision;
+    }
 
     /** ThemeStart: the application's theme now, every activity's before its onCreate */
     static void start(Application app) {
@@ -226,14 +282,21 @@ public final class Themes {
         apply(app, app.getTheme(), false);
         int banana = id(app, "Theme.Peanuts", "style");
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-            @Override public void onActivityPreCreated(Activity a, Bundle saved) { apply(a, a.getTheme(), banana != 0 && themeOf(a) == banana); }
+            @Override public void onActivityPreCreated(Activity a, Bundle saved) {
+                boolean isPeanuts = banana != 0 && themeOf(a) == banana;
+                apply(a, a.getTheme(), isPeanuts);
+                if (isPeanuts) {
+                    APPLIED_REV.put(a, revision);
+                    LIVE_PEANUTS.put(a, Boolean.TRUE);
+                }
+            }
             @Override public void onActivityCreated(Activity a, Bundle saved) {}
             @Override public void onActivityStarted(Activity a) {}
             @Override public void onActivityResumed(Activity a) { resumed = new java.lang.ref.WeakReference<>(banana != 0 && themeOf(a) == banana ? a : null); }
             @Override public void onActivityPaused(Activity a) { if (resumed.get() == a) resumed = new java.lang.ref.WeakReference<>(null); Toasts.paused(a); }
             @Override public void onActivityStopped(Activity a) {}
             @Override public void onActivitySaveInstanceState(Activity a, Bundle out) {}
-            @Override public void onActivityDestroyed(Activity a) {}
+            @Override public void onActivityDestroyed(Activity a) { APPLIED_REV.remove(a); LIVE_PEANUTS.remove(a); }
         });
     }
 

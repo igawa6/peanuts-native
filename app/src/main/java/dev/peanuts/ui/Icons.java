@@ -43,8 +43,8 @@ public final class Icons {
         int d = id(c, "pi_" + name.replace('-', '_'), "drawable");
         if (d == 0) return null;
         int mode = c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
-        String look = Themes.current(c);
-        if (mode != night || !look.equals(theme)) { THEMES.clear(); night = mode; theme = look; }   // dark mode or the app's theme changed: the colours resolve again
+        String look = Themes.current(c) + ":" + dev.peanuts.PeanutsPrefs.switchLight(c) + ":" + SwitchAccent.current(c);
+        if (mode != night || !look.equals(theme)) { THEMES.clear(); night = mode; theme = look; }   // dark mode, theme, light/dark toggle or accent changed: resolve colours again
         Resources.Theme t = THEMES.get(ink);
         if (t == null) {
             int s = id(c, ink.style, "style");

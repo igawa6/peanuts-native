@@ -73,9 +73,9 @@ A screen built from these takes a theme's parts without a line of its own, and s
   frosted check boxes and radio buttons that fill with the accent, a frosted capsule field whose rim takes the accent with the focus, and dialogs of
   glass (the device's background blur behind them where it has one).
 
-With the Glass switch off, every theme (Classic, Black, Aurora, Contours, Horizon, Paper, Monochrome, Liquid frost, Iridescent, Lens, Game art,
-Winter) has the built look: every call returns the drawable its builder made before, so these themes look exactly as they did. Custom with solid
-panels, standard corners and the frame is the built look too.
+With the Glass switch off, every built-in rounded theme (Classic, Black, Aurora, Contours, Horizon, Paper, Monochrome, Liquid frost,
+Iridescent, Lens, Game art, Winter) has the built look: every call returns the drawable its builder made before, so these themes look exactly as they
+did. Switch automatically activates the square parts look (`ThemeParts.SQUARE`, or `GLASS_SQUARE` when Glass is on). Custom with solid panels, standard corners and the frame is the built look too.
 
 ### Moving and still
 
@@ -100,6 +100,15 @@ off until the player sets it; choosing Lens turns it on until then. Custom keeps
 
 A glass card is clear at its rim, where the picture bends the most and splits into its colours, and has the card's colour laid over its middle,
 where words sit (a third of it at the rim).
+
+## Silk Wave
+
+Choosing **Silk Wave** automatically enables square parts across the entire app (`ThemeParts.SQUARE`, or `ThemeParts.GLASS_SQUARE` when Glass is on)
+and switches Home to the **Square** view: crisp square covers (4 dp corners), square-beveled cards, bars, pills, buttons and rows (4 to 7 dp),
+square platform widgets (`PeanutsParts.Square` and `PeanutsParts.GlassSquare`: switches, sliders, checkboxes, radios, fields and dialogs), a thin
+corner-matched focus outline (`ThemeParts.Focus.SLIM`) and enhanced zoom and lift motion (`ThemeParts.Feel.CRISP`). Selecting Silk Wave (or tapping
+it again while active) immediately opens its own customisation page with **Theme Mode** (Dark Black or Light White Silk Waves) and the 16-colour
+Neon **Accent colour** palette. Switching to any other theme restores standard rounded parts and the previous Home view automatically.
 
 ## Lens
 

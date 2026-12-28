@@ -206,6 +206,9 @@ public final class Library {
     private String chosenId;             // the chosen game: the strip's, or the cover a controller was on last; kept across views, tabs and rebuilds
     private HomeShelf shelf;             // Row's and Carousel's strip, null in the other views
     private List<Cover> shelfCovers = Collections.emptyList();
+    private SwitchShelf switchShelf;     // Switch Home's equal-square strip, null in the other views
+    private List<Cover> switchCovers = Collections.emptyList();
+    private SwitchHome.ViewHolder switchUi;
     private LinearLayout facts;          // the chosen game's facts at the large cover
     private LinearLayout stage;          // Row and Carousel: the strip and its facts, between the tabs and the key bar (stageBox)
     private boolean stageLocked;         // the stage holds the page at its top (stageBox; let go when even the least cover does not fit, fit)
@@ -312,6 +315,9 @@ public final class Library {
                 if (cover == null && l.shelf != null) {   // Row, Carousel: the strip chooses it
                     for (int i = 0; i < l.shelfCovers.size(); i++) if (l.shelfCovers.get(i).r.id().equalsIgnoreCase(id)) { l.shelf.choose(i, false, false); cover = l.shelf; break; }
                 }
+                if (cover == null && l.switchShelf != null) {   // Switch Home: the strip chooses it
+                    for (int i = 0; i < l.switchCovers.size(); i++) if (l.switchCovers.get(i).r.id().equalsIgnoreCase(id)) { l.switchShelf.choose(i, false, false); cover = l.switchShelf; break; }
+                }
                 if (cover == null || tile == null || cover.isInTouchMode()) return;
                 Haptics.quiet(200);
                 l.restoring = true;
@@ -412,6 +418,7 @@ public final class Library {
     }
 
     private static Tools headerTools;
+    private static FrameLayout headerContinue;
 
     /** Runs on the library of this activity, when it has one */
     private static void act(Activity a, Consumer<Library> what) {
@@ -446,7 +453,29 @@ public final class Library {
         plainText(header);
         oneLine(header);
         Themes.markIn(header);   // the app's mark in the chosen theme
+        Context c = header.getContext();
+        FrameLayout slot = new FrameLayout(c);
+        slot.setVisibility(View.GONE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.CENTER_VERTICAL;
+        lp.setMarginEnd(PUi.dp(c, 10));
+        int at = Math.max(0, header.getChildCount() - 1);   // immediately to the left of HomeBar (Search button)
+        header.addView(slot, at, lp);
+        headerContinue = slot;
         return header;
+    }
+
+    /** Places (or hides) the Continue pill in Home's top-right header right to the left of Search */
+    private void setHeaderContinue(View pill) {
+        FrameLayout slot = headerContinue;
+        if (slot == null || slot.getContext() != a) return;
+        slot.removeAllViews();
+        if (pill != null) {
+            slot.addView(pill, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            slot.setVisibility(View.VISIBLE);
+        } else {
+            slot.setVisibility(View.GONE);
+        }
     }
 
     /** The app's name on one line, smaller when the header's buttons leave it less room (a phone held upright with the update's button) */
@@ -1447,11 +1476,12 @@ public final class Library {
             Motion.clear();
             if (lazy != null) { lazy.stop(); lazy = null; }
             tiles.clear(); keyed.clear(); coverOf.clear(); gridPos.clear(); showNow = Collections.emptyList(); shown = null; lastCells = 0; hadNote = false;
-            paneBox = null; chosenCell = null; gridInto = null; shelf = null; shelfCovers = Collections.emptyList(); facts = null; stage = null; keyBar = null; firstCover = null;
+            paneBox = null; chosenCell = null; gridInto = null; shelf = null; shelfCovers = Collections.emptyList(); switchShelf = null; switchCovers = Collections.emptyList(); switchUi = null; facts = null; stage = null; keyBar = null; firstCover = null;
             stageBox(false);   // and what Home floats over its page: the name bar, the letter rail, the header's and the dock's buttons
             HomeDock.nameBar(frame(), null, null, null);
             LetterRail.show(frame(), null, 0, 0, null);
             tools(Collections.emptyList(), false);
+            setHeaderContinue(null);
             SetupPage.fill(a, box);
             return;
         }
@@ -1499,7 +1529,7 @@ public final class Library {
         view = HomeViews.of(PeanutsPrefs.homeView(a));
         dual = BottomScreen.twoScreens(a);
         split = HomeViews.split(view, dual, docked(), widthDp(), heightDp()) && filter != BUILDING;
-        int cols = HomeViews.shelf(view) ? Math.max(1, show.size()) : HomeViews.columns(view, split ? gridDp() : widthDp(), PeanutsPrefs.homeZoom(a, HomeViews.KEYS[view]));   // a pinch's change kept per view   // the bottom screen slides the way the D-pad went: a strip is one row
+        int cols = HomeViews.shelf(view) || HomeViews.consoleHome(view) ? Math.max(1, show.size()) : HomeViews.columns(view, split ? gridDp() : widthDp(), PeanutsPrefs.homeZoom(a, HomeViews.KEYS[view]));   // a pinch's change kept per view   // the bottom screen slides the way the D-pad went: a strip is one row
         gridPos.clear();
         for (int i = 0; i < show.size(); i++) gridPos.put(show.get(i).id(), i);
         showNow = filter == BUILDING ? Collections.emptyList() : new ArrayList<>(show);
@@ -1519,6 +1549,7 @@ public final class Library {
         // what the rebuild keeps: the focused view's key (upstream's refresh has emptied the box already: then the one that lost the focus by that), the scroll position
         String keep = restoreKey;
         View focused = box.findFocus();
+        if (focused == null && headerContinue != null && headerContinue.getContext() == a) focused = headerContinue.findFocus();
         if (focused != null) for (Map.Entry<String, View> e : keyed.entrySet()) if (e.getValue() == focused) keep = e.getKey();
         android.widget.ScrollView page = null;
         for (android.view.ViewParent p = box.getParent(); p != null && page == null; p = p.getParent()) if (p instanceof android.widget.ScrollView) page = (android.widget.ScrollView) p;
@@ -1531,8 +1562,9 @@ public final class Library {
         lostKey = null; restoreKey = null;   // the removal above is not a focus lost to restore at the next rebuild
         buildStatus = null; buildBody = null; buildPct = null; buildBar = null; buildGoOn = null; coverPill = null; coverMark = null; coverWords = null; factsBuild = null;
         firstCover = null;
-        shelf = null; shelfCovers = Collections.emptyList(); facts = null; stage = null; keyBar = null;
-        stageBox(false);   // shelf() takes the window's height for Row and Carousel again
+        shelf = null; shelfCovers = Collections.emptyList(); switchShelf = null; switchCovers = Collections.emptyList(); switchUi = null; facts = null; stage = null; keyBar = null;
+        stageBox(false);   // shelf() / switchHome() takes the window's height again
+        boolean switchMode = HomeViews.consoleHome(view) && filter != BUILDING && !show.isEmpty();
         HomeDock.nameBar(frame(), null, null, null);
         if (ondeviceCard != null && ondeviceCard.getParent() instanceof ViewGroup) ((ViewGroup) ondeviceCard.getParent()).removeView(ondeviceCard);
         shown = sig;
@@ -1540,6 +1572,27 @@ public final class Library {
         // the library's buttons (the header's, or the dock's on a phone upright) and the tabs
         boolean any = !rows.isEmpty();
         tools(rows, any);
+        Row last = filter == ALL && find.isEmpty() ? lastPlayed(rows) : null;   // Continue: the game played last
+        boolean continueInHeader = last != null && !docked() && headerContinue != null && headerContinue.getContext() == a && widthDp() >= 680;
+        setHeaderContinue(continueInHeader ? continuePillHeader(last) : null);
+        if (switchMode) {
+            if (accessNeeded) PUi.add(box, accessRow(), 0);
+            View goOn = last != null && !docked() && !continueInHeader ? continuePill(last) : null;
+            if (goOn != null) {
+                LinearLayout line = PUi.row(a);
+                line.addView(PUi.spacer(a));
+                line.addView(goOn, PUi.wrap());
+                PUi.add(box, line, 0);
+            }
+            int firstRow = box.getChildCount();
+            switchHome(show, chipsOn);
+            FrameLayout fr = frame();
+            if (fr != null) fr.post(() -> LetterRail.show(fr, null, 0, 0, null));
+            boolean first = lastCells == 0 && !show.isEmpty();
+            lastCells = show.size();
+            afterRender(PUi.row(a), keep, page, scrollY, user || first, firstRow);
+            return;
+        }
         LinearLayout chipRow = PUi.row(a);
         if (chipsOn[ALL]) chip(chipRow, "All " + all, ALL);
         if (building > 0) {
@@ -1564,8 +1617,7 @@ public final class Library {
             chipRow.addView(hideB, hlp);
         }
         if (chipRow.getChildCount() == 0) { HomeDock dk = HomeDock.of(frame()); if (dk != null) dk.pinTabs(null, null); }
-        Row last = filter == ALL && find.isEmpty() ? lastPlayed(rows) : null;   // Continue: the game played last
-        View goOn = last != null && !docked() ? continuePill(last) : null;
+        View goOn = last != null && !docked() && !continueInHeader ? continuePill(last) : null;
         if (goOn != null && chipRow.getChildCount() == 0) {   // no tabs: Continue alone, at the end of their line
             LinearLayout line = PUi.row(a);
             line.addView(PUi.spacer(a));
@@ -1676,6 +1728,7 @@ public final class Library {
         StringBuilder s = new StringBuilder(64 + show.size() * 48);
         s.append(gen).append('|').append(filter).append('|').append(find).append('|').append(showHidden).append('|').append(hidden).append('|').append(cols).append('|').append(widthDp())
                 .append('|').append(view).append(dual).append(docked()).append(a.getResources().getConfiguration().screenHeightDp)
+                .append('|').append(SwitchAccent.current(a)).append('|').append(PeanutsPrefs.switchLight(a))
                 .append('|').append(PeanutsPrefs.librarySort(a)).append(PeanutsPrefs.librarySortGrouped(a))
                 .append('|').append(Pads.connected(a)).append(Pads.style(a))
                 .append('|').append(all).append(',').append(ready).append(',').append(toBuild).append(',').append(noProfile).append(',').append(building)
@@ -1709,6 +1762,7 @@ public final class Library {
         focusAfterRender(chipRow);
         View v = placed || keep == null ? null : keyed.get(keep);
         if (v == null && !placed && keep != null && keep.startsWith("cover:") && keyed.containsKey("shelf")) v = keyed.get("shelf");   // a strip has one focusable
+        if (v == null && !placed && keep != null && keep.startsWith("cover:") && keyed.containsKey("switch_shelf")) v = keyed.get("switch_shelf");
         if (v == null && !placed && keep != null && keep.startsWith("chip:")) v = keyed.containsKey("chip:" + filter) ? keyed.get("chip:" + filter) : firstCover;   // its chip went with its last game: the chosen chip, else the first game
         if (v != null && !box.isInTouchMode()) {
             Haptics.quiet(200);
@@ -1808,7 +1862,22 @@ public final class Library {
         return best;
     }
 
-    /** Continue on a wide screen: a slim pill at the end of the tabs' line with the game's small cover and name; A or a tap plays it */
+    /** Continue placed in the top-right header bar immediately to the left of Search (capped width so title & icons never crowd) */
+    private View continuePillHeader(Row r) {
+        View p = continuePill(r);
+        if (p instanceof ViewGroup && ((ViewGroup) p).getChildCount() > 1) {
+            View words = ((ViewGroup) p).getChildAt(1);
+            if (words instanceof ViewGroup && ((ViewGroup) words).getChildCount() > 1) {
+                View n = ((ViewGroup) words).getChildAt(1);
+                if (n instanceof TextView) {
+                    ((TextView) n).setMaxWidth(PUi.dp(a, Math.max(130, Math.min(200, widthDp() / 4))));
+                }
+            }
+        }
+        return p;
+    }
+
+    /** Continue on a wide screen: a slim pill with the game's small cover and name; A or a tap plays it */
     private View continuePill(Row r) {
         LinearLayout p = PUi.row(a);
         p.setGravity(Gravity.CENTER_VERTICAL);
@@ -2020,7 +2089,7 @@ public final class Library {
         if (at == null && d > 0) to = 0;
         else if (az) to = HomeOrder.jump(rowNames(list), from, d);
         else {
-            int page = HomeViews.shelf(view) ? 5 : Math.max(1, gridCols) * 3;
+            int page = HomeViews.shelf(view) || HomeViews.consoleHome(view) ? 5 : Math.max(1, gridCols) * 3;
             to = Math.max(0, Math.min(n - 1, from + d * page));
             if (to == from) to = -1;
         }
@@ -2036,6 +2105,7 @@ public final class Library {
         Row r = showNow.get(i);
         chosenId = r.id();
         if (shelf != null) { shelf.choose(i, true, true); return; }
+        if (switchShelf != null) { switchShelf.choose(i, true, true); return; }
         showCover(r.id());
         View c = keyed.get("cover:" + r.id());
         if (c == null) return;
@@ -2593,6 +2663,7 @@ public final class Library {
         }
         m.put("covers", covers);
         if (shelf != null) m.put("strip", box(fr, shelf));
+        if (switchShelf != null) m.put("strip", box(fr, switchShelf));
         if (stage != null) m.put("stage", box(fr, stage));
         if (keyBar != null) m.put("keybar", box(fr, keyBar));
         if (paneBox != null) m.put("pane", box(fr, paneBox));
@@ -2781,6 +2852,164 @@ public final class Library {
         return row;
     }
 
+    // ---- Square Home view (HomeViews.SQUARE: SwitchHome + SwitchShelf) ----
+
+    /**
+     * Square Home view: sits cleanly under Peanuts Native's official HomeBar header and optional Continue pill,
+     * showing equal-sized square covers with ThemeParts corner radius, floating title above, and footer prompts.
+     */
+    private void switchHome(List<Row> show, boolean[] chipsOn) {
+        if (show.isEmpty()) return;
+        boolean upright = heightDp() > widthDp();
+        int tileDp = HomeViews.switchTile(widthDp(), heightDp(), upright);
+        float tileRadius = ThemeParts.radius(a, ThemeParts.Part.COVER, PUi.dp(a, 10));
+        List<Cover> ks = new ArrayList<>();
+        List<View> views = new ArrayList<>();
+        List<String> ids = new ArrayList<>();
+        for (Row r : show) {
+            Cover k = cover(r, tileDp, 0, true);
+            for (int i = 0; i < k.frame.getChildCount(); i++) {
+                View c = k.frame.getChildAt(i);
+                if (c == k.tile || c instanceof CoverMarks.Tape) {
+                    c.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                }
+            }
+            k.tile.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), tileRadius); }
+            });
+            k.tile.setClipToOutline(true);
+            ks.add(k);
+            views.add(k.frame);
+            ids.add(r.id());
+        }
+        switchCovers = ks;
+        int at = HomeViews.indexOf(ids, chosenId);
+        int tabCount = 0;
+        for (boolean on : chipsOn) if (on) tabCount++;
+        final boolean hasTabs = tabCount > 1;
+
+        SwitchHome.Host host = new SwitchHome.Host() {
+            @Override public void onSettings() { BottomScreen.toSettings(); }
+            @Override public void onFilterClick() {
+                if (!find.isEmpty()) { find = ""; animateNext = true; render(); return; }
+                stepFilter(anchor(), 1);
+            }
+            @Override public boolean hasFilterTabs() { return hasTabs; }
+        };
+
+        SwitchHome.ViewHolder[] uiRef = new SwitchHome.ViewHolder[1];
+        SwitchShelf.Listener listener = new SwitchShelf.Listener() {
+            @Override public void chosen(int i, boolean byUser) {
+                if (uiRef[0] == null || switchShelf != uiRef[0].shelf) return;
+                uiRef[0].setTitleVisible(true);
+                if (i >= 0 && i < ks.size()) {
+                    Cover k = ks.get(i);
+                    chosenId = k.r.id();
+                    uiRef[0].showSelection(switchSelection(k), i);
+                    if (uiRef[0].shelf.isFocused() || byUser) bottom(k.r, k.tap, k.hold);
+                } else {
+                    uiRef[0].showSelection(emptySlotSelection(), i);
+                }
+            }
+            @Override public void tap(int i) {
+                if (i >= 0 && i < ks.size()) {
+                    Cover k = ks.get(i);
+                    Haptics.play(uiRef[0].shelf, k.plays ? Haptics.Word.HEAVY : Haptics.Word.CLICK);
+                    k.tap.run();
+                } else {
+                    Haptics.play(uiRef[0].shelf, Haptics.Word.CLICK);
+                    if (BottomScreen.toSettings()) a.getWindow().getDecorView().post(() -> SettingsPage.go(a, "library"));
+                }
+            }
+            @Override public void hold(int i) {
+                if (i >= 0 && i < ks.size()) ks.get(i).hold.run();
+            }
+            @Override public CharSequence describe(int i) {
+                return i >= 0 && i < ks.size() ? ks.get(i).description() + ", " + HomeViews.NAMES[view] : "Empty slot";
+            }
+            @Override public void anchorX(float centerX) {
+                if (uiRef[0] != null) uiRef[0].alignTitleTo(centerX);
+            }
+        };
+
+        SwitchHome.ViewHolder vh = SwitchHome.build(a, views, at, tileDp, upright, listener, host);
+        uiRef[0] = vh;
+        switchUi = vh;
+        switchShelf = vh.shelf;
+        chosenId = ids.get(at);
+        if (firstCover == null) firstCover = vh.shelf;
+        track(vh.shelf, "switch_shelf", null);
+        vh.shelf.setOnKeyListener((v, code, ev) -> {
+            if (code == KeyEvent.KEYCODE_BUTTON_Y) {
+                if (ev.getAction() == KeyEvent.ACTION_DOWN && ev.getRepeatCount() == 0) {
+                    int idx = vh.shelf.chosen();
+                    if (idx >= 0 && idx < ks.size()) {
+                        Haptics.play(v, Haptics.Word.HEAVY);
+                        ks.get(idx).second().run();
+                    }
+                }
+                return true;
+            }
+            return shoulders.onKey(v, code, ev);
+        });
+
+        stageBox(true);
+        android.widget.ScrollView pg = page();
+        if (pg != null) {
+            pg.setFocusable(false);
+            pg.setFocusableInTouchMode(false);
+            pg.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+        }
+        box.addView(vh.root, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        unclip(vh.shelf);
+        vh.showSelection(switchSelection(ks.get(at)), at);
+        if (at >= 0 && at < ks.size()) {
+            Cover cur = ks.get(at);
+            bottom(cur.r, cur.tap, cur.hold);
+        }
+        vh.shelf.post(() -> {
+            if (vh.shelf.isAttachedToWindow() && box != null && box.findFocus() == null) vh.shelf.requestFocus();
+        });
+    }
+
+    private SwitchHome.Selection switchSelection(Cover k) {
+        int st = k.r.status();
+        boolean readyDot = !k.building && st == READY && k.found == null;
+        StringBuilder sub = new StringBuilder();
+        if (k.state != null) sub.append(k.state);
+        dev.peanuts.launch.PlayLedger.Entry e = playTimes.get(k.r.id().toUpperCase(Locale.ROOT));
+        if (e != null && e.ms > 0) {
+            if (sub.length() > 0) sub.append(" - ");
+            sub.append(HomeViews.playShort(e.ms));
+        } else if (!k.building && st == READY && k.r.game != null) {
+            long last = e != null && e.last > 0 ? e.last : k.r.used();
+            if (last > 0) {
+                if (sub.length() > 0) sub.append(" - ");
+                sub.append(HomeViews.played(last, System.currentTimeMillis()));
+            }
+        }
+        String primary = k.primaryLabel();
+        if ("Play".equals(primary)) primary = "Start";
+        String second = k.secondLabel();
+        Runnable secondAction = k.secondAction();
+        if ("Game page".equals(second)) second = "Options";
+        if (second == null && k.hold != null) {
+            second = "Options";
+            secondAction = k.hold;
+        }
+        return new SwitchHome.Selection(k.name, sub.toString(), k.stateColor, readyDot,
+                primary, k.tap, k.plays, second, secondAction);
+    }
+
+    private SwitchHome.Selection emptySlotSelection() {
+        return new SwitchHome.Selection(
+                "Empty slot",
+                "Add more games in Library settings",
+                R.color.pn_text_2, false,
+                "Add games", () -> { if (BottomScreen.toSettings()) a.getWindow().getDecorView().post(() -> SettingsPage.go(a, "library")); },
+                false, null, null);
+    }
+
     // ---- Row and Carousel: the strip, and the chosen game's facts at its large cover ----
 
     private LinearLayout factsKeys;   // where the facts' buttons go: under the facts, or under the large cover when the facts stand beside it
@@ -2938,6 +3167,7 @@ public final class Library {
         if (box == null || !(box.getLayoutParams() instanceof LinearLayout.LayoutParams)) return;
         android.widget.ScrollView pg = page();
         if (pg != null && !docked()) {   // a wide screen: the page stays at its top (a rounding's pixel, a swipe on the strip); upright the dock follows the scroll (HomeDock.follow)
+            pg.setVerticalScrollBarEnabled(!on);
             if (on) { pg.setOnScrollChangeListener((v, x, y, ox, oy) -> { if (y != 0) v.scrollTo(0, 0); }); pg.scrollTo(0, 0); }
             else pg.setOnScrollChangeListener(null);
         }
@@ -2994,6 +3224,29 @@ public final class Library {
      * The chosen game's facts at its large cover: its name, its state with when it was last played; on one screen also its play time as one quiet line ("3 h
      * 43 min played, 7 min last time") and its buttons: Play and Game page under it on a phone upright, A and Y with their words on a wide screen
      */
+    /** Opens the currently selected game's page/options when Y is pressed on Home (including touch mode before any D-pad focus) */
+    public static boolean openSelectedGamePage(Activity act) {
+        Library l = current;
+        if (l == null || l.a != act || l.box == null || !l.box.isAttachedToWindow()) return false;
+        if (l.view == HomeViews.SQUARE && l.switchShelf != null && l.switchCovers != null) {
+            int idx = l.switchShelf.chosen();
+            if (idx >= 0 && idx < l.switchCovers.size()) {
+                Haptics.play(l.switchShelf, Haptics.Word.HEAVY);
+                l.switchCovers.get(idx).second().run();
+            }
+            return true;
+        }
+        if ((l.view == HomeViews.ROW || l.view == HomeViews.CAROUSEL) && l.shelf != null && l.shelfCovers != null) {
+            int idx = l.shelf.chosen();
+            if (idx >= 0 && idx < l.shelfCovers.size()) {
+                Haptics.play(l.shelf, Haptics.Word.HEAVY);
+                l.shelfCovers.get(idx).second().run();
+            }
+            return true;
+        }
+        return false;
+    }
+
     private void fillFacts(Cover k) {
         if (facts == null || k == null) return;
         facts.removeAllViews();

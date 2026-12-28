@@ -39,16 +39,17 @@ import java.util.List;
  */
 public final class ThemePage extends Activity {
     public static final int REQUEST = 87;
-    private static final int REQ_PICTURE = 90, REQ_IMPORT = 91, REQ_EXPORT = 92, REQ_CUSTOM = 93;
-    private static final String TAG = "PeanutsThemes", CHANGED = "changed", MODE = "mode", MODE_CUSTOM = "custom", OPEN_CUSTOM = "open_custom";
-    /** This page shows Custom's own settings (opened from its card), not the cards */
-    private boolean customPage;
+    private static final int REQ_PICTURE = 90, REQ_IMPORT = 91, REQ_EXPORT = 92, REQ_CUSTOM = 93, REQ_SWITCH = 94;
+    private static final String TAG = "PeanutsThemes", CHANGED = "changed", FOCUS_CARD = "focus_card", MODE = "mode",
+            MODE_CUSTOM = "custom", MODE_SWITCH = "switch", OPEN_CUSTOM = "open_custom", OPEN_SWITCH = "open_switch";
+    /** This page shows Custom's or Switch's own settings (opened from its card), not the cards */
+    private boolean customPage, switchPage;
     private View focusGlassView;
 
     public static void open(Activity a) { a.startActivityForResult(new Intent(a, ThemePage.class), REQUEST); }
 
-    /** Settings after a theme was chosen: made again, so every view reads the new colours */
-    static void recreate(Activity a) { a.recreate(); }
+    /** Settings after a theme was chosen: made again only if it was not already synced while ThemePage covered it */
+    static void recreate(Activity a) { if (Themes.needsRecreate(a)) a.recreate(); }
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -60,14 +61,24 @@ public final class ThemePage extends Activity {
         LinearLayout content = PUi.page(this, frame, 900);
         ((View) content.getParent()).setFocusable(false);
         String now = Themes.current(this);
-        customPage = MODE_CUSTOM.equals(getIntent().getStringExtra(MODE));
+        String mode = getIntent().getStringExtra(MODE);
+        customPage = MODE_CUSTOM.equals(mode);
+        switchPage = MODE_SWITCH.equals(mode);
         if (customPage) {   // Custom's page: its settings alone, nothing pushed under the cards
             content.addView(PUi.header(this, PUi.back(this, v -> finish()), "Custom", "Your own background, colours and parts.", files(true)));
             customSettings(content);
             watchFocus();
             return;
         }
-        content.addView(PUi.header(this, PUi.back(this, v -> finish()), "Theme", "The background, the colours and the look of every part. Games never change.", files(false)));
+        if (switchPage) {   // Silk Wave's own customisation page: Dark/Light Theme Mode and Neon accent palette
+            content.addView(PUi.header(this, PUi.back(this, v -> finish()), Themes.name(Themes.SWITCH),
+                    Themes.line(Themes.SWITCH), null));
+            PUi.add(content, accentRow(), 12);
+            watchFocus();
+            return;
+        }
+        content.addView(PUi.header(this, PUi.back(this, v -> finish()), "Theme",
+                "The background, the colours and the look of every part. Games never change.", files(false)));
         View glassCard = glassRow(now);
         PUi.add(content, glassCard, 12);
         boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
@@ -84,14 +95,14 @@ public final class ThemePage extends Activity {
             if (k.equals(now)) first = card;
         }
         PUi.add(content, grid, 12);
-        TextView hint = PUi.small(this, "A tap uses the theme at once; Custom opens its own page. Classic is the app's own look.");
+        TextView hint = PUi.small(this, "A tap uses the theme at once; Silk Wave and Custom open their own pages. Classic is the app's own look.");
         PUi.add(content, hint, 12);
         View glassRowView = glassCard instanceof ViewGroup && ((ViewGroup) glassCard).getChildCount() > 0 ? ((ViewGroup) glassCard).getChildAt(0) : glassCard;
         if (getIntent().getBooleanExtra("focus_glass", false)) {
             getIntent().removeExtra("focus_glass");
             glassRowView.setFocusedByDefault(true);
             focusGlassView = glassRowView;
-        } else if (first != null && getIntent().getBooleanExtra(CHANGED, false)) {
+        } else if (first != null && getIntent().getBooleanExtra(FOCUS_CARD, false)) {
             first.setFocusedByDefault(true);
         } else {
             glassRowView.setFocusedByDefault(true);
@@ -100,6 +111,9 @@ public final class ThemePage extends Activity {
         if (getIntent().getBooleanExtra(OPEN_CUSTOM, false)) {   // Custom was just chosen: its page comes up over this one, in its look
             getIntent().removeExtra(OPEN_CUSTOM);
             openCustom();
+        } else if (getIntent().getBooleanExtra(OPEN_SWITCH, false)) {   // Switch was just chosen: its customisation page comes up immediately
+            getIntent().removeExtra(OPEN_SWITCH);
+            openSwitch();
         }
     }
 
@@ -191,16 +205,19 @@ public final class ThemePage extends Activity {
         return v;
     }
 
-    /** Uses a theme: chosen for the app, then this page again in it, with a fade (Settings learns of it through the result). Custom opens its own page,
-     *  also when it is the theme in use */
+    /** Uses a theme: chosen for the app, then this page again in it, with a fade (Settings learns of it through the result). Custom and Switch open their own pages,
+     *  also when already in use */
     private void use(String k) {
         boolean inUse = k.equals(Themes.current(this));
-        if (Themes.CUSTOM.equals(k)) { if (inUse) openCustom(); else again(k, true); return; }
+        if (Themes.CUSTOM.equals(k)) { if (inUse) openCustom(); else again(k, true, false, true, false); return; }
+        if (Themes.SWITCH.equals(k)) { if (inUse) openSwitch(); else again(k, false, false, true, true); return; }
         if (inUse) return;
-        again(k);
+        again(k, false, false, true, false);
     }
 
     private void openCustom() { startActivityForResult(new Intent(this, ThemePage.class).putExtra(MODE, MODE_CUSTOM), REQ_CUSTOM); }
+
+    private void openSwitch() { startActivityForResult(new Intent(this, ThemePage.class).putExtra(MODE, MODE_SWITCH), REQ_SWITCH); }
 
     /** The Theme page's Glass switch: the panels of every theme with a background as clear glass (ThemeParts); off for Classic and Black */
     private View glassRow(String now) {
@@ -227,16 +244,136 @@ public final class ThemePage extends Activity {
         return card;
     }
 
+    /** Unified Switch Dark/Light mode + System-wide Neon accent colour picker card */
+    private View accentRow() {
+        Context c = this;
+        String picked = SwitchAccent.current(c);
+        boolean isSwitch = Themes.SWITCH.equals(Themes.current(c));
+        boolean lightMode = PeanutsPrefs.switchLight(c);
+        LinearLayout card = PUi.card(c);
+        card.setOrientation(LinearLayout.VERTICAL);
+
+        // Unified Silk Wave Dark / Light one-tap selector (shown only while Silk Wave is active)
+        if (isSwitch) {
+            LinearLayout modeRow = PUi.row(c);
+            modeRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout modeText = new LinearLayout(c);
+            modeText.setOrientation(LinearLayout.VERTICAL);
+            modeText.addView(PUi.text(c, "Theme Mode", 15.5f, R.color.pn_text, 700), PUi.wrap());
+            modeText.addView(PUi.text(c, "Switch between Dark and Light mode with one tap.", 12.5f, R.color.pn_text_2, 400), PUi.wrap());
+            modeRow.addView(modeText, PUi.weight());
+
+            PUi.Segmented modeSeg = new PUi.Segmented(c,
+                    new String[] {"Dark", "Light"},
+                    lightMode ? 1 : 0,
+                    idx -> {
+                        boolean wantLight = idx == 1;
+                        if (wantLight == PeanutsPrefs.switchLight(c)) return;
+                        PeanutsPrefs.switchLight(c, wantLight);
+                        setResult(RESULT_OK);
+                        again(Themes.SWITCH);
+                    });
+            LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(PUi.dp(c, 204), ViewGroup.LayoutParams.WRAP_CONTENT);
+            mlp.setMarginStart(PUi.dp(c, 12));
+            modeRow.addView(modeSeg, mlp);
+            card.addView(modeRow, PUi.fill());
+
+            View div = new View(c);
+            div.setBackgroundColor(PUi.col(c, R.color.pn_card_stroke));
+            LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, PUi.dp(c, 1)));
+            divLp.topMargin = PUi.dp(c, 12);
+            divLp.bottomMargin = PUi.dp(c, 12);
+            card.addView(div, divLp);
+        }
+
+        LinearLayout head = PUi.row(c);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = PUi.text(c, "Accent colour", 15.5f, R.color.pn_text, 700);
+        head.addView(title, PUi.weight());
+        TextView currentName = PUi.text(c, SwitchAccent.name(c, picked), 13.5f, R.color.pn_accent, 700);
+        head.addView(currentName, PUi.wrap());
+        card.addView(head, PUi.fill());
+
+        TextView desc = PUi.text(c, "Choose a neon accent colour for buttons, focus rings and borders across the entire app.", 12.5f, R.color.pn_text_2, 400);
+        LinearLayout.LayoutParams dlp = PUi.fill();
+        dlp.topMargin = PUi.dp(c, 2);
+        card.addView(desc, dlp);
+
+        boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
+        int cols = wide ? 8 : 6;
+        LinearLayout palette = new LinearLayout(c);
+        palette.setOrientation(LinearLayout.VERTICAL);
+        palette.setPadding(0, PUi.dp(c, 10), 0, PUi.dp(c, 2));
+
+        int swatchPx = PUi.dp(c, 36);
+        int textColor = PUi.col(c, R.color.pn_text);
+        boolean lightGround = Color.luminance(PUi.col(c, R.color.pn_bg)) > 0.5f;
+        int strokeColor = lightGround ? 0x40000000 : PUi.col(c, R.color.pn_card_stroke);
+        LinearLayout curRow = null;
+        for (int i = 0; i < SwitchAccent.KEYS.length; i++) {
+            if (i % cols == 0) {
+                curRow = PUi.row(c);
+                curRow.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout.LayoutParams rlp = PUi.fill();
+                if (i > 0) rlp.topMargin = PUi.dp(c, 10);
+                palette.addView(curRow, rlp);
+            }
+            final String key = SwitchAccent.KEYS[i];
+            boolean on = key.equals(picked);
+            int col = SwitchAccent.swatch(c, key);
+            FrameLayout cell = new FrameLayout(c);
+            FrameLayout wrap = new FrameLayout(c);
+            int p = PUi.dp(c, 4);
+            wrap.setPadding(p, p, p, p);
+            wrap.setFocusable(true);
+            wrap.setClickable(true);
+            wrap.setContentDescription(SwitchAccent.name(c, key) + (on ? ", selected" : ""));
+            if (on) {
+                wrap.setBackground(PUi.round((col & 0x00FFFFFF) | 0x44000000, PUi.dp(c, 99), textColor, PUi.dp(c, 2)));
+            }
+
+            View dot = new View(c);
+            dot.setBackground(PUi.round(col, swatchPx / 2f, on ? (lightGround ? 0x55000000 : col) : strokeColor, Math.max(1, PUi.dp(c, 1))));
+            wrap.addView(dot, new FrameLayout.LayoutParams(swatchPx, swatchPx, Gravity.CENTER));
+            if (on) {
+                View inner = new View(c);
+                inner.setBackground(PUi.round(Color.luminance(col) > 0.45f ? 0xFF111111 : 0xFFFFFFFF, PUi.dp(c, 99), 0, 0));
+                wrap.addView(inner, new FrameLayout.LayoutParams(PUi.dp(c, 10), PUi.dp(c, 10), Gravity.CENTER));
+            }
+            wrap.setOnClickListener(Haptics.on(Haptics.Word.CLICK, v -> {
+                if (key.equals(SwitchAccent.current(c))) return;
+                SwitchAccent.choose(c, key);
+                setResult(RESULT_OK);
+                again(Themes.current(c));
+            }));
+            cell.addView(wrap, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            curRow.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        int rem = SwitchAccent.KEYS.length % cols;
+        if (rem != 0 && curRow != null) {
+            for (int j = rem; j < cols; j++) {
+                curRow.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
+            }
+        }
+        card.addView(palette, PUi.fill());
+        return card;
+    }
+
     /** The theme put on again (a new one, or Custom's ground or accent changed) and this page made again in it */
-    private void again(String k) { again(k, false, false); }
+    private void again(String k) { again(k, false, false, false, false); }
 
     /** The same; openCustom: Custom's page comes up over the new page */
-    private void again(String k, boolean openCustom) { again(k, openCustom, false); }
+    private void again(String k, boolean openCustom) { again(k, openCustom, false, false, false); }
 
-    private void again(String k, boolean openCustom, boolean focusGlass) {
+    private void again(String k, boolean openCustom, boolean focusGlass) { again(k, openCustom, focusGlass, false, false); }
+
+    private void again(String k, boolean openCustom, boolean focusGlass, boolean focusCard, boolean openSwitch) {
         Themes.choose(this, k);
         BottomScreen.restyle();
-        Intent again = new Intent(getIntent()).putExtra(CHANGED, true).putExtra(OPEN_CUSTOM, openCustom).putExtra("focus_glass", focusGlass).addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT);
+        Themes.syncBehind(this);
+        Intent again = new Intent(getIntent()).putExtra(CHANGED, true).putExtra(OPEN_CUSTOM, openCustom)
+                .putExtra(OPEN_SWITCH, openSwitch).putExtra("focus_glass", focusGlass)
+                .putExtra(FOCUS_CARD, focusCard).addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT);
         startActivity(again);
         finish();
         int in = Themes.id(this, "peanuts_fade_in", "anim"), out = Themes.id(this, "peanuts_fade_out", "anim");
@@ -423,7 +560,7 @@ public final class ThemePage extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == REQ_CUSTOM) { if (result == RESULT_OK && !isFinishing()) again(Themes.current(this)); return; }   // Custom changed: this page in its look
+        if (request == REQ_CUSTOM || request == REQ_SWITCH) { if (result == RESULT_OK && !isFinishing()) again(Themes.current(this)); return; }   // Custom or Switch changed: this page in its look
         if (request != REQ_PICTURE && request != REQ_IMPORT && request != REQ_EXPORT) return;
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (uri == null) return;
@@ -473,8 +610,10 @@ public final class ThemePage extends Activity {
         private final String key;
         private final int bg, tint, text, accent, banana;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
         private final Drawable peanut;
         private final boolean glass;
+        private final boolean square;
 
         Preview(Context c, String k) {
             super(c);
@@ -482,6 +621,7 @@ public final class ThemePage extends Activity {
             Resources.Theme th = c.getResources().newTheme();
             th.setTo(c.getTheme());
             Themes.colours(c, th, k);
+            Themes.applyAccent(c, th, k);
             Resources r = c.getResources();
             bg = r.getColor(R.color.pn_bg, th);
             tint = r.getColor(R.color.pn_tint, th);
@@ -490,6 +630,7 @@ public final class ThemePage extends Activity {
             banana = r.getColor(R.color.pn_primary, th);
             peanut = Themes.CLASSIC.equals(k) ? c.getDrawable(R.drawable.ic_peanut) : null;
             glass = ThemeParts.lookOf(c, k).of(ThemeParts.Part.CARD) == ThemeParts.Material.GLASS;
+            square = Themes.SWITCH.equals(k);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             Backdrop.watch(this);   // Game art's picture arrives after the first draw
         }
@@ -508,32 +649,36 @@ public final class ThemePage extends Activity {
             float u = d;
             p.setColor(text);
             p.setAlpha(220);
-            c.drawRoundRect(new RectF(10 * u, 10 * u, 58 * u, 16 * u), 3 * u, 3 * u, p);
+            rect.set(10 * u, 10 * u, 58 * u, 16 * u);
+            c.drawRoundRect(rect, 3 * u, 3 * u, p);
             p.setAlpha(255);
             p.setColor(accent);
-            c.drawRoundRect(new RectF(10 * u, 21 * u, 26 * u, 23 * u), u, u, p);
+            rect.set(10 * u, 21 * u, 26 * u, 23 * u);
+            c.drawRoundRect(rect, u, u, p);
+            float cr = square ? 3 * u : 7 * u;
             for (int i = 0; i < 3; i++) {
-                RectF r = new RectF((10 + i * 40) * u, 32 * u, (44 + i * 40) * u, 66 * u);
+                rect.set((10 + i * 40) * u, 32 * u, (44 + i * 40) * u, 66 * u);
                 p.setColor(glass ? 0x33FFFFFF : tint);   // glass: the field shows through, a lit rim round it
-                c.drawRoundRect(r, 7 * u, 7 * u, p);
+                c.drawRoundRect(rect, cr, cr, p);
                 if (glass) {
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(u);
                     p.setColor(0x99FFFFFF);
-                    c.drawRoundRect(r, 7 * u, 7 * u, p);
+                    c.drawRoundRect(rect, cr, cr, p);
                     p.setStyle(Paint.Style.FILL);
                 }
                 if (i == 0) {
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(2 * u);
                     p.setColor(accent);
-                    r.inset(-3 * u, -3 * u);
-                    c.drawRoundRect(r, 9 * u, 9 * u, p);
+                    rect.inset(-3 * u, -3 * u);
+                    c.drawRoundRect(rect, cr + 2 * u, cr + 2 * u, p);
                     p.setStyle(Paint.Style.FILL);
                 }
             }
             p.setColor(banana);
-            c.drawRoundRect(new RectF(w - 58 * u, h - 24 * u, w - 10 * u, h - 10 * u), 7 * u, 7 * u, p);
+            rect.set(w - 58 * u, h - 24 * u, w - 10 * u, h - 10 * u);
+            c.drawRoundRect(rect, 7 * u, 7 * u, p);
         }
     }
 }

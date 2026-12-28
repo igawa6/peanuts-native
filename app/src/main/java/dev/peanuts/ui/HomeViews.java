@@ -14,26 +14,30 @@ import java.util.List;
 final class HomeViews {
     private HomeViews() {}
 
-    static final int GRID = 0, ROW = 1, COMPACT = 2, CAROUSEL = 3, COVERS = 4, COUNT = 5;
+    static final int GRID = 0, ROW = 1, COMPACT = 2, CAROUSEL = 3, COVERS = 4, SQUARE = 5, COUNT = 6;
     /** The stored word of each view (PeanutsPrefs.homeView, the control interface's nav view=) */
-    static final String[] KEYS = {"grid", "row", "compact", "carousel", "covers"};
-    static final String[] NAMES = {"Grid", "Row", "Compact", "Carousel", "Covers"};
+    static final String[] KEYS = {"grid", "row", "compact", "carousel", "covers", "square"};
+    static final String[] NAMES = {"Grid", "Row", "Compact", "Carousel", "Covers", "Square"};
     /** Each view's Peanuts icon (Icons.get): Grid is the library's four squares, Compact the list */
-    static final String[] ICONS = {"library", "view_row", "list", "view_carousel", "view_covers"};
+    static final String[] ICONS = {"library", "view_row", "list", "view_carousel", "view_covers", "view_switch"};
 
     /** The view a stored word names; Grid for none or one this version does not know */
     static int of(String key) {
+        if ("switch".equals(key)) return SQUARE;   // migrate older stored key cleanly
         if (key != null) for (int i = 0; i < COUNT; i++) if (KEYS[i].equals(key)) return i;
         return GRID;
     }
 
     static int clamp(int view) { return view < 0 || view >= COUNT ? GRID : view; }
 
-    /** The View button's press: the next view, Covers back to Grid */
+    /** The View button's press: the next view, Square back to Grid */
     static int next(int view) { return (clamp(view) + 1) % COUNT; }
 
     /** Row and Carousel show one strip of covers (HomeShelf) */
     static boolean shelf(int view) { return view == ROW || view == CAROUSEL; }
+
+    /** Square shows a horizontal square-cover shelf (SwitchHome) with Peanuts Native's own header bar */
+    static boolean consoleHome(int view) { return view == SQUARE; }
 
     /** A phone held upright: Find, Sort, View and Build all sit in the dock at the bottom. A tablet, or a phone on its side, keeps them in the header */
     static boolean dock(int widthDp, int heightDp, int smallestWidthDp) { return smallestWidthDp < 600 && heightDp > widthDp; }
@@ -52,18 +56,18 @@ final class HomeViews {
         switch (clamp(view)) {
             case COVERS: return widthDp >= 700 ? 6 : widthDp >= 540 ? 5 : 4;
             case COMPACT: return widthDp >= 540 ? 2 : 1;
-            case ROW: case CAROUSEL: return 1;
+            case ROW: case CAROUSEL: case SQUARE: return 1;
             default: return widthDp >= 700 ? 4 : widthDp >= 540 ? 3 : 2;
         }
     }
 
     /**
      * Whether Home splits (a tablet, an unfolded phone): no second screen shows the game's card, nothing is docked, the view scrolls (Grid, Compact,
-     * Covers: Row and Carousel have the facts at their cover), and the window is at least 840 by 560 dp. The covers take the left, the chosen game's
+     * Covers: Row, Carousel and Switch have their own layouts), and the window is at least 840 by 560 dp. The covers take the left, the chosen game's
      * pane the right
      */
     static boolean split(int view, boolean dual, boolean docked, int widthDp, int heightDp) {
-        return !dual && !docked && !shelf(view) && widthDp >= 840 && heightDp >= 560;
+        return !dual && !docked && !shelf(view) && !consoleHome(view) && widthDp >= 840 && heightDp >= 560;
     }
 
     /** Whether two fingers change this view's columns (HomePinch): Grid and Covers */
@@ -112,6 +116,17 @@ final class HomeViews {
 
     /** The smaller covers beside it */
     static int smallCover(int view, int big) { return Math.round(big * (view == CAROUSEL ? 0.69f : 0.67f)); }
+
+    /**
+     * Square Home tile size in dp: every cover in the horizontal row is the same square size, sized so
+     * roughly 4 tiles stay comfortably visible under Peanuts Native's official Home header bar.
+     */
+    static int switchTile(int widthDp, int heightDp, boolean upright) {
+        if (upright) return Math.max(120, Math.min(220, Math.round(widthDp * 0.56f)));
+        int byH = Math.round(heightDp * 0.38f);
+        int byW = Math.round(widthDp * 0.24f);
+        return Math.max(104, Math.min(220, Math.min(byH, byW)));
+    }
 
     // ---- The strip's places (HomeShelf), d: how many games after the chosen one a cover is, fractional while it moves ----
 

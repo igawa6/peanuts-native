@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Theme parts (Square style): crisp square-beveled dialog panel -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetLeft="20dp" android:insetRight="20dp" android:insetTop="24dp" android:insetBottom="24dp">
+    <shape android:shape="rectangle">
+        <corners android:radius="8dp" />
+        <solid android:color="@color/pn_card" />
+        <stroke android:width="1dp" android:color="@color/pn_card_stroke" />
+    </shape>
+</inset>

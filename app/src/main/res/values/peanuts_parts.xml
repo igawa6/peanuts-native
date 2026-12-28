@@ -28,6 +28,79 @@
     <!-- Glass: the same widgets (they read nothing behind them); the panels are what differ -->
     <style name="PeanutsParts.Glass" parent="PeanutsParts.Frost" />
 
+    <!-- Square style: crisp square-beveled switches, sliders, checkboxes, radios, fields, dialogs and snappy page motion for any theme -->
+    <style name="PeanutsParts.Square" parent="">
+        <item name="android:switchStyle">@style/PeanutsParts.SquareSwitch</item>
+        <item name="android:seekBarStyle">@style/PeanutsParts.SquareSeekBar</item>
+        <item name="android:checkboxStyle">@style/PeanutsParts.SquareCheckBox</item>
+        <item name="android:radioButtonStyle">@style/PeanutsParts.SquareRadioButton</item>
+        <item name="android:editTextStyle">@style/PeanutsParts.SquareEditText</item>
+        <item name="android:alertDialogTheme">@style/PeanutsParts.SquareDialog</item>
+        <item name="android:windowAnimationStyle">@style/PeanutsParts.Pages</item>
+    </style>
+    <!-- Glass + Square combined: square widgets paired with blurred glass square dialogs -->
+    <style name="PeanutsParts.GlassSquare" parent="PeanutsParts.Square">
+        <item name="android:alertDialogTheme">@style/PeanutsParts.GlassSquareDialog</item>
+    </style>
+
+    <style name="PeanutsParts.SquareSwitch" parent="android:Widget.Material.CompoundButton.Switch">
+        <item name="android:textColor">@color/pn_text</item>
+        <item name="android:track">@drawable/pn_parts_square_switch_track</item>
+        <item name="android:thumb">@drawable/pn_parts_square_switch_thumb</item>
+        <item name="android:trackTint">@null</item>
+        <item name="android:thumbTint">@null</item>
+        <item name="android:switchMinWidth">48dp</item>
+        <item name="android:background">@null</item>
+    </style>
+    <style name="PeanutsParts.SquareSeekBar" parent="android:Widget.Material.SeekBar">
+        <item name="android:progressDrawable">@drawable/pn_parts_square_seek</item>
+        <item name="android:thumb">@drawable/pn_parts_square_seek_thumb</item>
+        <item name="android:progressTint">@null</item>
+        <item name="android:progressBackgroundTint">@null</item>
+        <item name="android:thumbTint">@null</item>
+        <item name="android:splitTrack">false</item>
+        <item name="android:minHeight">20dp</item>
+        <item name="android:maxHeight">20dp</item>
+    </style>
+    <style name="PeanutsParts.SquareCheckBox" parent="android:Widget.Material.CompoundButton.CheckBox">
+        <item name="android:textColor">@color/pn_text</item>
+        <item name="android:button">@drawable/pn_parts_square_check</item>
+        <item name="android:buttonTint">@null</item>
+    </style>
+    <style name="PeanutsParts.SquareRadioButton" parent="android:Widget.Material.CompoundButton.RadioButton">
+        <item name="android:textColor">@color/pn_text</item>
+        <item name="android:button">@drawable/pn_parts_square_radio</item>
+        <item name="android:buttonTint">@null</item>
+    </style>
+    <style name="PeanutsParts.SquareEditText" parent="android:Widget.Material.EditText">
+        <item name="android:textColor">@color/pn_text</item>
+        <item name="android:textColorHint">@color/pn_text_2</item>
+        <item name="android:background">@drawable/pn_parts_square_field</item>
+    </style>
+    <style name="PeanutsParts.SquareDialog" parent="@style/Theme.Peanuts.Dialog">
+        <item name="android:textColor">@color/pn_text</item>
+        <item name="android:textColorAlertDialogListItem">@color/pn_text</item>
+        <item name="android:windowBackground">@drawable/pn_parts_square_dialog</item>
+        <item name="android:windowAnimationStyle">@style/PeanutsParts.DialogMotion</item>
+    </style>
+    <style name="PeanutsParts.GlassSquareDialog" parent="@style/PeanutsParts.Dialog">
+        <item name="android:windowBackground">@drawable/pn_parts_glass_square_dialog</item>
+    </style>
+    <style name="PeanutsParts.SquareStill" parent="">
+        <item name="android:windowAnimationStyle">@style/PeanutsParts.PagesStill</item>
+        <item name="android:alertDialogTheme">@style/PeanutsParts.SquareDialogStill</item>
+    </style>
+    <style name="PeanutsParts.SquareDialogStill" parent="@style/PeanutsParts.SquareDialog">
+        <item name="android:windowAnimationStyle">@style/PeanutsSheetReduced</item>
+    </style>
+    <style name="PeanutsParts.GlassSquareStill" parent="">
+        <item name="android:windowAnimationStyle">@style/PeanutsParts.PagesStill</item>
+        <item name="android:alertDialogTheme">@style/PeanutsParts.GlassSquareDialogStill</item>
+    </style>
+    <style name="PeanutsParts.GlassSquareDialogStill" parent="@style/PeanutsParts.GlassSquareDialog">
+        <item name="android:windowAnimationStyle">@style/PeanutsSheetReduced</item>
+    </style>
+
     <style name="PeanutsParts.Switch" parent="android:Widget.Material.CompoundButton.Switch">
         <item name="android:textColor">@color/pn_text</item>
         <item name="android:track">@drawable/pn_parts_switch_track</item>

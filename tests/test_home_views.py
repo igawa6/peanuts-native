@@ -185,9 +185,27 @@ class Library(unittest.TestCase):
     def test_icons(self):
         icons = (REPO / 'scripts/icons.py').read_text(encoding='utf-8')
         views = (UI / 'HomeViews.java').read_text(encoding='utf-8')
-        for name in ('view_row', 'view_carousel', 'view_covers', 'stop'):
+        for name in ('view_row', 'view_carousel', 'view_covers', 'view_switch', 'stop'):
             self.assertIn(f'"{name}":', icons)
-        self.assertIn('{"library", "view_row", "list", "view_carousel", "view_covers"}', views)
+        self.assertIn('{"library", "view_row", "list", "view_carousel", "view_covers", "view_switch"}', views)
+
+    def test_switch_home(self):
+        self.assertIn('else if (HomeViews.shelf(view)) shelf(show);', self.render)
+        self.assertIn('boolean switchMode = HomeViews.consoleHome(view) && filter != BUILDING && !show.isEmpty();', self.render)
+        self.assertIn('switchHome(show, chipsOn);', self.render)
+        self.assertNotIn('setHeaderVisible(', self.render, 'Square view keeps Peanuts Native\'s official HomeBar header')
+        sh = (UI / 'SwitchHome.java').read_text(encoding='utf-8')
+        self.assertIn('alignTitleTo', sh)
+        self.assertIn('HandheldView', sh)
+        self.assertIn('emptySlotTile', sh)
+        self.assertIn('SwitchAccent.color(', sh)
+        self.assertNotIn('ACTION_BATTERY_CHANGED', sh, 'no OS battery/wifi/clock chrome in Peanuts Native')
+        ss = (UI / 'SwitchShelf.java').read_text(encoding='utf-8')
+        self.assertIn('implements FocusGlide.Part', ss)
+        self.assertIn('ThemeParts.radius(', ss)
+        self.assertIn('MIN_VISUAL_SLOTS', ss)
+        self.assertIn('SELECTED_SCALE', ss)
+        self.assertIn('case KeyEvent.KEYCODE_DPAD_LEFT:', ss)
 
 
 if __name__ == '__main__':

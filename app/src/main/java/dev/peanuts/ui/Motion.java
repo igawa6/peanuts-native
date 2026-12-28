@@ -48,8 +48,10 @@ final class Motion {
     static final Interpolator OUT = new PathInterpolator(0.2f, 0f, 0f, 1f), IN = new PathInterpolator(0.3f, 0f, 1f, 1f),
             OVERSHOOT = new OvershootInterpolator(1.6f), LINEAR = new LinearInterpolator();
 
-    /** A focused tile's scale: 3.5 % of a cover is under the 4 dp its cell keeps free on each side for the focus ring, so nothing is clipped */
+    /** A focused tile's scale: 3.5 % of a cover is under the 4 dp its cell keeps free on each side for the focus ring, so nothing is clipped;
+     *  Square style (ThemeParts.Feel.CRISP) scales slightly higher with a subtle elevation lift */
     private static final float FOCUSED = 1.035f, PRESSED = 0.97f, POP_LOW = 0.95f, POP_HIGH = 1.04f;
+    private static final Interpolator CRISP_EASE = new PathInterpolator(0.18f, 0.89f, 0.28f, 1.05f);
     /** On the spring: a press dips deeper (it bounces back past its size), and what enters grows from a little smaller */
     private static final float PRESSED_SPRING = 0.94f, ENTER_FROM = 0.97f;
     private static final long RAPID_MS = 120;   // two focus changes closer than this are a held direction, whatever moved the focus
@@ -58,7 +60,8 @@ final class Motion {
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static final Rect RECT = new Rect();
     private static final java.util.Map<TextView, ObjectAnimator> COVER_FADES = new java.util.WeakHashMap<>();
-    private static boolean enabled = true, reduced, spring;
+    private static boolean enabled = true, reduced, spring, crisp;
+    private static float focusScale = FOCUSED;
     private static long lastFocusAt;
     private static boolean held;
     private static View landing;   // the tile whose focus scale waits for the held direction's release
@@ -71,6 +74,8 @@ final class Motion {
         enabled = ValueAnimator.areAnimatorsEnabled();
         reduced = PeanutsPrefs.motionReduced(c) || Haptics.strained(c);
         spring = ThemeParts.springs(c);
+        crisp = ThemeParts.crispMotion(c);
+        focusScale = ThemeParts.focusScale(c);
     }
 
     /** Custom's parts or the theme changed: the spring is read again at the next move */
@@ -81,7 +86,14 @@ final class Motion {
     /** The easing of a move that settles (focus, a press's way back, things that enter): the theme's spring, else OUT */
     private static Interpolator ease() { fresh(); return spring ? ThemeParts.SPRING : OUT; }
 
-    private static void fresh() { if (springStale && Themes.app != null) { spring = ThemeParts.springs(Themes.app); springStale = false; } }
+    private static void fresh() {
+        if (springStale && Themes.app != null) {
+            spring = ThemeParts.springs(Themes.app);
+            crisp = ThemeParts.crispMotion(Themes.app);
+            focusScale = ThemeParts.focusScale(Themes.app);
+            springStale = false;
+        }
+    }
 
     /** Whether this look moves on the spring, read again after a change of theme or parts */
     private static boolean springs() { fresh(); return spring; }
@@ -103,17 +115,29 @@ final class Motion {
     private static final Runnable LAND = () -> {
         View t = landing;
         landing = null;
-        if (t != null && on() && coverFocused(t)) scale(t, FOCUSED, FOCUS);
+        if (t != null && on() && coverFocused(t)) scale(t, targetFocusScale(), FOCUS);
     };
 
     private static boolean coverFocused(View tile) { ViewParent p = tile.getParent(); return p instanceof View && ((View) p).isFocused() && tile.isAttachedToWindow(); }
 
-    private static void set(View v, float s) { v.setScaleX(s); v.setScaleY(s); }
+    private static float targetFocusScale() { fresh(); return focusScale; }
 
-    private static void scale(View v, float s, int ms) { v.animate().scaleX(s).scaleY(s).setStartDelay(0).setDuration(time(ms)).setInterpolator(ease()); }
+    private static float liftZ(View v, float s) {
+        fresh();
+        return crisp && s > 1.01f ? 7f * v.getResources().getDisplayMetrics().density : 0f;
+    }
+
+    private static void set(View v, float s) { v.setScaleX(s); v.setScaleY(s); v.setTranslationZ(liftZ(v, s)); }
+
+    private static void scale(View v, float s, int ms) {
+        fresh();
+        Interpolator interp = spring ? ThemeParts.SPRING : (crisp ? CRISP_EASE : OUT);
+        int dur = spring ? Math.round(ms * ThemeParts.SPRING_TIME) : (crisp ? Math.round(ms * 1.18f) : ms);
+        v.animate().scaleX(s).scaleY(s).translationZ(liftZ(v, s)).setStartDelay(0).setDuration(dur).setInterpolator(interp);
+    }
 
     /**
-     * A cover gained or lost the focus: its tile grows to 103.5 % (FOCUS) or goes back (SNAP). While a direction is held, and for any two changes closer
+     * A cover gained or lost the focus: its tile grows (FOCUS) or goes back (SNAP). While a direction is held, and for any two changes closer
      * than 120 ms, nothing is animated: the scale is set, and the tile the focus rests on when the moves stop grows once, as the landing cue. snap: the focus
      * was put there by code (after a rebuild): the end state at once. At most two tiles are ever in flight, the one gaining and the one losing.
      */
@@ -128,8 +152,9 @@ final class Motion {
         }
         lastFocusAt = now;
         if (!on()) { set(tile, 1f); return; }
-        if (snap) { set(tile, FOCUSED); return; }
-        if (!rapid) { scale(tile, FOCUSED, FOCUS); return; }
+        float fs = targetFocusScale();
+        if (snap) { set(tile, fs); return; }
+        if (!rapid) { scale(tile, fs, FOCUS); return; }
         set(tile, 1f);
         landing = tile;
         UI.removeCallbacks(LAND);
@@ -141,7 +166,7 @@ final class Motion {
         if (!on()) return;
         tile.animate().cancel();
         set(tile, 1f);
-        scale(tile, FOCUSED, FOCUS);
+        scale(tile, targetFocusScale(), FOCUS);
     }
 
     /** A press on a cover: its tile dips to 97 % and comes back to where it belongs, while whatever the press started goes on (nothing waits for this) */
@@ -149,7 +174,7 @@ final class Motion {
         if (!on()) return;
         tile.animate().cancel();
         tile.animate().scaleX(PRESSED).scaleY(PRESSED).setStartDelay(0).setDuration(SNAP).setInterpolator(OUT)
-                .withEndAction(() -> scale(tile, coverFocused(tile) ? FOCUSED : 1f, SNAP));
+                .withEndAction(() -> scale(tile, coverFocused(tile) ? targetFocusScale() : 1f, SNAP));
     }
 
     // ---- Things that appear ----

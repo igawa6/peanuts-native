@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Theme parts (Square style): crisp square-beveled radio button with clean right spacing and accent-safe contrast -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true">
+        <layer-list>
+            <item android:width="22dp" android:height="22dp" android:gravity="center_vertical|start" android:right="12dp">
+                <shape android:shape="rectangle">
+                    <corners android:radius="4dp" />
+                    <solid android:color="?attr/pnPrimary" />
+                </shape>
+            </item>
+            <item android:width="9dp" android:height="9dp" android:gravity="center_vertical|start" android:left="6.5dp" android:right="18.5dp">
+                <shape android:shape="rectangle">
+                    <corners android:radius="2dp" />
+                    <solid android:color="?attr/pnOnPrimary" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item android:width="22dp" android:height="22dp" android:gravity="center_vertical|start" android:right="12dp">
+                <shape android:shape="rectangle">
+                    <corners android:radius="4dp" />
+                    <solid android:color="?attr/pnTint" />
+                    <stroke android:width="1.5dp" android:color="?attr/pnCardStroke" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</selector>

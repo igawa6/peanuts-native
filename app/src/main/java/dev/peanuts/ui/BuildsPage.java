@@ -123,7 +123,7 @@ public final class BuildsPage {
     }
 
     /** Whether the page shows now (the control interface's status file) */
-    static boolean showing() { return open && box != null && box.isAttachedToWindow(); }
+    public static boolean showing() { return open && box != null && box.isAttachedToWindow(); }
 
     /** The tab that shows, null when the page does not (the control interface's status file) */
     static String tabShown() { return showing() ? tab : null; }

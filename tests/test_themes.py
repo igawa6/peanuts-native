@@ -67,9 +67,12 @@ class ThemeColours(unittest.TestCase):
         declared = set(re.findall(r'<attr name="(pn[A-Za-z0-9]+)" format="color" />', THEMES_XML.read_text(encoding='utf-8')))
         self.assertEqual(declared, attrs)
         s = styles()
-        self.assertEqual(sorted(s), sorted(['Classic', 'Black', 'Aurora', 'Contours', 'Horizon', 'Paper', 'Monochrome', 'Frost', 'Iridescent', 'Glass', 'GameArt', 'Winter']))
+        self.assertEqual(sorted(s), sorted(['Classic', 'Black', 'Aurora', 'Contours', 'Horizon', 'Paper', 'Monochrome', 'Frost', 'Iridescent', 'Glass', 'GameArt', 'Switch', 'Winter']))
         for name, items in s.items():
             self.assertEqual(set(items), attrs, name)
+        sw_light = layered('PeanutsSwitch')
+        self.assertEqual(set(sw_light), {'Light'})
+        self.assertEqual(set(sw_light['Light']), attrs)
 
     def test_classic_is_upstream(self):
         """The drift check: Classic's copies are upstream's pn_* values, day and night (re-copy them when upstream changes a colour)"""
@@ -93,13 +96,15 @@ class ThemeColours(unittest.TestCase):
         java = THEMES_JAVA.read_text(encoding='utf-8')
         keys = re.findall(r'(\w+) = "([a-z]+)"', java.split('ALL')[0])
         names = {'classic': 'Classic', 'black': 'Black', 'aurora': 'Aurora', 'contours': 'Contours', 'horizon': 'Horizon', 'paper': 'Paper',
-                 'mono': 'Monochrome', 'frost': 'Liquid frost', 'iridescent': 'Iridescent', 'glass': 'Lens', 'gameart': 'Game art', 'custom': 'Custom',
-                 'winter': 'Winter'}
+                 'mono': 'Monochrome', 'frost': 'Liquid frost', 'iridescent': 'Iridescent', 'glass': 'Lens', 'gameart': 'Game art',
+                 'switch': 'Silk Wave', 'custom': 'Custom', 'winter': 'Winter'}
         self.assertEqual(sorted(v for _, v in keys), sorted(names))
         for k, n in names.items():
             self.assertIn('return "%s";' % n, java) if k != 'classic' else None
             if k != 'classic':
                 self.assertTrue((RES / 'drawable' / ('pn_icon_%s.xml' % k)).is_file(), k)
+        style_body = re.search(r'static String style\(String k\) \{(.*?)\n    \}', java, re.S).group(1)
+        self.assertIn('case SWITCH: return "Switch";', style_body)
 
 
 class Readable(unittest.TestCase):
@@ -117,6 +122,8 @@ class Readable(unittest.TestCase):
             if name == 'Classic':
                 continue
             self.check(name, {back[a]: v for a, v in items.items()})
+        for name, items in layered('PeanutsSwitch').items():
+            self.check('Switch' + name, {back[a]: v for a, v in items.items()})
 
     def test_classic_day_and_night(self):
         self.check('Classic day', classic(False))
@@ -390,17 +397,21 @@ class Parts(unittest.TestCase):
         return ((self.UPSTREAM if upstream else self.UI) / name).read_text(encoding='utf-8')
 
     def test_parts_only_with_the_glass_switch_or_custom(self):
-        """Every theme is as built unless the Theme page's Glass switch is on (and the theme has a background to bend) or it is Custom with parts; the switch
-        is off until the player sets it or picks Lens"""
+        """Every theme before parts is as built unless the Glass switch is on, it is Switch (which activates square parts automatically),
+        or it is Custom with parts; Glass is off until the player sets it or picks Lens"""
         body = re.search(r'static Look lookOf\(Context c, String k\) \{(.*?)\n    \}', self.src('ThemeParts.java'), re.S).group(1)
         lines = [l.strip() for l in body.strip().splitlines() if not l.strip().startswith(('/**', '*'))]
-        self.assertEqual(lines, ['boolean glass = Themes.bends(k) && PeanutsPrefs.glassPanels(c);', 'if (Themes.CUSTOM.equals(k)) return CustomTheme.look(c, glass);',
+        self.assertEqual(lines, ['boolean glass = Themes.bends(k) && PeanutsPrefs.glassPanels(c);',
+                                 'if (Themes.CUSTOM.equals(k)) return CustomTheme.look(c, glass);',
+                                 'if (Themes.SWITCH.equals(k)) return glass ? GLASS_SQUARE : SQUARE;',
                                  'if (glass) return GLASS;', 'return Look.BUILT;'])
         prefs = (APP / 'main/java/dev/peanuts/PeanutsPrefs.java').read_text(encoding='utf-8')
         self.assertIn('public static boolean glassPanels(Context c) { return of(c).getBoolean("glass_panels", false); }', prefs)
         themes = THEMES_JAVA.read_text(encoding='utf-8')
         self.assertIn('public static boolean bends(String k) { return !CLASSIC.equals(k) && !BLACK.equals(k); }', themes)
         self.assertIn('if (GLASS.equals(k) && !PeanutsPrefs.glassPanelsSet(c)) PeanutsPrefs.glassPanels(c, true);', themes)
+        self.assertIn('PeanutsPrefs.homeView(c, HomeViews.KEYS[HomeViews.SQUARE]);', themes)
+        self.assertIn('PeanutsPrefs.homeViewBeforeSwitch(c, curView);', themes)
         java = self.src('CustomTheme.java')
         self.assertIn('static final String[] PANELS = {"solid", "frost", "glass"}, CORNERS = {"standard", "round", "square"}, FOCUSES = {"frame", "glide"};', java)
         self.assertIn('static final float[] CORNER_SCALES = {1f, 1.45f, 0.4f};', java)
@@ -412,11 +423,11 @@ class Parts(unittest.TestCase):
                      'if (l.built || l.of(p) == Material.SOLID) v.setBackgroundColor(color);',
                      'return l.built ? builtPx : l.radius(p, builtPx);',
                      'if (l.built || l.of(Part.COVER) == Material.SOLID) return picture;',
-                     'if (l.built || l.focus == Focus.FRAME) return null;',
+                     'if (l.built || l.focus == Focus.FRAME || l.focus == Focus.SLIM) return null;',
                      'public static int selected(Context c, int fill) { return look(c).built ? Color.TRANSPARENT : fill; }',
                      # Custom on its first values (solid, standard corners, the frame) is a built look, so it too keeps its look
-                     'boolean plain = material == Material.SOLID && corners == 1f && focus == Focus.FRAME && feel == Feel.EASED && !capsules;',
-                     'static final Look BUILT = new Look(new EnumMap<>(Part.class), new EnumMap<>(Part.class), 1f, Focus.FRAME, Feel.EASED, BUILT_PRESS, true);',
+                     'boolean plain = material == Material.SOLID && corners == 1f && coverCorners <= 0f && focus == Focus.FRAME && feel == Feel.EASED && !capsules;',
+                     'static final Look BUILT = new Look(new EnumMap<>(Part.class), new EnumMap<>(Part.class), 1f, 0f, Focus.FRAME, Feel.EASED, BUILT_PRESS, true);',
                      'static final int BUILT_PRESS = 0x336B4423;'):
             self.assertIn(line, java)
         self.assertIn('return new RippleDrawable(ColorStateList.valueOf(0x336B4423), shape, mask);', self.src('PUi.java'))
@@ -580,6 +591,24 @@ class Parts(unittest.TestCase):
             r = subprocess.run(['java', '-cp', t, 'dev.peanuts.ui.SpringJvmTest'], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertRegex(r.stdout, r'^ok \d+')
+
+
+class NeonAccents(unittest.TestCase):
+    """System-wide Neon accents (dev.peanuts.ui.SwitchAccent + PeanutsNeon.*): every key has Dark and Light styles and WCAG contrast"""
+
+    def test_neon_styles_match_java_and_pass_contrast(self):
+        java = (APP / 'main/java/dev/peanuts/ui/SwitchAccent.java').read_text(encoding='utf-8')
+        keys = [k for k in java_strings(java, 'KEYS') if k != 'default']
+        self.assertGreaterEqual(len(keys), 15)
+        neons = layered('PeanutsNeon')
+        expected = {k.capitalize() + m for k in keys for m in ('Dark', 'Light')}
+        self.assertEqual(set(neons), expected)
+        for name, items in neons.items():
+            self.assertEqual(set(items), {'pnPrimary', 'pnPrimaryDeep', 'pnOnPrimary', 'pnAccent'}, name)
+            self.assertGreaterEqual(round(contrast(items['pnOnPrimary'], items['pnPrimary']), 2), 4.5, name)
+            bg, card = ('#FFF7F8FA', '#FFFFFFFF') if name.endswith('Light') else ('#FF0A0A0E', '#FF18181F')
+            self.assertGreaterEqual(round(contrast(items['pnAccent'], bg), 2), 3.0, name)
+            self.assertGreaterEqual(round(contrast(items['pnAccent'], card), 2), 3.0, name)
 
 
 if __name__ == '__main__':

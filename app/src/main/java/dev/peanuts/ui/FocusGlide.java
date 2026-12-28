@@ -52,12 +52,16 @@ public final class FocusGlide extends Drawable {
         this.root = root;
         Context c = root.getContext();
         paint = new Glass.RingPaint(c);
-        paintedFor = Themes.current(c);
+        paintedFor = lookStamp(c);
         out = 4f * c.getResources().getDisplayMetrics().density;   // the ring sits 4 dp outside its control, as the covers' ring
         root.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override public boolean onPreDraw() { track(); return true; }
         });
         root.getViewTreeObserver().addOnTouchModeChangeListener(touch -> { if (touch) follow(null); });
+    }
+
+    private static String lookStamp(Context c) {
+        return Themes.current(c) + ":" + dev.peanuts.PeanutsPrefs.switchLight(c) + ":" + SwitchAccent.current(c);
     }
 
     /** Hide immediately with no fade (LaunchLift: the overlay draws above the lift layer) */
@@ -73,14 +77,18 @@ public final class FocusGlide extends Drawable {
 
     /** PadFocus.watch: the focus moved in the window whose decor is root (now: the view that has it, or null) */
     public static void follow(View root, View now) {
+        Context themeCtx = now != null ? now.getContext() : root.getContext();
         FocusGlide g = RINGS.get(root);
-        if (g != null && !Themes.current(root.getContext()).equals(g.paintedFor)) {   // the window outlived a theme (Activity.recreate): the accent anew
-            g.paint = new Glass.RingPaint(root.getContext());
-            g.paintedFor = Themes.current(root.getContext());
+        String stamp = lookStamp(themeCtx);
+        if (g != null && !stamp.equals(g.paintedFor)) {   // the window outlived a theme, light/dark toggle or accent change: the accent anew
+            g.paint = new Glass.RingPaint(themeCtx);
+            g.paintedFor = stamp;
         }
         if (g == null) {
             if (now == null) return;
             g = new FocusGlide(root);
+            g.paint = new Glass.RingPaint(themeCtx);
+            g.paintedFor = stamp;
             RINGS.put(root, g);
             if (root instanceof ViewGroup) ((ViewGroup) root).getOverlay().add(g);
             else root.getOverlay().add(g);

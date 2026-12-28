@@ -60,7 +60,7 @@ public final class PeanutBackgroundView extends View implements Choreographer.Fr
 
     @Override public void wake() { update(); }
 
-    private boolean running() { return wanted && attached && ValueAnimator.areAnimatorsEnabled() && dev.peanuts.ui.Backdrop.moves(this) && (!idleStops || dev.peanuts.ui.Ambient.awake(SystemClock.uptimeMillis())); }   // the theme's background moves or stands still, and reduced motion stops it (dev.peanuts.ui.Backdrop)
+    private boolean running() { return wanted && attached && ValueAnimator.areAnimatorsEnabled() && dev.peanuts.ui.Backdrop.moves(this) && ((!idleStops || dev.peanuts.ui.Ambient.awake(SystemClock.uptimeMillis())) || dev.peanuts.ui.Backdrop.keepsMoving(this)); }   // the theme's background moves or stands still, and reduced motion stops it (dev.peanuts.ui.Backdrop)
 
     private void update() {
         boolean running = running();
