@@ -9,7 +9,8 @@ The chain, each link unique or nothing is cut:
 - the one data word holding the getter (the module's relative relocations applied), a slot of the vtable. Its primary header has a zero offset to top and either zero RTTI or relocated
   RTTI naming FMallocBinned3 (PEANUTS). The getter's
   slot number names the slot layout: 19 for Unreal Engine 4.26 and 4.27, 22 for UE 5, 26 for UE 5.6 (hle_uemalloc.c); any other stops the chain with a [RED] line;
-- the constructor: the one function other than the vtable's two destructors that stores the vtable's address (adrp + add, then str to [xN]);
+- the constructor: the one function other than the vtable's two destructors that stores the vtable's address (adrp + add, then str to [xN]) into the object its caller passes in x0
+  (passed_object: a function that makes the object itself, The Outer Worlds' GCreateMalloc with the constructor inlined, has no call to cut);
 - its one call site, a bl (no b to it): x0 there is the object, already made (GCreateMalloc mallocs it, or a bss object in nninitStartup).
 Checked on the five Unreal 4 / 5 mains on the game drive (OCTOPATH TRAVELER 0 and II, DRAGON QUEST VII Reimagined, Pikmin 4, FINAL FANTASY RESONANCE), which gave the call sites of their
 registered cuts. Unreal Engine 3 (Batman: Arkham Knight) inlines the constructor; its cut stays its build's (its patches.py).
@@ -31,6 +32,18 @@ def adrp_page(w, pc):
     if imm & (1 << 32): imm -= 1 << 33
     return (pc & ~0xFFF) + imm
 def is_adrp(w, rd=None): return (w & 0x9F000000) == 0x90000000 and (rd is None or w & 31 == rd)
+
+def passed_object(word, start, store):
+    """Whether the str at store writes through the object the function's caller passed in x0: x0 at start, or a register copied from it (mov xA, xB) that no call (bl, which
+    may change x0-x18) has replaced since. A constructor takes its object; a function that makes the object itself (a malloc, then the inlined constructor) does not"""
+    held = {0}
+    for t in range(start, store, 4):
+        w = word(t)
+        if (w & 0xFFE0FFE0) == 0xAA0003E0:   # mov xA, xB (orr xA, xzr, xB)
+            a, b = w & 31, (w >> 16) & 31
+            held = held | {a} if b in held else held - {a}
+        elif w >> 26 == 0x25: held -= set(range(19))   # bl
+    return (word(store) >> 5) & 31 in held
 
 def find(img, text_end, ro_off, data_off):
     """(call site, vtable, the getter's slot, reason) when the chain holds; (None, None, None, why not) otherwise, with why starting '[RED] ' when the allocator is there but cannot
@@ -85,7 +98,7 @@ def find(img, text_end, ro_off, data_off):
     # Stores of the vtable's address: add xD, xN, #lo (after an adrp xN of its page), then str xD, [xM]
     lo = vt & 0xFFF
     pat = re.compile(rb'(?=(?s:..)' + re.escape(bytes([lo >> 6])) + rb'\x91)')   # a lookahead: an unaligned match must not hide an aligned one
-    ctors = set()
+    ctors, makers = set(), set()
     for m in pat.finditer(img[:text_end]):
         a = m.start()
         if a % 4: continue
@@ -93,10 +106,15 @@ def find(img, text_end, ro_off, data_off):
         if (w >> 10) & 0xFFF != lo: continue
         n, d = (w >> 5) & 31, w & 31
         if not any(is_adrp(word(p), n) and adrp_page(word(p), p) == vt & ~0xFFF for p in range(max(0, a - 32), a, 4)): continue
-        if not any((word(q) & 0xFFFFFC1F) == 0xF9000000 | d for q in range(a + 4, min(text_end, a + 48), 4)): continue   # str xD, [xM]
+        q = next((q for q in range(a + 4, min(text_end, a + 48), 4) if (word(q) & 0xFFFFFC1F) == 0xF9000000 | d), None)   # str xD, [xM]
+        if q is None: continue
         start = max((t for t in list(bl) + list(b) + list(dtors) if t <= a), default=None)
         if start is None or any(word(q) == RET for q in range(start, a, 4)): return None, None, None, f'[RED] FMallocBinned3 vtable at {vt:#x}: no function start for its store at {a:#x}'
-        if start not in dtors: ctors.add(start)
+        if start in dtors: continue
+        if passed_object(word, start, q): ctors.add(start)
+        else: makers.add(start)
+    if not ctors and makers:   # The Outer Worlds (main 761cd556): the constructor is inlined into GCreateMalloc, which mallocs the object itself and which every inlined FMemory::Malloc calls
+        return None, None, None, f'[RED] FMallocBinned3 vtable at {vt:#x}: stored into an object the function makes itself (' + ', '.join(f'{x:#x}' for x in sorted(makers)) + '), not one its caller passes: the constructor is inlined there, and no call of it can be cut'
     if len(ctors) != 1: return None, None, None, f'[RED] FMallocBinned3 vtable at {vt:#x}: {len(ctors)} constructors (' + ', '.join(f'{x:#x}' for x in sorted(ctors)) + ')'
     c = ctors.pop()
     calls = tuple(bl.get(c, ()))   # PEANUTS: every call of the constructor (DRAGON BALL: Sparking! ZERO calls it more than once, #290)
