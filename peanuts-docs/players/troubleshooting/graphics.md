@@ -20,7 +20,23 @@ The full notice reads: "This GPU has no mesh shading, so some models are missing
 
 The game draws some of its models with mesh shaders, and this GPU, with this driver, has none. Unlike the notice above, this one gives no driver advice: the app knows of no driver that helps on this GPU.
 
-To see neither notice: turn on Settings › App › **Smooth Experience** with its **Graphics driver notice** ("No notice when the graphics driver left out parts of the picture."), and the log still notes it. Or set the **Skipped-work notice** row of the Advanced switches to 0, which turns the check off ([Settings: Advanced](../Settings-Advanced.md)).
+## "This game's build has no shaders for it"
+
+The full notice reads: "Part of the picture is missing: this game's build has no shaders for it (… % of draws skipped). Another GPU driver does not change this."
+
+The game draws with shaders that are not in the build the app made. The usual reason is a version of the game that the app was not set up for.
+
+1. Look on the game's page which version you have, and which one the app supports ([supported games](https://github.com/davdxpx/peanuts-kits#supported-games)).
+2. After an app update, build the game again: hold its cover › **Build** › **Rebuild**.
+3. If the version is the supported one, share the log and open a **Game problem** issue.
+
+## "The app could not read the game's shaders for it"
+
+The full notice reads: "Part of the picture is missing: the app could not read the game's shaders for it (… % of draws skipped). Another GPU driver does not change this."
+
+The game drew with something the app did not recognize as shaders. The build and the GPU driver are not the reason. Share the log and open a **Game problem** issue.
+
+To see none of these notices: turn on Settings › App › **Smooth Experience** with its **Graphics driver notice** ("No notice when the graphics driver left out parts of the picture."), and the log still notes it. Or set the **Skipped-work notice** row of the Advanced switches to 0, which turns the check off ([Settings: Advanced](../Settings-Advanced.md)).
 
 ## "Preparing graphics" over the picture
 

@@ -5,6 +5,7 @@ package dev.peanuts.app;
  * <pre>
  * percent &lt;status or -&gt;           → "percent &lt;n&gt;"
  * causes &lt;status or -&gt;            → "causes &lt;text&gt;"
+ * notice &lt;status or -&gt;            → "notice &lt;the notice for it&gt;"
  * text &lt;percent&gt; &lt;driver or -&gt;    → "text &lt;the notice&gt;"
  * </pre>
  */
@@ -15,6 +16,7 @@ public final class SkipNoticeJvmTest {
             case "percent": System.out.println("percent " + SkipNotice.percent(s)); break;
             case "causes": System.out.println("causes " + SkipNotice.causes(s)); break;
             case "nomesh": System.out.println("nomesh " + SkipNotice.noMesh(s) + " " + SkipNotice.textNoMesh(Integer.parseInt(a[2]))); break;
+            case "notice": System.out.println("notice " + SkipNotice.notice(s, SkipNotice.percent(s), null)); break;
             case "text": System.out.println("text " + SkipNotice.text(Integer.parseInt(a[1]), a.length > 2 && !a[2].equals("-") ? a[2] : null)); break;
             default: throw new IllegalArgumentException(a[0]);
         }
