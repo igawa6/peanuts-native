@@ -1516,12 +1516,31 @@ public final class PackService extends Service {
         // nvn_dumps. A game may bind at run time shaders its own files do not hold in a form any reader decodes yet (Teenage Mutant Ninja Turtles: Shredder's
         // Revenge, 0100BB8017F24000: 12 of its 17 shaders live in its .zxnb container, and without the save the split lacks them, so the library has no program for
         // the frame and the game draws black over its own sound). The folder is where env-<title ID>.txt tells the game to save; env.txt below still wins.
+        // PEANUTS: a run saves where its own DM_NVN_SHDUMP says (the game's Game settings, Extra environment), which may be a folder beside the game's files rather
+        // than the app's: both are read and their .ctl/.code pairs copied into one folder the split is pointed at. Unravel TWO (0100E5D00CC0C000) was played with that
+        // set to <game folder>/shdump. The folder beside is the game file's own (j.dump(): wherever the player keeps its games, several folders and an SD card are
+        // allowed; never a path spelled out here), and the app's own nvn_shdump is the one Extra environment should name.
         File shd = new File(getExternalFilesDir(null), "nvn_shdump");
-        if (!PackEngine.ENV.containsKey("DM_NVN_SHDUMP_DIR")) {
-            String[] saved = shd.list();
-            if (shd.isDirectory() && saved != null && saved.length > 0) {
-                PackEngine.setenv("DM_NVN_SHDUMP_DIR", shd.getPath());
-                Files.write(log.toPath(), ("[shdump] DM_NVN_SHDUMP_DIR=" + shd.getPath() + " (" + saved.length + " files)\n").getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND);
+        if (!PackEngine.ENV.containsKey("DM_NVN_SHDUMP_DIR")) {   // a folder env.txt or the player's own settings name is used as it is, as before
+            File beside = j.dump().getParentFile();
+            List<File> dumps = new ArrayList<>();
+            StringBuilder seen = new StringBuilder();
+            for (File dir : new File[] { shd, beside == null ? null : new File(beside, "shdump") }) {
+                if (dir == null) continue;
+                int before = dumps.size() / 2;
+                dumpFiles(dir, dumps);
+                seen.append(seen.length() == 0 ? "" : ", ").append(dir.getPath()).append(' ')
+                        .append(dir.isDirectory() ? "+" + (dumps.size() / 2 - before) + " saved" : "no folder");
+            }
+            File all = new File(getExternalFilesDir(null), "nvn_shdump_all");
+            int copies = mergeDumps(dumps, all);
+            File use = copies > 0 ? all : shd;
+            String[] saved = use.list();
+            if (use.isDirectory() && saved != null && saved.length > 0) {
+                PackEngine.setenv("DM_NVN_SHDUMP_DIR", use.getPath());
+                Files.write(log.toPath(), ("[shdump] DM_NVN_SHDUMP_DIR=" + use.getPath() + " (" + saved.length + " files); read " + seen + "\n").getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND);
+            } else {
+                Files.write(log.toPath(), ("[shdump] no saved shaders; read " + seen + "\n").getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND);
             }
         }
 
@@ -1646,6 +1665,24 @@ public final class PackService extends Service {
             return why;
         }
         Lack lack = lack(j, have);   // what the split lacks and whether the dump has those files, read before the split's tables go
+        // PEANUTS begin: the split has every shader the app's table lists, and more: rows this build's own dump (nvn_shdump) contributed that the table does not list.
+        // Nothing is missing, so the game files are neither incomplete nor another version's; the extras are rows the table does not have, and the table's keys stay the
+        // list the shaders step translates (vk_android_build.py reads the map). Refusing for them asked for Try anyway on every run, and Try anyway built the same game
+        // (Unravel TWO, 2026-12-24: a 158-file dump made 160 shaders of the profile's 156-row table). The split is kept, as on the table's own match.
+        if (lack != null && lack.missing == 0) {
+            try {
+                java.util.TreeSet<String> extra = new java.util.TreeSet<>(ShaderLibs.mapKeys(have));
+                extra.removeAll(ShaderLibs.mapKeys(new File(PackNative.repo(), "games/" + j.titleId() + "/shader_map.tsv")));
+                if (!extra.isEmpty()) {
+                    Log.i(TAG, "split: " + extra.size() + " shader(s) the dump found are not in the app's table for " + j.name() + " (e.g. " + extra.first()
+                            + "): every shader of the table is there, so they are not a reason to stop; the table's keys are what is translated");
+                    return null;
+                }
+            } catch (IOException e) {
+                Log.w(TAG, "split: comparing the split's shaders with the app's table: " + e);   // says only what it knows: the stop below
+            }
+        }
+        // PEANUTS end
         try {
             Outputs.delete(split);   // a Retry splits again, from the start
         } catch (IOException e) {
@@ -2071,5 +2108,31 @@ public final class PackService extends Service {
                     PendingIntent.getForegroundService(this, 2, resume, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
         }
         return b.build();
+    }
+
+    /** PEANUTS: the <key>.ctl (+ <key>.code) pairs of one folder the host saved shaders in: what the split reads as nvn_dumps */
+    private static void dumpFiles(File dir, List<File> out) {
+        String[] names = dir.list();
+        if (!dir.isDirectory() || names == null) return;
+        for (String n : names) {
+            if (!n.endsWith(".ctl")) continue;
+            File ctl = new File(dir, n); if (!ctl.isFile()) continue;
+            File code = new File(dir, n.substring(0, n.length() - 4) + ".code");
+            if (code.isFile()) { out.add(ctl); out.add(code); }
+        }
+    }
+
+    /** PEANUTS: every pair copied into one folder (a name from a later folder wins), which the split is pointed at: it takes one folder only. 0 = nothing to copy */
+    private static int mergeDumps(List<File> src, File dst) {
+        if (src.isEmpty()) return 0;
+        File[] old = dst.listFiles();
+        if (old != null) for (File o : old) if (!o.delete()) return 0;
+        if (!dst.isDirectory() && !dst.mkdirs()) return 0;
+        Map<String, File> byName = new LinkedHashMap<>();
+        for (File f : src) byName.put(f.getName(), f);
+        int n = 0;
+        for (File f : byName.values())
+            try { Files.copy(f.toPath(), new File(dst, f.getName()).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); n++; } catch (IOException e) { /* one pair left out: the split reports the shader as not in the package */ }
+        return n;
     }
 }
