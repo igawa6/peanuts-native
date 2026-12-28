@@ -304,6 +304,10 @@ def header(g):
     if not ikbd.isdigit() or int(ikbd) > 120: sys.exit(f'{g.id}: ikb_appear_delay must be 0 (default 1 tick) to 120: {ikbd}')   # PEANUTS
     ikbwg = g.get('ikb_word_guard', 'off')   # PEANUTS: on/off (default off): fire UnsetUserWordInfo released callback only when SetUserWordInfo registered words (hle_swkbd.c)
     if ikbwg not in ('on', 'off'): sys.exit(f'{g.id}: ikb_word_guard must be on or off: {ikbwg}')   # PEANUTS
+    mvo = g.get('movie_video_outputs', '0')   # a video decoder's output slots in hle_movie.c; 0 = the host's 16 (MD_NOUT_VIDEO)
+    if not mvo.isdigit() or int(mvo) > 16: sys.exit(f'{g.id}: movie_video_outputs must be 1..16: {mvo}')   # PEANUTS
+    met = g.get('movie_eos_time', 'packet')   # the time of the output that ends an H.264 movie (hle_movie.c md_eos_pts)
+    if met not in ('packet', 'last'): sys.exit(f'{g.id}: movie_eos_time must be packet or last: {met}')   # PEANUTS
     mncs = g.get('movie_nv12_colorspace', '0')   # PEANUTS: override nv12-colorspace (1..5) in hle_movie.c md_format; 0 = from stream VUI
     if mncs not in ('0', '1', '2', '3', '4', '5'): sys.exit(f'{g.id}: movie_nv12_colorspace must be 0..5: {mncs}')   # PEANUTS
     # PEANUTS: Android, an integer-class shader image over a 4-byte texture of another class viewed as R32_UINT / R32_SINT (vka_tex_desc.c id_view; DM_VK_RAW32 overrides): on / off
@@ -549,6 +553,8 @@ def header(g):
          f'#define DM_GAME_BASELINE {baseline}u',   # PEANUTS: the default-gate epoch (vka_ctl.c gate_default)
          f'#define DM_GAME_IMAGE_RAW32 {int(ir32 == "on")}',   # PEANUTS
          f'#define DM_GAME_MOVIE_NV12_COLORSPACE {int(mncs)}',   # PEANUTS
+         f'#define DM_GAME_MOVIE_VIDEO_OUTPUTS {int(mvo)}',   # PEANUTS
+         f'#define DM_GAME_MOVIE_EOS_LAST {int(met == "last")}',   # PEANUTS
          f'#define DM_GAME_SPARSE_PLAIN_ALL {SPARSE_PLAIN_VALUE[spa]}',   # PEANUTS: vka_sparse_plain.h: 0 not set (the replay's default, on), 1 on, 2 off
          f'#define DM_GAME_PUSH_DESC_QCOM_OLD_OFF {int(pdq == "off")}',   # PEANUTS: push_desc_qcom_old (0 = push descriptors on, as on every other driver)
          f'#define DM_GAME_SB_GW {int(sbg == "on")}',   # PEANUTS: sb_gw as written (the replay no longer reads it: vka_draw.c stage_writes)
