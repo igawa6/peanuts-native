@@ -52,7 +52,8 @@ NVN(nvnTextureBuilderGetStorageAlignment, size_t, const NVNtextureBuilder *b) {
 // levels) − storage(numTiledLevels levels) and allocates it from its heap at boot (main+0x1f1a688); unimplemented, the count was stack garbage and it asked for the whole 1.75 GB texture twice
 static void sparse_layout(const nvn_texdesc *d, NVNtextureSparseTileLayout *o) {
     uint32_t tw, th, td; memset(o, 0, sizeof *o);
-    o->numTiledLevels = nvn_tex_sparse_tiles(d, &tw, &th, &td); o->tileWidth = (int)tw; o->tileHeight = (int)th; o->tileDepth = (int)td;
+    o->numTiledLevels = nvn_tex_sparse_tiles(d, &tw, &th, &td);
+    if (o->numTiledLevels > 0) { o->tileWidth = (int)tw; o->tileHeight = (int)th; o->tileDepth = (int)td; }
 }
 NVN(nvnTextureBuilderGetSparseTileLayout, void, const NVNtextureBuilder *b, NVNtextureSparseTileLayout *o) { sparse_layout(&((const tex_builder_t *)b)->d, o); }
 #define TX(t) ((tex_t *)(t))
