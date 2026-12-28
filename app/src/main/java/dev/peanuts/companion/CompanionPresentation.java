@@ -12,7 +12,7 @@ final class CompanionPresentation extends Presentation {
 
     CompanionPresentation(Context outer, Display display, String gameName) {
         super(outer, display, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen);
-        page = new CompanionPage(getContext(), getWindow(), gameName);
+        page = new CompanionPage(getContext(), getWindow(), gameName, false, true);   // a screen of its own: OLED protection can black it out
     }
 
     @Override protected void onCreate(Bundle saved) {

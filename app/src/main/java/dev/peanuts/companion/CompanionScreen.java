@@ -82,7 +82,7 @@ public final class CompanionScreen extends Activity {
         if (page != null || panel == null) return;   // the page stays once it is up
         Window p = panel.getWindow();
         if (Companion.screenPage()) {
-            page = new CompanionPage(this, p, i.getStringExtra("name"));   // the page makes the panel NOT_FOCUSABLE
+            page = new CompanionPage(this, p, i.getStringExtra("name"), false, true);   // the page makes the panel NOT_FOCUSABLE; a screen of its own (OLED protection)
             panel.setContentView(page.create());
             if (started && panel.isShowing()) run(true);
             return;
