@@ -12,9 +12,11 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -332,6 +334,37 @@ final class ShaderLibs {
             if (c.length > 4 && c[0].endsWith(".bin")) keys.add(c[3]);
         }
         return keys;
+    }
+
+    /**
+     * Whether two shader_map.tsv files hold the same non-empty set of shader keys (column 4 of .bin rows), ignoring column-5 source offsets (such as main#GLSLC@0x... shifts
+     * across updates with identical shaders) and row layout. Streams both files a line at a time so large maps do not exhaust the packer heap. Empty maps never match.
+     */
+    static boolean sameMapKeys(File want, File have) throws IOException {
+        Map<String, Boolean> wantKeys = new HashMap<>();
+        try (BufferedReader a = Files.newBufferedReader(want.toPath(), StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = a.readLine()) != null) {
+                String[] c = line.split("\t", 6);
+                if (c.length > 4 && c[0].endsWith(".bin")) wantKeys.putIfAbsent(c[3], Boolean.FALSE);
+            }
+        }
+        if (wantKeys.isEmpty()) return false;
+        int remaining = wantKeys.size();
+        try (BufferedReader b = Files.newBufferedReader(have.toPath(), StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = b.readLine()) != null) {
+                String[] c = line.split("\t", 6);
+                if (c.length <= 4 || !c[0].endsWith(".bin")) continue;
+                Boolean seen = wantKeys.get(c[3]);
+                if (seen == null) return false;
+                if (!seen) {
+                    wantKeys.put(c[3], Boolean.TRUE);
+                    remaining--;
+                }
+            }
+        }
+        return remaining == 0;
     }
 
     /**

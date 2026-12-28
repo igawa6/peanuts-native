@@ -18,6 +18,7 @@ import java.util.List;
  * restamp &lt;pack&gt; &lt;title ID&gt; &lt;current&gt; &lt;abi&gt; &lt;stamps&gt;  → "restamp &lt;the older version taken over&gt;" or "restamp none"
  * selection &lt;profile dir&gt;                               → "selection &lt;keys, comma-separated&gt;" or "selection none" (no shader_seen.tsv)
  * same &lt;profile map&gt; &lt;split map&gt;                           → "same true|false" (ShaderLibs.sameMapRows)
+ * samekeys &lt;profile map&gt; &lt;split map&gt;                       → "samekeys true|false" (ShaderLibs.sameMapKeys)
  * absent &lt;profile dir&gt; &lt;split's shader_map.tsv&gt;         → "absent &lt;keys, comma-separated&gt;" or "absent none" (ShaderLibs.absentOptional)
  * missing &lt;profile's shader_map.tsv&gt; &lt;split's shader_map.tsv&gt; → "missing &lt;key=RomFS path, comma-separated&gt;" (ShaderLibs.missingSources)
  * versions &lt;profile dir&gt; &lt;split's shader_map.tsv&gt; &lt;dump version&gt; → "versions &lt;absent keys or none&gt; | &lt;other listed versions&gt; | &lt;their keys&gt; | &lt;the log line or none&gt;"
@@ -85,6 +86,13 @@ public final class ShaderLibsJvmTest {
             case "same":
                 try {
                     System.out.println("same " + ShaderLibs.sameMapRows(new File(a[1]), new File(a[2])));
+                } catch (java.io.IOException e) {
+                    throw new RuntimeException(e);
+                }
+                break;
+            case "samekeys":
+                try {
+                    System.out.println("samekeys " + ShaderLibs.sameMapKeys(new File(a[1]), new File(a[2])));
                 } catch (java.io.IOException e) {
                     throw new RuntimeException(e);
                 }
