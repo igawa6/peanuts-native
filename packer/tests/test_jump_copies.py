@@ -16,7 +16,7 @@ from capstone.arm64 import ARM64_OP_IMM
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
-from nso_asm import ADRP, ADDI, ADDR, B, BEQ, BLR, BR, NOP
+from nso_asm import ADRP, ADDI, ADDR, B, BEQ, BLR, BR, LDP, NOP, STP
 
 # patch_nso.py is a command-line program whose top level loads and rewrites an image.
 # Compile its actual recognition functions without executing that driver.
@@ -618,6 +618,46 @@ class ScheduledOffsetsRewrite(unittest.TestCase):
                 self.assertIn(f'branch 400 enters scheduled dispatch at {at:x}', run.stderr)
         run, _ = self.rewrite([0xb4000000 | ((self.F - 0x400) >> 2 & 0x7ffff) << 5, RET], 2)   # the dispatch's first instruction: its setup runs whole
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+class PairedTailCallRewrite(unittest.TestCase):
+    F = 0x100
+
+    def rewrite(self, padding=0, padding_in_fde=False):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_nso import make_nso
+        from test_nso_match import image
+
+        words = [LDP(18, 17, 17, 0x138), STP(16, 17, 31, 8), BR(18)]
+        raw = image({self.F: words + ([padding] if padding_in_fde else []), self.F + 16: [RET]})
+        struct.pack_into('<I', raw, self.F + 12, padding)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        out = Path(tmp.name)
+        src = out / 'input.nso'
+        src.write_bytes(make_nso((raw[:0x1000], raw[0x1000:0x3000], raw[0x3000:])))
+        run = subprocess.run([sys.executable, str(TOOLS / 'patch_nso.py'), str(src), str(out), 'main', '--target', 'android'],
+                             env=os.environ | {'DM_GAME': '', 'DM_REWRITE_J': '2'}, capture_output=True, text=True, timeout=300)
+        return run, out
+
+    def test_paired_load_tail_call_emits_branch_stub(self):
+        run, out = self.rewrite()
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        site = self.F + 8
+        self.assertIn("'br_call': 1", run.stdout)
+        patched = (out / 'main.patched.bin').read_bytes()
+        branch, = struct.unpack_from('<I', patched, site)
+        self.assertEqual(branch >> 26, 0b000101)
+        stub = site + 4 * (branch & 0x3ffffff)  # the small fixture uses a forward stub
+        self.assertIn((BR(16),), struct.iter_unpack('<I', patched[stub:stub + 32]))
+        self.assertEqual(patched[site + 4:site + 8], b'\0' * 4)
+
+    def test_padding_must_be_outside_fde_and_decodable(self):
+        for opts in ({'padding_in_fde': True}, {'padding': 0xffffffff}, {'padding': RET}):
+            with self.subTest(**opts):
+                run, _ = self.rewrite(**opts)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn(f'jump table {self.F + 8:x}', run.stderr)
+
 
 # jump_guarded_paths (Spyro Reignited Trilogy 1.01 main+0x22eb86c)
 def bls(frm, to): return 0x54000009 | (((to - frm) >> 2) & 0x7ffff) << 5

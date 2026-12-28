@@ -6,16 +6,17 @@ import struct
 import sys
 import unittest
 
-from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM
+from capstone import (Cs, CS_ARCH_ARM64, CS_MODE_ARM, CS_GRP_CALL, CS_GRP_INT,
+                      CS_GRP_IRET, CS_GRP_JUMP, CS_GRP_RET)
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
-from nso_asm import STP, STUR, STRX
+from nso_asm import BR, LDP, LDP_POST, LDRX, STP, STP_PRE, STUR, STRX, SUBI
 
 tree = ast.parse((TOOLS / 'patch_nso.py').read_text())
-scope = {'re': re}
+scope = {'re': re, **{name: value for name, value in globals().items() if name.startswith('CS_GRP_')}}
 exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef)
-    and n.name in ('tail_call', 'tail_call_at_end')], type_ignores=[]), str(TOOLS / 'patch_nso.py'), 'exec'), scope)
+    and n.name in ('tail_call', 'tail_call_at_end', 'tail_call_paired_padded')], type_ignores=[]), str(TOOLS / 'patch_nso.py'), 'exec'), scope)
 
 # Standard frame, null guard to error block, pointer load, argument move,
 # frame restore, tail jump, error call, trap padding.
@@ -294,6 +295,58 @@ class TailCall(unittest.TestCase):
     def test_terminal_rule_loads_with_ldr_only(self):
         # The ldp load belongs to the framed rule's proof, not to the terminal one, which proves no frame
         self.assertFalse(self.check([0xa9400412, 0xd61f0240], 1))
+
+
+
+class PairedTailCall(unittest.TestCase):
+    LOAD = LDP(18, 17, 17, 0x138)
+    BODY = [LDRX(18, 0), LOAD, STRX(9, 31), STP(16, 17, 31, 8)]
+    J = len(BODY)
+
+    def check(self, words, j=J, fn_end=4 * (J + 1)):
+        ins = decode(words)
+        self.assertEqual(len(ins), len(words))
+        return scope['tail_call_paired_padded'](ins, j, fn_end)
+
+    def test_paired_load_with_or_without_padding(self):
+        for padding in ([], [0], [0, 0]):
+            with self.subTest(padding=padding):
+                self.assertTrue(self.check(self.BODY + [BR(18)] + padding))
+
+    def test_target_must_be_first_in_the_last_non_writeback_fixed_load(self):
+        for load in (LDP(17, 18, 17, 0x138), LDP(18, 29, 17, 0x138), LDP(18, 30, 17, 0x138),
+                     LDP_POST(18, 17, 0, 8), LDP(18, 17, 0, 8) | 0x00800000, 0xf8636832, LDRX(18, 17)):
+            with self.subTest(load=hex(load)):
+                self.assertFalse(self.check([self.BODY[0], load, *self.BODY[2:], BR(18), 0]))
+
+    def test_only_fixed_stack_stores_after_load(self):
+        for word in (0x52800012, 0xaa0003f2, STRX(9, 0), STP_PRE(16, 17, 31, -16),
+                     0xf80087e9, 0xf8236be9, 0xd503201f):
+            with self.subTest(word=hex(word)):
+                self.assertFalse(self.check(self.BODY[:2] + [word, self.BODY[3], BR(18), 0]))
+        self.assertTrue(self.check(self.BODY[:2] + [STRX(18, 31), self.BODY[3], BR(18), 0]))
+
+    def test_body_must_be_straight_line_and_frameless(self):
+        for word in (0x94000001, 0xd63f0000, 0x14000001, 0x54000020, 0xb4000020, 0xb5000020,
+                     0x36000020, 0x37000020, BR(0), 0xd65f03c0,
+                     SUBI(31, 31, 16), STP(29, 30, 31, 0), STP_PRE(29, 30, 31, -16),
+                     0x910003fd, 0xaa0003fd, 0xaa0003fe):
+            with self.subTest(word=hex(word)):
+                self.assertFalse(self.check([word, *self.BODY[1:], BR(18), 0]))
+
+    def test_genuine_fde_end_and_zero_padding_required(self):
+        for fn_end in (None, 4 * self.J, 4 * (self.J + 2)):
+            with self.subTest(fn_end=fn_end):
+                self.assertFalse(self.check(self.BODY + [BR(18), 0], fn_end=fn_end))
+        for trailing in (1, 0xd503201f, 0xd65f03c0):
+            with self.subTest(trailing=hex(trailing)):
+                self.assertFalse(self.check(self.BODY + [BR(18), trailing]))
+
+    def test_decoding_gaps_are_rejected(self):
+        ins = decode(self.BODY + [BR(18), 0, 0])
+        fn_end = ins[self.J].address + 4
+        self.assertFalse(scope['tail_call_paired_padded'](ins[:2] + ins[3:], self.J - 1, fn_end))
+        self.assertFalse(scope['tail_call_paired_padded'](ins[:-2] + ins[-1:], self.J, fn_end))
 
 
 if __name__ == '__main__':
