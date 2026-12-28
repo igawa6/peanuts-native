@@ -353,8 +353,8 @@ static pthread_mutex_t g_frame_mu = PTHREAD_MUTEX_INITIALIZER;
 // in more than 512 pieces lost the rest of its pieces the same way. Joined, the block is a handful of ranges whatever its pages' protection is.
 // g_rd is written under g_rd_mu by whoever refreshes and read under it by every reader (the tick thread, the runtime's workers)
 // RD_MAX ranges (2026-11-18, was 512): Breath of the Wild's block was in 4,414 anonymous pieces between 2,103 placed GPU segments after a few minutes (the placed
-// segments are not the guest's name, so they end a run), the cache kept the lowest 512, and every read above them was a system call: 10,400 of 10,560 reads a tick,
-// the companion at 50 % of a core. A block in more pieces than RD_MAX still loses the highest ones, and says so once
+// segments were left out and ended a run), the cache kept the lowest 512, and every read above them was a system call: 10,400 of 10,560 reads a tick, the companion at
+// 50 % of a core. A block in more pieces than RD_MAX still loses the highest ones, and says so once
 enum { RD_MAX = 16384 };
 static range_t g_rd[RD_MAX]; static int g_nrd; static _Atomic int64_t g_rd_at_ms;
 static pthread_mutex_t g_rd_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -366,15 +366,18 @@ static int range_add(range_t *r, int n, int max, uint64_t a, uint64_t b) {
     if (n < max) { r[n].a = a; r[n].b = b; n++; }
     return n;
 }
+int dm_guest_as_contains(uintptr_t a);   // hle_svc.c
 static int rt_scan_readable(range_t *r, int max) {
     int n = 0;
     FILE *f = fopen("/proc/self/maps", "r");
     char line[512];
     while (f && fgets(line, sizeof line, f)) {
-        if (!strstr(line, "[anon:nxnative guest]")) continue;   // the name first: most lines are not the guest's, and need no parsing
-        uint64_t a, b; char perm[8];
-        if (sscanf(line, "%" SCNx64 "-%" SCNx64 " %7s", &a, &b, perm) != 3 || perm[0] != 'r') continue;
-        n = range_add(r, n, max, a, b);
+        // by its address, whatever a piece is named: the segments the GPU side places in the block are maps of the driver's (/dev/kgsl-3d0 with Turnip, /dmabuf: with
+        // Qualcomm's), and process_vm_readv refuses the second kind (EFAULT), so a companion could read nothing in them
+        char *e; uint64_t a = strtoull(line, &e, 16);
+        if (*e != '-' || !dm_guest_as_contains((uintptr_t)a)) continue;
+        uint64_t b = strtoull(e + 1, &e, 16);
+        if (e[0] == ' ' && e[1] == 'r') n = range_add(r, n, max, a, b);
     }
     if (f) fclose(f);
     return n;
@@ -496,7 +499,6 @@ static uint64_t rt_code_block_find(size_t size) {
 //     Traveler 0's and Dragon Quest III's companions read and write their objects there). That heap is not told apart from the host's other malloc memory, so for those
 //     games this part stays as wide as before; no direct pointer into it is handed out
 // Anything else is refused: the read and the write fail, the pointer is NULL, and every caller skips the value or the page
-int dm_guest_as_contains(uintptr_t a);   // hle_svc.c
 __attribute__((weak)) int dm_shared_font_contains(uintptr_t addr, size_t len);   // hle_sdk16.c
 __attribute__((weak)) int dm_guest_main_stack_contains(uintptr_t addr, size_t len);   // hle_svc.c
 __attribute__((weak)) int dm_ue_heap_live(void);   // hle_uemalloc.c

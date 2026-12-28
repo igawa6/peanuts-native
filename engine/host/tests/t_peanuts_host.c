@@ -254,6 +254,14 @@ int main(int argc, char **argv) {
         check(rt_mem_write(NULL, ms, &w, 4) == 0 && fake_stack[0] == 0x11, "main thread host stack: write refused");
         check(rt_mem_pointer(NULL, ms, 4) == NULL, "main thread host stack: no direct pointer");
         g_mstack_lo = NULL; g_mstack_len = 0;
+        // a segment the GPU side placed in the block: another file's shared map without the block's name (with Qualcomm's driver a dma-buf, which only a plain load reads)
+        int fd = memfd_create("placed", 0); uint64_t at = (uint64_t)(uintptr_t)gb + 0x20000;
+        if (fd < 0 || ftruncate(fd, 0x10000) || mmap(gb + 0x20000, 0x10000, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0) == MAP_FAILED) check(0, "a placed segment for the test");
+        memset(gb + 0x20000, 0x66, 0x10000); mprotect(gb + 0x28000, 0x1000, PROT_READ); rt_ranges_refresh();
+        check(rt_range_has(at - 0x1000, 0x12000), "a segment the GPU side placed in the block: in the read cache, joined to its neighbours");
+        v = 0;
+        check(rt_mem_read(NULL, at + 0x8000, &v, 4) == 1 && v == 0x66666666 && rt_mem_pointer(NULL, at - 8, 16) == gb + 0x20000 - 8, "a read of it and a pointer across its start");
+        close(fd);
         munmap(gb, bl); g_gb = NULL;
     }
     snprintf(cmd, sizeof cmd, "rm -rf '%s'", root); if (system(cmd)) {}
