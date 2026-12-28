@@ -15,6 +15,13 @@ int nvn_counting(void) {
 }
 extern void nvn_unimpl_entry(void);
 extern void nvn_prof_entry(void);
+extern void nvn_trace_entry(void);
+// DM_NVN_TRACE=1 (a debug switch): every implemented NVN call is logged with its name and first six arguments, so a crash inside the game's own NVN copy is bracketed by
+// the calls around it. The cap keeps the log readable (6000 lines)
+void nvn_trace_c(unsigned i, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5) {
+    static unsigned long n; if (n > 6000) return; n++;
+    LOG("[nvnt] %s(%#llx, %#llx, %#llx, %#llx, %#llx, %#llx)", nvn_names[i], a0, a1, a2, a3, a4, a5);
+}
 extern void nvn_big_entry(void);
 void *nvn_big_real[NVN_NFUNC];            // the real implementation of functions that run on the big host stack (nvn_entry.S nvn_big_entry)
 void *nvn_real[NVN_NFUNC];               // DM_NVN_PROF: the real implementation called by the timing wrapper
@@ -97,6 +104,11 @@ __attribute__((constructor)) static void nvn_nops_register(void) {
         if (nvn_slot[i].fn != (void *)nvn_unimpl_entry && nvn_slot[i].fn != (void *)nvn_nop && strncmp(nvn_names[i], "nvnCommandBuffer", 16)) {
             nvn_big_real[i] = nvn_slot[i].fn; nvn_slot[i].fn = (void *)nvn_big_entry; nbig++;
         }
+    // DM_NVN_TRACE=1: log every implemented call before it runs (nvn_entry.S nvn_trace_entry -> nvn_trace_c). Off by default: it costs a log line per call. It shares nvn_real
+    // with DM_NVN_PROF, which holds the function the wrapper calls, so the two cannot be on together (the trace entry would call itself)
+    if (getenv("DM_NVN_TRACE") && !getenv("DM_NVN_PROF"))
+        for (unsigned i = 0; i < NVN_NFUNC; i++)
+            if (nvn_slot[i].fn != (void *)nvn_unimpl_entry && nvn_slot[i].fn != (void *)nvn_nop) { nvn_real[i] = nvn_slot[i].fn; nvn_slot[i].fn = (void *)nvn_trace_entry; }
     // DM_NVN_PROF=1: implemented functions (except unimplemented stubs and present: present includes the display-link wait and is counted separately) get a timing wrapper, used to break down the time spent in the "translation layer recording phase"
     if (getenv("DM_NVN_PROF"))
         for (unsigned i = 0; i < NVN_NFUNC; i++)

@@ -8,6 +8,7 @@ static struct { uint32_t magic; void *layer; } g_native = {0x4e49574e, 0};
 
 HLE_FORCE("_ZN2nn2vi10InitializeEv", "display service init; the host has no vi service", void, h_vi_Init, void) {}
 HLE_FORCE("_ZN2nn2vi18OpenDefaultDisplayEPPNS0_7DisplayE", "open default display; the host returns a static object", Result, h_vi_OpenDisp, void **out) {
+    if (!out) { LOG("[RED] vi::OpenDefaultDisplay: the out pointer is NULL (the caller has no display slot); returning an error instead of faulting"); return 0xe72; }
     *out = &g_display; return RES_OK;
 }
 // open the default vi display by the name returned by ListDisplays.
@@ -17,7 +18,8 @@ HLE_FORCE("_ZN2nn2vi11OpenDisplayEPPNS0_7DisplayEPKc", "open the host display by
     return !name || !*name || strnlen(name, 64) >= 63 ? 0xe72 : 0x272;
 }
 HLE_FORCE("_ZN2nn2vi11CreateLayerEPPNS0_5LayerEPNS0_7DisplayE", "create layer; the host returns a static object", Result, h_vi_CreateLayer, void **out, void *disp) {
-    (void)disp; *out = &g_layer; return RES_OK;
+    (void)disp; if (!out) { LOG("[RED] vi::CreateLayer: the out pointer is NULL; returning an error instead of faulting"); return 0xe72; }
+    *out = &g_layer; return RES_OK;
 }
 // The overload with the layer's size (SDL3's Switch video driver, Absolum: 1920x1080 docked); the SDK's version calls through the vi service object the host never made (SIGSEGV at +0xe4).
 // An NVN or Vulkan window's textures decide what is presented; an EGL window surface takes the layer's size (engine/gfx/gl/hle_gl.m: Digimon Story Cyber Sleuth sizes its layer
@@ -36,7 +38,8 @@ HLE_FORCE("_ZN2nn2vi11CreateLayerEPPNS0_5LayerEPNS0_7DisplayEPKNS0_21LayerCreati
     return h_vi_CreateLayerWH(out, disp, settings ? settings[0] : 0, settings ? settings[1] : 0);
 }
 HLE_FORCE("_ZN2nn2vi15GetNativeWindowEPPvPNS0_5LayerE", "native window handle, passed to the NVN window builder; the host returns a static object", Result, h_vi_GetNative, void **out, void *layer) {
-    (void)layer; *out = &g_native; return RES_OK;
+    (void)layer; if (!out) { LOG("[RED] vi::GetNativeWindow: the out pointer is NULL; returning an error instead of faulting"); return 0xe72; }
+    *out = &g_native; return RES_OK;
 }
 // Link's Awakening also crops its layer and tears the display down on exit; the SDK's versions dereference the vi service objects the host never made (SetLayerCrop: SIGSEGV at +0x64).
 // The crop is kept for the present: the Vulkan present (hle_vk.m), where Super Mario Galaxy keeps a 1920x1080 swapchain in handheld mode, draws into its top-left 1280x720 and

@@ -119,22 +119,27 @@ int dm_game_imports(const char *prefix) {
 
 // SDK major version, from the version string the SDK's libraries keep in the sdk module's read-only data ("NintendoSDK_nnSdk-10_4_0"; SDK 12 spells it NintendoSdk_;
 // Switch 2 SDKs name a variant first: "NintendoSdk_nnSdk-Generic_20_5_19", Donkey Kong Bananza).
-// Behaviour that follows the SDK version is decided by it (the NVN API version, the shared-font layout), not by the game profile. 0 = no sdk module or no version string
+// Behaviour that follows the SDK version is decided by it (the NVN API version, the shared-font layout), not by the game profile. -1 = no sdk module or no version string;
+// 0 is a real version: the launch-era SDKs (Snipperclips, 0.12.13, Unity; its string is "…Sdk_nnSdk-0_12_13-Release", with no "Nintendo" before it) — SDK 0 was reported as
+// "unknown" before, so such a game took every newer-SDK path: NVN API 55.15, the 0x40-byte nv::MemoryInfo (32 bytes past the caller's 0x20-byte record, the Hyrule Warriors overrun)
 int dm_sdk_major(void) {
-    static int major = -1;
-    if (major >= 0) return major;
-    major = 0;
-    for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "sdk")) {
+    static int major = -2;   // not looked up yet
+    if (major != -2) return major;
+    int found = 0;
+    major = -1;
+    for (int i = 0; i < g_nmod && !found; i++) if (!strcmp(g_mod[i].name, "sdk")) {
         const char *b = (const char *)g_mod[i].base + g_mod[i].ro_off, *e = (const char *)g_mod[i].base + g_mod[i].key_page_off;   // read-only data, data and bss
         for (const char *p = b; (p = memmem(p, (size_t)(e - p), "_nnSdk-", 7)); p += 7) {
-            if (p - b < 11 || strncasecmp(p - 11, "NintendoSDK", 11)) continue;
+            // "NintendoSDK" from SDK 1 on, and the bare "Sdk" of the launch-era SDKs; the letters never differ in case in either ("NintendoSdk_" from SDK 12)
+            int named = p - b >= 11 && !strncasecmp(p - 11, "NintendoSDK", 11);
+            if (!named && !(p - b >= 3 && !strncmp(p - 3, "Sdk", 3))) continue;
             const char *v = p + 7;
             while (v < e && ((*v >= 'A' && *v <= 'Z') || (*v >= 'a' && *v <= 'z'))) v++;   // a variant name ("Generic") and its '_'
             if (v > p + 7 && v < e && *v == '_') v++;
-            if (v < e && *v >= '0' && *v <= '9') { major = atoi(v); LOG("sdk: NintendoSDK nnSdk-%.20s (major %d)", p + 7, major); break; }
+            if (v < e && *v >= '0' && *v <= '9') { major = atoi(v); found = 1; LOG("sdk: %s_nnSdk-%.20s (major %d)", named ? "NintendoSDK" : "Sdk", p + 7, major); break; }
         }
     }
-    if (!major) LOG("[RED] sdk: no SDK version string in the sdk module; SDK-dependent behaviour takes the newer SDKs' side");
+    if (!found) LOG("[RED] sdk: no SDK version string in the sdk module; SDK-dependent behaviour takes the newer SDKs' side");
     return major;
 }
 
