@@ -512,6 +512,12 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Program code:** on Switch every subprogram is one whole NVN program. Its code is a 0x60-byte header of four `i32 ×6` arrays indexed by NVN stage (0 vertex, 1 fragment, 2 geometry, 3 tess control, 4 tess evaluation, 5 compute): an unused / scratch size, the block offset from +0x60 (−1 = no stage), the control size and the code size. Each block is the control section followed by the code area. The vertex and fragment stages of one program form a pair.
 - **Found on:** [Fire Emblem Engage](../../games/0100A6301214E000/README.md): 209 `Shader` objects in 188 bundles plus the engine files, 9,269 stage shaders (4,634 vertex / pixel pairs and one geometry shader), no compute shaders.
 
+### Unity `.pak2` shader archives (RSC0)
+
+- **How it is stored:** a 4-byte magic (`\x01\x00` plus two bytes), a byte, the version (1), then a 128-byte RSC0 record: 16 words of header fields, the word at 0x24 being the entry count. A table of u32 offsets follows at 0x30, one per entry, each into a 0x40-byte record whose word at 0x00 is its own offset, the word at 0x20 the length and the word at 0x28 the dmsh program length. The shader bytes sit at the record offset + 0x40 + (2 × entry index) and run for the record's length.
+- **Reader:** `packer/formats/ssr_pak2.py` walks the offset table and the records, and yields each shader's bytes with its program length. It is registered for magic `b'\x01\x00'` with version 1 only.
+- **Found on:** TMNT: Splintered Fate (`01005CF01E784000`, Unity 2020): all 2,621 shaders sit in one `shaders.pak2` under `shader/`, and the split finds them all from the files alone.
+
 ### Legacy Unity stages lose their pass partners
 
 - **Symptom:** `failed to create render pipeline` with a fragment `user(locn1)` input missing from the vertex output, while the split found all shaders but almost no vertex / pixel pairs.
