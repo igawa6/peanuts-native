@@ -132,6 +132,16 @@ void nxin_pad_out_ex(nxin_pad *p, float dz, float anti_l, float anti_r, uint64_t
     nxin_sticks k = {{dz, dz}, {anti_l, anti_r}, {1, 1}, 0};
     nxin_pad_out_sticks(p, &k, buttons, lx, ly, rx, ry);
 }
+static float slope(int pct);   // the on-screen D-pad's directions (below): 100 is eight even ways
+static uint64_t dpad_dir(float dx, float dy, float dead, float k);
+static void swap_left(nxin_pad *p, const nxin_sticks *k, uint64_t *buttons, int32_t *lx, int32_t *ly) {   // NXIN_SWAP_LEFT
+    const uint64_t b = *buttons;
+    int32_t x, y; nxin_stick_range(p->lx, p->ly, k->dz[0], 0, k->range[0], &x, &y);
+    float sx = (float)x / DM_STICK_MAX, sy = (float)-y / DM_STICK_MAX, m = sqrtf(sx * sx + sy * sy);   // y down, as dpad_dir takes it
+    p->dpad_on = p->dpad_on ? m > 0.4f : m > 0.5f;
+    nxin_stick((float)(!!(b & DM_BTN_RIGHT) - !!(b & DM_BTN_LEFT)), (float)(!!(b & DM_BTN_DOWN) - !!(b & DM_BTN_UP)), 0, lx, ly);
+    *buttons = (b & ~(uint64_t)(DM_BTN_UP | DM_BTN_DOWN | DM_BTN_LEFT | DM_BTN_RIGHT)) | (p->dpad_on ? dpad_dir(sx, sy, 0, slope(100)) : 0);
+}
 void nxin_pad_out_sticks(nxin_pad *p, const nxin_sticks *k, uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry) {
     p->lt_on = p->lt_on ? p->lt > 0.4f : p->lt > 0.5f;   // the trigger hysteresis is state
     p->rt_on = p->rt_on ? p->rt > 0.4f : p->rt > 0.5f;
@@ -143,6 +153,7 @@ void nxin_pad_out_sticks(nxin_pad *p, const nxin_sticks *k, uint64_t *buttons, i
     nxin_stick_range(p->lx, p->ly, k->dz[0], k->anti[0], k->range[0], lx, ly); nxin_stick_range(p->rx, p->ry, k->dz[1], k->anti[1], k->range[1], rx, ry);
     if (k->invert & NXIN_INVERT_RX) *rx = -*rx;
     if (k->invert & NXIN_INVERT_RY) *ry = -*ry;
+    if (k->invert & NXIN_SWAP_LEFT) swap_left(p, k, buttons, lx, ly);
 }
 void nxin_pad_out(nxin_pad *p, float dz, uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry) {
     nxin_pad_out_ex(p, dz, 0, 0, buttons, lx, ly, rx, ry);

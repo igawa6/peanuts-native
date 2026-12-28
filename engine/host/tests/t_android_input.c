@@ -59,6 +59,16 @@ static void t_sticks(void) {
         CHECK(lx == ox && ly == oy, "invert %d leaves the left stick: %d %d", inv, lx, ly);
     }
 }
+// the left stick and the D-pad swapped (NXIN_SWAP_LEFT; tests/test_swap_left_stick.py has the rest: every direction, the dead zone and range, the button map, off)
+static void t_swap(void) {
+    nxin_pad p = {0}; uint64_t b; int32_t lx, ly, rx, ry; nxin_sticks k = {{0.1f, 0.1f}, {0.3f, 0}, {1, 1}, NXIN_SWAP_LEFT | NXIN_INVERT_RX};
+    nxin_pad_key(&p, AK_DPAD_UP, 1, 0); nxin_pad_key(&p, AK_BUTTON_R1, 1, 0); nxin_pad_axis(&p, AA_HAT_X, 1); nxin_pad_axis(&p, AA_X, -1); nxin_pad_axis(&p, AA_Z, 1);
+    nxin_pad_out_sticks(&p, &k, &b, &lx, &ly, &rx, &ry);
+    CHECK(b == (DM_BTN_LEFT | DM_BTN_R) && lx == 23170 && ly == 23170 && rx == -DM_STICK_MAX && !ry, "stick left, D-pad up and right: %#llx %d %d %d %d", (unsigned long long)b, lx, ly, rx, ry);
+    nxin_pad_axis(&p, AA_X, -0.5f); nxin_pad_out_sticks(&p, &k, &b, &lx, &ly, &rx, &ry); CHECK(b & DM_BTN_LEFT, "held at 0.5 of the travel");
+    nxin_pad_axis(&p, AA_X, -0.4f); nxin_pad_out_sticks(&p, &k, &b, &lx, &ly, &rx, &ry); CHECK(b == DM_BTN_R, "let go at 0.4: %#llx", (unsigned long long)b);
+    nxin_pad_axis(&p, AA_X, -0.5f); nxin_pad_out_sticks(&p, &k, &b, &lx, &ly, &rx, &ry); CHECK(b == DM_BTN_R, "not on again at 0.5: %#llx", (unsigned long long)b);
+}
 static void t_pad(void) {
     nxin_pad p = {0}; uint64_t b; int32_t lx, ly, rx, ry;
     nxin_pad_key(&p, AK_BUTTON_B, 1, 0); nxin_pad_key(&p, AK_BUTTON_R1, 1, 0);
@@ -501,7 +511,7 @@ static void t_sensor_skew(void) {
 int main(void) {
     t_sensor_skew();
     t_map(); t_map_over(); t_fit();
-    t_keys(); t_pad(); t_anti_dz(); t_sticks(); t_touch(); t_layout(); t_motion(); t_shake();
+    t_keys(); t_pad(); t_anti_dz(); t_sticks(); t_swap(); t_touch(); t_layout(); t_motion(); t_shake();
     t_feel(); t_chord();
     if (fails) { printf("t_android_input: %d failures\n", fails); return 1; }
     printf("t_android_input: ok\n");

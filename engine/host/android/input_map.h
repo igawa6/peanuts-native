@@ -41,6 +41,7 @@ typedef struct {
     float lx, ly, rx, ry;          // sticks as Android reports them (-1..1, y down)
     float hat_x, hat_y, lt, rt;    // D-pad hat (-1, 0, 1) and the triggers (0..1)
     int lt_on, rt_on;              // the triggers as ZL / ZR, with hysteresis
+    int dpad_on;                   // the left stick pushed far enough to be the D-pad, with hysteresis (NXIN_SWAP_LEFT)
     int z_kind;                    // what Z / RZ are on a pad that also has RX / RY and no trigger axis: 0 not known yet, NXIN_Z_STICK, NXIN_Z_TRIGGERS (nxin_pad_axes)
 } nxin_pad;
 enum { NXIN_Z_STICK = 1, NXIN_Z_TRIGGERS = 2 };
@@ -63,8 +64,10 @@ void nxin_stick_ex(float x, float y, float deadzone, float anti_deadzone, int32_
 
 // Each stick its own dead zone, anti-dead zone and range (the launcher's Controllers page, per controller): range < 1 reaches full tilt before the edge
 // (a worn stick), > 1 needs more than the edge's travel; 0.5..1.5, 1 is Android's own. [0] the left stick, [1] the right
-// invert: the right stick's axes turned over, NXIN_INVERT_* bits
-enum { NXIN_INVERT_RX = 1, NXIN_INVERT_RY = 2 };
+// invert: the right stick's axes turned over, NXIN_INVERT_* bits, and NXIN_SWAP_LEFT: the left stick and the D-pad trade places for the game. Traded is what the game would
+// get, so after the button map: a held D-pad direction tilts the left stick all the way (a diagonal stays on the circle, opposite ones cancel), and the left stick presses the
+// D-pad in eight even directions, on above half its way past the dead zone and off below 0.4, as the triggers. The anti-dead-zone is for a game's stick: the D-pad gets none
+enum { NXIN_INVERT_RX = 1, NXIN_INVERT_RY = 2, NXIN_SWAP_LEFT = 4 };
 typedef struct { float dz[2], anti[2], range[2]; int invert; } nxin_sticks;
 void nxin_pad_out_sticks(nxin_pad *p, const nxin_sticks *k, uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry);
 void nxin_stick_range(float x, float y, float deadzone, float anti_deadzone, float range, int32_t *ox, int32_t *oy);

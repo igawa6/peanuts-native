@@ -102,7 +102,15 @@ public final class ControllersJvmTest {
         ps.invertRightY = true; back = PadSetup.decode(ps.encode());
         eq(back.invertRightY && !back.invertRightX, true, "right stick up / down inverted"); eq(back.map, ps.map, "map kept beside it");
         ps.invertRightX = true; ps.map = ""; back = PadSetup.decode(ps.encode());
-        eq(back.invert(), 3, "both inverted"); eq(back.map, "", "an empty map stays empty");
+        eq(back.invert(), 3, "both inverted"); eq(back.map, "", "an empty map stays empty"); eq(back.swapLeft, false, "inverted axes swap nothing");
+        // The left stick and the D-pad swapped: off unless set, in the same number behind the map, beside the inverted axes and without them
+        eq(new PadSetup().swapLeft, false, "off by default"); eq(new PadSetup().encode(), "v1;0;1;-1.00;-1.00;1.00;1.00;2;0;", "a setup without it is stored as before");
+        eq(PadSetup.decode("v1;1;1;-1.00;-1.00;1.00;1.00;2;1;BUTTON_A=A").swapLeft, false, "an earlier version's setup swaps nothing");
+        eq(PadSetup.decode("v1;1;1;-1.00;-1.00;1.00;1.00;2;1;;3").swapLeft, false, "nor one with both axes inverted");
+        ps.swapLeft = true; back = PadSetup.decode(ps.encode());
+        eq(back.swapLeft && back.invertRightX && back.invertRightY, true, "swapped, both still inverted"); eq(back.invert(), 7, "the host's bits (input_map.h)");
+        ps.invertRightX = ps.invertRightY = false; ps.map = "BUTTON_A=B"; back = PadSetup.decode(ps.encode());
+        eq(back.invert(), 4, "swapped alone"); eq(back.map, "BUTTON_A=B", "map kept beside the swap"); eq(back.encode(), ps.encode(), "round trip with the swap");
         eq(PadSetup.decode("garbage").rumble, 2, "defaults for a broken entry");
         eq(PadSetup.decode("v1;2;1;5;-3;9;0.1;7;1;").dzLeft, 0.9f, "dead zone at most 0.9");
         eq(PadSetup.decode("v1;2;1;5;-3;9;0.1;7;1;").rangeRight, 0.5f, "range at least 0.5");
