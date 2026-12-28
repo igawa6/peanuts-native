@@ -9,6 +9,7 @@
 #include "dm_input.h"
 #include "front.h"
 #include <stdatomic.h>
+#include <stdio.h>
 #include <unistd.h>
 #include <strings.h>
 #include <pthread.h>
@@ -20,6 +21,48 @@
 enum { NPAD_NO1 = 0, NPAD_HANDHELD = 0x20 };
 enum { STYLE_FULLKEY = 1u << 0, STYLE_HANDHELD = 1u << 1, STYLE_JOYDUAL = 1u << 2, STYLE_JOYLEFT = 1u << 3, STYLE_JOYRIGHT = 1u << 4 };
 enum { ATTR_CONNECTED = 1u << 0, ATTR_WIRED = 1u << 1, ATTR_LEFT_CONN = 1u << 2, ATTR_LEFT_WIRED = 1u << 3, ATTR_RIGHT_CONN = 1u << 4, ATTR_RIGHT_WIRED = 1u << 5 };
+// PEANUTS begin: DM_PAD_TYPE, the controller type a player is presented to the game as. A Pro Controller can stand in for a Joy-Con pair ("dual") or a single
+// Joy-Con held sideways ("left" / "right"), which is what a game that asks for Joy-Con reads: Snipperclips takes a left and a right Joy-Con and nothing else, and
+// with a Pro reported as a full-key controller it finds no controller at all. The style the game queries (GetNpadStyleSet), the states (only that half's
+// buttons; its SL / SR stand for the face buttons, see joycon_half) and the attributes follow the type. A Joy-Con player 1 is a detached controller, as on a
+// console with them off the rails: player 1 then sits on No1 and the Handheld npad is empty, so a game in handheld mode sees the Joy-Con it wants too.
+// "pro" (the default: a full-key controller), "dual", "left", "right"; one value for every player, or one per player in player order: DM_PAD_TYPE=left,right
+static _Atomic int g_pad_type[DM_PLAYERS];
+static _Atomic int g_pad_type_parsed;
+static uint32_t g_styles_supported = 0xffffffffu;   // SetSupportedNpadStyleSet's set (moved up: the pad type is chosen from it)
+static uint32_t pad_type_word(const char *s, size_t n) {
+    while (n && (*s == ' ' || *s == '\t')) { s++; n--; }
+    while (n && (s[n - 1] == ' ' || s[n - 1] == '\t')) n--;
+    if ((n == 3 && !strncasecmp(s, "pro", 3)) || (n == 9 && !strncasecmp(s, "full-key", 9)) || (n == 1 && *s == '0')) return STYLE_FULLKEY;
+    if ((n == 4 && !strncasecmp(s, "dual", 4)) || (n == 8 && !strncasecmp(s, "joy dual", 8))) return STYLE_JOYDUAL;
+    if ((n == 4 && !strncasecmp(s, "left", 4)) || (n == 1 && (*s == 'l' || *s == 'L'))) return STYLE_JOYLEFT;
+    if ((n == 5 && !strncasecmp(s, "right", 5)) || (n == 1 && (*s == 'r' || *s == 'R'))) return STYLE_JOYRIGHT;
+    return STYLE_FULLKEY;   // an unknown word: a Pro Controller, as without the switch
+}
+static const char *pad_type_name(uint32_t t) {
+    return t == STYLE_JOYDUAL ? "a Joy-Con pair" : t == STYLE_JOYLEFT ? "a left Joy-Con" : t == STYLE_JOYRIGHT ? "a right Joy-Con" : "a Pro Controller";
+}
+static void pad_type_parse(void) {
+    if (atomic_exchange(&g_pad_type_parsed, 1)) return;
+    const char *e = getenv("DM_PAD_TYPE"); if (!e || !*e) return;
+    uint32_t v[DM_PLAYERS]; int n = 0;
+    for (const char *p = e; *p && n < DM_PLAYERS; ) {
+        const char *c = strchr(p, ','); size_t len = c ? (size_t)(c - p) : strlen(p);
+        v[n++] = pad_type_word(p, len);
+        if (!c) break; p = c + 1;
+    }
+    for (int i = 0; i < DM_PLAYERS; i++) atomic_store(&g_pad_type[i], (int)(n <= 1 ? (n ? v[0] : STYLE_FULLKEY) : i < n ? v[i] : v[n - 1]));
+    char desc[160] = ""; int k = n > 1 ? n : 1;
+    for (int i = 0; i < k; i++) {
+        size_t have = strlen(desc);
+        snprintf(desc + have, sizeof desc - have, "%s%s%s", i ? ", " : "", n > 1 ? "players: " : "", pad_type_name((uint32_t)atomic_load(&g_pad_type[i])));
+    }
+    LOG("hid: controllers presented as %s (DM_PAD_TYPE=%s; a Pro Controller stands in for them)", desc, e);
+}
+static uint32_t pad_type_of(int p) { pad_type_parse(); return (uint32_t)atomic_load(&g_pad_type[p < 0 ? 0 : p < DM_PLAYERS ? p : DM_PLAYERS - 1]); }
+static int joycon_type(uint32_t t) { return t == STYLE_JOYDUAL || t == STYLE_JOYLEFT || t == STYLE_JOYRIGHT; }
+// PEANUTS end
+
 // Stick direction pseudo-buttons (NpadButton 16..23): derived from the stick values, threshold about half travel
 enum { STICK_THRESH = 0x4000 };
 
@@ -278,7 +321,8 @@ static void ctl_start(void) {
     pthread_t th; if (!pthread_create(&th, NULL, ctl_main, strdup(e))) { pthread_detach(th); LOG("DM_CTL: reading key presses and screenshot requests from %s", e); }
 }
 
-static uint32_t connected_id(void) { return dm_opmode() == 0 ? NPAD_HANDHELD : NPAD_NO1; }
+// PEANUTS: a Joy-Con presented for player 1 (DM_PAD_TYPE) is a controller off the rails, so player 1 sits on No1 and the Handheld npad stays empty
+static uint32_t connected_id(void) { return dm_opmode() == 0 && !joycon_type(pad_type_of(0)) ? NPAD_HANDHELD : NPAD_NO1; }
 uint32_t hle_hid_connected_npad(void) { return connected_id(); }   // nfp's NFC device sits on player 1's controller (hle_sdk16.c)
 // Player n is on No n in handheld mode too, where No1 stays empty: games take Handheld and No1 both for player 1, so a second controller on No1 would act as player 1 again
 uint32_t dm_player_npad(int p) { return p <= 0 ? connected_id() : (uint32_t)p; }
@@ -306,7 +350,22 @@ static int player_of(uint32_t id) {   // the reported player on npad id; -1 when
 // (styles_now), so no game is left without input.
 static _Atomic int g_styles_set;
 static int styles_set(void) { return atomic_load(&g_styles_set); }
-static uint32_t style_for_player(uint32_t id, int p) { return p < 0 || !styles_set() ? 0 : id == NPAD_HANDHELD ? STYLE_HANDHELD : STYLE_FULLKEY; }   // styles_set
+// PEANUTS: the type the player is presented as (DM_PAD_TYPE). A Joy-Con type is reported only when the game asked for it (its supported styles) and not
+// for the Handheld npad, which a detached Joy-Con is not; a game that also lists the full-key style gets the Joy-Con only if the player chose it, since a
+// Pro Controller fills that style anyway, and one the game left out is never reported (a style outside the game's set is one it does not read)
+static void pad_type_note(int p, uint32_t want, const char *why) {
+    static _Atomic int warned;
+    if (atomic_fetch_or(&warned, 1 << p) >> p & 1) return;
+    LOG("[RED] hid: player %d is set to %s (DM_PAD_TYPE) but %s (supported styles %#x): presented as a Pro Controller", p + 1, pad_type_name(want), why, g_styles_supported);
+}
+static uint32_t style_for_player(uint32_t id, int p) {   // styles_set
+    if (p < 0 || !styles_set()) return 0;
+    if (id == NPAD_HANDHELD) return joycon_type(pad_type_of(0)) ? 0 : STYLE_HANDHELD;
+    uint32_t want = pad_type_of(p);
+    if (!joycon_type(want) || want == STYLE_FULLKEY) return STYLE_FULLKEY;
+    if (!(g_styles_supported & want)) { pad_type_note(p, want, "the game does not take that controller type"); return STYLE_FULLKEY; }
+    return want;
+}
 static uint32_t style_of(uint32_t id) { return style_for_player(id, player_of(id)); }
 static int32_t ax(uint64_t v, int i) { return (int16_t)(v >> (16 * i)); }
 static int32_t pick(int32_t a, int32_t b) { return (a < 0 ? -a : a) >= (b < 0 ? -b : b) ? a : b; }   // whichever of two sources is deflected more
@@ -484,6 +543,29 @@ static void rec_start(void) {
     LOG("DM_REC: recording player 1's input to %s as DM_KEYS steps in presented frames", e);
 }
 
+// PEANUTS begin: a single Joy-Con held sideways as the game reads it (DM_PAD_TYPE left / right). Only that half's buttons exist: L / ZL / minus / the stick's
+// click on the left, R / ZR / plus / the stick's click on the right. A sideways Joy-Con has no A / B / X / Y of its own, so the Pro's face buttons go to the SL
+// and SR above the rail (A and X to SL, B and Y to SR), which is where a game using one Joy-Con looks for its action buttons; the stick's four directions are
+// reported as the D-pad too, since that is how a sideways controller is read. The half has one stick: it carries whichever of the Pro's two is deflected more,
+// so the controller works in either hand, and the other is cleared.
+#define PBTN(n) (1ull << (n))
+static uint64_t joycon_half(uint64_t b, int right, NpadState *s) {
+    int32_t *ax = right ? &s->rx : &s->lx, *ay = right ? &s->ry : &s->ly;
+    int32_t ox = right ? s->lx : s->rx, oy = right ? s->ly : s->ry;
+    if (labs((long)*ax) + labs((long)*ay) < labs((long)ox) + labs((long)oy)) { *ax = ox; *ay = oy; }
+    if (right) { s->lx = s->ly = 0; } else { s->rx = s->ry = 0; }
+    uint64_t out = right ? b & (PBTN(7) | PBTN(9) | PBTN(10) | PBTN(5))     // R, ZR, plus, the stick's click
+                         : b & (PBTN(6) | PBTN(8) | PBTN(11) | PBTN(4));    // L, ZL, minus, the stick's click
+    if (b & (PBTN(0) | PBTN(2))) out |= right ? PBTN(26) : PBTN(24);        // A / X -> SL
+    if (b & (PBTN(1) | PBTN(3))) out |= right ? PBTN(27) : PBTN(25);        // B / Y -> SR
+    out |= b & (right ? 0x00f00000ull : 0x000f0000ull);                     // the half's own stick directions
+    if (*ax < -STICK_THRESH) out |= PBTN(12);                               // the stick as the D-pad: Left, Up, Right, Down
+    if (*ay > STICK_THRESH) out |= PBTN(13);
+    if (*ax > STICK_THRESH) out |= PBTN(14);
+    if (*ay < -STICK_THRESH) out |= PBTN(15);
+    return out;
+}
+// PEANUTS end
 static void fill(NpadState *s, uint32_t id, uint32_t style) {
     styles_now("[RED] the game reads a controller's state without having set its supported styles");   // a no-op once they are set
     memset(s, 0, sizeof *s);
@@ -517,12 +599,15 @@ static void fill(NpadState *s, uint32_t id, uint32_t style) {
     if (s->ry > STICK_THRESH) b |= 1u << 21;
     if (s->rx > STICK_THRESH) b |= 1u << 22;
     if (s->ry < -STICK_THRESH) b |= 1u << 23;
+    if (style == STYLE_JOYLEFT || style == STYLE_JOYRIGHT) b = joycon_half(b, style == STYLE_JOYRIGHT, s);   // PEANUTS: DM_PAD_TYPE
     // the companion's pad gate (dm_pad_gate, below fill): while the second screen has the controller's focus the game reads a neutral pad
     { void (*gate)(int, uint64_t *, int32_t *) = atomic_load_explicit(&dm_pad_gate, memory_order_acquire);
       if (gate) { int32_t g[4] = {s->lx, s->ly, s->rx, s->ry}; gate(id == NPAD_HANDHELD ? 8 : (int)id, &b, g); s->lx = g[0]; s->ly = g[1]; s->rx = g[2]; s->ry = g[3]; } }
 
     s->buttons = b;
-    s->attributes = ATTR_CONNECTED | (id == NPAD_HANDHELD ? ATTR_WIRED | ATTR_LEFT_CONN | ATTR_LEFT_WIRED | ATTR_RIGHT_CONN | ATTR_RIGHT_WIRED : ATTR_LEFT_CONN | ATTR_RIGHT_CONN);
+    s->attributes = ATTR_CONNECTED | (style == STYLE_JOYLEFT ? ATTR_LEFT_CONN | ATTR_LEFT_WIRED
+                                   : style == STYLE_JOYRIGHT ? ATTR_RIGHT_CONN | ATTR_RIGHT_WIRED
+                                   : id == NPAD_HANDHELD ? ATTR_WIRED | ATTR_LEFT_CONN | ATTR_LEFT_WIRED | ATTR_RIGHT_CONN | ATTR_RIGHT_WIRED : ATTR_LEFT_CONN | ATTR_RIGHT_CONN);
 }
 // the companion runtime and the pad (engine/peanuts). Two directions, as Eden Duo's controller focus mode has them:
 //   dm_pad_raw: what player 1 holds as fill composes it for the game (keyboard / touch / the companion's own presses, the controller and the controllers merged into player 1,
@@ -599,7 +684,6 @@ HLE_FORCE("_ZN2nn3hid22SetSupportedNpadIdTypeEPKjm", "supported controller ids; 
     note_merged();
     usable_changed();   // controllers on players the game no longer reads move to free ones it reads
 }
-static uint32_t g_styles_supported = 0xffffffffu;
 HLE_FORCE("_ZN2nn3hid24SetSupportedNpadStyleSetENS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", "supported controller styles; the host records them and picks the reported style from them", void, h_hid_SetStyles, uint32_t styles) {
     if (styles != g_styles_supported) LOG("hid supported controller styles %#x", styles); g_styles_supported = styles;
     if (styles) styles_now("the game set its supported styles");
@@ -607,9 +691,9 @@ HLE_FORCE("_ZN2nn3hid24SetSupportedNpadStyleSetENS_4util10BitFlagSetILi32ENS0_12
 HLE_FORCE("_ZN2nn3hid15GetNpadStyleSetERKj", "controller style query; follows DM_OPMODE", uint32_t, h_hid_GetStyle, const uint32_t *id) { return style_of(*id); }
 HLE_FORCE("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj", "full-key controller states", int, h_hid_StatesFullKey, NpadState *s, int n, const uint32_t *id) { return states(s, n, *id, STYLE_FULLKEY); }
 HLE_FORCE("_ZN2nn3hid13GetNpadStatesEPNS0_17NpadHandheldStateEiRKj", "handheld controller states", int, h_hid_StatesHandheld, NpadState *s, int n, const uint32_t *id) { return states(s, n, *id, STYLE_HANDHELD); }
-HLE_FORCE("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyDualStateEiRKj", "dual Joy-Con states (not connected on the host)", int, h_hid_StatesJoyDual, NpadState *s, int n, const uint32_t *id) { return states(s, n, *id, STYLE_JOYDUAL); }
-HLE_FORCE("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyLeftStateEiRKj", "left Joy-Con states (not connected on the host)", int, h_hid_StatesJoyLeft, NpadState *s, int n, const uint32_t *id) { return states(s, n, *id, STYLE_JOYLEFT); }
-HLE_FORCE("_ZN2nn3hid13GetNpadStatesEPNS0_17NpadJoyRightStateEiRKj", "right Joy-Con states (not connected on the host)", int, h_hid_StatesJoyRight, NpadState *s, int n, const uint32_t *id) { return states(s, n, *id, STYLE_JOYRIGHT); }
+HLE_FORCE("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyDualStateEiRKj", "dual Joy-Con states (a Pro Controller presented as one, DM_PAD_TYPE)", int, h_hid_StatesJoyDual, NpadState *s, int n, const uint32_t *id) { return states(s, n, *id, STYLE_JOYDUAL); }
+HLE_FORCE("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyLeftStateEiRKj", "left Joy-Con states, sideways (a Pro Controller presented as one, DM_PAD_TYPE)", int, h_hid_StatesJoyLeft, NpadState *s, int n, const uint32_t *id) { return states(s, n, *id, STYLE_JOYLEFT); }
+HLE_FORCE("_ZN2nn3hid13GetNpadStatesEPNS0_17NpadJoyRightStateEiRKj", "right Joy-Con states, sideways (a Pro Controller presented as one, DM_PAD_TYPE)", int, h_hid_StatesJoyRight, NpadState *s, int n, const uint32_t *id) { return states(s, n, *id, STYLE_JOYRIGHT); }
 // Assignments the game makes (SwapNpadAssignment, DisconnectNpad) change which controller is on which npad, so they go to the front end, which holds the controllers
 // (dm_pad_assign_callback; android's input_android.c). A game that lets whichever controller presses at its title be player 1 swaps that controller onto player 1's npad:
 // Super Mario Bros. Wonder does on L + R at its title, and with the swap ignored the game took the Xbox controller for player 1 while the host fed player 1 from the Odin
@@ -993,9 +1077,9 @@ HLE_FORCE("_ZN2nn3kpr13GetKeyCodeMapEPNS0_10KeyCodeMapE", "keyboard layout key c
 // In the original all of these read hid shared memory or go through the hid service; the host has no shared memory and answers from the same front-end state as above. Library functions that only modify the game's own buffers (vibration file parse / generate, ControllerSupportArg SetDefault / SetExplainText) keep running in the SDK
 HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_16NpadFullKeyStateERKj", "full-key controller current state", void, h_hid_StateFullKey, NpadState *s, const uint32_t *id) { fill(s, *id, STYLE_FULLKEY); }
 HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_17NpadHandheldStateERKj", "handheld controller current state", void, h_hid_StateHandheld, NpadState *s, const uint32_t *id) { fill(s, *id, STYLE_HANDHELD); }
-HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_16NpadJoyDualStateERKj", "dual Joy-Con current state (not connected on the host)", void, h_hid_StateJoyDual, NpadState *s, const uint32_t *id) { fill(s, *id, STYLE_JOYDUAL); }
-HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_16NpadJoyLeftStateERKj", "left Joy-Con current state (not connected on the host)", void, h_hid_StateJoyLeft, NpadState *s, const uint32_t *id) { fill(s, *id, STYLE_JOYLEFT); }
-HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_17NpadJoyRightStateERKj", "right Joy-Con current state (not connected on the host)", void, h_hid_StateJoyRight, NpadState *s, const uint32_t *id) { fill(s, *id, STYLE_JOYRIGHT); }
+HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_16NpadJoyDualStateERKj", "dual Joy-Con current state (a Pro Controller presented as one, DM_PAD_TYPE)", void, h_hid_StateJoyDual, NpadState *s, const uint32_t *id) { fill(s, *id, STYLE_JOYDUAL); }
+HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_16NpadJoyLeftStateERKj", "left Joy-Con current state, sideways (a Pro Controller presented as one, DM_PAD_TYPE)", void, h_hid_StateJoyLeft, NpadState *s, const uint32_t *id) { fill(s, *id, STYLE_JOYLEFT); }
+HLE_FORCE("_ZN2nn3hid12GetNpadStateEPNS0_17NpadJoyRightStateERKj", "right Joy-Con current state, sideways (a Pro Controller presented as one, DM_PAD_TYPE)", void, h_hid_StateJoyRight, NpadState *s, const uint32_t *id) { fill(s, *id, STYLE_JOYRIGHT); }
 
 // HOME is handled by the front end. Keep the game's accidental press setting per npad, including before a controller connects.
 static _Atomic uint32_t g_home_protection;

@@ -81,6 +81,29 @@ public final class Prefs {
 
     /** Button mapping (PadMap, DM_PAD_MAP): Settings' default ("" = none: the host's default), then each game's own (unset = Settings'; "" = none for this game) */
     static String padMap(Context c) { return of(c).getString("pad_map", appPadMap()); }
+    /**
+     * The controller type each player is presented to the game as (DM_PAD_TYPE): "pro" (a full-key Pro Controller, the default), "dual" (a Joy-Con pair),
+     * "left" or "right" (a single Joy-Con held sideways). A game that asks for Joy-Con only (Snipperclips) reads the type it is given, so a Pro stands in
+     * for them. Per player, 1 to 8; "" when the player never chose one
+     */
+    static String padType(Context c, int player) { return of(c).getString("pad_type_" + player, ""); }
+    /** Kept for every game (titleId null, what Settings' Controllers page writes) or for one game, which falls back to that */
+    static String padType(Context c, String titleId, int player) {
+        String own = titleId == null ? null : of(c).getString(gameKey("pad_type_" + player, titleId), null);
+        return own != null ? own : padType(c, player);
+    }
+    /** Whether this game has a line of its own for the player's type (else the one for every game applies) */
+    static boolean ownPadType(Context c, String titleId, int player) { return titleId != null && of(c).contains(gameKey("pad_type_" + player, titleId)); }
+    static void padType(Context c, String titleId, int player, String t) {
+        String v = t == null ? "" : t;
+        if (titleId == null) {   // every game: the default writes nothing
+            put(c, "pad_type_" + player, v.isEmpty() || v.equals("pro") ? null : v);
+            return;
+        }
+        String k = gameKey("pad_type_" + player, titleId);
+        if (v.equals(padType(c, player))) put(c, k, null);   // what Settings says already: no line of its own
+        else put(c, k, v.isEmpty() ? "pro" : v);
+    }
     /** the app's own default Button mapping, before the player changes it: PEANUTS_PAD_MAP in a Peanuts build, whatever its -PnxAppId; "" elsewhere */
     static String appPadMap() { return !BuildConfig.NX_PEANUTS_ID.isEmpty() ? PEANUTS_PAD_MAP : ""; }
     /** the Peanuts app's default Button mapping: the face buttons by name (A=A, B=B, X=X, Y=Y), i.e. A/B and X/Y swapped from the positional default; the editor changes it */

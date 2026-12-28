@@ -801,6 +801,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (Prefs.skipLayersGame(id) && Prefs.skipLayers(this, id)) env.add("DM_VK_SKIP_FS=" + Prefs.skipLayersKeys(id));   // Game settings › Speedhack: Turn off hidden layers
         env.add("DM_VK_PSO_ASYNC=" + (Prefs.psoAsync(this, id) ? 2 : 0));   // Game settings › Background pipelines (an env.txt line of the player's comes later and wins)
         if (Prefs.ramSaver(this, id)) { env.add("DM_MEM_FILEBACK=1"); env.add("DM_MEM_FILEBACK_KINDS=shader,texture"); }   // Game settings › RAM saver: texture pools in a file in TMPDIR, the cache folder (vka_mem.c "File-backed pools"); lines of env.txt or the game's own come later and win
+        StringBuilder padType = new StringBuilder();   // PEANUTS: the Controllers page's per-player type (one value per player, "pro" for the players left at it)
+        for (int p = 1; p <= 8; p++) {
+            String t = Prefs.padType(this, id, p);
+            if (padType.length() > 0) padType.append(',');
+            padType.append(t == null || t.isEmpty() ? "pro" : t);
+        }
+        if (!padType.toString().equals("pro,pro,pro,pro,pro,pro,pro,pro")) env.add("DM_PAD_TYPE=" + padType);   // engine/host/hle_hid.c: a Pro stands in for a Joy-Con
         String padMap = Prefs.padMap(this, id);   // Button mapping (Game settings, Settings): wins over the label swap's A/B for the buttons it names
         if (!padMap.isEmpty()) env.add("DM_PAD_MAP=" + padMap);
         env.add("DM_MOTION_SENS=" + Prefs.motionFactor(this, id));   // Game settings › Controls › Motion sensitivity (the phone's gyro, 50 % unless the player chose; env.txt lines come later and win)
