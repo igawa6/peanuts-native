@@ -126,6 +126,24 @@ static void t_npads(void) {
     dm_input_set(DM_BTN_X, 100, 0, 0, 0); dm_pad_set(DM_BTN_A, -200, 0, 0, 0);
     CHECK(buttons_of(0, STYLE_FULLKEY) == (DM_BTN_X | DM_BTN_A) && lx_of(0) == -200, "keyboard and player 1's controller are ORed, the stick deflected more wins");
     dm_input_set(0, 0, 0, 0, 0); dm_pad_set(0, 0, 0, 0, 0); buttons_of(0, STYLE_FULLKEY);
+    // A game without full key controllers (Just Dance 2020: Handheld | JoyLeft | JoyRight): docked, player 1 on No1 is a right Joy-Con, its stick the right stick, its style event signalled
+    g_signals = 0; h_hid_SetStyles(0x1a);
+    CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_JOYRIGHT && g_signals == 1 && g_signalled == ev0, "no full key supported: No1 is a right Joy-Con and its style event fires");
+    dm_input_set(DM_BTN_A, 0, 0, 0, 0); dm_pad_set(0, -300, 0, 0, 0);
+    CHECK(buttons_of(0, STYLE_JOYRIGHT) == DM_BTN_A && buttons_of(0, STYLE_FULLKEY) == 0, "the right Joy-Con state has the buttons, the full key state none");
+    { NpadState st; fill(&st, 0, STYLE_JOYRIGHT); CHECK(st.rx == -300 && st.lx == 0 && st.attributes == (ATTR_CONNECTED | ATTR_RIGHT_CONN), "a right Joy-Con: the left stick source on its stick, right side attributes"); }
+    h_hid_SetStyles(0x0c);
+    CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_JOYDUAL, "dual Joy-Con before a single one");
+    // every style but full key (Cartoon Network: Battle Crashers, 0x1e): dual Joy-Cons, with both sticks and both sides attached, the buttons in the dual Joy-Con state
+    g_signals = 0; h_hid_SetStyles(0x1e);
+    CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_JOYDUAL && g_signals == 0, "0x1e after 0x0c: still dual Joy-Cons, no style event (nothing changed)");
+    dm_input_set(DM_BTN_A, 0, 0, 0, 0); dm_pad_set(0, -300, 0, 0, 0);
+    CHECK(buttons_of(0, STYLE_JOYDUAL) == DM_BTN_A && buttons_of(0, STYLE_FULLKEY) == 0, "the dual Joy-Con state has the buttons, the full key state none");
+    { NpadState st; fill(&st, 0, STYLE_JOYDUAL); CHECK(st.lx == -300 && st.rx == 0 && st.attributes == (ATTR_CONNECTED | ATTR_LEFT_CONN | ATTR_RIGHT_CONN), "dual Joy-Cons: the left stick on the left stick, both sides attached"); }
+    dm_input_set(0, 0, 0, 0, 0); dm_pad_set(0, 0, 0, 0, 0); buttons_of(0, STYLE_JOYDUAL);
+    g_signals = 0; h_hid_SetStyles(7);
+    CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY && g_signals == 1, "full key again when supported");
+    dm_input_set(0, 0, 0, 0, 0); dm_pad_set(0, 0, 0, 0, 0); buttons_of(0, STYLE_FULLKEY); g_signals = 0;
 
     // Two controllers: player 2 on No2 with its own input, the style event of No2 signalled
     static uint8_t ev1[0x40];
