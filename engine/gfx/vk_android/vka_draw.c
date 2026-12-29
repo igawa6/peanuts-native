@@ -220,6 +220,19 @@ int vka_rp_ub_defer(uint64_t dst, uint64_t n, const void *data) {
     { void inst_reset_on_ub(void); inst_reset_on_ub(); }
     return 1;
 }
+static int cpu_read(uint64_t addr, void *out, size_t n);
+// a small buffer-to-buffer copy with the pass open (DM_VK_B2B_DEFER, default 1): Vulkan forbids vkCmdCopyBuffer inside a pass, and ending the pass for each one
+// split KOTOR's 4x MSAA main menu ~15 times a frame (64 B - 11 KB copies, none from memory the GPU has a write pending to). The source is read now, as the GPU would see it at
+// this point (guest RAM with the deferred inline updates, or the pending GPU writes when all of them are known: vka_tex_gw_read), and the copy becomes an inline update of the
+// destination: deferred with the others and done at the pass end, in order with them. A source with an opaque pending write (a shader's stores, a texture copy) is not known
+// here: that copy ends the pass as before
+int vka_rp_b2b_defer(uint64_t src, uint64_t dst, uint64_t n) {
+    static uint8_t buf[65536];   // (the recording thread only)
+    if (!g_cb || !R.on || !n || n > sizeof buf || src > UINT64_MAX - n) return 0;
+    if (!vka_tex_gw_since(src, n, 0)) { if (!cpu_read(src, buf, (size_t)n)) return 0; }
+    else if (!vka_tex_gw_read(src, n, buf)) return 0;   // (0: an opaque write pending over it)
+    return vka_rp_ub_defer(dst, n, buf);
+}
 // Clears waiting for the pass of their targets (vka_rp_clear), in order: the next draw over the same targets opens its pass with them (loadOp CLEAR, or vkCmdClearAttachments),
 // anything else does them outside a pass first (pc_flush), as before
 enum { NPC = 16 };
@@ -1029,6 +1042,29 @@ static void ubs_tick(void) {
          g_ubs_ov_calls / nf, g_ubs_ov_scan / nf);
     g_ubs_n = g_ubs_bytes = g_ubs_memo = g_ubs_place = g_ubs_copy = g_ubs_ov_calls = g_ubs_ov_scan = g_ubs_inc = g_ubs_hz_skip = 0; memset(g_ubs_b, 0, sizeof g_ubs_b); t0 = now; f0 = f;
 }
+// a scratch shadow of [addr, addr + sz) with the inline updates deferred in UB applied (and the pending GPU writes when known: vka_tex_gw_read), for a binding
+// that overlaps UB: uniform buffers (ubo_desc), vertex streams (vin_bind) and direct index buffers. A shadow made earlier in this pass is reused while no update since touched
+// its range and no other write was recorded (vka_ub_defer.h memo). low: the shadow starts at addr's offset in 16 bytes (vertex and index buffers keep their alignment); else
+// at an `align` boundary. 0 = no scratch memory
+static int ub_shadow(uint64_t addr, uint64_t sz, VkDeviceSize align, int low, vka_span *out) {
+    VkDeviceSize sh = low ? (VkDeviceSize)(addr & 15) : 0; if (low) align = 16;
+    uint64_t oth = vka_tex_gw_other();
+    UB.q.m_hash = VKA_ENV("DM_VK_UBM_HASH", 1);   // (live: a slot made either way is checked whole by its key)
+    int mi = vka_ub_memo_find(&UB.q, addr, sz, oth);
+    if (mi >= 0 && (UB.m_span[mi].off - sh) % align == 0 && UB.m_span[mi].off >= sh) { g_ubs_memo++; *out = UB.m_span[mi]; return 1; }   // (a shadow made for another kind of binding: its alignment checked)
+    ubs_note(sz);   // DM_VK_UB_STATS
+    vka_span s; if (!vka_scratch(sz + sh, align, &s)) return 0;
+    s.off += sh; s.ptr = (uint8_t *)s.ptr + sh;
+    int pi = VKA_ENV("DM_VK_UB_INC", 1) ? vka_ub_memo_prev(&UB.q, addr, sz, oth) : -1, clean;
+    if (pi >= 0) { memcpy(s.ptr, UB.m_span[pi].ptr, (size_t)sz); ub_apply(addr, s.ptr, (size_t)sz); clean = 1; g_ubs_inc++; }
+    else { clean = vka_tex_gw_read(addr, sz, s.ptr); if (!clean && !cpu_read(addr, s.ptr, (size_t)sz)) memset(s.ptr, 0, (size_t)sz); }
+    mi = vka_ub_memo_put(&UB.q, addr, sz, oth); UB.m_span[mi] = s; UB.q.m[mi].clean = clean;
+    *out = s; return 1;
+}
+// DM_VK_UB_VB_SHADOW (default 1): a draw's vertex streams and direct index buffer that overlap UB (of at most 64 KiB, with no opaque pending GPU write) bind a shadow
+// (ub_shadow) instead of ending the pass (ub_hazard); 0: they end it, as before
+static int ub_vb_shadow_on(void) { static int on = -1; if (on < 0) on = VKA_ENV("DM_VK_UB_VB_SHADOW", 1) != 0; return on; }
+static int ub_vb_shadowable(uint64_t addr, uint64_t sz) { return ub_vb_shadow_on() && sz && sz <= 65536 && vka_tex_gw_read(addr, sz, NULL); }
 // A uniform buffer: bound in place when Vulkan's offset alignment allows (and no inline update is deferred over it in the open pass), else a scratch copy
 static int ubo_desc(uint64_t addr, uint64_t size, VkDescriptorBufferInfo *bi) {
     if (!size || size > V.ub_range) size = size ? V.ub_range : 65536 < V.ub_range ? 65536 : V.ub_range;
@@ -1036,20 +1072,7 @@ static int ubo_desc(uint64_t addr, uint64_t size, VkDescriptorBufferInfo *bi) {
     uint64_t run = vka_gpu_addr_run(addr, size, &b, &o);   // resolve virtual pool UBOs
     if (UB.q.n && ub_overlaps(addr, run ? run : size)) {
         uint64_t sz = run && run < size ? run : size;
-        // a shadow made earlier in this pass is reused while no update since touched its range and no other write was recorded (vka_ub_defer.h memo)
-        uint64_t oth = vka_tex_gw_other();
-        UB.q.m_hash = VKA_ENV("DM_VK_UBM_HASH", 1);   // (live: a slot made either way is checked whole by its key)
-        int mi = vka_ub_memo_find(&UB.q, addr, sz, oth);
-        if (mi >= 0) { g_ubs_memo++; *bi = (VkDescriptorBufferInfo){UB.m_span[mi].buf, UB.m_span[mi].off, sz}; return 1; }
-        ubs_note(sz);   // DM_VK_UB_STATS
-        vka_span s; if (!vka_scratch(sz, V.ub_align, &s)) return 0;
-        // DM_VK_UB_INC (live, default 1): from the newest clean shadow of the same range in this pass, with the queue's updates over it (vka_ub_memo_prev), instead of
-        // guest memory with every pending write over it applied in order (vka_tex_gw_read walks the whole pending list: Batman: Arkham Asylum, 2,500 shadows a frame over
-        // a list of 130-300 entries, about a third of the replay's frame on the Retroid, 2026-12-03)
-        int pi = VKA_ENV("DM_VK_UB_INC", 1) ? vka_ub_memo_prev(&UB.q, addr, sz, oth) : -1, clean;
-        if (pi >= 0) { memcpy(s.ptr, UB.m_span[pi].ptr, (size_t)sz); ub_apply(addr, s.ptr, (size_t)sz); clean = 1; g_ubs_inc++; }
-        else { clean = vka_tex_gw_read(addr, sz, s.ptr); if (!clean && !cpu_read(addr, s.ptr, (size_t)sz)) memset(s.ptr, 0, (size_t)sz); }
-        mi = vka_ub_memo_put(&UB.q, addr, sz, oth); UB.m_span[mi] = s; UB.q.m[mi].clean = clean;
+        vka_span s; if (!ub_shadow(addr, sz, V.ub_align, 0, &s)) return 0;   // shared with vertex and index buffers
         *bi = (VkDescriptorBufferInfo){s.buf, s.off, sz}; return 1;
     }
     if (run && !(o % V.ub_align) && !(addr % V.ub_align)) { g_ubs_place++; *bi = (VkDescriptorBufferInfo){b, o, run}; return 1; }
@@ -2308,7 +2331,7 @@ static int ub_hazard(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], int 
         }
     }
     if (!mesh) {
-        for (int st = 0; st < 16; st++) if (d->vbuf[st].address && ub_overlaps(d->vbuf[st].address, d->vbuf[st].size)) return 1;   // bounded draw ranges
+        for (int st = 0; st < 16; st++) if (d->vbuf[st].address && ub_overlaps(d->vbuf[st].address, d->vbuf[st].size) && !ub_vb_shadowable(d->vbuf[st].address, d->vbuf[st].size)) return 1;   // bounded draw ranges; a shadow (vin_bind)
         if (di && di->ibuf) {
             size_t isz = di->itype == 0 ? 1 : di->itype == 1 ? 2 : 4;
             uint64_t bytes = isz * (uint64_t)(uint32_t)di->count;
@@ -2327,7 +2350,7 @@ static int ub_hazard(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], int 
                 }
             }
 
-            if (bytes && ub_overlaps(di->ibuf, bytes)) return 1;
+            if (bytes && ub_overlaps(di->ibuf, bytes) && (di->ind || di->mdi_cnt || !ub_vb_shadowable(di->ibuf, bytes))) return 1;   // a direct one binds a shadow (draw_emit)
         }
     }
     uint64_t ind = dw ? dw->ind : di ? di->ind : 0;
@@ -2414,7 +2437,9 @@ static void vb_set(uint32_t slot, VkBuffer b, VkDeviceSize o, VkDeviceSize sz, u
 // same offset, and a whole run asks vka_gpu_addr_run for no placement or join, so its lookups are skipped. The generations are read before translating: a placement made
 // by the translation leaves a stale key. vin_bind runs on the replay thread only
 static struct { uint64_t addr, size; vka_gmem_gen_t gen; VkBuffer buf; VkDeviceSize off; } VRC[16];
+static int g_vb_shadow;   // the last vin_bind bound a stream through a UB shadow: the next draw binds again (vin_bind_kept)
 static void vin_bind(const vka_dstate *d) {
+    g_vb_shadow = 0;
     if (!VB.valid) memset(&VB, 0, sizeof VB);
     // The vertex input state too only when it changed (it was set every draw: up to 65 descriptions copied into the encoder's ring and the driver), and again after
     // every pipeline bind: Vulkan keeps dynamic vertex input across vkCmdBindPipeline, but drivers have lost it there before (hardening; the buffers stay filtered)
@@ -2428,7 +2453,9 @@ static void vin_bind(const vka_dstate *d) {
     for (uint32_t st = 0; st < 16; st++) if (VI.used >> st & 1) {   // each stream at its address, as far as it is bound and placed
         VkBuffer b = g_zero.buf; VkDeviceSize o = g_zero.off, sz = 65536;
         uint64_t addr = d->vbuf[st].address, size = d->vbuf[st].size;
-        if (addr && size) { VkBuffer cb; VkDeviceSize co; uint64_t run;   // a zero-size binding reads zeros (as Maxwell and nvn_mtl.m)
+        vka_span shs;   // a stream over deferred inline updates reads a shadow (ub_hazard let the pass stay open for it)
+        if (addr && size && UB.q.n && ub_overlaps(addr, size) && ub_vb_shadowable(addr, size) && ub_shadow(addr, size, 16, 1, &shs)) { b = shs.buf; o = shs.off; sz = size; g_vb_shadow = 1; }
+        else if (addr && size) { VkBuffer cb; VkDeviceSize co; uint64_t run;   // a zero-size binding reads zeros (as Maxwell and nvn_mtl.m)
                     if (VRC[st].addr == addr && VRC[st].size == size && vka_gmem_gen_eq(VRC[st].gen, vg)) { cb = VRC[st].buf; co = VRC[st].off; run = size; }
                     else { run = vka_gpu_addr_run(addr, size, &cb, &co); VRC[st] = run == size ? (typeof(VRC[0])){addr, size, vg, cb, co} : (typeof(VRC[0])){0}; }
                     if (run) { b = cb; o = co; sz = run; } else { UNPLACED(UNP_VERTEX, addr); VRED_ONCE("vertex stream at %#llx is not in placed guest RAM: it reads zeros", (unsigned long long)addr); } }   // counted
@@ -2453,7 +2480,8 @@ static void vin_build_kept(const vka_dstate *d, const vka_shader *vs, vka_gkey *
 }
 static void vin_bind_kept(const vka_dstate *d) {
     vka_gmem_gen_t mg = vka_gmem_gen();   // segment + sparse pair gen
-    if (g_vin_skip && V.vin_dyn && g_vb_filter && VB.valid && !VB.vin_stale && VBC.valid && VBC.ser == g_vi_ser && VBC.s_vbuf == d->s_vbuf && vka_gmem_gen_eq(VBC.mg, mg)) { g_vb_kept++; return; }
+    int ubv = g_vb_shadow; if (!ubv && UB.q.n) for (int st = 0; st < 16 && !ubv; st++) ubv = d->vbuf[st].address && ub_overlaps(d->vbuf[st].address, d->vbuf[st].size);   // UB shadows are bound again each draw
+    if (!ubv && g_vin_skip && V.vin_dyn && g_vb_filter && VB.valid && !VB.vin_stale && VBC.valid && VBC.ser == g_vi_ser && VBC.s_vbuf == d->s_vbuf && vka_gmem_gen_eq(VBC.mg, mg)) { g_vb_kept++; return; }
     vin_bind(d); g_vb_bound++;
     VBC.valid = 1; VBC.ser = g_vi_ser; VBC.s_vbuf = d->s_vbuf; VBC.mg = mg;
 }
@@ -3643,6 +3671,11 @@ DRAW_STEP void draw_emit(draw_st *c) {
             uint64_t run = vka_gpu_addr_run(di->ibuf, ind ? UINT64_MAX : ibytes, &ib, &io);   // bounded index range
             ibytes = vkdi_index_span(run, (unsigned)isz, (uint32_t)di->count, ind != 0);
             if (!ibytes || io % isz) SKIPU(UNP_INDEX, di->ibuf, "index buffer at %#llx has no aligned, fully placed index range: skipped", (unsigned long long)di->ibuf);
+        }
+        // a direct index buffer over deferred inline updates reads a shadow (ub_hazard let the pass stay open for it); not the CPU-widened 8-bit indices
+        if (!ind && !di->mdi_cnt && UB.q.n && !(di->itype == 0 && !V.idx8)) {
+            uint64_t nb = isz * (uint64_t)(uint32_t)di->count; vka_span shs;
+            if (nb && ub_overlaps(di->ibuf, nb) && ub_vb_shadowable(di->ibuf, nb) && ub_shadow(di->ibuf, nb, 16, 1, &shs) && !(shs.off % isz)) { ib = shs.buf; io = shs.off; ibytes = nb; }
         }
         ib_bind(ib, io, ibytes, it);
         if (ind) { VkBuffer b, cb; VkDeviceSize o, co;
