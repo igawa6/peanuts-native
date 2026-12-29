@@ -869,6 +869,10 @@ public final class PnkImporterJvmTest {
         check(PnkStore.gameTsvProblem(0, "Bad Key\tx\n".getBytes(StandardCharsets.UTF_8), null, idB) != null, "a row that is not a key is refused");
         check(PnkStore.gameTsvProblem(2, ("title_id\t" + idB + "\nwindow_fn\t0 1 2 3 4\n").getBytes(StandardCharsets.UTF_8), null, idB) != null,
                 "tier 2, a game the app lacks: no code rows at all");
+        byte[] withSwitch = (baseTsv + "option\tDM_FOO\tFoo\tUse Foo\nrecommend\tany\tpso_async=off\toption.DM_FOO=on\n").getBytes(StandardCharsets.UTF_8);
+        check(PnkStore.UNSIGNED_SWITCH.equals(PnkStore.gameTsvProblem(2, withSwitch, baseBytes, idB)), "an unsigned kit cannot add a switch the launcher would drop");
+        check(PnkStore.gameTsvProblem(2, withSwitch, withSwitch, idB) == null, "an unchanged switch is allowed");
+        check(PnkStore.gameTsvProblem(1, withSwitch, baseBytes, idB) == null, "a signed kit may supply a switch");
         File folderB = new File(packRepo, "games/" + idB);
         PnkStore.deleteQuietly(folderB);
         PnkStore.deleteQuietly(new File(packRepo, "games/" + idB + ".pnk-base"));
@@ -1073,6 +1077,14 @@ public final class PnkImporterJvmTest {
         String idNvn = "0100535012974004";
         String mainId = "d41357a3da356b09fa400b90f303b564";
         String sha64 = "0123456789abcdef".repeat(4);
+
+        // A kit cannot introduce Vulkan inputs that the unsigned index overlay would have to drop.
+        for (String row : new String[]{"guest_vulkan\t" + mainId, "guest_spirv\t" + mainId + "\t1000\t200\t" + sha64}) {
+            byte[] profile = ("title_id\t" + idHades + "\n" + row + "\n").getBytes(StandardCharsets.UTF_8);
+            check(PnkStore.UNSIGNED_GUEST_VULKAN.equals(PnkStore.gameTsvProblem(2, profile, null, idHades)), "refuse new unsigned Vulkan inputs before Prepare");
+            check(PnkStore.gameTsvProblem(2, profile, profile, idHades) == null, "unchanged Vulkan inputs are allowed");
+            check(PnkStore.gameTsvProblem(1, profile, null, idHades) == null, "a signed kit may supply Vulkan inputs");
+        }
 
         // Verified Tier 0 guest_vulkan kit with shaders/base directory (exact Hades 0.2.3 kit layout).
         writeInstalledMeta(root, idHades, "1.0.2");
