@@ -7,7 +7,7 @@ every file of the game, before it reads a file whole.
 | Files | What they are |
 |---|---|
 | `ssr_<name>.py` | one reader each: the magics or names it claims (`MAGICS`, `JOB`, `takes`) and its `scan` |
-| `ssr_vc2k_main.py` | a reader of the game's main code (`MAIN` in `shader_readers.py`) rather than of a file |
+| `ssr_vc2k_main.py`, `ssr_nsgz_main.py` | readers of the game's main code (`MAIN` in `shader_readers.py`) rather than of a file |
 
 What a reader module holds, and the order rules, are written at the top of `packer/shader_readers.py`.
 
