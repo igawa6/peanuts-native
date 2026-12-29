@@ -1,4 +1,4 @@
-# PEANUTS: new file (a frame rate that starts a variant: Animal Crossing: New Horizons' 60 fps speed fix, games/01006F8002326000/speedfix60)
+# new file (a frame rate that starts a variant: Animal Crossing: New Horizons' 60 fps speed fix, games/01006F8002326000/speedfix60)
 """A variant's game data as rows of changed bytes (packer/romfs_rows.py), a third-party IPS as cut rows (packer/ips_rows.py), the pack step's variant rows
 (scripts/pack_android.py variant_overlays) and Animal Crossing: New Horizons' data, licence notice and wiring. No game data: the files here are made up, and the
 ACNH checks read only the repository's own rows."""
@@ -145,7 +145,7 @@ class Overlays(unittest.TestCase):
         with redirect_stdout(io.StringIO()): romfs_rows.main(['romfs_rows.py', 'diff', str(prof / 'rows/romfs.tsv'), str(self.romfs), str(self.d / 'mod'), 'Bcsv/A.bcsv'])
         self.g = G(prof, [('variant', '60', 'main', '60fps'), ('variant_romfs', '60', 'rows/romfs.tsv')])
         self.out = self.d / 'pack'; (self.out / '60').mkdir(parents=True)
-        (self.out / '60/main.patched.bin').write_bytes(b'x'); (self.out / '60/main.android.key').write_text('k variant=60\n')
+        (self.out / '60/main.patched.bin').write_bytes(b'x'); (self.out / '60/main.fixups.tsv').write_text('layout\n'); (self.out / '60/main.android.key').write_text('k variant=60\n')
 
     def run_(self, ids):
         buf = io.StringIO()
@@ -156,7 +156,7 @@ class Overlays(unittest.TestCase):
         r, _ = self.run_({'main': 'aa' * 16})
         self.assertEqual(r, [('60', '60/romfs')])
         self.assertEqual((self.out / '60/romfs/Bcsv/A.bcsv').read_bytes(), self.modded)
-        self.assertEqual((self.out / '60/romfs-orig/Bcsv/A.bcsv').read_bytes(), (self.romfs / 'Bcsv/A.bcsv').read_bytes(), "the original beside it: what a mod's copy is merged against")   # PEANUTS
+        self.assertEqual((self.out / '60/romfs-orig/Bcsv/A.bcsv').read_bytes(), (self.romfs / 'Bcsv/A.bcsv').read_bytes(), "the original beside it: what a mod's copy is merged against")
 
     def test_another_main_build_or_other_files_are_not_listed(self):
         r, log = self.run_({'main': 'bb' * 16})
@@ -165,12 +165,14 @@ class Overlays(unittest.TestCase):
         r, log = self.run_({'main': 'aa' * 16})
         self.assertEqual(r, []); self.assertIn('do not apply to these game files', log)
         self.assertFalse((self.out / '60/romfs').exists(), 'no game data of an earlier run stays')
-        self.assertFalse((self.out / '60/romfs-orig').exists(), 'nor its originals')   # PEANUTS
+        self.assertFalse((self.out / '60/romfs-orig').exists(), 'nor its originals')
 
     def test_an_unfinished_rewrite_is_not_listed(self):
-        (self.out / '60/main.android.key').unlink()
-        r, log = self.run_({'main': 'aa' * 16})
-        self.assertEqual(r, []); self.assertIn('no rewritten main', log)
+        for f in ('main.fixups.tsv', 'main.android.key'):   # its layout too: the host cannot start without it (#2080)
+            (self.out / '60' / f).unlink()
+            r, log = self.run_({'main': 'aa' * 16})
+            self.assertEqual(r, []); self.assertIn('no rewritten main', log)
+            (self.out / '60' / f).write_text('back\n')
 
     def test_a_variant_without_game_data(self):
         self.g = G(self.g.dir, [('variant', '60', 'main', '60fps')])
@@ -292,7 +294,7 @@ class AnimalCrossing(unittest.TestCase):
         self.assertIn('pack.variantReady(fv)', act)
         self.assertLess(act.index('pack.variantRomfs(fpsVariantAtStart)'), act.index('env.addAll(user);'), "the player's own DM_ROMFS_OVERLAY line comes later and wins")
         self.assertLess(act.index('if (modOverlay != null) env.add(modOverlay);'), act.index('pack.variantRomfs(fpsVariantAtStart)'), "the variant's data goes first, before the mods' chain")
-        start = act[act.index('pack.variantRomfs(fpsVariantAtStart)'):act.index('env.addAll(user);')]   # PEANUTS: VariantMerge at the start
+        start = act[act.index('pack.variantRomfs(fpsVariantAtStart)'):act.index('env.addAll(user);')]   # VariantMerge at the start
         self.assertIn('VariantMerge.merge(fpsRomfs, pack.variantOriginals(fpsVariantAtStart)', start, "the mods' copies of the variant's files are merged into it")
         self.assertIn('(merged.root != null ? merged.root.getPath() + ":" : "") + fpsRomfs.getPath()', start, 'the merged files first, then the variant, then the chain')
         prefs = (SRC / 'Prefs.java').read_text(encoding='utf-8')
@@ -301,7 +303,7 @@ class AnimalCrossing(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
-class VariantMergeJvm(unittest.TestCase):   # PEANUTS
+class VariantMergeJvm(unittest.TestCase):
     def test_jvm(self):   # VariantMerge: a variant's files merged with the enabled mods' copies (made-up SARC and BYML files)
         with tempfile.TemporaryDirectory() as d:
             d = Path(d); (d / 'run').mkdir()

@@ -3,15 +3,28 @@ package dev.peanuts.app;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 
 /**
- * PEANUTS: a file of a game's own RomFS for dev.peanuts.mods (a mod port that edits the game's own text archives, dev.peanuts.mods.ModPort), in upstream's
+ * a file of a game's own RomFS for dev.peanuts.mods (a mod port that edits the game's own text archives, dev.peanuts.mods.ModPort), in upstream's
  * launcher package as CheatsBridge: Pack, Nup and DumpLayout are package-private. The RomFS is the one the built game plays (Pack.romfsPath): a dump folder's,
  * or a .nup's package.
  */
 public final class GameFilesBridge {
     private GameFilesBridge() {}
+
+    /** The indexes of the add-ons a start of the game has (Pack.aocLinks: what GameActivity links into DM_AOC_DIR), ascending. Reads the dumps: off the UI thread */
+    public static List<Integer> addOns(File game, File packDir) throws IOException {
+        List<Integer> out = new ArrayList<>();
+        for (String link : Pack.read(packDir).aocLinks(game).keySet()) {   // <index>, <index>.nup or <index>.nsp
+            int dot = link.indexOf('.');
+            out.add(Integer.parseInt(dot < 0 ? link : link.substring(0, dot)));
+        }
+        out.sort(null);
+        return out;
+    }
 
     /** The most one read of a game played from its NSP or XCI files gives (the importer's one-shot read caps it, nximport_jni.c readRomfsFile) */
     static final int DIRECT_MAX = 16 << 20;
@@ -23,7 +36,7 @@ public final class GameFilesBridge {
     public static byte[] romfsFile(File game, File packDir, String path, BooleanSupplier keys) throws IOException {
         String romfs = Pack.read(packDir).romfsPath(game);
         if (romfs == null) throw new IOException("the game's RomFS is not there");
-        // PEANUTS (#1552): a game played from its NSP or XCI files (Load NSP / XCI directly) has the RomFS nsp:<base>[|<update>], which the importer reads.
+        // #1552: a game played from its NSP or XCI files (Load NSP / XCI directly) has the RomFS nsp:<base>[|<update>], which the importer reads.
         // Nup.parse took it for a .nup (it ends in .nsp), so every mod a port installs failed with "nsp:<base>|<update> is not a file".
         // The importer reads it only with the player's keys, which this process may not have loaded yet (a fresh app start whose library came from its cache):
         // loaded first, and a read that fails for any reason but a file the game lacks stops the install, or the port would install without its edits.

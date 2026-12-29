@@ -1,8 +1,8 @@
 """Smooth Experience (Settings › App › Extras; dev.peanuts.smooth.Smooth, SmoothItems, dev.peanuts.ui.StartCover) and Developer view
 (Settings › Developer; dev.peanuts.smooth.DevView, PlayerWords): the items and the in-game menu's words on the JVM (app/src/jvmtest's SmoothJvmTest;
 skipped without a JDK), and against the sources: both settings' names in their one place and wherever Settings spells them, the defaults (Smooth
-Experience off, each of its items on; Developer view on for an app installed before, off for a new install), every hook in an upstream file with its
-PEANUTS marker, the hidden notices and toasts still in the log, the start screen gone at the first frame, and the new text keeps UI-RULES.md."""
+Experience off, each of its items on; Developer view on for an app installed before, off for a new install), every hook in an upstream file once,
+the hidden notices and toasts still in the log, the start screen gone at the first frame, and the new text keeps UI-RULES.md."""
 import re
 import shutil
 import subprocess
@@ -101,8 +101,8 @@ class Hooks(unittest.TestCase):
                                    '{ String t = dev.peanuts.smooth.DevView.startToast(this, unknownNotes); if (t != null) android.widget.Toast.makeText(',
                                    'if (!dev.peanuts.smooth.DevView.plain(this)) android.widget.Toast.makeText(this, "Environment lines "'],
         UP / 'MainActivity.java': ['if (!dev.peanuts.smooth.DevView.plain(this)) dev.peanuts.ui.Toasts.makeText(this, "A command from another app'],
-        UP / 'SidePanel.java': ['fpsNow.setText(dev.peanuts.smooth.DevView.panel(act, s));',
-                                'lsfgNow.setText(dev.peanuts.smooth.DevView.frameGen(act, st, '],
+        UP / 'SidePanel.java': ['rateRow.sub(line == null ? null : dev.peanuts.smooth.DevView.panel(act, line));',
+                                'fgRow.sub(Lsfg.on(act, game()) ? dev.peanuts.smooth.DevView.frameGen(act, st, '],
         UP / 'Lsfg.java': ['t.setText(dev.peanuts.smooth.DevView.panel(c, "Not in this build (built with -PnxLsfg=false)."));',
                            'mode.setText(dev.peanuts.smooth.DevView.panel(c, "Mode: performance (the only shader set Eden\'s LSFG uses)"));'],
     }
@@ -113,7 +113,6 @@ class Hooks(unittest.TestCase):
             for call in calls:
                 hits = [l for l in lines if call in l]
                 self.assertEqual(len(hits), 1, f'{f.name}: {call}')
-                self.assertIn('PEANUTS', hits[0], f'{f.name}: {call}')
             # and nothing else of these classes in the file than the hooks above (each call site listed here)
             n = sum(l.count('dev.peanuts.smooth.') + l.count('dev.peanuts.ui.StartCover.') for l in lines)
             self.assertLessEqual(n, 2 * len(calls) + 2, f'{f.name}: a hook this test does not list')
@@ -125,10 +124,12 @@ class Hooks(unittest.TestCase):
             self.assertNotIn('overlayNote', read(UP / f))
         self.assertNotIn('OVERLAY', read(SMOOTH / 'SmoothItems.java'))
 
-    def test_the_two_panel_notes(self):
+    def test_the_panel_speaks_to_the_player(self):
+        """The rows' own lines are in player words: no name of a file or a switch of ours in what the panel shows"""
         side = read(UP / 'SidePanel.java')
-        self.assertEqual(side.count('dev.peanuts.smooth.DevView.panel(act, live ? "Fit keeps'), 1)
-        self.assertEqual(side.count('note(dev.peanuts.smooth.DevView.panel(act, act instanceof GameActivity'), 1)
+        for s in re.findall(r'"((?:[^"\\]|\\.)*)"', side):
+            if ' ' in s and 'host' not in s:   # a line of the log names the host
+                self.assertIsNone(re.search(r'DM_\w+|env\.txt', s), s)
 
     def test_hidden_notices_still_go_to_the_log(self):
         ga = read(UP / 'GameActivity.java')

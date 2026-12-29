@@ -53,7 +53,6 @@ class Wiring(unittest.TestCase):
         s = read(GAME)
         self.assertEqual(s.count('dev.peanuts.shaders.HostWatch.env(this, id, env);'), 1)
         line = [l for l in s.splitlines() if 'HostWatch.env(' in l][0]
-        self.assertIn('// PEANUTS', line)
         settings = s[s.index('private String settingsEnv('):]
         self.assertLess(settings.index('HostWatch.env('), settings.index('\n    }\n'))
 
@@ -83,7 +82,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('public static native boolean shaderWatchLearn(boolean on);', b)
         self.assertIn('Java_dev_peanuts_Bridge_shaderWatch(JNIEnv *env, jclass cls, jintArray out)', j)
         self.assertIn('Java_dev_peanuts_Bridge_shaderWatchLearn(JNIEnv *env, jclass cls, jboolean on)', j)
-        self.assertIn('void vka_pso_watch(int out[4]) __attribute__((weak));', j)
+        self.assertIn('void vka_pso_watch(int out[5]) __attribute__((weak));', j)
         self.assertIn('void vka_pso_watch_learn(int on) __attribute__((weak));', j)
         self.assertIn('${ROOT}/engine/peanuts/peanuts_shaderwatch.c', read(CMAKE))
 
@@ -122,6 +121,15 @@ class OffMeansOff(unittest.TestCase):
         self.assertIn('nt <= 0 && !getenv("DM_VK_PREWARM")', start)
         self.assertIn('(!enabled || atoi(enabled) > 0)', body(self.s, 'void vka_pso_prepare_launch(void)'))
 
+    def test_a_new_driver_starts_from_the_last_ones_file(self):
+        load = body(self.s, 'static void sw_load_now(void)')
+        self.assertIn('if (!d && sw_other(', load)   # only when this driver has none of its own
+        self.assertIn('!strcmp(p, g_sw_path)', body(self.s, 'static int sw_other('))
+
+    def test_old_pipelines_leave_the_game_its_memory(self):
+        main = body(self.s, 'static void *pw_main(')
+        self.assertIn('if (g_sw_only && mem_mb && g_sw_mark && g_sw_mark[i] > 1)', main)
+
     def test_no_cost_on_the_frame_path(self):
         # the lookups test one field of an entry they hold already; the record's hash is made by the prewarm thread, never by a draw
         g = body(self.s, 'static gval *gfx_obtain(const gkey_full *fk')
@@ -141,12 +149,13 @@ class OffMeansOff(unittest.TestCase):
         self.assertIn('Extra environment', row[0][2])
 
     def test_the_memory_floor_never_waits(self):
-        # on a driver that does not prewarm every thread stops below the floor, before the wait for the others (which would wait for a thread that stopped)
+        # t_android_psoguard checks the memory decisions, including the full floor for learned-only drivers.
         m = body(self.s, 'static void *pw_main(void *a)')
-        floor = m.index('if (g_sw_only && mem_mb) {')
-        wait = m.index('if (me > 0 && mem_mb && !g_sw_only) {')
-        self.assertLess(floor, wait)
-        self.assertIn('break;', m[floor:wait])
+        floor = m.index('vkpg_warm_memory(av, mem_mb, me == 0, g_sw_only)')
+        wait = m.index('usleep(250000)', floor)
+        self.assertIn('if (action == VKPG_WARM_STOP)', m[floor:wait])
+        self.assertIn('atomic_exchange(&low_mem, 1)', m[floor:wait])
+        self.assertIn('if (atomic_load(&low_mem) || atomic_load(&g_pp_skip)) break;', m[wait:])
 
     def test_the_start_counts_only_what_it_waits_for(self):
         self.assertIn('for (;; sw_step(&sw_cur)) {', self.s)
@@ -156,7 +165,7 @@ class OffMeansOff(unittest.TestCase):
     def test_bounded(self):
         h = read(HOT)
         self.assertIn('#define PN_SW_MAX 4096', h)
-        self.assertIn('#define PN_SW_AGE_MAX 8', h)
+        self.assertIn('#define PN_SW_AGE_MAX 24', h)
         self.assertIn('if (cap > PN_SW_MAX) cap = PN_SW_MAX;', body(self.s, 'static void sw_save(void)'))
         self.assertIn('if (h.n > PN_SW_MAX) return', h)
         tf = read(SWTF)
@@ -193,23 +202,18 @@ class OffMeansOff(unittest.TestCase):
         self.assertEqual(t.count('.learned = 1;'), 1)   # only vka_tf_learned makes one
         self.assertIn('!g_var[i].dead', body(t, 'void vka_tf_prep('))
 
-    def test_marked(self):
-        # the functions sit in one PEANUTS block; every other line that uses them carries a PEANUTS marker or sits in a PEANUTS span
-        a = self.s.index('// PEANUTS begin: Smoother next start, learning on')
-        b = self.s.index('// PEANUTS end', a)
-        block = self.s[a:b]
+    def test_one_block(self):
+        # the functions sit in one block, from its heading comment to its blank line
+        a = self.s.index("// Smoother next start, learning on (the quick menu's Peanuts tab")
+        block = self.s[a:self.s.index('\n\n', a)]
         for f in ('static int sw_on(void) {', 'static void sw_save(void) {', 'static uint32_t sw_order(', 'void vka_pso_watch_learn(int on) {'):
             self.assertIn(f, block)
-        lines = self.s.splitlines()
+        # the lines outside it that use them: the hooks, and no other line
         first = self.s[:a].count('\n')
         last = first + block.count('\n')
-        span = False
-        for n, line in enumerate(lines):
-            if '// PEANUTS begin' in line: span = True
-            if '// PEANUTS end' in line: span = False
-            if first <= n <= last or line.lstrip().startswith('//'): continue
-            if re.search(r'\bsw_(on|load|save|path|order|step|used|run_add|wait_hot|tf_\w+)\(|g_sw_wait|g_sw_hot|g_sw_dirty|g_sw_tf|t_sw_h', line):
-                self.assertTrue(span or 'PEANUTS' in line, line.strip()[:120])
+        uses = [l for n, l in enumerate(self.s.splitlines()) if not (first <= n <= last or l.lstrip().startswith('//'))
+                and re.search(r'\bsw_(on|load|save|path|order|step|used|run_add|wait_hot|tf_\w+)\(|g_sw_wait|g_sw_hot|g_sw_dirty|g_sw_tf|t_sw_h', l)]
+        self.assertEqual(len(uses), 45, 'a use of the sw_ functions added or gone outside their block; change the count with the hook')
 
 
 class Voice(unittest.TestCase):

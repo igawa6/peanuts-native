@@ -155,7 +155,7 @@ class Wiring(unittest.TestCase):
     def test_the_build_settings_that_make_its_bytes(self):
         up = method(read(PACK), '    private void upgrade(Message m) {')
         self.assertIn('PackEngine.setenv("DMSH_VK_ZSTD_LEVEL", "3");', up)   # as the shaders step: the result must be a full build's byte for byte
-        self.assertRegex(read(PACK), r'PackEngine\.setenv\("DMSH_VK_ZSTD_LEVEL", "3"\);   // PEANUTS: the library')
+        self.assertRegex(read(PACK), r'PackEngine\.setenv\("DMSH_VK_ZSTD_LEVEL", "3"\);   // the library')
         self.assertIn('BuildConfig.NX_DMSH_VK_CHAIN, BuildConfig.NX_DMSH_VK_ABI', up)
         self.assertIn('PackEngine.setenv("DM_VK_UPGRADE_VALIDATE", "1");', up)   # review m1: spirv-val on the rewritten modules, the APK's SPIRV-Tools by ctypes
         self.assertIn('PackEngine.setenv("SPIRV_VAL", "libSPIRV-Tools-shared.so");', up)
@@ -174,9 +174,16 @@ class Wiring(unittest.TestCase):
         self.assertIn('{"engine", "dmsh_chain", "dmsh_vk_chain", "xlate_source"}', ap)   # the keys onlyVkChainDiffers knows
         self.assertIn('{"engine", "dmsh_chain", "xlate_source"}', read(UP))
 
+    def test_play_waits_only_for_bound_shader_jobs(self):
+        for ui in (UI, UI.with_name('ModShadersUi.java')):
+            u = read(ui)
+            hook = u.index('if (play) resume[0] = dev.peanuts.ctl.Ctl.deferPlay(then);')
+            self.assertLess(u.index('return false;', u.index('if (!bound)')), hook)
+            self.assertLess(hook, u.index('wait.show();'))
+            self.assertIn('resume[0].run();', u)
+
     def test_fallbacks_go_on_as_before(self):
         u = read(UI)
-        self.assertIn('then.run();', u)
         self.assertIn('WAIT_MS', u)
         self.assertIn('onServiceDisconnected', u)
 

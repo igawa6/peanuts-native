@@ -17,7 +17,7 @@ import android.widget.RadioGroup;
 import android.widget.TextView;
 
 /**
- * PEANUTS: a restyle of the in-game side panel's tabs, called from SidePanel.look() after a tab is built. It only changes looks, never behaviour and never removes a
+ * a restyle of the in-game side panel's tabs, called from SidePanel.look() after a tab is built. It only changes looks, never behaviour and never removes a
  * view: short radio groups become segmented controls, the section headings (SidePanel.head: bold, 15 sp, an 18 dp top gap, no side padding) and the grey notes
  * (SidePanel.note: 12 sp, light grey, not bold) get one look each, and the all-caps default Buttons are rounded. A styled view is tagged, so a rebuilt tab
  * (or a second call) is styled once. In the quick menu (the canvas page "In-game menus") a heading is a section head in capitals in peanut tan, and a
@@ -41,6 +41,7 @@ public final class PanelPolish {
     }
 
     private static void walk(View v, float dp, float sp) {
+        if ("pn_cards".equals(v.getTag())) return;   // dev.peanuts.ingame.Cards.TAG: rows with a look of their own
         // The panel's yellow frame (SidePanel.focusMoved) alone shows the focus: no grey veil of the system's over a row, a choice or a switch
         if (v.isFocusable()) v.setDefaultFocusHighlightEnabled(false);
         if ((v instanceof CompoundButton || v instanceof android.widget.SeekBar) && v.getBackground() instanceof android.graphics.drawable.RippleDrawable) {

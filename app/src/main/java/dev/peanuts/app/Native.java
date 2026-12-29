@@ -20,7 +20,7 @@ final class Native {
         String why = Profile.missing(titleId, null);
         if (why != null) throw new IllegalStateException(why);
         try {
-            // PEANUTS: -PnxGenericHost=true builds one libnxhost.so/libnxlaunch.so for every title instead of a pair per title;
+            // -PnxGenericHost=true builds one libnxhost.so/libnxlaunch.so for every title instead of a pair per title;
             // the title's own data comes from its profile.bin at start (DM_PROFILE_PATH, engine/host/main.c host_preload), not from which library got loaded.
             if (BuildConfig.NX_GENERIC_HOST) { System.loadLibrary("nxhost"); System.loadLibrary("nxlaunch"); }
             else { System.loadLibrary("nxhost_" + titleId); System.loadLibrary("nxlaunch_" + titleId); }
@@ -36,7 +36,7 @@ final class Native {
     /** A launcher line in the host's log. */
     static native void note(String line);
 
-    /** PEANUTS: a Nextendo game token renewed during the run, for the host's next sign-in (engine/peanuts/net/pn_account.c); nothing in a host without online play. */
+    /** a Nextendo game token renewed during the run, for the host's next sign-in (engine/peanuts/net/pn_account.c); nothing in a host without online play. */
     static native void nextendoToken(String token);
 
     /** The game screen's surface for the host (nxhost_set_window), null when it goes. */
@@ -50,8 +50,8 @@ final class Native {
 
     static native void deviceRemoved(int device);
 
-    /** One controller's own setup (the Controllers page): its button map (as DM_PAD_MAP, "" for the default), each stick's dead zone (< 0: the default) and range (<= 0: 1); at once */
-    static native void deviceSetup(int device, String map, float deadzoneLeft, float deadzoneRight, float rangeLeft, float rangeRight);
+    /** One controller's own setup (the Controllers page): its button map (as DM_PAD_MAP, "" for the default), each stick's dead zone (< 0: the default) and range (<= 0: 1), the right stick's inverted axes (1 left / right, 2 up / down); at once */
+    static native void deviceSetup(int device, String map, float deadzoneLeft, float deadzoneRight, float rangeLeft, float rangeRight, int invertRight);
 
     /** A gamepad / D-pad key; true when it is a pad button (the event is consumed). */
     static native boolean key(int device, int keyCode, boolean down);
@@ -69,6 +69,9 @@ final class Native {
      *  the contact size in % (50-300). An older host keeps its own feel. */
     static native void touchTune(int pair, int diagonal, boolean dpadSlide, int method, int contact);
 
+    /** The on-screen right stick's inverted axes (1 left / right, 2 up / down), at once. An older host leaves the stick as it is. */
+    static native void touchInvert(int bits);
+
     /** The view's size in pixels and the game picture's rectangle in it, normalized. */
     static native void touchLayout(float viewW, float viewH, float picX, float picY, float picW, float picH);
 
@@ -77,6 +80,10 @@ final class Native {
     /** The on-screen controls' layout, six floats per control: kind (0 button, 1 stick, 2 D-pad), buttons (DM_BTN_* bits), stick (0 left, 1 right), x, y (normalized
      *  to the view), r (in units of the view's height). The number the host kept; -1 when this host has no such entry point (no controls are drawn). */
     static native int touchControlsSet(float[] controls);
+
+    /** A cross D-pad's shape, after touchControlsSet: control i reaches wide radii across and tall up and down (0.5 to 1.5), and with centre its middle presses the
+     *  direction a touch lies in (no dead spot). False when the host has no such entry point or control i is not a D-pad (it stays round). */
+    static native boolean touchDpadShape(int i, float wide, float tall, boolean centre);
 
     /** What each control holds now (DM_BTN_* bits) and the sticks (lx, ly, rx, ry; -1..1, y up). */
     static native void touchControlsState(long[] pressed, float[] stick);
@@ -115,7 +122,7 @@ final class Native {
     /** 1 = the present has drawn the overlay (the launcher's views hide), 0 = not yet, -1 = the present does not draw it (DM_VK_OVERLAY=0, a failure, or not in this host) */
     static native int overlayState();
 
-    /** PEANUTS: active display's required buffer-queue lead in nanoseconds; zero means unavailable. */
+    /** active display's required buffer-queue lead in nanoseconds; zero means unavailable. */
     static native void presentationDeadlineSet(long deadlineNanos);
 
     /** Frame generation's settings for the next frames (nxhost_framegen_set): on, images per game frame 2..4, target rate (0 = fixed), flow scale % (0 = auto). */
@@ -123,7 +130,11 @@ final class Native {
 
     /** "<state> <reason>": state 0 off, 1 generating, 2 on and not generating, -1 unavailable, -2 not in this host. */
     static native String frameGenStatus();
-    /** PEANUTS: requested running FG state, including warm-up: 0 off, 1 enabled, -1 unavailable interface. */
+    /** The frame generator running: "lsfg", "zerofg", or "" (none yet, none could run, or an older host). */
+    static native String frameGenBackend();
+    /** The in-game panel's choice of frame generator ("lsfg", "zerofg"): the host drops the running one at the next game frame and starts this one. */
+    static native void frameGenBackendSet(String name);
+    /** requested running FG state, including warm-up: 0 off, 1 enabled, -1 unavailable interface. */
     static native int frameGenEnabled();
 
     /** Where the letterboxed picture sits in the window's free space (nxhost_picture_place), never scaled: 0 = left / top, 0.5 = centred, 1 = right / bottom. */
@@ -148,7 +159,7 @@ final class Native {
 
     /** nxhost_vk_selftest(window, frames): blocks for about frames / 60 s. 0 = passed, -1 = not in this host. */
     static native int selftest(Surface surface, int frames);
-    /** PEANUTS: the environment the selftest's Vulkan device is made under (KEY=VALUE: the picked GPU driver), set and logged before {@link #selftest} */
+    /** the environment the selftest's Vulkan device is made under (KEY=VALUE: the picked GPU driver), set and logged before {@link #selftest} */
     static native void selftestEnv(String[] env);
 
     /** The player a gamepad drives (0..7), -1 when it has none (yet). */
@@ -170,8 +181,8 @@ final class Native {
     static native void rumbleRoute(int player, boolean on);
 
     /** Places the replay thread on the phone's fastest cores and the encoder and the game's threads off the small ones (nxlaunch.c); the number placed by this call, -1 when the phone reports no clocks */
-    static native int pinThreads(boolean separateMain);   // PEANUTS
-    /** The placement of pinThreads undone: those threads get every core again (nxlaunch.c) */   // PEANUTS: thread placement undone in top-app (0.1.8)
+    static native int pinThreads(boolean separateMain);
+    /** The placement of pinThreads undone: those threads get every core again (nxlaunch.c) */   // thread placement undone in top-app (0.1.8)
     static native int unpinThreads();
     /** The frame limit while the game runs (games whose speed follows the measured rate: Prefs.paced); 0 = none */
     static native void fpsLimitSet(int fps);
@@ -182,7 +193,7 @@ final class Native {
     /** A cheat on or off while the game runs, by its key (Cheats.Entry.key: the name, "Name #2" for a duplicate's second entry), for a game started with its Cheats switch on
      *  (hle_cheats.c nxhost_cheat_set, which also rewrites the folder's &lt;build&gt;.enabled): 1 now in that state, 0 no plain cheat, -1 no such key, -2 not in this host */
     static native int cheatSet(String key, boolean on);
-    // PEANUTS begin: every cheat's state and a reload of the cheat file while the game runs (engine/peanuts/peanuts_cheats.inc nxhost_cheat_status / nxhost_cheats_reload)
+    // every cheat's state and a reload of the cheat file while the game runs (engine/peanuts/peanuts_cheats.inc nxhost_cheat_status / nxhost_cheats_reload)
     /** Every entry of the loaded cheat file, for a panel to poll: a line each, file order, "key\tstate\tflags\treason". key: as cheatSet takes it. state: on, off,
      *  refused, unsupported, master, label. flags, a comma list (unknown ones ignored): code (wrote main's code this run), hold (waits on a button), wait (a code write
      *  waits for the game's threads). reason: "" or "token:detail", tokens rewritten, nolist, region, unsupported, other, access, wait. null: no cheats loaded, or not in this host */
@@ -191,18 +202,18 @@ final class Native {
     /** Reads &lt;build&gt;.txt and &lt;build&gt;.enabled again: a cheat already loaded keeps its on / off by key, a new key takes &lt;build&gt;.enabled's, one that is gone puts its code
      *  back. The entries now loaded, -1 the file could not be read (the old list stays), -2 not in this host */
     static native int cheatsReload();
-    // PEANUTS end
+
     /** Game resolution while the game runs, for a game with graphics_scale rows (Profile.resolutionLive): the graphics scale (0-2, -1 following the operation mode) and the operation mode
      *  (0 handheld, 1 console, -1 the profile's own); the host posts the console's change notifications and the game queries them again (hle_oe.c nxhost_graphics_mode_set). False when this host has no such call */
     static native boolean graphicsModeSet(int scale, int opmode);
     /** Donkey Kong Bananza's dynamic resolution range while it runs, % of the window (probe.c nxhost_drs_set); 100, 100 = off (the native size) */
     static native void drsSet(int minPct, int maxPct);
-    /** Whether the running game has dispatched a neural upscaler network that the Upscaler can replace (vka_draw.c nxhost_ndsr_status): 1 yes, 0 not yet, -1 this host cannot say */
+    /** Whether the running game has dispatched a neural upscaler network that the Upscaler can replace (vka_ndsr.c nxhost_ndsr_status): 1 yes, 0 not yet, -1 this host cannot say */
     static native int ndsrStatus();
     /** The skipped-work warning (vka_exec.c nxhost_skip_status): "<percent> <causes>" once the replay skipped a large share of the game's draws for causes of the GPU driver, "" before or when it is off; SkipNotice reads it */
     static native String skipStatus();
-    static native long prewarmProgress();   // PEANUTS: startup shader progress
-    static native void prewarmSkip();       // PEANUTS: Play anyway: the preparing step stops where it is
-    /** PEANUTS: the "Preparing graphics" notice (vka_exec.c nxhost_warm_status; dev.peanuts.ui.WarmNotice): pipelines still being made while draws are skipped for them, 0 = none, -1 = this host cannot say */
+    static native long prewarmProgress();   // startup shader progress
+    static native void prewarmSkip();       // Play anyway: the preparing step stops where it is
+    /** the "Preparing graphics" notice (vka_exec.c nxhost_warm_status; dev.peanuts.ui.WarmNotice): pipelines still being made while draws are skipped for them, 0 = none, -1 = this host cannot say */
     static native int warmStatus();
 }

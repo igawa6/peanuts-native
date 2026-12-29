@@ -171,7 +171,7 @@ public final class ModdedBuild {
         List<String> modules = normalModules(variantPack);
         if (modules == null || modules.isEmpty()) return "its build is not complete";
         for (String m : modules)
-            if (!new File(variantPack, m + ".patched.bin").isFile() || !new File(variantPack, m + ".android.key").isFile()) return "its build did not finish: " + m;
+            if (!new File(variantPack, m + ".patched.bin").isFile() || !new File(variantPack, m + ".fixups.tsv").isFile() || !new File(variantPack, m + ".android.key").isFile()) return "its build did not finish: " + m;
         return null;
     }
 
@@ -216,7 +216,7 @@ public final class ModdedBuild {
      */
     public static List<String> rewriteArgv(ModBuild.Plan plan) {
         List<String> out = new ArrayList<>();
-        if (plan == null || plan.refusal != null || plan.source == null || (plan.source.isEmpty() && plan.patchSets.isEmpty() && plan.nros.isEmpty())) return out;   // PEANUTS: nros
+        if (plan == null || plan.refusal != null || plan.source == null || (plan.source.isEmpty() && plan.patchSets.isEmpty() && plan.nros.isEmpty())) return out;   // nros
         out.add("--modules");
         out.add(String.join(",", plan.modules));
         for (String name : plan.modules) {
@@ -226,7 +226,7 @@ public final class ModdedBuild {
             // every patch set is offered to every module: pack_android.py applies only the files named for that module's build ID (Plan.patchSets)
             for (File set : plan.patchSets) { out.add("--mod-patches"); out.add(name + "=" + set.getPath()); }
         }
-        for (File nro : plan.nros) { out.add("--mod-nro"); out.add(nro.getPath()); }   // PEANUTS: the mods' plugins (ModBuild.Plan.nros)
+        for (File nro : plan.nros) { out.add("--mod-nro"); out.add(nro.getPath()); }   // the mods' plugins (ModBuild.Plan.nros)
         return out;
     }
 

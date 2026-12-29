@@ -14,15 +14,16 @@ import java.util.List;
  * older &lt;pack&gt; &lt;title ID&gt; &lt;current&gt;                    → "older &lt;versions, sorted, comma-separated&gt;"
  * translate &lt;delta rows&gt; &lt;versions, comma-separated&gt;   → "translate &lt;n&gt;"
  * updating &lt;done&gt; &lt;total&gt; &lt;eta or -&gt; &lt;paused 0|1&gt;   → "updating &lt;the game card's state&gt;" (Locale.ROOT)
- * minutes &lt;n&gt;                                           → "minutes &lt;lo&gt; &lt;hi&gt; &lt;text&gt;"; job &lt;n&gt; → "job &lt;a whole Prepare's text&gt;"
+ * minutes &lt;n&gt;                                           → "minutes &lt;lo&gt; &lt;hi&gt; &lt;text&gt;"; job &lt;n&gt; → "job &lt;a whole Prepare's text&gt;"; count &lt;n&gt; → "count &lt;the shaders, for a sentence&gt;"
  * restamp &lt;pack&gt; &lt;title ID&gt; &lt;current&gt; &lt;abi&gt; &lt;stamps&gt;  → "restamp &lt;the older version taken over&gt;" or "restamp none"
  * selection &lt;profile dir&gt;                               → "selection &lt;keys, comma-separated&gt;" or "selection none" (no shader_seen.tsv)
+ * same &lt;profile map&gt; &lt;split map&gt;                           → "same true|false" (ShaderLibs.sameMapRows)
  * absent &lt;profile dir&gt; &lt;split's shader_map.tsv&gt;         → "absent &lt;keys, comma-separated&gt;" or "absent none" (ShaderLibs.absentOptional)
- * missing &lt;profile's shader_map.tsv&gt; &lt;split's shader_map.tsv&gt; → "missing &lt;key=RomFS path, comma-separated&gt;" (ShaderLibs.missingSources; PEANUTS)
- * versions &lt;profile dir&gt; &lt;split's shader_map.tsv&gt; &lt;dump version&gt; → "versions &lt;absent keys or none&gt; | &lt;other listed versions&gt; | &lt;their keys&gt; | &lt;the log line or none&gt;" (PEANUTS)
- * addon &lt;missing&gt; &lt;absent&gt; &lt;add-ons&gt; &lt;listed versions, comma-separated or -&gt; &lt;dump version&gt; → "addon true|false" (ShaderLibs.addonCase; PEANUTS)
- * maylack &lt;profile dir&gt; &lt;dump version&gt;                 → "maylack &lt;keys, sorted, comma-separated&gt;" (ShaderLibs.mayLack; PEANUTS)
- * nonvn &lt;profile dir&gt;                                   → "nonvn true|false" (ShaderLibs.noNvnShaders; PEANUTS)
+ * missing &lt;profile's shader_map.tsv&gt; &lt;split's shader_map.tsv&gt; → "missing &lt;key=RomFS path, comma-separated&gt;" (ShaderLibs.missingSources)
+ * versions &lt;profile dir&gt; &lt;split's shader_map.tsv&gt; &lt;dump version&gt; → "versions &lt;absent keys or none&gt; | &lt;other listed versions&gt; | &lt;their keys&gt; | &lt;the log line or none&gt;"
+ * addon &lt;missing&gt; &lt;absent&gt; &lt;add-ons&gt; &lt;listed versions, comma-separated or -&gt; &lt;dump version&gt; → "addon true|false" (ShaderLibs.addonCase)
+ * maylack &lt;profile dir&gt; &lt;dump version&gt;                 → "maylack &lt;keys, sorted, comma-separated&gt;" (ShaderLibs.mayLack)
+ * nonvn &lt;profile dir&gt;                                   → "nonvn true|false" (ShaderLibs.noNvnShaders)
  * </pre>
  */
 public final class ShaderLibsJvmTest {
@@ -55,6 +56,9 @@ public final class ShaderLibsJvmTest {
             case "translate":
                 System.out.println("translate " + ShaderLibs.toTranslate(a[1], Arrays.asList(a[2].split(","))));
                 break;
+            case "count":
+                System.out.println("count " + ShaderLibs.countText(java.util.Locale.ROOT, Integer.parseInt(a[1])));
+                break;
             case "job":
                 System.out.println("job " + ShaderLibs.jobMinutesText(Integer.parseInt(a[1])));
                 break;
@@ -78,6 +82,13 @@ public final class ShaderLibsJvmTest {
                 System.out.println("selection " + (k == null ? "none" : String.join(",", k)));
                 break;
             }
+            case "same":
+                try {
+                    System.out.println("same " + ShaderLibs.sameMapRows(new File(a[1]), new File(a[2])));
+                } catch (java.io.IOException e) {
+                    throw new RuntimeException(e);
+                }
+                break;
             case "absent": {
                 List<String> k;
                 try {
@@ -88,7 +99,7 @@ public final class ShaderLibsJvmTest {
                 System.out.println("absent " + (k == null ? "none" : String.join(",", k)));
                 break;
             }
-            // PEANUTS begin: the PC's rules on the phone (scripts/pack_android.py lacking_shaders, may_lack, no_nvn_shaders)
+            // the PC's rules on the phone (scripts/pack_android.py lacking_shaders, may_lack, no_nvn_shaders)
             case "addon":
                 System.out.println("addon " + ShaderLibs.addonCase(Integer.parseInt(a[1]), Integer.parseInt(a[2]), Integer.parseInt(a[3]),
                         a[4].equals("-") ? Collections.<String>emptyList() : Arrays.asList(a[4].split(",")), Long.parseLong(a[5])));
@@ -100,8 +111,8 @@ public final class ShaderLibsJvmTest {
             case "nonvn":
                 System.out.println("nonvn " + ShaderLibs.noNvnShaders(new File(a[1])));
                 break;
-            // PEANUTS end
-            case "missing": {   // PEANUTS: the keys a split lacks and the files they come from
+
+            case "missing": {   // the keys a split lacks and the files they come from
                 java.util.Map<String, String> m;
                 try {
                     m = ShaderLibs.missingSources(new File(a[1]), new File(a[2]));
@@ -113,7 +124,7 @@ public final class ShaderLibsJvmTest {
                 System.out.println("missing " + String.join(",", out));
                 break;
             }
-            case "versions": {   // PEANUTS: a dump of one of the versions the profile's tables are the union of (ShaderLibs.absentOptional with a version)
+            case "versions": {   // a dump of one of the versions the profile's tables are the union of (ShaderLibs.absentOptional with a version)
                 try {
                     File prof = new File(a[1]);
                     long v = Long.parseLong(a[3]);

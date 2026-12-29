@@ -53,7 +53,8 @@ class Source(unittest.TestCase):
         self.assertIn('@Override public int[] keys(int device) { return InGamePanel.keys(a, device); }', panel, 'the amiibo card')
         self.assertIn('panel.padKeysOf = device -> InGamePanel.keys(this, device);', (NX / 'GameActivity.java').read_text(encoding='utf-8'), 'the side panel')
         side = (NX / 'SidePanel.java').read_text(encoding='utf-8')
-        self.assertEqual(side.count('int[] cb = padButtons(e);'), 2, 'the panel and its dialogs')
+        self.assertEqual(side.count('int[] cb = padButtons(e);'), 1, 'the panel')
+        self.assertIn('int[] cb = keys.apply(e.getDeviceId());', (APP / 'main/java/dev/peanuts/ingame/Pop.java').read_text(encoding='utf-8'), 'and its dialogs')
         self.assertIn('int[] ab = host.keys(e.getDeviceId());', (APP / 'main/java/dev/peanuts/amiibo/AmiiboWatch.java').read_text(encoding='utf-8'))
 
     def test_dialogs_take_each_controllers_own_a_and_b(self):
@@ -116,7 +117,7 @@ class Source(unittest.TestCase):
 class Jvm(unittest.TestCase):
     def test_plain_parts(self):
         with tempfile.TemporaryDirectory() as d:
-            files = [CTL / 'PadKind.java', CTL / 'PadSetup.java', CTL / 'SetupSteps.java', APP / 'jvmtest/java/dev/peanuts/controllers/ControllerPageJvmTest.java']
+            files = [CTL / 'PadKind.java', CTL / 'PadSetup.java', CTL / 'SetupSteps.java', CTL / 'ZAxes.java', APP / 'jvmtest/java/dev/peanuts/controllers/ControllerPageJvmTest.java']
             c = subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', d] + [str(f) for f in files], capture_output=True, text=True)
             self.assertEqual(c.returncode, 0, c.stderr)
             r = subprocess.run(['java', '-cp', d, 'dev.peanuts.controllers.ControllerPageJvmTest'], capture_output=True, text=True)

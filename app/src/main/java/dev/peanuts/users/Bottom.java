@@ -115,7 +115,7 @@ public final class Bottom implements DisplayManager.DisplayListener {
         Map<Integer, Display> all = new LinkedHashMap<>();
         for (Display d : dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) all.put(d.getDisplayId(), d);
         for (Display d : dm.getDisplays()) all.put(d.getDisplayId(), d);
-        for (Display d : all.values()) if (d.getDisplayId() != own && d.isValid() && dev.peanuts.Screens.ownScreen(a, d)) return d;
+        for (Display d : all.values()) if (d.getDisplayId() != own && d.isValid() && dev.peanuts.screens.Screens.ownScreen(a, d)) return d;
         return null;
     }
 
@@ -133,7 +133,7 @@ public final class Bottom implements DisplayManager.DisplayListener {
         @Override protected void onCreate(Bundle saved) {
             super.onCreate(saved);
             dev.peanuts.ui.Themes.apply(getContext());   // the chosen theme: a presentation's context starts from the display's
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);   // a keyboard goes over this window (CompanionPage)
             getWindow().setDecorFitsSystemWindows(false);
             Context c = getContext();
             FrameLayout root = new FrameLayout(c);

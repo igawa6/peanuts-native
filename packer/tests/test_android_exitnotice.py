@@ -34,7 +34,13 @@ class ExitNotice(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.rstrip('\n').split(' ', 1)[1]
 
-    def test_worker_reduction_requires_a_matching_memory_exit(self):   # PEANUTS
+    def test_site_words_and_note(self):
+        text = 'Game: Android closed the game.\\n\\nClose other apps.\\n\\nShare log sends the log of that run, which says more.'
+        self.assertEqual(self.java('site', text), 'Game: Android closed the game.\\n\\nClose other apps.\\n\\nShare or send gives the log of that run, which says more, to peanuts-native.dev or another app.')
+        self.assertEqual(self.java('note', text), 'Game stopped: Game: Android closed the game.')
+        self.assertEqual(self.java('note', ''), 'null')
+
+    def test_worker_reduction_requires_a_matching_memory_exit(self):
         for reason, status, reports, expected in (
             (LOW_MEMORY, 0, True, True), (SIGNALED, 9, False, True), (SIGNALED, 9, True, False),
             (NONE, 0, False, False), (CRASH_NATIVE, 11, True, False), (USER_REQUESTED, 0, True, False),
@@ -88,6 +94,9 @@ class ExitNotice(unittest.TestCase):
         self.assertEqual(self.cause(RUN, SIGNALED, 11), native)
         self.assertEqual(self.cause(RUN + 'state=native\nsig=6\n', CRASH_NATIVE, 6, log='[dm] FATAL too many page fault hooks\n[dm] CRASH sig=6\n'),
                          'The game reached something the app cannot handle yet, so it was stopped.')
+        # the game's own words in the crash report (crash_text.h) decide nothing: its memory is not the phone's
+        for said in ('Ran out of memory allocating 65536 bytes', 'FATAL ERROR: no asset', 'GPU hang or device lost'):
+            self.assertEqual(self.cause(RUN + 'state=native\nsig=6\n', CRASH_NATIVE, 6, log=f'[dm] CRASH sig=6\n[dm] crash text: x27+0x20: {said}\n[dm] bt: main+0x1\n'), native, said)
         self.assertEqual(self.cause(RUN + 'state=host_exit\nrc=3\n', EXIT_SELF, 3), 'The game ended with an error.')
 
     def test_gpu(self):
@@ -99,7 +108,7 @@ class ExitNotice(unittest.TestCase):
         mem = 'Android closed it: the phone ran out of memory. Closing other apps before playing can help.'
         self.assertEqual(self.cause(RUN, LOW_MEMORY), mem)
         self.assertEqual(self.cause(RUN, SIGNALED, 9, 'lmk'), mem)                               # phones that report the low-memory killer as a signal
-        # PEANUTS(upstream-candidate): these exit records must produce a cause before prefix checks.
+        # these exit records must produce a cause before prefix checks.
         background = self.cause(RUN, LOW_MEMORY, bg=True); unknown = self.cause(RUN, SIGNALED, 9)
         assert background is not None and unknown is not None
         self.assertTrue(background.startswith('Android closed it while it was in the background'))

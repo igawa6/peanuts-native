@@ -1,5 +1,5 @@
 package dev.peanuts.app;
-// PEANUTS: new file. Saves for each user on a game's Saves tab (issue #422). Each user has a save of their own (Users.saveDir), but Back up saves, Restore saves,
+// new file. Saves for each user on a game's Saves tab (issue #422). Each user has a save of their own (Users.saveDir), but Back up saves, Restore saves,
 // Import save and Delete save data worked on the first user's alone, so an import meant for a second user replaced the first user's save. With two or more
 // users (or the saves of a removed user) the tab shows whose save its rows work on, a card for each, starting at the user playing now; SaveUi takes that
 // user's folder (save), says whose save each dialog is about, and holds the game's own save lock around another user's backup or restore (locked), which a
@@ -367,7 +367,7 @@ public final class UserSaves {   // public: Settings › Users lists a user's sa
         boolean dev = SaveStore.accountOnly(target) ? SaveStore.device(from).isDirectory() : SaveStore.hasFiles(SaveStore.device(target));
         String body = (has ? dst.name + "'s save of " + g.name + " is replaced with " + src.said + "'s. It is backed up first (checked), so Restore saves can bring it back. "
                 : dst.name + " gets a copy of " + src.said + "'s save of " + g.name + ". ")
-                + (src.removed ? "That save" : src.name + "'s save") + " stays as it is." + (dev ? "\n\nThe game's device save, which every user shares, stays as it is." : "")
+                + (src.removed ? "That save" : src.name + "'s save") + " stays as it is." + (dev ? "\n\nThe game's device save, which every user shares, stays as it is." : "") + Folders.sharedNote(a, g)
                 + "\n\nFrom: " + from + "\nTo: " + target + (has ? "\nBackup of it: " + new File(bk, st + SaveStore.BEFORE_RESTORE) : "");
         Ui.confirmDanger(a, "Copy to " + dst.name + "?", body, "Copy", () -> {
             if (!SaveUi.ready(a, g, "copy the save")) return;

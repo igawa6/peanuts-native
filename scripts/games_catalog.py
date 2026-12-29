@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APP_COPY = 'app/src/main/res/raw/peanuts_games.json'
 GAMES = 'release/games.tsv'
 TABLE_PAGE = 'peanuts-docs/players/supported-games.md'   # the Supported games table, a page of its own
-# The app's companion catalog (app/src/main/java/dev/peanuts/Catalog.java): the releases and their asset names
+# The app's companion catalog (app/src/main/java/dev/peanuts/companion/Catalog.java): the releases and their asset names
 RELEASES = 'https://api.github.com/repos/igawa6/eden-duo-companions/releases?per_page=100'
 ASSET = re.compile(r'^([0-9A-Fa-f]{16})(?:-([A-Za-z0-9]+)-([0-9][0-9A-Za-z.\-]*))?\.dsmod\.zip$')
 
@@ -172,6 +172,9 @@ def table(catalog):
     lines = [head + '. The Companion column shows whether a game appears in the '
              'Eden Duo Companions catalog, and Brought by the community members who brought a game to Peanuts Native. '
              'Updates are shown as version numbers or numeric update IDs.', '',
+             '> [!NOTE]',
+             '> Game profiles and build kits are now managed in [peanuts-kits](https://github.com/davdxpx/peanuts-kits#supported-games). '
+             'See that repository for the full searchable list, kit versions, updates, and kit-in-progress tracking.', '',
              '| Game | Title ID | Game update | Companion | Brought by |', '|---|---|---|---|---|']
     for t in sorted(catalog['readme_order'], key=lambda t: unicodedata.normalize('NFKD', by_id[t]['name']).encode('ascii', 'ignore').decode().casefold()):
         g = by_id[t]

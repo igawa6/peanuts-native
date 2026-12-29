@@ -12,7 +12,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / 'app/src/main/java/dev/peanuts/app'
 TEST = REPO / 'app/src/jvmtest/java/dev/peanuts/app/ReadinessJvmTest.java'
-ONLINE_ENV = REPO / 'app/src/main/java/dev/peanuts/online/OnlineEnv.java'   # PEANUTS
+ONLINE_ENV = REPO / 'app/src/main/java/dev/peanuts/online/OnlineEnv.java'
 PROBE = REPO / 'engine/gfx/vk_android/vka_readiness.c'
 FIXTURE = REPO / 'app/src/jvmtest/honor-pnm-n49.readiness.txt'   # the tested phone's facts on its own driver (nxhost_vk_readiness, 2026-11-03)
 VK_HEADER = REPO / 'third_party/vulkan-headers/include/vulkan/vulkan_core.h'
@@ -42,7 +42,7 @@ def probe_facts():
     for line in re.findall(r'"limit\.[^"]*"', src):
         keys |= set(re.findall(r'(limit\.[A-Za-z0-9_]+)=', line))
     match = re.search(r'k_exts\[\] = \{(.*?)\};', src, re.S)
-    assert match is not None   # PEANUTS(upstream-candidate): require the source pattern before reading it.
+    assert match is not None   # require the source pattern before reading it.
     ext = match.group(1)
     names = dict(re.findall(r'#define (VK_\w+_EXTENSION_NAME)\s+"(\w+)"', VK_HEADER.read_text(encoding='utf-8')))   # the macros' strings, as the driver lists them
     for macro in re.findall(r'\b(VK_\w+_EXTENSION_NAME)\b', ext): keys.add('ext.' + names[macro])
@@ -53,8 +53,9 @@ def probe_facts():
 class Tables(unittest.TestCase):
     def test_host_needs(self):   # Readiness.HOST names only reported facts: a misspelt extension would fail every phone
         facts = probe_facts()
-        host = re.findall(r'new Req\(true, "([^"]+)"', (SRC / 'Readiness.java').read_text(encoding='utf-8'))
+        host = re.findall(r'new Req\((?:true|false), "([^"]+)"', (SRC / 'Readiness.java').read_text(encoding='utf-8'))
         self.assertGreater(len(host), 5)
+        self.assertIn('feature.textureCompressionBC', host)
         for f in host: self.assertIn(f, facts, f'Readiness.HOST: {f} is no fact the host or the launcher reports')
         if FIXTURE.is_file():   # and the tested phone, which runs the games, reports every one of them
             have = dict(l.split('=', 1) for l in FIXTURE.read_text(encoding='utf-8').splitlines() if '=' in l)
@@ -86,7 +87,7 @@ class ReadinessJvm(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.classes = Path(cls.tmp.name) / 'classes'
-        subprocess.run(['javac', '-Xlint:all', '-Werror', '-d', str(cls.classes), str(SRC / 'Readiness.java'), str(ONLINE_ENV), str(TEST)], check=True, capture_output=True, text=True)   # PEANUTS: OnlineEnv (gameEnv leaves online play's keys out)
+        subprocess.run(['javac', '-Xlint:all', '-Werror', '-d', str(cls.classes), str(SRC / 'Readiness.java'), str(ONLINE_ENV), str(TEST)], check=True, capture_output=True, text=True)   # OnlineEnv (gameEnv leaves online play's keys out)
 
     @classmethod
     def tearDownClass(cls):

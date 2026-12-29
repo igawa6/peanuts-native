@@ -19,7 +19,7 @@ import nacp  # noqa: E402
 
 STUB = '''package dev.peanuts.app;
 public final class BuildConfig {
-    public static final String NX_PROFILES = "040015100B514001\\tSuper Mario Bros. Wonder - Nintendo Switch 2 Edition\\t0\\tabcdef012345\\t327680 main=aa";
+    public static final String NX_PROFILES = "040015100B514001\\tSuper Mario Bros. Wonder - Nintendo Switch 2 Edition\\t0\\tabcdef012345\\t327680 main=aa\\n0100AA0000000001\\tCollection One\\t0\\tunknown\\t0 main=bb\\n0100AA0000000003\\tCollection Three\\t0\\tunknown\\t0 main=cc";
     public static final String NX_DMSH_VK_CHAIN = "c0ffee000001", NX_DMSH_VK_ABI = "abc123abc123", NX_DMSH_VK_ABI_COMPAT = "";
 }
 '''
@@ -123,18 +123,32 @@ class DumpMetaJvm(unittest.TestCase):
         d = self.tmp / 'w-edition'; program(d / 'base/program/0', 0x010015100B514000); program(d / 'updates/327680/program/0', 0x010015100B514000)
         program(d / 'updates/327680/program/1', 0x040015100B514001)
         self.assertEqual(self.java('playable', d), '040015100B514001')
-        self.assertEqual(self.java('find', d), 'This app version does not include this game, 010015100B514000. Install an app version that includes it.')  # PEANUTS: build text in the player's words (0.1.8)
+        self.assertEqual(self.java('find', d), 'This app version does not include this game, 010015100B514000. Install an app version that includes it.')  # build text in the player's words (0.1.8)
 
     def test_switch1_only_dump(self):
         """A dump of the Switch game alone: its card stays the game's, and the sentence says the dump lacks the Edition this app runs"""
         d = self.tmp / 'w-switch1'; program(d / 'base/program/0', 0x010015100B514000); program(d / 'updates/327680/program/0', 0x010015100B514000)
         self.assertEqual(self.java('playable', d), '010015100B514000')
         why = self.java('missing', '010015100B514000')
-        self.assertTrue(why.startswith('These game files hold only the Switch game.'), why)  # PEANUTS: build text in the player's words (0.1.8)
+        self.assertTrue(why.startswith('These game files hold only the Switch game.'), why)  # build text in the player's words (0.1.8)
         self.assertIn('This app version runs Super Mario Bros. Wonder - Nintendo Switch 2 Edition, which they do not hold.', why)
         self.assertEqual(self.java('find', d), why)   # Prepare says the same
         self.assertTrue(self.java('missing', '0100000000010000').startswith('This app version does not include this game'))   # another game: as before
         self.assertEqual(self.java('missing', '040015100B514001'), 'null')
+
+    def test_prepare_of_a_collections_game(self):
+        """A collection's .nup (its menu is program 0, which has no profile; #3791): Prepare checks and builds the card's own program, not the .nup's title"""
+        d = self.tmp / 'coll'; program(d / 'base', 0x0100AA0000000000)
+        program(d / 'updates/1', 0x0100AA0000000001); program(d / 'updates/2', 0x0100AA0000000003)   # nup_pack.py takes a package's ID from its main.npdm: programs 1 and 3
+        f = self.tmp / 'coll.nup'
+        subprocess.run([sys.executable, str(REPO / 'packer/nup_pack.py'), str(d), str(f), '--raw'], check=True, capture_output=True)
+        self.assertIn('0100AA0000000000', self.java('find', f))   # the menu's title: what refused every Prepare
+        self.assertEqual([self.java('member', f, t) for t in ('0100AA0000000001', '0100AA0000000003', '0100AA0000000000', '040015100B514001')], ['1', '3', '0', '0'])
+        self.assertEqual(self.java('member', d, '0100AA0000000001'), '0')   # a dump folder is no collection
+        od = REPO / 'app/src/ondevice/java/dev/peanuts/app'
+        card, job = (od / 'Ondevice.java').read_text(encoding='utf-8'), (od / 'Job.java').read_text(encoding='utf-8')
+        self.assertIn('f.r = program > 0 ? DumpCheck.checkProgram(dump, program, f.existing == null) : DumpCheck.check(dump, f.existing == null, any);', card)
+        self.assertIn('if (r.program > 0) o.put("program", r.program);', job)   # create, so adopt too: the job's steps run on that program
 
 
 if __name__ == '__main__':

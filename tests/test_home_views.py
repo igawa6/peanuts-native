@@ -85,6 +85,7 @@ class Library(unittest.TestCase):
         main = (REPO / 'app/src/main/java/dev/peanuts/app/MainActivity.java').read_text(encoding='utf-8')
         self.assertIn('LinearLayout trailing = dev.peanuts.ui.Library.headerTools(this);', main, 'the hook in buildHome')
         self.assertIn('headerButtons(trailing);', main, 'FAQ, Settings and the user playing now in the same bar')
+        self.assertIn('WIKI_URL = "https://peanuts-native.dev/faq";', main, 'FAQ opens the project\'s site')
 
     def test_one_bar(self):
         """Home's buttons at the top right are one bar (HomeBar), not a row of squares in wide cells: a button with nothing to do leaves no gap, and each
@@ -103,7 +104,7 @@ class Library(unittest.TestCase):
         self.assertIn('HomeBar bar = new HomeBar(a);', lib)
         self.assertLess(lib.index('headerTools.find, headerTools.sort, headerTools.view, headerTools.buildAll'), lib.index('bar.addView(UpdateHint.button(a));'))
         main = (REPO / 'app/src/main/java/dev/peanuts/app/MainActivity.java').read_text(encoding='utf-8')
-        buttons = main[main.index('private void headerButtons(LinearLayout bar) {'):main.index('// PEANUTS end', main.index('private void headerButtons(LinearLayout bar) {'))]
+        buttons = main[main.index('private void headerButtons(LinearLayout bar) {'):main.index('private void buildHome(LinearLayout content) {')]
         order = [buttons.index(w) for w in ('"FAQ"', '"Settings"', 'ProfileButton.make(this')]
         self.assertEqual(order, sorted(order), 'Find, Sort, View, Build all, the update, then FAQ, Settings and the user playing now')
         self.assertNotIn('HEADER_GAP', main + self.src, 'no margins to keep in step: the bar spaces its buttons')

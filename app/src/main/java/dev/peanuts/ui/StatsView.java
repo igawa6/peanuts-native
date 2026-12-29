@@ -132,6 +132,7 @@ public final class StatsView extends FrameLayout {
     private float ampsAvg = Float.NaN, headroom = Float.NaN;
     private int thermal = -1, gpuBusy = -1, cause = -1, causeSeen = -2;   // the state pill: the last reading of each, the cause shown and the one seen last second
     private float paceNow = Float.NaN;
+    private int gpuClock = -1, gpuCeiling = -1;  // kernel readings sampled together by chips()
     private int socPeak = SocTemp.NONE, gpuPeak = -1;   // this run's peaks
     private long ramPeak = -1;
 
@@ -373,8 +374,8 @@ public final class StatsView extends FrameLayout {
         frame = new Num(tileView(c, StatsConfig.FRAME, "Frame", cFps, null), v -> unit(String.format(Locale.ROOT, "%.1f", v), " ms"), "\u2014", 1f);
         vLow = tileView(c, StatsConfig.LOW, "1% low", cFps, null);
         gpu = new Num(tileView(c, StatsConfig.GPU, "GPU", cGpu, mGpu), v -> {
-            int mhz = device.gpuMhz();
-            return unit(Math.round(v) + "%", mhz > 0 ? " " + mhz + "MHz" : "");
+            String clock = gpuClock > 0 ? " " + gpuClock + (gpuCeiling > 0 ? "/" + gpuCeiling : "") + "MHz" : "";
+            return unit(Math.round(v) + "%", clock);
         }, "\u2014", 5f);
         vCpu = tileView(c, StatsConfig.CPU, "CPU", cCpu, mCpu);
         soc = new Num(tileView(c, StatsConfig.SOC, "Temp", cSoc, mSoc), v -> Math.round(v) + "\u00B0", "\u2014", 2f);
@@ -734,6 +735,8 @@ public final class StatsView extends FrameLayout {
         boolean other = frugal ? gpuBusy >= 0 && gpuBusy < 75 : gpuBusy >= 85;
         busyRun = other ? busyRun + 1 : 0;
         if (busyRun >= 2) { frugal = !frugal; busyRun = 0; graph.live(graphRuns()); }
+        gpuClock = device.gpuMhz();
+        gpuCeiling = device.gpuMaxMhz();
         gpu.set(gpuBusy < 0 ? Float.NaN : gpuBusy);
         gpu.view.setTextColor(gpuBusy >= 95 ? warnYellow : text);
         if (gpuBusy > gpuPeak) gpuPeak = gpuBusy;
@@ -752,7 +755,7 @@ public final class StatsView extends FrameLayout {
         if (fg != null) { fgText.setText(fg + " \u25BE"); fgText.setTextColor(fg.endsWith("off") ? labelCol : accent); }
         if (fgRefresh != null) fgRefresh.run();
         state();
-        if (infoLine != null) infoLine.setText(cause >= 0 ? PUi.joined(driver.getText(), thrText.getText()) : driver.getText());   // PEANUTS: PUi.joined, not a middle dot (test_separators)
+        if (infoLine != null) infoLine.setText(cause >= 0 ? PUi.joined(driver.getText(), thrText.getText()) : driver.getText());   // PUi.joined, not a middle dot (test_separators)
     }
 
     /** The state pill (GameStats.cause). A new cause shows once it has held two readings in a row, so a single slow second does not flash it */

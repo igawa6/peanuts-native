@@ -3,6 +3,7 @@ package dev.peanuts.app;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Why the game's process (":game") ended, in one plain sentence for the launcher's notice (ExitWatch; pure Java: packer/tests/test_android_exitnotice.py runs it on
@@ -59,12 +60,12 @@ final class ExitNotice {
         return "java".equals(st) || "native".equals(st) || "host_exit".equals(st);
     }
 
-    /** PEANUTS: phones without low-memory kill reporting can record the kill as SIGKILL instead. */
+    /** phones without low-memory kill reporting can record the kill as SIGKILL instead. */
     static boolean reducePackWorkers(int reason, int status, boolean reportsMemoryKills) {
         return reducePackWorkers(reason, status, reportsMemoryKills, null);
     }
 
-    /** PEANUTS: also step down on a native allocator OOM abort (CRASH_NATIVE with an out-of-memory tombstone abort_message). */
+    /** also step down on a native allocator OOM abort (CRASH_NATIVE with an out-of-memory tombstone abort_message). */
     static boolean reducePackWorkers(int reason, int status, boolean reportsMemoryKills, String abortMessage) {
         if (reason == LOW_MEMORY || (reason == SIGNALED && status == 9 && !reportsMemoryKills)) return true;
         if (reason != CRASH_NATIVE || abortMessage == null) return false;
@@ -80,6 +81,9 @@ final class ExitNotice {
         return d.contains("lmk") || d.contains("low memory") || d.contains("lowmemory") || d.contains("oom");
     }
 
+    /** What a crashed game left as text (crash_text.h): its words, for example "Ran out of memory", are no line of the host's */
+    private static final Pattern CRASH_TEXT = Pattern.compile("(?m)^\\[dm\\] crash text: .*$");
+
     /**
      * The sentence for a run's end, or null when there is nothing to tell (the player stopped it, swiped it away, the app was updated, the game ended by itself).
      * reason / status / desc: the process's ApplicationExitInfo (reason NONE without one); background: Android's importance for it was below visible; logTail: the
@@ -87,7 +91,7 @@ final class ExitNotice {
      */
     static String cause(Map<String, String> rec, int reason, int status, String desc, boolean background, String logTail) {
         if (!pending(rec)) return null;
-        String st = rec.get("state"), log = logTail == null ? "" : logTail;
+        String st = rec.get("state"), log = logTail == null ? "" : CRASH_TEXT.matcher(logTail).replaceAll("");
         boolean gpu = log.contains("GPU hang") || log.contains("VK_ERROR_DEVICE_LOST") || log.contains("device lost");
         boolean crashLine = log.contains("CRASH sig="), fatal = log.contains("FATAL ");
         boolean oomLine = log.toLowerCase(Locale.ROOT).contains("out of memory");
@@ -165,5 +169,16 @@ final class ExitNotice {
     static String exceptionLine(String cls, String msg) {
         String s = msg == null ? cls : cls + ": " + msg;
         return s.replace('\n', ' ').replace('\r', ' ');
+    }
+
+    static final String SHARE_TAIL = "Share log sends the log of that run, which says more.";
+
+    /** The notice's words when its button is Share or send (peanuts-native.dev or another app) */
+    static String siteWords(String text) { return text.replace(SHARE_TAIL, "Share or send gives the log of that run, which says more, to peanuts-native.dev or another app."); }
+
+    /** A report note from the notice: its first paragraph ("<game>: <what happened>"), at most 300 characters */
+    static String noteOf(String text) {
+        String first = text == null ? "" : text.split("\n\n", 2)[0].trim();
+        return first.isEmpty() ? null : "Game stopped: " + (first.length() > 300 ? first.substring(0, 300) : first);
     }
 }

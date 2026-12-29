@@ -313,7 +313,7 @@ public final class Ctl {
         if (own && !Up.hasProfile(id)) throw new Request.Bad("unknown_title", "This app has no game " + id + ".");
         boolean paced = own && Up.prefsBool("limited", id);
         boolean drivers = "gpu_driver".equalsIgnoreCase(r.need("key"));   // the installed drivers are read only for the key that names one
-        // PEANUTS: the caps the game's Frame rate cap row enables (Prefs.offeredCaps: the frame limits this display shows, else the rates the host held last run)
+        // the caps the game's Frame rate cap row enables (Prefs.offeredCaps: the frame limits this display shows, else the rates the host held last run)
         int[] caps = own ? Up.offeredCaps(app, id) : null;
         Settings.Change ch;
         try {
@@ -336,7 +336,7 @@ public final class Ctl {
             res.put("label", Up.displayLabel(app, id));
             if (fill && Up.fillUntested(id)) res.ok("Fill is untested on this game. It may look wrong or not start. Set display to fit to go back.").put("untested", true);
         }
-        if (ch.key.equals("menu_layout") && Integer.valueOf(PeanutsPrefs.LAYOUT_BOTTOM).equals(ch.value) && !dev.peanuts.Companion.hasSecondDisplay(app))
+        if (ch.key.equals("menu_layout") && Integer.valueOf(PeanutsPrefs.LAYOUT_BOTTOM).equals(ch.value) && !dev.peanuts.companion.Companion.hasSecondDisplay(app))
             res.ok("Stored, but this device has no second screen now, so the in-game menu shows at the right until it has one.");
         if (ch.key.equals("bottom_screen_games") && !PeanutsPrefs.bottomScreen(app)) res.ok("Stored, but the bottom screen is off in Settings › Library, so games do not use it until it is on.");
     }
@@ -653,10 +653,46 @@ public final class Ctl {
         } else {
             dev.peanuts.local.LocalStart.clear(a);
         }
+        watchPlay(new Pending(r, res), () -> Up.launch(a, g.raw));
+    }
+
+    private interface LaunchStep { void run() throws ReflectiveOperationException; }
+
+    // Only set on the main thread while running this command's launch step. Between steps the callback owns the result.
+    private static Pending playing;
+
+    /** Once a shader job has bound, leave its progress dialog alone and watch the rest of this same Play when it resumes. */
+    public static Runnable deferPlay(Runnable then) {
+        Pending p = playing;
+        if (p == null) return then;
+        playing = null;
+        dialog = null;
+        return () -> {
+            try {
+                watchPlay(p, then::run);
+            } catch (Request.Bad e) {
+                p.res.fail(e.code, e.getMessage());
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                p.res.fail("internal", "upstream changed, or the app refused: " + e);
+            }
+            done(p.res);
+        };
+    }
+
+    private static void watchPlay(Pending p, LaunchStep step) throws Request.Bad, ReflectiveOperationException {
         launched = null;
+        playing = p;
         watch();
         String[] d;
-        try { Up.launch(a, g.raw); } finally { d = watched(); }
+        boolean deferred;
+        try { step.run(); } finally {
+            deferred = playing == null;
+            playing = null;
+            d = watched();
+        }
+        if (deferred) return;
+        String id = p.r.titleId(true);
+        Result res = p.res;
         Launch l = launched;
         if (l != null && l.titleId.equalsIgnoreCase(id)) {
             res.ok("The game was started.").put("title_id", l.titleId).put("game", l.game).put("pack", l.pack).put("mods_pack", dev.peanuts.build.ModdedBuild.isVariantPack(new File(l.pack)));
@@ -678,14 +714,14 @@ public final class Ctl {
         // while the library builds or its queue waits, Prepare again goes into the build queue (issue #348), as Storage › Prepare again does (Ondevice.prepare)
         if (BuildPipeline.busy()) {
             if (CtlPort.building(a, id)) throw new Request.Bad("busy", g.name + " is being built now.");
-            if (!dev.peanuts.ui.Library.queuePrepare(a, dump)) throw new Request.Bad("refused", "Prepare again could not be added to the build queue.");
+            if (!dev.peanuts.ui.Library.queuePrepare(a, dump, id)) throw new Request.Bad("refused", "Prepare again could not be added to the build queue.");
             if (!queuedAnswer(res, id)) throw new Request.Bad("refused", "Prepare again could not be added to the build queue.");
             return;
         }
         Object panel = Up.panel(a);
         if (panel == null) throw new Request.Bad("no_home", "Home's Prepare card is not there.");
         watch();
-        try { Up.panelPrepareAgain(panel, dump); } catch (ReflectiveOperationException | RuntimeException e) { watched(); throw e; }
+        try { Up.panelPrepareAgain(panel, dump, id); } catch (ReflectiveOperationException | RuntimeException e) { watched(); throw e; }
         long until = System.currentTimeMillis() + PREPARE_MS;
         UI.postDelayed(new Runnable() {
             @Override public void run() {

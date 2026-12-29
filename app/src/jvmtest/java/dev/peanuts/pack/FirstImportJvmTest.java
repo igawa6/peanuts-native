@@ -1,4 +1,4 @@
-// PEANUTS begin: Peanuts' own file, down to the marker on its last line. Import pack… before the first build (#44) on the JVM with upstream's own PackZip, Pack, BuildCheck and SaveStore (tests/test_first_import.py compiles and runs it)
+// Peanuts' own file, down to the marker on its last line. Import pack… before the first build (#44) on the JVM with upstream's own PackZip, Pack, BuildCheck and SaveStore (tests/test_first_import.py compiles and runs it)
 package dev.peanuts.pack;
 
 import android.content.Context;
@@ -67,6 +67,7 @@ public final class FirstImportJvmTest {
         write(new File(dir, "pack.tsv"), "format\t1\ntarget\tandroid\ntitle_id\t" + id + "\nname\tDonkey Kong Bananza\nversion\t" + version + "\nromfs\tupdates/" + version + "/romfs\n"
                 + "modules\tmain\nshaders\tshaders\nbuild\tmain=" + buildId(22) + "\n");
         write(new File(dir, "main.patched.bin"), "code " + tag);
+        write(new File(dir, "main.fixups.tsv"), "layout");
         write(new File(dir, "main.android.key"), "key");
         write(new File(dir, "shaders/v-c0ffee/dmsh_vk.lib"), "library " + tag);
         write(new File(dir, "shaders/v-c0ffee/inputs.tsv"), "inputs\tabcdef012345\n");
@@ -269,7 +270,7 @@ public final class FirstImportJvmTest {
 
     /**
      * The pack Build's Prepare takes for a game file when no Build destination is set (its step 3: Folders.packFor, whose search is upstream's Folders.find):
-     * PackFind.candidates with the app's packs/&lt;id&gt;, the build folder's &lt;id&gt;/pack (PEANUTS in Folders.find), and PackFind.best judged by
+     * PackFind.candidates with the app's packs/&lt;id&gt;, the build folder's &lt;id&gt;/pack (Folders.find), and PackFind.best judged by
      * BuildCheck.build, as PackCheck.blocking ends for a pack that is finished and not being rewritten. null: none, Build makes its own
      */
     static File chosen(File app, File buildPack, File game) throws ReflectiveOperationException {
@@ -475,4 +476,4 @@ public final class FirstImportJvmTest {
         check(none.isEmpty() && !PackImport.busy(ID), "busy again after refusals");
     }
 }
-// PEANUTS end
+

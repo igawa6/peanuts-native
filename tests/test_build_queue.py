@@ -119,8 +119,8 @@ class Wiring(unittest.TestCase):
         self.assertIn('if (!"running".equals(otherState)) ow.changed(now);', p)
         # the packer's panel and notification have the watchdog's reasons in words (a marked hook)
         j = read(APP / 'ondevice/java/dev/peanuts/app/Job.java')
-        self.assertRegex(j, r'case "hung": return "[^"]+";\s+// PEANUTS:')
-        self.assertRegex(j, r'case "ended": return "[^"]+";\s+// PEANUTS:')
+        self.assertRegex(j, r'case "hung": return "[^"]+";')
+        self.assertRegex(j, r'case "ended": return "[^"]+";')
         # the packer's own sentence for a full disk is not said twice on the card
         self.assertIn('first.contains("Free up") || first.contains("Free some")', read(APP / 'main/java/dev/peanuts/ui/Library.java'))
 
@@ -236,12 +236,11 @@ class Wiring(unittest.TestCase):
         ond = read(APP / 'ondevice/java/dev/peanuts/app/Ondevice.java')
         hook = [l for l in ond.splitlines() if 'Library.queuePrepare' in l]
         self.assertEqual(len(hook), 1)
-        self.assertIn('PEANUTS', hook[0])
 
     def test_ctl(self):
         ctl = read(APP / 'main/java/dev/peanuts/ctl/Ctl.java')
         self.assertIn('queuedAnswer(res, id)', ctl)
-        self.assertIn('dev.peanuts.ui.Library.queuePrepare(a, dump)', ctl)
+        self.assertIn('dev.peanuts.ui.Library.queuePrepare(a, dump, id)', ctl)
         self.assertIn('r.stopAsked()', ctl)
         status = read(APP / 'main/java/dev/peanuts/ctl/Status.java')
         self.assertIn('m.put("queue", BuildPipeline.queueSnapshot());', status)

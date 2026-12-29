@@ -1,4 +1,4 @@
-// PEANUTS: a test of the fork's own classes (HostCounts: the host's numbers as the Peanuts tab shows them); upstream has no dev.peanuts tests
+// a test of the fork's own classes (HostCounts: the host's numbers as the Peanuts tab shows them); upstream has no dev.peanuts tests
 package dev.peanuts.shaders;
 
 /** HostCounts on the JVM (tests/test_shader_watch.py): the host's four numbers as the Peanuts tab's */
@@ -34,6 +34,10 @@ public final class HostCountsJvmTest {
         // a driver whose next start makes none ahead (prewarm off there): ready 0, learned still counts
         int[] off = {1, 5, 0, 868};
         check(HostCounts.ready(off) == 0 && HostCounts.learned(off) == 5, "prewarm off: 0 ready, learned counted");
+
+        // what the start made ahead of the runs before's; an older host without the number: unknown
+        check(HostCounts.ahead(new int[]{1, 7, 239, 868, 232}) == 232, "made ahead at this start");
+        check(HostCounts.ahead(list) == HostCounts.UNKNOWN && HostCounts.ahead(null) == HostCounts.UNKNOWN, "no fifth number: unknown");
 
         // never a negative count from a host that misbehaves
         check(HostCounts.learned(new int[]{1, -3, -1, 0}) == 0 && HostCounts.ready(new int[]{1, -3, -1, 0}) == 0, "no negative counts");
