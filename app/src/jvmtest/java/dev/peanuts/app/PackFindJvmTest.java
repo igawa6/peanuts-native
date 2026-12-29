@@ -100,6 +100,11 @@ public final class PackFindJvmTest {
         write(new File(dir, "kit/kit.tsv"), "title_id\t" + DKB + "\nversion\t1.2.0\nshader_inputs\t222222222222\n");
         String why = Pack.libraryProblem(dir, DKB);
         check(why != null && why.contains("its build kit's (222222222222)"), "a library of other tables than the kit's: " + why);
+        // .pnk rebuild over a pack with a stale app-kit kit.tsv (#4114): pnk.tsv marks a .pnk build, so stale kit.tsv / profile inputs do not block play
+        write(new File(dir, "pnk.tsv"), "kit\tpeanuts/040074a01bf12000 1.1.0 abcdef\n");
+        check(Pack.libraryProblem(dir, DKB) == null, "a .pnk pack ignores stale kit.tsv and profile shader_inputs");
+        write(new File(dir, "pnk.tsv"), "kit\tnone\n");
+        check(Pack.libraryProblem(dir, DKB) != null, "pnk.tsv kit=none still checks kit.tsv");
     }
 
     // a synthetic bank tests the same checks the real collection packs need, without guest bytes.

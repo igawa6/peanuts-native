@@ -276,6 +276,18 @@ final class Pack {
         return null;
     }
 
+    /** Whether the pack's pnk.tsv records a .pnk kit (any kit row other than "none" or "unknown", matching PnkStore.builtWith) */
+    static boolean builtWithPnk(File dir) {
+        try {
+            for (String l : Files.readAllLines(new File(dir, "pnk.tsv").toPath(), StandardCharsets.UTF_8))
+                if (l.startsWith("kit\t")) {
+                    String v = l.substring(4).trim();
+                    return !v.isEmpty() && !"none".equals(v) && !"unknown".equals(v);
+                }
+        } catch (IOException e) { /* no pnk.tsv: built without a .pnk kit */ }
+        return false;
+    }
+
     /** Why the game (titleId) would draw nothing with this pack folder, in one sentence; null when it has this APK's shader library built from that game's profile */
     static String libraryProblem(File dir, String titleId) {
         Profile prof = Profile.of(titleId);
@@ -285,7 +297,7 @@ final class Pack {
         if (lib != null) {
             // Current only with the stamp of this APK's profile inputs, as pack_android.py's library_current asks: a library built from other shader tables
             // loads but lacks or misplaces shaders, and the pack step would refuse to take it
-            if (inputs.isEmpty() || "unknown".equals(inputs)) return null;
+            if (builtWithPnk(dir) || inputs.isEmpty() || "unknown".equals(inputs)) return null;
             Map<String, String> st = new LinkedHashMap<>();
             try {
                 for (String l : Files.readAllLines(new File(lib.getParentFile(), "inputs.tsv").toPath(), StandardCharsets.UTF_8)) {

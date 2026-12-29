@@ -191,6 +191,7 @@ public final class GenericProfile {
             return;
         }
         Files.createDirectories(d.toPath());
+        Files.deleteIfExists(new File(d, Kits.RECORD).toPath());   // drop any stale app-kit kit.tsv from an earlier non-.pnk build (#4114)
         InputStream[] t = new InputStream[ProfilePairs.TABLES.length];
         try {
             for (int i = 0; i < t.length; i++) { File f = new File(game, ProfilePairs.TABLES[i]); t[i] = f.isFile() ? new FileInputStream(f) : null; }
