@@ -116,9 +116,11 @@ static pad_style_rules g_style_rules; static int g_style_rules_read;   // DM_PAD
 static const pad_style_rules *style_rules(void) {   // under g_mu
     if (!g_style_rules_read) {
         g_style_rules_read = 1;
-        const char *e = getenv("DM_PAD_STYLE");
-        if (!pad_style_rules_parse(e, DM_PLAYERS, &g_style_rules)) LOG("[RED] input: DM_PAD_STYLE=%s is not <style> or <player or device>=<style>, ... (peanuts-docs/reference/env_switches.tsv): left out", e);
-        else if (g_style_rules.n) LOG("input: DM_PAD_STYLE=%s", e);
+        // The value is never logged: it is free text, with the player's own device names
+        int ok = pad_style_rules_parse(getenv("DM_PAD_STYLE"), DM_PLAYERS, &g_style_rules);
+        char rules[PAD_STYLE_RULES * 32]; pad_style_rules_describe(&g_style_rules, rules, sizeof rules);
+        if (!ok) LOG("[RED] input: DM_PAD_STYLE is not <style> or <player or device>=<style>, ... (peanuts-docs/reference/env_switches.tsv): left out, 0 rules");
+        else if (g_style_rules.n) LOG("input: DM_PAD_STYLE: %d rule(s): %s", g_style_rules.n, rules);
     }
     return &g_style_rules;
 }

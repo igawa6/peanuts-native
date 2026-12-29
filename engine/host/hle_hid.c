@@ -312,11 +312,13 @@ static int single_joy(uint32_t style) { return style == STYLE_JOYLEFT || style =
 // controllers also feed, takes the first merged player's own style while it has none: a pad with its own style is the one played on (a handheld's built-in controls on
 // player 1, a Joy-Con pair on player 2)
 static _Atomic uint32_t g_player_style[DM_PLAYERS];
-static uint32_t chosen_style(int p) {
+static uint32_t chosen_style_from(int p, int *from) {   // from: the player whose controller has the style (p itself when none has)
     uint32_t own = atomic_load(&g_player_style[p]), merged = p ? 0 : merged_players();
-    for (int q = 1; !own && q < DM_PLAYERS; q++) if (merged >> q & 1) own = atomic_load(&g_player_style[q]);
+    *from = p;
+    for (int q = 1; !own && q < DM_PLAYERS; q++) if (merged >> q & 1 && (own = atomic_load(&g_player_style[q]))) *from = q;
     return own;
 }
+static uint32_t chosen_style(int p) { int from; return chosen_style_from(p, &from); }
 // a whole controller is full-key unless its player has a style of its own the game supports
 static uint32_t player_style(int p) {
     uint32_t chosen = chosen_style(p);
@@ -904,9 +906,8 @@ static uint64_t motion_controller_copy(int i, motion_state *st, live_motion **fr
     }
     return 0;
 }
-// The freshest source of the players in src (a one-player game's merged players too, as the buttons are). The left sensor of a pair (left) takes a fresh left Joy-Con first,
-// so player 1's own controller cannot take a merged pair's left sensor
-static live_motion *motion_pick(uint32_t src, int left, motion_state *out) {
+// The freshest source of the players in src. The left sensor of a pair (left) takes a fresh left Joy-Con first
+static live_motion *motion_freshest(uint32_t src, int left, motion_state *out) {
     live_motion *best = NULL;
     for (int pass = left ? 0 : 1; pass < 2 && !best; pass++) {
         uint64_t newest = 0;
@@ -918,11 +919,19 @@ static live_motion *motion_pick(uint32_t src, int left, motion_state *out) {
     }
     return best;
 }
+// A player's source: in a one-player game the merged players' too, as the buttons are. A Joy-Con style's motion comes from the controller that gives the player that style
+// first, for every sensor, so a newer sample of another controller cannot take one hand of a pair; the freshest of all when that controller has no fresh motion
+static live_motion *motion_pick(int p, int left, motion_state *out) {
+    uint32_t src = p ? 1u << p : 1u | merged_players(); int from;
+    uint32_t joys = chosen_style_from(p, &from) & atomic_load(&g_styles_supported) & (STYLE_JOYDUAL | STYLE_JOYLEFT | STYLE_JOYRIGHT);
+    live_motion *own = joys ? motion_freshest(1u << from, left, out) : NULL;
+    return own ? own : motion_freshest(src, left, out);
+}
 static int motion_live(int p, int left, motion_state *out) {
     if (p < 0 || p >= DM_PLAYERS) return 0;
     pthread_once(&g_motion_once, motion_env);
     if (!p && g_phone_mode > 0) return motion_copy(&g_phone_motion, out) != 0;
-    if (motion_pick(p ? 1u << p : 1u | merged_players(), left, out)) return 1;
+    if (motion_pick(p, left, out)) return 1;
     return !p && g_phone_mode < 0 && motion_copy(&g_phone_motion, out);
 }
 // the history of a player's live motion, as a console's six-axis history holds it: out[i] is the sample that was current i * SIX_PERIOD_NS ago (out[0] the
@@ -948,7 +957,7 @@ static int motion_live_hist(int p, int left, motion_state *out, int n) {
     if (p < 0 || p >= DM_PLAYERS || n <= 0) return 0;
     pthread_once(&g_motion_once, motion_env);
     if (!p && g_phone_mode > 0) return motion_hist(&g_phone_motion, out, n);
-    motion_state st; live_motion *best = motion_pick(p ? 1u << p : 1u | merged_players(), left, &st);
+    motion_state st; live_motion *best = motion_pick(p, left, &st);
     if (best) return motion_hist(best, out, n);
     return !p && g_phone_mode < 0 ? motion_hist(&g_phone_motion, out, n) : 0;
 }

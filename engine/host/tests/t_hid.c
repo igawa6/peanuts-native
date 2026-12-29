@@ -951,17 +951,29 @@ static void t_joy_styles(void) {
     CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY, "one-player game: a style for a player not yet connected changes nothing");
     g_signals = 0; dm_pad_players(3);
     CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_JOYDUAL && g_signals >= 1, "one-player game: player 2's pair connecting shows player 1 as a pair and signals it");
-    {   SixAxisState left; float z[3] = {0, 0, 0}; uint32_t lh = 0x2;
+    {   SixAxisState left, right, hist[2]; float z[3] = {0, 0, 0}; uint32_t lh = 0x2, rh = 0x10002;
         dm_motion_set_hid_left(1, (float[]){-0.4f, 0, -1}, z, motion_now - 5000000);
+        dm_motion_set_hid(1, (float[]){0.3f, 0, -1}, z, motion_now - 5000000);
         dm_motion_set(0, (float[]){0.6f, 0, -0.8f}, z);   // player 1's own controller, newer
-        h_hid_SixStates(&left, 1, &lh);
-        CHECK(fabsf(left.acc[0] + 0.4f) < 1e-4f, "one-player game: the merged pair's left Joy-Con keeps the left sensor over player 1's newer controller");
-        SixAxisState hist[2]; h_hid_SixStates(hist, 2, &lh);
+        h_hid_SixStates(&left, 1, &lh); h_hid_SixStates(&right, 1, &rh);
+        CHECK(fabsf(left.acc[0] + 0.4f) < 1e-4f && fabsf(right.acc[0] - 0.3f) < 1e-4f,
+              "one-player game: the merged pair keeps both sensors over player 1's newer controller");
+        h_hid_SixStates(hist, 2, &lh);
         CHECK(fabsf(hist[0].acc[0] + 0.4f) < 1e-4f && fabsf(hist[1].acc[0] + 0.4f) < 1e-4f, "one-player game: the left sensor's history is the left Joy-Con's too");
+        h_hid_SixStates(hist, 2, &rh);
+        CHECK(fabsf(hist[0].acc[0] - 0.3f) < 1e-4f && fabsf(hist[1].acc[0] - 0.3f) < 1e-4f, "one-player game: the right sensor's history is the right Joy-Con's too");
         dm_motion_clear_hid_left(1);
         h_hid_SixStates(&left, 1, &lh);
-        CHECK(fabsf(left.acc[0] - 0.6f) < 1e-4f, "one-player game: no left Joy-Con motion: the left sensor reads the freshest controller");
-        dm_motion_clear(0); }
+        CHECK(fabsf(left.acc[0] - 0.3f) < 1e-4f, "one-player game: no left Joy-Con motion: the left sensor reads the pair's own controller");
+        dm_motion_clear_hid(1);
+        h_hid_SixStates(&left, 1, &lh); h_hid_SixStates(&right, 1, &rh);
+        CHECK(fabsf(left.acc[0] - 0.6f) < 1e-4f && fabsf(right.acc[0] - 0.6f) < 1e-4f, "one-player game: no motion from the pair: both sensors read the freshest controller");
+        uint32_t single = 0x3; dm_pad_style(1, DM_PAD_STYLE_LEFT); h_hid_SetStyles(STYLE_FULLKEY | STYLE_HANDHELD | STYLE_JOYDUAL | STYLE_JOYLEFT);
+        dm_motion_set_hid(1, (float[]){0.3f, 0, -1}, z, motion_now - 5000000);
+        h_hid_SixStates(&left, 1, &single);
+        CHECK(fabsf(left.acc[0] - 0.3f) < 1e-4f, "one-player game: a merged single Joy-Con keeps its sensor over player 1's newer controller");
+        dm_motion_clear_hid(1); dm_motion_clear(0);
+        dm_pad_style(1, DM_PAD_STYLE_DUAL); h_hid_SetStyles(STYLE_FULLKEY | STYLE_HANDHELD | STYLE_JOYDUAL); }
     uint64_t merged_epoch = dm_haptics_epoch(1);
     h_hid_SetStyles(STYLE_FULLKEY | STYLE_HANDHELD);
     CHECK(h_hid_GetStyle(&(uint32_t){0}) == STYLE_FULLKEY && dm_haptics_epoch(1) > merged_epoch, "restyling player 1 stops the merged player's rumble too");

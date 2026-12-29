@@ -1,6 +1,7 @@
 // DM_PAD_STYLE (Android): the style each controller is shown in (dm_pad_style), by player or by input device name. No input state: android/input_android.c applies it
 #pragma once
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 #include "dm_input.h"
 
@@ -54,6 +55,19 @@ static inline int pad_style_rules_parse(const char *s, int players, pad_style_ru
     }
     *r = parsed;
     return 1;
+}
+// The rules for the log, as "player 1 dual, a named device left, every controller pro": a device's name is the player's own text, so it is left out
+static inline void pad_style_rules_describe(const pad_style_rules *r, char *out, size_t cap) {
+    size_t at = 0;
+    if (cap) *out = 0;
+    for (int i = 0; i < r->n && at < cap; i++) {
+        const pad_style_rule *rule = &r->rule[i]; const char *sep = i ? ", " : "", *style = pad_style_kind_name(rule->style);
+        int n = rule->device[0] ? snprintf(out + at, cap - at, "%sa named device %s", sep, style)
+              : rule->player < 0 ? snprintf(out + at, cap - at, "%severy controller %s", sep, style)
+              : snprintf(out + at, cap - at, "%splayer %d %s", sep, rule->player + 1, style);
+        if (n < 0) return;
+        at += (size_t)n;
+    }
 }
 // A rule naming the device wins over one naming the player, which wins over one for every controller; the first of each
 static inline dm_pad_style_kind pad_style_for(const pad_style_rules *r, int player, const char *device) {
