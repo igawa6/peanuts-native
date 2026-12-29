@@ -53,19 +53,24 @@ public final class ReadinessJvmTest {
         // A phone with everything: every check passes
         String all = "vk.instance=1.4.0\nvk.api=1.4.295\nqueue.graphicsCompute=1\nfeature.timelineSemaphore=1\nfeature.dynamicRendering=1\next.VK_KHR_swapchain=1\n"
                 + "ext.VK_KHR_map_memory2=1\next.VK_EXT_map_memory_placed=1\nfeature.memoryMapPlaced=1\nfeature.descriptorBindingSampledImageUpdateAfterBind=1\n"
-                + "feature.descriptorBindingPartiallyBound=1\nfeature.runtimeDescriptorArray=1\nlimit.maxComputeSharedMemorySize=49152\nsparse.format.bc6h=1\n"
+                + "feature.descriptorBindingPartiallyBound=1\nfeature.runtimeDescriptorArray=1\nfeature.textureCompressionBC=1\nlimit.maxComputeSharedMemorySize=49152\nsparse.format.bc6h=1\n"
                 + "gpu.name=Test GPU\ndriver.name=Test driver\ndriver.info=v1 = one\ndriver.id=8\ndriver.version=0x1\ndriver.custom=\n";
         Map<String, String> f = Readiness.merge(all, 14.66, 36);
         check(f.get("driver.info").equals("v1 = one") && f.get("ram_gib").equals("14.7") && f.get("android.sdk").equals("36"), "facts: the first '=' splits; the launcher's own");
         List<Readiness.Check> l = Readiness.evaluate(f, rows);
         check(!Readiness.any(l, Readiness.Status.FAIL) && !Readiness.any(l, Readiness.Status.WARNING), "all present: " + l);
-        // PEANUTS begin: #47 advertised placed maps fail their guest-buffer remap; a tested alias still works.
+        // #47 advertised placed maps fail their guest-buffer remap; a tested alias still works.
         List<Readiness.Check> brokenMaps = Readiness.evaluate(Readiness.merge(all + "memory.placedUsable=0\nmemory.placedProbe=failed placed remap (-5)\n", 14.66, 36), rows);
         check(Readiness.any(brokenMaps, Readiness.Status.FAIL) && brokenMaps.stream().anyMatch(c -> c.status == Readiness.Status.FAIL && c.message.contains("remap test failed")), "advertised but unusable maps fail");
         List<Readiness.Check> aliasMaps = Readiness.evaluate(Readiness.merge(all + "memory.placedUsable=0\nmemory.fdAlias=1\n", 14.66, 36), rows);
         check(!Readiness.any(aliasMaps, Readiness.Status.FAIL), "tested exported alias rescues failed placed maps");
-        // PEANUTS end
+
         check(Readiness.summary("0123456789ABCDEF", f, l).startsWith("[readiness] 0123456789ABCDEF: PASS; Test GPU, Vulkan 1.4.295; driver Test driver (v1 = one), driver ID 8"), "summary " + Readiness.summary("0123456789ABCDEF", f, l));
+
+        // A GPU without BC formats (PowerVR BXM-8-256: #3330, #3365): the game starts, and the check says what is missing, whatever the game's own rows are
+        l = Readiness.evaluate(Readiness.merge(all.replace("textureCompressionBC=1", "textureCompressionBC=0"), 14.66, 36), rows);
+        check(!Readiness.any(l, Readiness.Status.FAIL) && find(l, "BC textures").status == Readiness.Status.WARNING && Readiness.summary("X", f, l).contains(": WARN;")
+                && Readiness.summary("X", f, l).endsWith("missing (degraded): BC textures"), "no BC formats: " + l);
 
         // Missing: a required row fails, a degraded one warns, a degraded row of a failed fact is left out, a host need fails once per title
         f = Readiness.merge(all.replace("limit.maxComputeSharedMemorySize=49152", "limit.maxComputeSharedMemorySize=32768").replace("sparse.format.bc6h=1", "sparse.format.bc6h=0")
@@ -86,6 +91,16 @@ public final class ReadinessJvmTest {
         l = Readiness.evaluate(Readiness.merge(all, 8.0, 36), Readiness.parseReqs("required|ram_gib|10|Memory: a;degraded|ram_gib|14|Memory: b"));
         check(find(l, "Memory").status == Readiness.Status.FAIL && Readiness.of(l, Readiness.Status.WARNING).isEmpty(), "the degraded row of a failed fact is left out");
 
+        // No Vulkan device at all (nothing is drawn, for certain): exactly the host's rows that vka_dev.c's init_once stops on (#3203, #486), and an error line
+        List<String> none = new java.util.ArrayList<>();
+        for (Readiness.Req r : Readiness.HOST) {
+            Map<String, String> without = Readiness.merge(all, 14.66, 36);
+            without.remove(r.fact);
+            if (Readiness.noDevice(without, Readiness.of(Readiness.evaluate(without, game), Readiness.Status.FAIL))) none.add(r.fact);
+        }
+        check(none.equals(List.of("vk.instance", "vk.api", "queue.graphicsCompute", "feature.timelineSemaphore", "feature.dynamicRendering")), "noDevice: " + none);
+        check(Readiness.noDevice(Map.of("error", "no Vulkan physical device"), List.of()) && !Readiness.noDevice(Map.of("unchecked", "no answer"), List.of()), "noDevice: the driver's error, not a check without an answer");
+
         // No Vulkan facts (no answer, or a host that cannot report): one warning, nothing called missing; the launcher's own facts still checked
         l = Readiness.evaluate(Readiness.merge(null, 15, 32), game);
         check(Readiness.of(l, Readiness.Status.FAIL).size() == 1 && find(l, "Android 13 or newer").status == Readiness.Status.FAIL && find(l, "GPU features").status == Readiness.Status.WARNING, "no facts: " + l);
@@ -104,7 +119,7 @@ public final class ReadinessJvmTest {
         java.util.Set<String> paths = new java.util.HashSet<>(List.of("DM_SAVE", "DM_ROMFS", "HOME"));
         String[] ge = Readiness.gameEnv(List.of("DM_VK_DRIVER=/d/turnip", "DM_SAVE=/x", "FD_DEV_FEATURES=enable_tp_ubwc_flag_hint=1", "TU_DEBUG=startup", "HOME=/h", "DM_VK_DRIVER=system"), paths);
         check(String.join(",", ge).equals("DM_VK_DRIVER=/d/turnip,FD_DEV_FEATURES=enable_tp_ubwc_flag_hint=1,TU_DEBUG=startup,DM_VK_DRIVER=system"), "gameEnv: " + String.join(",", ge));
-        // PEANUTS: online play's keys never reach the check's environment, which is set in the game's process before start (OnlineEnv, GameActivity.guard)
+        // online play's keys never reach the check's environment, which is set in the game's process before start (OnlineEnv, GameActivity.guard)
         ge = Readiness.gameEnv(List.of("PN_ONLINE=1", "PN_NEXTENDO_SERVER=192.0.2.1", " PN_NEXTENDO_PIN=h=00", "PN_NET_TRACE=1", "DM_VK_DRIVER=system"), paths);
         check(String.join(",", ge).equals("PN_NET_TRACE=1,DM_VK_DRIVER=system"), "gameEnv without online play's keys: " + String.join(",", ge));
         java.util.Set<String> known = new java.util.HashSet<>(List.of("DM_VK_PSO_ASYNC", "DM_VK_DRIVER", "DM_LANG", "DM_OVERLAY"));
@@ -120,7 +135,7 @@ public final class ReadinessJvmTest {
 
         // Game settings' state chip: the driver in a few words from the kept facts, the GPU's name from GLES's renderer string
         check("Qualcomm 842.44".equals(Readiness.driverWord(Readiness.facts("driver.id=8\ndriver.version=0x8034a02c"))), "Qualcomm's driver version as its build string shows it");
-        check("Turnip 26.1.0".equals(Readiness.driverWord(Readiness.facts("driver.id=13\ndriver.version=0x6801000"))), "Turnip's Mesa version");
+        check("Turnip 26.1.0".equals(Readiness.driverWord(Readiness.facts("driver.id=18\ndriver.version=0x6801000"))), "Turnip's Mesa version");
         check(Readiness.driverWord(Readiness.facts("driver.id=9\ndriver.version=0x1")) == null && Readiness.driverWord(Readiness.facts("")) == null, "another driver, or none known");
         check("Adreno 840".equals(Readiness.gpuName("Adreno (TM) 840")) && Readiness.gpuName(" ") == null && Readiness.gpuName(null) == null, "the GPU's name");
 

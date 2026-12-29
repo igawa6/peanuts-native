@@ -21,7 +21,7 @@ public final class ExitNoticeJvmTest {
 
     public static void main(String[] a) throws IOException {
         switch (a[0]) {
-            case "workers":   // PEANUTS: build retry policy
+            case "workers":   // build retry policy
                 System.out.println("reduce " + (a.length > 4 ? ExitNotice.reducePackWorkers(Integer.parseInt(a[1]), Integer.parseInt(a[2]), Boolean.parseBoolean(a[3]), a[4].equals("-") ? null : a[4]) : ExitNotice.reducePackWorkers(Integer.parseInt(a[1]), Integer.parseInt(a[2]), Boolean.parseBoolean(a[3]))));
                 break;
             case "cause": System.out.println("cause " + ExitNotice.cause(ExitNotice.parse(file(a[1])), Integer.parseInt(a[2]), Integer.parseInt(a[3]), a[4].equals("-") ? null : a[4],
@@ -32,6 +32,8 @@ public final class ExitNoticeJvmTest {
             case "meaning": System.out.println("meaning " + esc(a.length > 2 && !a[2].equals("-") ? ExitNotice.meaningMessage(a[1], a[2]) : ExitNotice.meaningMessage(a[1]))); break;
             case "block": System.out.println("block " + esc(ExitNotice.crashBlock(a[1], file(a[2]), Integer.parseInt(a[3])))); break;
             case "line": System.out.println("line " + ExitNotice.exceptionLine(a[1], a[2].equals("-") ? null : a[2])); break;
+            case "site": System.out.println("site " + esc(ExitNotice.siteWords(a[1].replace("\\n", "\n")))); break;
+            case "note": System.out.println("note " + ExitNotice.noteOf(a[1].replace("\\n", "\n"))); break;
             default: throw new IllegalArgumentException(a[0]);
         }
     }

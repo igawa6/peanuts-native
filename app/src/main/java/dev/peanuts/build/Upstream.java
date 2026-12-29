@@ -12,7 +12,7 @@ import java.util.List;
 
 /**
  * Upstream's on-device classes (dev.peanuts.app: DumpCheck, Job, AppStorage, PackService, Pack, PackCheck, Folders, Game, Prefs; all package-private) reached
- * through reflection, as dev.peanuts.Games does for the game list, so no upstream file needs a hook. Every name here is one of upstream's; a rename shows up
+ * through reflection, as dev.peanuts.companion.Games does for the game list, so no upstream file needs a hook. Every name here is one of upstream's; a rename shows up
  * as a ReflectiveOperationException in the build's error, not as a compile error.
  */
 final class Upstream {
@@ -274,6 +274,11 @@ final class Upstream {
     /** The packer's Go on anyway (PackService.ACTION_GO_ON, EXTRA_FROM): its heat pause is lifted while it runs the job; from the build card (#803) */
     static Intent packGoOn(Context c) throws ClassNotFoundException {
         return new Intent(c, k("PackService")).setAction("dev.nxnative.android.pack.GO_ON").putExtra("from", "card");
+    }
+
+    /** The packer's Pause (PackService.ACTION_PAUSE, EXTRA_FROM), as its notification's: it stops the job it runs and keeps it; from a cancelled build with mods */
+    static Intent packPause(Context c) throws ClassNotFoundException {
+        return new Intent(c, k("PackService")).setAction("dev.nxnative.android.pack.PAUSE").putExtra("from", "launcher");
     }
 
     // ---- The game list (Ondevice.Panel.addGame, once a job is done) ----

@@ -34,13 +34,65 @@ import java.util.zip.ZipOutputStream;
  *     A swap that stopped between the two renames is put back by recover.</li>
  * </ul>
  */
-final class PackZip {
+public final class PackZip {
     static final String PARTIAL = ".partial", REPLACED = ".replaced";
+
+    /** Spare room kept free in cacheDir while copying a picked pack zip stream (matches the import's spare room). */
+    public static final long COPY_SPARE = 256L << 20;
+    private static final long COPY_CHECK_STEP = 16L << 20;
 
     private PackZip() {}
 
     /** peanuts-pack-&lt;title ID&gt;-&lt;version&gt;.zip */
     static String exportName(Pack p) { return "peanuts-pack-" + p.titleId + "-" + p.version.replaceAll("[^0-9A-Za-z._-]", "_") + ".zip"; }
+
+    /**
+     * Copies a picked pack zip stream into a unique temporary .zip file in cacheDir (used when a document URI has no direct storage path, such as a
+     * MediaStore item from Recent or Downloads). Checks usable space against knownSize (when &gt; 0) and spare before creating the file, checks remaining
+     * space while copying, refuses a null stream or empty file, closes in, and deletes the temporary file before throwing on any error. The caller owns
+     * the returned file and must delete it in a finally block once done.
+     */
+    public static File copyToCache(InputStream in, File cacheDir, long knownSize, long spare) throws IOException {
+        if (in == null) throw new IOException("the picker gave no file to read");
+        boolean ok = false;
+        File tmp = null;
+        try {
+            try (InputStream stream = in) {
+                if (cacheDir == null || (!cacheDir.isDirectory() && !cacheDir.mkdirs()))
+                    throw new IOException("cannot access the app's cache folder");
+                long keep = Math.max(0, spare);
+                long free = cacheDir.getUsableSpace();
+                if (knownSize > 0) {
+                    if (keep > free || knownSize > free - keep)
+                        throw new IOException("the zip needs " + SaveStore.size(knownSize) + " and the app's cache has " + SaveStore.size(free)
+                                + " free (need " + SaveStore.size(keep) + " spare)");
+                } else if (free < keep) {
+                    throw new IOException("the app's cache has " + SaveStore.size(free) + " free (need at least " + SaveStore.size(keep) + " free to copy the zip)");
+                }
+                tmp = File.createTempFile("pack-import-", ".zip", cacheDir);
+                try (OutputStream out = new FileOutputStream(tmp)) {
+                    byte[] buf = new byte[1 << 16];
+                    long total = 0, nextCheck = COPY_CHECK_STEP;
+                    int n;
+                    while ((n = stream.read(buf)) > 0) {
+                        if (total >= nextCheck) {
+                            long left = cacheDir.getUsableSpace();
+                            if (left < keep)
+                                throw new IOException("the app's cache ran low on space (" + SaveStore.size(left) + " free)");
+                            nextCheck = total + COPY_CHECK_STEP;
+                        }
+                        out.write(buf, 0, n);
+                        total += n;
+                    }
+                    if (total == 0) throw new IOException("the picked file is empty");
+                }
+            }
+            ok = true;
+            return tmp;
+        } finally {
+            if (!ok && tmp != null && tmp.exists()) tmp.delete();
+        }
+    }
 
     /** Every file under a folder by its relative path ("/" between names), sorted; a link or anything but files and folders is refused */
     static TreeMap<String, File> files(File dir) throws IOException {
@@ -171,7 +223,7 @@ final class PackZip {
         } else {
             try (ZipFile zf = new ZipFile(source)) {
                 ZipEntry e = zf.getEntry(prefix(zf) + "pack.tsv");
-                try (InputStream in = zf.getInputStream(e)) { tsv = Streams.readAll(in); }   // PEANUTS: Android 12 (Streams: the same call from API 33)
+                try (InputStream in = zf.getInputStream(e)) { tsv = Streams.readAll(in); }   // Android 12 (Streams: the same call from API 33)
             } catch (java.util.zip.ZipException e) {
                 throw new IOException(source.getName() + " is not a zip file (" + e.getMessage() + ")");
             }
@@ -239,7 +291,7 @@ final class PackZip {
             if (!p.titleId.equals(id)) throw new IOException("pack.tsv names " + p.titleId);
             if (p.simulated) throw new IOException("that pack is a placeholder of the simulated engine, not a pack to play");
             String m = p.unfinishedModule();
-            if (m != null) throw new IOException("the pack's code is unfinished (" + m + " has no .android.key): prepare it again where it was made");
+            if (m != null) throw new IOException("the pack's code is unfinished (it has no " + p.missingFile(m) + "): prepare it again where it was made");
             if (Pack.libraryOf(part) == null && Pack.libraryVersions(part).isEmpty()) throw new IOException("the pack has no shader library (shaders/v-<version>/dmsh_vk.lib)");
             return p;
         } catch (IOException | RuntimeException e) {

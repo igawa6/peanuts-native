@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The companion catalog and installer (dev.peanuts.Catalog / dev.peanuts.Installer, package-private in dev.peanuts) for the build pipeline and the game settings'
+ * The companion catalog and installer (dev.peanuts.companion.Catalog / dev.peanuts.companion.Installer, package-private there) for the build pipeline and the game settings'
  * Companion section, reached through reflection so these packages stay separate from dev.peanuts. Same files on disk as CatalogActivity: &lt;companion root&gt;/&lt;package&gt;/
  * with installed.json.
  */
@@ -23,7 +23,7 @@ public final class Companions {
     public static final class Item {
         public final String titleId, packageName, version, url, tag, gameName;
         public final long size;
-        final Object raw;   // the dev.peanuts.Catalog.Item behind it, for Installer.install
+        final Object raw;   // the dev.peanuts.companion.Catalog.Item behind it, for Installer.install
 
         Item(Object raw) throws ReflectiveOperationException {
             this.raw = raw;
@@ -33,7 +33,7 @@ public final class Companions {
         }
     }
 
-    private static final String CATALOG = "dev.peanuts.Catalog", INSTALLER = "dev.peanuts.Installer";
+    private static final String CATALOG = "dev.peanuts.companion.Catalog", INSTALLER = "dev.peanuts.companion.Installer";
 
     private Companions() {}
 
@@ -64,6 +64,14 @@ public final class Companions {
         } catch (ReflectiveOperationException | RuntimeException e) {
             return null;
         }
+    }
+
+    /** The version of packageName installed in root, for a build that could not load the list of companions (why, fetch's exception): it goes on with that one.
+     *  Throws why when the companion is not installed, so there is nothing to go on with (#2812) */
+    public static String installedOr(File root, String packageName, IOException why) throws IOException {
+        String have = installedVersion(root, packageName);
+        if (have == null) throw why;
+        return have;
     }
 
     /** The package folders in root that hold a companion (package.json), by name */

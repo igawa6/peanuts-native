@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 
 import dev.peanuts.ui.StatsConfig;
+import dev.peanuts.companion.Companion;
 
 /**
  * Peanuts Native's own settings (SharedPreferences "peanuts", never upstream's "prefs"): the setup (keys, firmware, the library's folders) and what the user chose per
@@ -24,7 +25,7 @@ public final class PeanutsPrefs {
 
     // ---- Setup ----
 
-    /** files/keys/prod.keys: where LibrarySettings copies the picked prod.keys (never shipped) — PEANUTS: fixed a stale comment naming the deleted SetupActivity */
+    /** files/keys/prod.keys: where LibrarySettings copies the picked prod.keys (never shipped): fixed a stale comment naming the deleted SetupActivity */
     public static File keysFile(Context c) { return new File(new File(c.getFilesDir(), "keys"), "prod.keys"); }
     /** files/firmware/fonts: the shared fonts extracted from the user's firmware (standard.ttf, nintendo_ext.ttf) */
     public static File fontsDir(Context c) { return new File(new File(c.getFilesDir(), "firmware"), "fonts"); }
@@ -218,7 +219,7 @@ public final class PeanutsPrefs {
         of(c).edit().remove("setup_step").remove("setup_furthest").remove("setup_keys_later").remove("setup_firmware_later").remove("setup_addons_skipped").apply();
     }
 
-    /** Off by default: dev.peanuts.Companion only shows the chains/scan developer readout on the second display (instead of leaving it free) when this is on -
+    /** Off by default: dev.peanuts.companion.Companion only shows the chains/scan developer readout on the second display (instead of leaving it free) when this is on -
      * a long press on Settings › Screens › Companions toggles it (LibrarySettings). A title with no companion package normally gets no second-screen window at
      * all, so the AYN Thor's own launcher stays on Screen-2, exactly as without Peanuts. */
     public static boolean developerReadout(Context c) { return of(c).getBoolean("developer_readout", false); }
@@ -293,13 +294,25 @@ public final class PeanutsPrefs {
     public static String pictureFor(Context c) { return of(c).getString("picture_for", null); }
     public static void pictureFor(Context c, String titleId) { of(c).edit().putString("picture_for", titleId).apply(); }
 
-    public static boolean motionReduced(Context c) { return of(c).getBoolean("motion_reduced", false); }
+    /** Settings › Graphics › Learn shaders while playing, for every game without a choice of its own (dev.peanuts.shaders.ShaderWatch.on). On by default.
+     *  commit: the game's process reads it at its start */
+    public static boolean learnShaders(Context c) { return of(c).getBoolean("learn_shaders", true); }
+    public static void learnShaders(Context c, boolean on) { of(c).edit().putBoolean("learn_shaders", on).commit(); }
+
+    /** Settings › App › Feel › Motion, and the in-game menu's Reduced motion: one setting in two files, since each process writes its own; the newer choice counts (as menuLayout) */
+    public static boolean motionReduced(Context c) {
+        SharedPreferences game = panel(c), launcher = of(c);
+        boolean inGame = game.contains("motion_reduced") && game.getLong("motion_reduced_at", 0) >= launcher.getLong("motion_reduced_at", 0);
+        return (inGame ? game : launcher).getBoolean("motion_reduced", false);
+    }
+    /** The in-game menu's switch (the game's process) */
+    public static void motionReducedInGame(Context c, boolean on) { panel(c).edit().putBoolean("motion_reduced", on).putLong("motion_reduced_at", System.currentTimeMillis()).apply(); }
     /** Settings › App › Look › Theme › Glass (dev.peanuts.ui.ThemeParts): the panels of every theme with a background as clear glass. Off by default */
     public static boolean glassPanels(Context c) { return of(c).getBoolean("glass_panels", false); }
     /** Whether the player set Glass themselves (choosing Lens turns it on until then) */
     public static boolean glassPanelsSet(Context c) { return of(c).contains("glass_panels"); }
     public static void glassPanels(Context c, boolean on) { of(c).edit().putBoolean("glass_panels", on).commit(); }
-    public static void motionReduced(Context c, boolean on) { of(c).edit().putBoolean("motion_reduced", on).apply(); }
+    public static void motionReduced(Context c, boolean on) { of(c).edit().putBoolean("motion_reduced", on).putLong("motion_reduced_at", System.currentTimeMillis()).apply(); }
     /** Settings > App > Extras > Smooth Experience (dev.peanuts.smooth.Smooth): the switch and each of its items (SmoothItems), on by default (SmoothItems.ON_BY_DEFAULT).
      *  commit, not apply: the game's process reads them at its start, which may come right after the change */
     public static boolean smooth(Context c) { return of(c).getBoolean("smooth", dev.peanuts.smooth.SmoothItems.ON_BY_DEFAULT); }
@@ -312,7 +325,7 @@ public final class PeanutsPrefs {
     public static boolean mixAudio(Context c) { return of(c).getBoolean("mix_audio", false); }
     public static void mixAudio(Context c, boolean on) { of(c).edit().putBoolean("mix_audio", on).commit(); }
     /** Settings > Library > Swap screens: false (default) = the game on the built-in screen and the companion on the other display, true = the other way round
-     *  (a clip-on top screen that Android lists as the external display, GitHub issue #131). dev.peanuts.Screens applies it */
+     *  (a clip-on top screen that Android lists as the external display, GitHub issue #131). dev.peanuts.screens.Screens applies it */
     public static boolean swapScreens(Context c) { return of(c).getBoolean("swap_screens", false); }
     public static void swapScreens(Context c, boolean on) { of(c).edit().putBoolean("swap_screens", on).apply(); }
     /** Home's Sort: "last" (default: last played, then A–Z), "az", "added" (newest game file first) or "time" (most play time first) */
@@ -329,7 +342,7 @@ public final class PeanutsPrefs {
     public static int homeZoom(Context c, String view) { return of(c).getInt("home_zoom_" + view, 0); }
     public static void homeZoom(Context c, String view, int d) { of(c).edit().putInt("home_zoom_" + view, d).apply(); }
 
-    /** Settings › TV and monitors (dev.peanuts.Screens, #358): true a game plays on a connected TV or monitor; false (the default) the system decides what the TV
+    /** Settings › TV and monitors (dev.peanuts.screens.Screens, #358): true a game plays on a connected TV or monitor; false (the default) the system decides what the TV
      *  shows (Android mirrors the screen, a handheld's firmware may turn its own screens off), and Peanuts only keeps its pages off the TV */
     public static boolean tvPlay(Context c) { return of(c).getBoolean("tv_play", false); }
     public static void tvPlay(Context c, boolean on) { of(c).edit().putBoolean("tv_play", on).apply(); }
@@ -339,9 +352,20 @@ public final class PeanutsPrefs {
     public static void tvCompanion(Context c, boolean on) { of(c).edit().putBoolean("tv_companion", on).apply(); }
 
     /** Settings › Screens › Companion beside the game (CompanionBeside, #1013): on a device with one screen, with a controller connected, the companion shows
-     *  beside the game. On by default */
-    public static boolean beside(Context c) { return of(c).getBoolean("companion_beside", true); }
+     *  beside the game. On by default only on a handheld with controls of its own: elsewhere the on-screen controls are how most play, and the game keeps
+     *  the whole screen */
+    public static boolean beside(Context c) { return of(c).getBoolean("companion_beside", ownControls()); }
     public static void beside(Context c, boolean on) { of(c).edit().putBoolean("companion_beside", on).apply(); }
+
+    /** A gamepad that is part of the device (AYN's own says it is external) */
+    private static boolean ownControls() {
+        for (int id : android.view.InputDevice.getDeviceIds()) {
+            android.view.InputDevice d = android.view.InputDevice.getDevice(id);
+            if (d != null && !d.isVirtual() && (d.getSources() & android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD
+                    && dev.peanuts.controllers.PadKind.of(d.getVendorId(), d.getProductId(), d.getName(), d.isExternal()) == dev.peanuts.controllers.PadKind.HANDHELD) return true;
+        }
+        return false;
+    }
 
     /** A game's own arrangement beside its companion for one screen shape (Arrange screens; BesideLayout.save), null: the automatic one. In a file of its own,
      *  which only the game's process (:game) writes: kept in "peanuts", the launcher's copy of that file put its old contents back over it at its next write
@@ -419,7 +443,7 @@ public final class PeanutsPrefs {
     /** "Install the companion after the build" (the sheet's checkbox; on by default when the catalog has one: a second screen, a TV or the in-game menu shows it) */
     public static boolean installCompanion(Context c, String titleId) {   // not chosen: on with a second display only, so a phone downloads no companion it did not ask for
         String k = key(titleId, "install_companion");
-        return of(c).contains(k) ? of(c).getBoolean(k, true) : Companion.hasSecondDisplay(c);
+        return of(c).contains(k) ? of(c).getBoolean(k, true) : companionsAuto(c) || Companion.hasSecondDisplay(c);
     }
     public static void installCompanion(Context c, String titleId, boolean on) { of(c).edit().putBoolean(key(titleId, "install_companion"), on).apply(); }
 
@@ -443,6 +467,17 @@ public final class PeanutsPrefs {
     /** Settings › App › Build kits › Use mobile data: ready ahead also without Wi-Fi; off by default */
     public static boolean kitsMobile(Context c) { return of(c).getBoolean("kits_mobile", false); }
     public static void kitsMobile(Context c, boolean on) { of(c).edit().putBoolean("kits_mobile", on).apply(); }
+
+    /** Build kits: also download the versions that wait for the next app, so they are here when it comes; on by default */
+    public static boolean kitsNext(Context c) { return of(c).getBoolean("kits_next", true); }
+    public static void kitsNext(Context c, boolean on) { of(c).edit().putBoolean("kits_next", on).apply(); }
+
+    /** The catalog's version of a companion the player keeps a file of their own instead of, "" for none: a newer one is offered again */
+    public static String companionKept(Context c, String titleId) { return of(c).getString(key(titleId, "companion_kept"), ""); }
+    public static void companionKept(Context c, String titleId, String version) { of(c).edit().putString(key(titleId, "companion_kept"), version).apply(); }
+    /** Companions: install and update them for the games by themselves, on Wi-Fi once a day; off: the app shows what is new and waits */
+    public static boolean companionsAuto(Context c) { return of(c).getBoolean("companions_auto", false); }
+    public static void companionsAuto(Context c, boolean on) { of(c).edit().putBoolean("companions_auto", on).apply(); }
 
     /** Settings › App › Beta updates: the update check offers pre-releases too (dev.peanuts.app.UpdateCheck.pick); off by default */
     public static boolean betaUpdates(Context c) { return of(c).getBoolean("beta_updates", false); }

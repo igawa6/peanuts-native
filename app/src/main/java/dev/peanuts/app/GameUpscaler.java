@@ -1,10 +1,6 @@
 package dev.peanuts.app;
 
 import android.content.Context;
-import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
-import android.widget.TextView;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -86,14 +82,14 @@ final class GameUpscaler {
     /**
      * The host's switches for a run (env.txt lines come after these and win). One choice for every scaling step: the game's internal upscaler (DM_VK_NDSR) and the
      * present's scaling of the window to the screen (only when the window is smaller): FSR 1 there too with the same sharpness (DM_VK_FSR; its RCAS pass also places and turns
-     * the picture, so "Off" is RCAS at strength 0: no sharpening), nearest neighbor as nearest filtering (DM_VK_PRESENT_NEAREST), SGSR 1 as SGSR 1 (PEANUTS: DM_VK_PRESENT_SGSR, its own
+     * the picture, so "Off" is RCAS at strength 0: no sharpening), nearest neighbor as nearest filtering (DM_VK_PRESENT_NEAREST), SGSR 1 as SGSR 1 (DM_VK_PRESENT_SGSR, its own
      * sharpening: the sharpness rows do not apply), bilinear otherwise (Native has no counterpart there)
      */
     static List<String> lines(Context c, String titleId) {
         int m = mode(c, titleId); float s = sharp(c, titleId);
         if (Prefs.dlssGame(titleId)) return DlssTune.lines(dlssMode(c, titleId), clarity(c, titleId), dlssSharp(c, titleId), m, s);   // the stand-in's row; the stored choice: the present alone
         return java.util.Arrays.asList("DM_VK_NDSR=" + NDSR[m], "DM_VK_NDSR_SHARP=" + s, "DM_VK_FSR=" + (m == MODE_FSR ? 1 : 0), "DM_VK_FSR_SHARP=" + s,
-                                       "DM_VK_PRESENT_NEAREST=" + (NDSR[m] == 3 ? 1 : 0), "DM_VK_PRESENT_SGSR=" + (NDSR[m] == 4 ? 1 : 0));   // PEANUTS: SGSR 1 at the present too
+                                       "DM_VK_PRESENT_NEAREST=" + (NDSR[m] == 3 ? 1 : 0), "DM_VK_PRESENT_SGSR=" + (NDSR[m] == 4 ? 1 : 0));   // SGSR 1 at the present too
     }
     static void env(Context c, String titleId, List<String> env) { env.addAll(lines(c, titleId)); }
 
@@ -115,52 +111,5 @@ final class GameUpscaler {
         String k = Prefs.gameKey("ndsr_seen", titleId);
         if (st > 0 && !Prefs.of(c).getBoolean(k, false)) Prefs.of(c).edit().putBoolean(k, true).apply();
         return st != 0 || Prefs.of(c).getBoolean(k, false);
-    }
-
-    /** The in-game panel's rows: the upscaler, and FSR's sharpness while FSR 1 is the choice; each applied at once (the same per-game choice as Game settings › Upscaler). A game on the DLSS stand-in gets dlssRows instead */
-    static void rows(Context c, String titleId, LinearLayout box) {
-        if (Prefs.dlssGame(titleId)) { dlssRows(c, titleId, box); return; }
-        TextView head = new TextView(c);
-        head.setText("Upscaler");
-        head.setPadding(0, 24, 0, 0);
-        box.addView(head);
-        RadioGroup g = new RadioGroup(c);
-        for (int i = 0; i < MODES.length; i++) { RadioButton b = new RadioButton(c); b.setText(MODES[i]); b.setId(3100 + i); g.addView(b); if (i == mode(c, titleId)) b.setChecked(true); }
-        box.addView(g);
-        TextView l = new TextView(c); l.setText("FSR sharpness"); box.addView(l);
-        RadioGroup s = new RadioGroup(c);
-        s.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < SHARPS.length; i++) { RadioButton b = new RadioButton(c); b.setText(SHARP_NAMES[i]); b.setId(3200 + i); s.addView(b); if (SHARPS[i] == sharp(c, titleId)) b.setChecked(true); }
-        s.setOnCheckedChangeListener((gr, id) -> sharp(c, titleId, SHARPS[id - 3200]));
-        box.addView(s);
-        Runnable shown = () -> { int v = mode(c, titleId) == MODE_FSR ? android.view.View.VISIBLE : android.view.View.GONE; l.setVisibility(v); s.setVisibility(v); };
-        shown.run();
-        g.setOnCheckedChangeListener((gr, id) -> { mode(c, titleId, id - 3100); shown.run(); });
-    }
-
-    /** A game on the DLSS stand-in: "Upscaler" (the stand-in's mode) with Motion clarity and Temporal sharpness under GSR 2, the sharpness alone ("FSR sharpness") under FSR 1. Each applied at once */
-    private static void dlssRows(Context c, String titleId, LinearLayout box) {
-        TextView head = new TextView(c);
-        head.setText("Upscaler");
-        head.setPadding(0, 24, 0, 0);
-        box.addView(head);
-        RadioGroup g = new RadioGroup(c);
-        for (int i = 0; i < DlssTune.MODE_NAMES.length; i++) { RadioButton b = new RadioButton(c); b.setText(DlssTune.MODE_NAMES[i]); b.setId(3300 + i); g.addView(b); if (i == dlssMode(c, titleId)) b.setChecked(true); }
-        box.addView(g);
-        TextView clHead = new TextView(c); box.addView(clHead);
-        android.view.View cl = StepSlider.view(c, "Motion clarity", DlssTune.clarityNames(), clarity(c, titleId), GameSettings.CLARITY_LEFT, GameSettings.CLARITY_RIGHT,
-                                               clHead::setText, i -> clarity(c, titleId, i));
-        box.addView(cl);
-        TextView shHead = new TextView(c); box.addView(shHead);
-        android.view.View sh = StepSlider.view(c, DlssTune.sharpTitle(dlssMode(c, titleId)), DlssTune.sharpNames(), dlssSharp(c, titleId), "Softer", "Sharper",
-                                               t -> shHead.setText(DlssTune.sharpTitle(dlssMode(c, titleId)) + t.substring(t.indexOf(':'))), i -> dlssSharp(c, titleId, i));
-        box.addView(sh);
-        Runnable shown = () -> {
-            int m = dlssMode(c, titleId), vc = DlssTune.showsClarity(m) ? android.view.View.VISIBLE : android.view.View.GONE, vs = DlssTune.showsSharp(m) ? android.view.View.VISIBLE : android.view.View.GONE;
-            clHead.setVisibility(vc); cl.setVisibility(vc); shHead.setVisibility(vs); sh.setVisibility(vs);
-            shHead.setText(StepSlider.title(DlssTune.sharpTitle(m), DlssTune.sharpNames(), dlssSharp(c, titleId)));
-        };
-        shown.run();
-        g.setOnCheckedChangeListener((gr, id) -> { dlssMode(c, titleId, id - 3300); shown.run(); });
     }
 }

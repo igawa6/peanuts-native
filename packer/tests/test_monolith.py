@@ -1,4 +1,4 @@
-# PEANUTS: nxnative ARH2 and mixed HCPS regressions, aa9e0ff71d93.
+# nxnative ARH2 and mixed HCPS regressions, aa9e0ff71d93.
 """Monolith archive boundaries and multi-stage programs, without game data."""
 from pathlib import Path
 import struct
@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import shader_split as split
 
 
-# PEANUTS: synthesize both Maxwell and NVN2 program layouts.
+# synthesize both Maxwell and NVN2 program layouts.
 def program(stages, extra=0, nvn2=False):
     controls, codes = [], []
     for stage in stages:
@@ -45,7 +45,7 @@ def program(stages, extra=0, nvn2=False):
 
 
 class MonolithTests(unittest.TestCase):
-    # PEANUTS: an asset can mix the two program control layouts.
+    # an asset can mix the two program control layouts.
     def test_asset_with_maxwell_and_nvn2_programs(self):
         maxwell, mc, mk = program(['vs', 'ps'], extra=-0x30)
         nvn2, nc, nk = program(['vs', 'ps'], nvn2=True)
@@ -123,6 +123,42 @@ class MonolithTests(unittest.TestCase):
         finally:
             split.bigant_shaders = real
 
+    def test_embedded_hcps_slct_is_not_read_as_standalone_or_bigant(self):
+        # #2644: Monolith .wimdo files wrap multi-SLCT HCPS containers inside DMXM/DMPA headers.
+        # Their second SLCT has offsets relative to the enclosing HCPS (>= 72), not to itself, so
+        # scan_blob must neither pass HCPS-owned SLCTs to slct_shaders nor pass the blob to bigant_shaders.
+        data, ctls, codes = program(['vs', 'ps'])
+        # Build a 2-SLCT HCPS where SLCT #1 has non-zero (>= 72) control/code offsets relative to HCPS.
+        # Wrap it in a DMXM prefix so scan_blob does not take the d[:4] == b'HCPS' branch.
+        slct0_len = 72 + 16 + 2 * 52
+        slct0 = bytearray(data[80:80 + slct0_len])
+        struct.pack_into('<I', slct0, 4, 0x1003)
+        slct1 = bytearray(slct0)
+        ctl_unit = sum((len(c) + 7) & ~7 for c in ctls) * 2
+        code_unit = sum(map(len, codes)) * 2
+        struct.pack_into('<4I', slct1, 40, ctl_unit, ctl_unit, code_unit, code_unit)
+        table = struct.pack('<4I', 0, slct0_len, slct0_len, slct0_len)
+        slcts = bytes(slct0) + bytes(slct1)
+        ctl_all = data[80 + slct0_len:80 + slct0_len + ctl_unit] * 2
+        code_all = data[80 + slct0_len + ctl_unit:] * 2
+        head = bytearray(80); head[:4] = b'HCPS'
+        struct.pack_into('<I', head, 4, 1010)
+        struct.pack_into('<2I', head, 8, 80, 2)
+        so = 80 + len(table); co = so + len(slcts); ko = co + len(ctl_all)
+        struct.pack_into('<6I', head, 24, so, len(slcts), ko, len(code_all), co, len(ctl_all))
+        # Pad tail so SLCT #1's relative-to-HCPS offsets fit inside len(d) - base (the exact #2644 trigger).
+        wimdo = b'DMXM' + bytes(60) + bytes(head) + table + slcts + ctl_all + code_all + bytes(0x4000)
+        calls = []
+        real = split.bigant_shaders
+        split.bigant_shaders = lambda d, label: calls.append(label) or []
+        try:
+            out = []
+            split.scan_blob(wimdo, '/monolib/shader/mirror_ball.wimdo', out)
+            self.assertEqual(out, [])
+            self.assertEqual(calls, [])
+        finally:
+            split.bigant_shaders = real
+
     def test_effect_glslc_output_inside_xbc(self):
         _, controls, codes = program(['vs', 'ps'])
         data = bytearray(0x70) + controls[0] + codes[0]
@@ -175,7 +211,7 @@ class MonolithTests(unittest.TestCase):
         data = header + enc(strings) + enc(trie) + struct.pack('<Q4I', 32, 100, 200, 2, 0)
         self.assertEqual(split.arh_entries(data), [('a.bin', 32, 148)])
 
-    # PEANUTS: ARH2 index alignment, empty entries and bounded decoding.
+    # ARH2 index alignment, empty entries and bounded decoding.
     def test_arh2_reads_aligned_bounded_members(self):
         shader, controls, codes = program(['vs', 'ps'])
         packed = zlib.compress(shader)

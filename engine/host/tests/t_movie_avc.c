@@ -3,7 +3,9 @@
 // Include the real decoder, without registering unrelated SDK hooks in this test.
 #include "../hle.h"
 #undef HLE_FORCE
+#undef HLE_FORCE_BIG
 #define HLE_FORCE(mangled, why, ret, cname, ...) static ret cname(__VA_ARGS__)
+#define HLE_FORCE_BIG(mangled, why, ret, cname, ...) static ret cname(__VA_ARGS__)   // hle_movie.c's take-overs, called directly
 #include "../hle_movie.c"
 #include <VideoToolbox/VideoToolbox.h>
 static OSStatus synthetic_decode(VTDecompressionSessionRef, CMSampleBufferRef, VTDecodeFrameFlags, void *, VTDecodeInfoFlags *);
@@ -185,7 +187,7 @@ static void drain(int nout) {
     md_job(&d, MDJ_QUIT); pthread_join(d.wk, NULL);
     for (int i = 0; i < MD_NOUT; i++) free(d.out[i].frm);
 }
-// PEANUTS(upstream-candidate): pictures the decoder holds beyond its reorder depth leave with no packet waiting (md_pump), one a free slot, without a flag; the
+// pictures the decoder holds beyond its reorder depth leave with no packet waiting (md_pump), one a free slot, without a flag; the
 // depth stays back, and after an end-of-stream packet the drain hands them out instead
 static void ahead(void) {
     static mdec_t d; d = (mdec_t){ .type = MD_TYPE_AVC, .fmt = MD_FMT_NV12, .nout = MD_NOUT_VIDEO, .started = 1, .fmt_sent = 1, .w = 16, .h = 16 };
@@ -198,9 +200,15 @@ static void ahead(void) {
     for (int k = 0; k < 2; k++) assert(d.out[d.outq[k]].pic && !d.out[d.outq[k]].flags);
     md_pump(&d);   // nothing more until the decoder has more than its depth
     assert(d.noutq == 2 && d.avc_ahead == 2);
+    // A picture became ready after the last packet. Releasing a slot must check again without another submission or an EOS.
+    void *self[2] = { NULL, &d }; int idx, left; int64_t pts; uint32_t flags;
+    assert(!h_movie_AcqOut(self, &idx, &pts, &flags, &left) && left == 1);
+    queue_picture(d.avc);
+    assert(md_rel(&d, idx));
+    assert(d.noutq == 2 && d.avc_ahead == 3 && mavc_queued(d.avc) == 4);
     queue_picture(d.avc); d.in_eos = 1;
     md_pump(&d);   // after an end-of-stream packet only its drain hands pictures out
-    assert(d.noutq == 2 && d.avc_ahead == 2 && mavc_queued(d.avc) == 5);
+    assert(d.noutq == 2 && d.avc_ahead == 3 && mavc_queued(d.avc) == 5);
     md_defer_drop(&d);
     md_job(&d, MDJ_QUIT); pthread_join(d.wk, NULL);
     for (int i = 0; i < MD_NOUT; i++) free(d.out[i].frm);
@@ -291,8 +299,8 @@ int main(void) {
     puts("AVC: POC type 2 returns the final picture without EOS; other POC modes retain reordering and EOS drain");
     drain(MD_NOUT_VIDEO); drain(2);
     puts("AVC end of stream: every queued picture leaves without the flag, then an output without a picture carries it, also when the client holds the slots");
-    ahead();   // PEANUTS(upstream-candidate)
-    puts("AVC ahead: pictures past the reorder depth leave with no packet waiting, none after end of stream");   // PEANUTS(upstream-candidate)
+    ahead();
+    puts("AVC ahead: pictures past the reorder depth leave with no packet waiting, none after end of stream");
     terminal_inputs();
     puts("movie inputs: already-held inputs after EOS are returned once without another output; rejected sends keep the stream open, Flush accepts a new stream");
 }

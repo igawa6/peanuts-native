@@ -52,10 +52,10 @@ final class Readiness {
         @Override public String toString() { return "[" + status + "] " + title + ": " + message; }
     }
 
-    /** What the host needs whatever the game: vka_dev.c stops without the first ones (Vulkan 1.3, the queue, timeline semaphores, dynamic rendering), and without
+    /** What the host needs or uses whatever the game: vka_dev.c stops without the first ones (Vulkan 1.3, the queue, timeline semaphores, dynamic rendering), and without
      *  placed memory maps, update-after-bind texture tables or a swapchain it runs but draws or shows nothing (its [RED] lines say so) */
     static final List<Req> HOST = Collections.unmodifiableList(List.of(
-            new Req(true, "android.sdk", "33", "Android 13 or newer: games need it (the app itself runs on Android 12)"),   // PEANUTS: Android 12 (the reason shows only when the row fails, below API 33)
+            new Req(true, "android.sdk", "33", "Android 13 or newer: games need it (the app itself runs on Android 12)"),   // Android 12 (the reason shows only when the row fails, below API 33)
             new Req(true, "vk.instance", "1.3", "Vulkan 1.3 loader: the graphics replay is written for Vulkan 1.3"),
             new Req(true, "vk.api", "1.3", "Vulkan 1.3 GPU driver: the graphics replay is written for Vulkan 1.3"),
             new Req(true, "queue.graphicsCompute", "1", "A graphics and compute queue: everything is submitted to one such queue"),
@@ -67,7 +67,9 @@ final class Readiness {
             new Req(true, "feature.memoryMapPlaced", "1", "Placed memory maps: the game's GPU memory is mapped at the game's own addresses; without them nothing is drawn"),
             new Req(true, "feature.descriptorBindingSampledImageUpdateAfterBind", "1", "Texture tables (update after bind): the game's texture pools live in them"),
             new Req(true, "feature.descriptorBindingPartiallyBound", "1", "Texture tables (partially bound): the game's texture pools live in them"),
-            new Req(true, "feature.runtimeDescriptorArray", "1", "Texture tables (runtime arrays): the game's texture pools live in them")));
+            new Req(true, "feature.runtimeDescriptorArray", "1", "Texture tables (runtime arrays): the game's texture pools live in them"),
+            // degraded: the game still starts and plays (GitHub #3330, #3365: a PowerVR BXM-8-256, which has none of them, was called ready)
+            new Req(false, "feature.textureCompressionBC", "1", "BC textures: most games keep their pictures in BC1 to BC7 formats, which are read as they are; without them those pictures are missing or black")));
 
     /** A profile's req rows as build.gradle hands them over (Profile.reqs): "level|fact|min|what" rows, ';' between them; a malformed row is skipped */
     static List<Req> parseReqs(String table) {
@@ -148,13 +150,13 @@ final class Readiness {
                 out.add(new Check(r.title, Status.PASS, "Guest-address memory is available through a tested exported-memory alias (memory.fdAlias=1).", null));
                 continue;
             }
-            // PEANUTS begin: advertised placed maps that fail a real guest-buffer remap are unusable (#47).
+            // advertised placed maps that fail a real guest-buffer remap are unusable (#47).
             if (r.fact.equals("feature.memoryMapPlaced") && "0".equals(facts.get("memory.placedUsable"))) {
                 out.add(new Check(r.title, Status.FAIL, "The driver reports placed memory maps, but its guest-buffer remap test failed. " + facts.get("memory.placedProbe"), "driver", r.fact));
                 failed.add(r.fact); failed.add("title " + r.title);
                 continue;
             }
-            // PEANUTS end
+
             boolean ok = have != null && compare(have, r.min) >= 0;
             String shown = have == null ? "not reported" : "reports " + have;
             if (ok) out.add(new Check(r.title, Status.PASS, "Present (" + label(r.fact) + " " + have + ", needs " + r.min + ").", null));
@@ -188,7 +190,7 @@ final class Readiness {
         for (String kv : env) {
             int eq = kv.indexOf('=');
             String k = eq > 0 ? kv.substring(0, eq).trim() : "";
-            // PEANUTS: online play's keys are the launcher's alone (OnlineEnv): the check sets these lines in the game's process before start, so a user's line
+            // online play's keys are the launcher's alone (OnlineEnv): the check sets these lines in the game's process before start, so a user's line
             // naming one would stand there although start() refuses it (GameActivity.guard)
             if (eq > 0 && !skip.contains(k) && !dev.peanuts.online.OnlineEnv.launcherOnly(k)) out.add(kv);
         }
@@ -247,7 +249,7 @@ final class Readiness {
         return fact + ":";
     }
 
-    /** PEANUTS: whether one of these checks is the requirement on fact (Check.fact): GameActivity's Android 12 notice */
+    /** whether one of these checks is the requirement on fact (Check.fact): GameActivity's Android 12 notice */
     static boolean failed(List<Check> l, String fact) { for (Check c : l) if (fact.equals(c.fact)) return true; return false; }
 
     static boolean any(List<Check> l, Status s) { for (Check c : l) if (c.status == s) return true; return false; }
@@ -271,6 +273,29 @@ final class Readiness {
         try { return Long.decode(v.trim()) == VENDOR_QUALCOMM; } catch (NumberFormatException e) { return true; }
     }
 
+    /** The {@link #HOST} rows without which the host gets no Vulkan device at all (vka_dev.c init_once returns 0); with any other row missing it has one, and plays what it can */
+    private static final java.util.Set<String> DEVICE = java.util.Set.of("vk.instance", "vk.api", "queue.graphicsCompute", "feature.timelineSemaphore", "feature.dynamicRendering");
+
+    /** Whether the game would run without a Vulkan device, so that nothing is drawn for certain: one of those rows failed, or the driver answered with an error (evaluate) */
+    static boolean noDevice(Map<String, String> f, List<Check> fails) {
+        for (Check c : fails) if (c.fact != null && DEVICE.contains(c.fact)) return true;
+        return f.containsKey("error");
+    }
+
+    /**
+     * The start-up notice's words after "Missing: ..." then (GitHub #3203, #486). picked: the picked driver's name, null when the check was not made on it (System, or a
+     * user's line); other: whether a custom driver can fit this GPU. An empty driver.custom beside a GPU's name means that the picked one did not load
+     */
+    static String noDeviceNote(Map<String, String> f, String picked, boolean other) {
+        String ran = f.getOrDefault("driver.custom", "");
+        boolean lost = picked != null && ran.isEmpty() && f.containsKey("gpu.name");
+        return (lost ? ".\n\nThe picked GPU driver (" + picked + ") did not load, and this game cannot be played with the phone's own driver"
+                        : ".\n\nThis game cannot be played with this GPU driver (" + (picked != null ? picked : ran.isEmpty() ? "System" : ran) + ")")
+                + ": nothing is drawn, so the screen stays black while the game runs. "
+                + (other ? "In Settings › GPU driver, or in this game's Game settings, pick another driver that has what is missing."
+                        : "The custom drivers the app can install are for other GPUs, so this phone cannot play it yet.");
+    }
+
     /**
      * The system driver in a few words for a page's state chip (Game settings), from the facts the launcher keeps (driver.id, driver.version): Qualcomm's own driver with
      * the version it shows in its build string (driverVersion 512.842.44 reads 842.44), Mesa Turnip with its Mesa version; null for another driver (the caller says "System driver")
@@ -281,7 +306,7 @@ final class Readiness {
         try { v = Long.decode(f.getOrDefault("driver.version", "").trim()); } catch (NumberFormatException e) { return null; }
         switch (f.getOrDefault("driver.id", "").trim()) {
             case "8": return "Qualcomm " + ((v >> 12) & 0x3ff) + "." + (v & 0xfff);   // VK_DRIVER_ID_QUALCOMM_PROPRIETARY
-            case "13": return "Turnip " + ((v >> 22) & 0x3ff) + "." + ((v >> 12) & 0x3ff) + "." + (v & 0xfff);   // VK_DRIVER_ID_MESA_TURNIP
+            case "18": return "Turnip " + ((v >> 22) & 0x3ff) + "." + ((v >> 12) & 0x3ff) + "." + (v & 0xfff);   // VK_DRIVER_ID_MESA_TURNIP
             default: return null;
         }
     }

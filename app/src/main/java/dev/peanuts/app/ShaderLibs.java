@@ -1,5 +1,6 @@
 package dev.peanuts.app;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -250,7 +251,14 @@ final class ShaderLibs {
         return (paused ? "Ready · shader update paused" : "Ready · updating shaders") + count + (!paused && eta != null && !eta.isEmpty() ? " · " + eta : "");
     }
 
+    /** What a time says while the count of shaders is not known: 0 is Profile.shaderTotal of a game a .pnk kit adds (PnkStore.overlayIndex), not a game without shaders */
+    private static final String UNKNOWN_MINUTES = "a few minutes to over half an hour";
+
+    /** The shaders a Prepare makes, for a sentence: "22,852 shaders", or "the game's shaders" while the count is not known (0) */
+    static String countText(Locale l, int n) { return n > 0 ? String.format(l, "%,d shaders", n) : "the game's shaders"; }
+
     static String minutesText(int n) {
+        if (n <= 0) return UNKNOWN_MINUTES;
         int[] m = minutes(n);
         return String.format(Locale.ROOT, "about %d-%d minutes", m[0], m[1]);
     }
@@ -260,6 +268,7 @@ final class ShaderLibs {
      * (Donkey Kong Bananza 74 s, ONDEVICE.md "Phone test status") and the shaders step as {@link #minutes}. DKB (22,852 shaders) 24-45, Mario Kart World (11,604) 16-30
      */
     static String jobMinutesText(int n) {
+        if (n <= 0) return UNKNOWN_MINUTES;
         int[] m = minutes(n);
         return String.format(Locale.ROOT, "about %d-%d minutes", m[0] + 2, m[1] + 5);
     }
@@ -294,6 +303,27 @@ final class ShaderLibs {
     /** The profile's keys that a dump of one of its registered builds may lack: column 1 of games/&lt;title ID&gt;/shader_optional.tsv (scripts/pack_android.py optional_keys) */
     static final String OPTIONAL = "shader_optional.tsv";
 
+    /** Compare the ordered rows as shader_split.py tables_data does. Older profiles use different comment text.
+     * Keep just the current rows in memory: two 100 MiB maps as lists of strings exhausted the packer's 512 MiB heap. */
+    static boolean sameMapRows(File want, File have) throws IOException {
+        try (BufferedReader a = Files.newBufferedReader(want.toPath(), StandardCharsets.UTF_8);
+             BufferedReader b = Files.newBufferedReader(have.toPath(), StandardCharsets.UTF_8)) {
+            while (true) {
+                String left = nextMapRow(a), right = nextMapRow(b);
+                if (left == null) return right == null;
+                if (!left.equals(right)) return false;
+            }
+        }
+    }
+
+    private static String nextMapRow(BufferedReader reader) throws IOException {
+        String line;
+        do {
+            line = reader.readLine();
+        } while (line != null && line.startsWith("#"));
+        return line;
+    }
+
     /** The keys of a shader_map.tsv (column 4 of its package rows, as pack_android.py map_keys reads them) */
     static Set<String> mapKeys(File map) throws IOException {
         Set<String> keys = new HashSet<>();
@@ -309,9 +339,9 @@ final class ShaderLibs {
      * (a registered build of the game without a few of its shaders: Mario Kart World's 1.8.0 as an update, peanuts-docs/reference/packing.md "A game with several registered
      * builds"); null when the split has a key the profile's map does not, lacks one that is not optional, or lacks none. The shaders step then builds the map's other keys.
      */
-    static List<String> absentOptional(File profile, File splitMap) throws IOException { return absentOptional(profile, splitMap, -1); }   // PEANUTS: the form without a version
+    static List<String> absentOptional(File profile, File splitMap) throws IOException { return absentOptional(profile, splitMap, -1); }   // the form without a version
 
-    // PEANUTS begin: a profile whose shader tables are the union of several versions of the game (game.tsv shader_versions), prepared from a dump of one of them.
+    // a profile whose shader tables are the union of several versions of the game (game.tsv shader_versions), prepared from a dump of one of them.
     // shader_split.py prefixes the source of a shader that first appears in a later version with that version (/v1507328/Common/..., main@v1507328; the first
     // version's rows carry none), so a dump of one listed version may lack exactly the rows tagged with the other listed versions: they count as optional
     // (absentOptional below), with no failure and no Try anyway. Mario Kart 8 Deluxe's tables are 4.0.0's and 4.0.1's: 135 of 29,785 rows are 4.0.1's own, and
@@ -360,23 +390,23 @@ final class ShaderLibs {
         return String.format(java.util.Locale.US, "%,d of %,d shaders in this app's table belong to other versions of the game (%s): not needed for v%d", theirs, total,
                 String.join(", ", others), version);
     }
-    // PEANUTS end
 
-    /** PEANUTS: version, the dump's (-1: not given): the keys only another listed version has (otherVersionKeys) may be lacking too, with or without the file */
+
+    /** version, the dump's (-1: not given): the keys only another listed version has (otherVersionKeys) may be lacking too, with or without the file */
     static List<String> absentOptional(File profile, File splitMap, long version) throws IOException {
         File opt = new File(profile, OPTIONAL);
-        Set<String> optional = otherVersionKeys(profile, version);   // PEANUTS (was: no shader_optional.tsv, nothing optional)
-        if (!opt.isFile() && optional.isEmpty()) return null;   // PEANUTS: && optional.isEmpty()
+        Set<String> optional = otherVersionKeys(profile, version);   // (was: no shader_optional.tsv, nothing optional)
+        if (!opt.isFile() && optional.isEmpty()) return null;   // && optional.isEmpty()
         Set<String> want = mapKeys(new File(profile, "shader_map.tsv")), have = mapKeys(splitMap);
         if (!want.containsAll(have)) return null;
-        if (opt.isFile())   // PEANUTS: the file is no longer the only source
+        if (opt.isFile())   // the file is no longer the only source
         for (String l : Files.readAllLines(opt.toPath(), StandardCharsets.UTF_8)) if (!l.isEmpty() && !l.startsWith("#")) optional.add(l.split("\t", 2)[0]);
         TreeSet<String> absent = new TreeSet<>(want);
         absent.removeAll(have);
         return !absent.isEmpty() && optional.containsAll(absent) ? new ArrayList<>(absent) : null;
     }
 
-    // PEANUTS begin: the three rules of scripts/pack_android.py that the phone's Prepare keeps too (PackService): may_lack, lacking_shaders' one case that names
+    // the three rules of scripts/pack_android.py that the phone's Prepare keeps too (PackService): may_lack, lacking_shaders' one case that names
     // add-on content, and no_nvn_shaders
     /** The keys a dump of this version may lack with no failure: shader_optional.tsv's, and those only another listed version has (pack_android.py may_lack) */
     static Set<String> mayLack(File profile, long version) throws IOException {
@@ -408,9 +438,9 @@ final class ShaderLibs {
         } catch (IOException e) { /* no game.tsv to say so */ }
         return false;
     }
-    // PEANUTS end
 
-    // PEANUTS begin: where the shaders a split lacks come from, so a failed comparison can tell files the import does not have (add-on content that was not
+
+    // where the shaders a split lacks come from, so a failed comparison can tell files the import does not have (add-on content that was not
     // imported) from files that are there with other shaders (PackService.splitMatchesProfile, PrepareText.addonNotImported)
     /**
      * The keys of the profile's map (profileMap) that a split's map lacks → the RomFS path its row's source names, sorted by key: the source up to its first '#'
@@ -429,5 +459,5 @@ final class ShaderLibs {
         }
         return out;
     }
-    // PEANUTS end
+
 }

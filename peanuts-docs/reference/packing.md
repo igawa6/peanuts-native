@@ -39,7 +39,6 @@
 
 ### A pack made on Windows keeps most of the PC's threads idle
 
-<!-- PEANUTS(upstream-candidate) -->
 - **Symptom:** `pack_android.py -j 2 -J 8` on an 8-thread Windows PC takes about 41 minutes for Minecraft Dungeons II (the rewrite of `main` about 17 minutes, the shaders about 22), with the CPU at 25-50 %: the rewrite of `main` keeps one thread busy for most of its time, and the shader step's eight threads share about one core.
 - **Cause:** two places run in one process on Windows. (1) `patch_nso.py`: Windows has no `fork`, and `in_parallel` ran its jobs one after another there; its load, scan and functions phases were plain loops in any case. The load's data block search (`nso_code.data_blocks`) asked capstone about each text word on its own: 51.7 million calls for Minecraft Dungeons II's 115 MB of text, 83 % of the load. (2) `vk_android_build.py`: the Python half of each shader holds the GIL, so the build's threads take turns on one core ([The phone's shaders step translates on about one core](#the-phones-shaders-step-translates-on-about-one-core)). Its ways off the GIL do not start on Windows: `DMSH_VK_PROCS` needs the translator as a `.so`, and `split_pool.PipePool` (`DMSH_VK_WORKER`) handed its workers their pipes with `pass_fds`, which Windows does not have.
 - **Fix:** the rewrite: `in_parallel` starts spawned workers where there is no fork (`in_spawned`; a worker builds the script's namespace from its definitions and the globals the job reads, `packer/rewrite_pool.py`); `nso_code.count_undecodable` counts in runs (an AArch64 word decodes on its own, so a run of `disasm_lite` stops exactly at the next undecodable word: the same count, one call per undecodable word) and `data_blocks` counts 4 MB pieces through `in_parallel`; the scan runs in 1 MB pieces merged in address order; each function is analysed in a worker that returns addresses, and what crosses functions (the windows and retry blocks against earlier ones, the jump tables in order) stays in the parent. Four rare jump table forms read the tables of earlier functions: a worker notes such a read (`Tracked`) and the parent analyses that function again with every earlier table. `pack_android.py` gives each module workers by its share of the code. The shaders: `PipePool` passes the pipes as inherited handles on Windows (`handle_list`), `vk_android_win.py --pool-worker` puts the Windows adaptations into each worker, and `pack_android.py` sets `DMSH_VK_WORKER` / `DMSH_VK_WORKERS = J` on Windows (a value in the environment wins). No Vulkan chain file changed, so built libraries stay current.
@@ -103,7 +102,7 @@
 
 - **Symptom:** the NSP script stops at the shader split of a registered profile with `[RED] 13744 file(s) could not be read, their shaders are left out (first: AI/FileEntry/FileEntry.Product.100.byml.zs: CalledProcessError: Command ['zstd', '-d', '-c', '-q', '…/extract/v0/RomFS.img/AI/…'] returned non-zero exit status 1.)`.
 - **Cause:** `shader_split.py`'s `unzs` read a `.zs` file through `romfs.open`, which reads inside the image, but then handed its path to the `zstd` command, which can only open real files (`Not a directory`).
-- **Fix:** `unzs` feeds the command the bytes it read (`input=`). No other tool hands an external command a path inside the image. Test: `test_romfs_read.py` `test_zstd_file_inside_an_image`.
+- **Fix:** `unzs` decodes the bytes it read in Python, with no external command: `zstd_bounded` decodes every frame (with its dictionary from `ZsDic.pack.zs` where the frame names one) and refuses a stream that expands beyond max(`GZIP_FLOOR`, `NEST` times the file's size), as `ungzip` does for gzip. Before that, it fed the `zstd` command the bytes it read (`input=`). No other tool hands an external command a path inside the image. Tests: `test_romfs_read.py` `test_zstd_file_inside_an_image`, `test_split_memory_limits.py`.
 - **Found on:** [Super Mario Bros. Wonder](../../games/010015100B514000/README.md#shaders): every file of its RomFS is zstd-compressed, 13,744 left out in both versions; the first image-backed build after the folder extraction.
 
 ## Add-on content
@@ -129,6 +128,21 @@
 - **Fix:** `Pack.aocLinks` links a `.nup` only when it has an addon package of that index with a RomFS (`hasAddon`), else no link and a `[RED] [nxlaunch] DLC: add-on <index> … the game runs without it` line; a folder game's missing DLC folder gets the same line. In the host, `aoc_load` reports an index as owned only when `dm_aoc_usable` opens it (a folder, a complete RomFS image, or a `.nup` with that add-on); one that does not is a `[RED] aoc: add-on content <index> … the game runs without it` line, and the game sees it as not owned, as on hardware without the DLC. `h_fs_MountAoc` mounts softly: files that no longer open answer "target not found" (fs 2-1002) with a `[RED]` line, never a FATAL. Applies to folder dumps and `.nup` alike. Tests: `t_fs` (a `.nup` without the add-on, a link to nothing, a cut-off image), `t_pctl` (the owned list leaves out what does not open), `NupJvmTest` (`test_nup.py`).
 - **Found on:** [Donkey Kong Bananza](../../games/040074A01BF12000/README.md#found-on-this-game): a player's `.nup` on v0.2.3 (Forgejo #30, Poco F5 Pro). Applies to every game with an `aoc` row.
 
+### An update that uses the whole base RomFS fails to import
+
+- **Symptom:** Import stops with `BKTR tables out of bounds` on a code-only update.
+- **Cause:** The relocation table maps every read to the base. There are no patch bytes and the subsection table has zero entries and zero size. The importer required a subsection header even in this case.
+- **Fix:** `nx_nca_set_base` accepts the empty subsection table only when the relocation table starts at zero and all relocations refer to the base. Reads still go through the base section and its hash checks.
+- **Found on:** New Super Mario Bros. U Deluxe 1.0.2 (v131072), during import on Linux.
+
+### A game with a very large compression table stops the import: "compression entries (not supported)"
+
+- **Symptom:** the import of a compressed dump stops with `section 1: 2216718 compression entries (not supported)`; an NSZ is unpacked first.
+- **Cause:** a compressed section's table is a bucket tree. Its root node names up to 2,046 entry sets of 682 entries (1.39 million entries); a larger table has L2 nodes between the root and the sets, and `comp_load` (`engine/peanuts/import/nx_nca.c`) refused those.
+- **Fix:** the number of L2 nodes follows from the number of sets (Atmosphère's `BucketTree::GetNodeL2Count`), the root's count is checked against it, and the sets are read from after those nodes. A table the root can name whole is read as before.
+- **Check:** `verify_test` imports a base and an update of more than 1.39 million entries each and compares the base's RomFS with what was written.
+- **Found on:** The Witcher 3: Wild Hunt, Hong Kong / Asia (`010019C00E9CC000`, 4.04d): 3,251 sets, one L2 node.
+
 ### A file whose meta NCA does not read as an NCA stops the import with Tap Retry (Android)
 
 - **Symptom:** Build stops at once at "Reading the game files", every time: the build log has `import: the importer returned -1: <id>.cnmt.nca: not an NCA (wrong header key?)` and the card says only `The import stopped. Tap Retry. …`. The base file's `base:` line has no `holds …` (the library's probe failed the same way, logcat `probe <file>: <id>.cnmt.nca: not an NCA (wrong header key?)`), while the update file's `update:` line has `holds update <id> v<n>`: the probe read the update's meta NCA with the same keys. New keys change nothing.
@@ -142,6 +156,14 @@
 - **Cause:** the DLC's meta NCA is of a later key generation than the derived keys in the player's `prod.keys`. `nx_nca.c` `nximport_keys` read only the derived keys (`key_area_key_*_<nn>`, `titlekek_<nn>`), not `master_key_<nn>` and the sources they come from, and the message named the NCA, not the file, so `Compressed.failure` did not take it and the card fell back to Retry.
 - **Fix:** `nximport_keys` derives a missing key area key or title kek from `master_key_<nn>` and the sources, as Eden and hactool do; a key the file lists is kept. A meta NCA the keys cannot open is named with its file, and `Compressed.keys` gives the card the file, the missing key and what to do (new keys, then Retry). Tests: `engine/peanuts/import/tests/keys_test.c`, `test_compressed.py`.
 - **Found on:** Mario Kart 8 Deluxe (0100152000022000), its Booster Course Pass DLC, on 0.1.10 (issue #1427, POCO F7, Android 16). Applies to every game's DLC, update or base whose key generation the keys lack.
+
+### A file without its ticket stops the import with "Tap Retry" (Android)
+
+- **Symptom:** every build stops within a second at the import with "The import stopped. Tap Retry. ...", at every Retry, and the build log says "`<nca>`.nca in `<path>`: no ticket for its rights id (not in the file, nor in title.keys)". Played directly, the card shows the importer's own line, "the update program NCA cannot be decrypted: no ticket for its rights id".
+- **Cause:** the NCA is encrypted with a title key, and the file has no ticket to give it. A Retry reads the same file. `Compressed.failure` had no case for it, and the direct extract asked neither `failure` nor `keys` for any error. A file whose ticket is personalized (made for one console) was called one without a ticket by the .nup import.
+- **Fix:** `Compressed.failure` names the file and says that its ticket is missing, or that it works only on its own console, and to dump that file again; the card opens the game page instead of offering Retry. The direct extract uses the same cards as the .nup import, for damaged files and missing keys too. `nx_nca.c` tells a personalized ticket from a missing one.
+- **Check:** `tests/test_compressed.py` `test_no_ticket_in_a_players_words` (the reports' own messages) and `engine/peanuts/import/tests/direct_test.c`. Not run on a phone.
+- **Found on:** GitHub issues #1662 (Pokémon Legends: Z-A's DLC), #2559 (Hades) and #2682 (Fire Emblem Engage's update). Applies to every imported game.
 
 ### A whole DLC is called cut off: its meta NCA's entry runs past the file's end (Android)
 
@@ -158,6 +180,13 @@
 - **Found on:** Assassin's Creed: The Ezio Collection (0100670014482000), a multi-program `.nup` packed with `--program 1` and `--program 2` (Brotherhood and Revelations, whose shaders are in the add-ons 0100670014483001 and 0100670014483002; their profiles are in open pull requests). Applies to every game whose profile's shader tables name add-on files, packed on a PC from a `.nup` or a dump folder; the phone's Prepare is not affected.
 
 ## Launcher metadata
+
+### What's new shows only older build kits after an app update (Android)
+
+- **Symptom:** the cover offers a newer build kit but What's new ends at the version in use.
+- **Cause:** the manifest belongs to the current app version. A cached history from before the app update could still replace the entire history in the APK.
+- **Fix:** `Kits.historyText` compares the newest version with readable notes for this game in each history. The download wins a tie so corrections and known issues can still arrive without a kit version change.
+- **Found on:** [#3388](https://github.com/igawa6/peanuts-native/issues/3388), Breath of the Wild and Castlevania: Belmont's Curse. Replayed on the JVM with the 0.2.1 history cached and the 0.2.2.1 APK's history.
 
 ### A Mac front end's default settings change Metal execution paths
 
@@ -244,6 +273,13 @@
 
 ## Packing on the phone
 
+### Control reports a Play refusal and the game starts seconds later
+
+- **Symptom:** an Android `play` command returns `not_started` or `refused` with “Updating shaders”. The game starts after the command has answered, so a device run misses the launch.
+- **Cause:** the command checked for a start or a dialog as soon as Home returned. A shader upgrade or mod shader translation can return with a progress dialog and resume Play from a service callback.
+- **Fix:** once a shader job binds, its callback takes the pending command. Each step watches only its own launch or decision dialog. The progress dialog stays with the shader job.
+- **Found on:** [Breath of the Wild](../../games/01007EF00011E000/README.md) 1.9.0 on Android. Applies to every game that defers Play for shader work.
+
 ### Prepare is not offered for a game whose supported build is its base game
 
 - **Symptom:** on Android, **Add game** on a dump folder with `base/exefs` and `base/romfs` but no `updates/` (or a `.nup` with a base package only) does not offer Prepare: it asks to "Pick the pack folder", the game card has no Prepare, and ⋯ has no Prepare again. Only a pack made on a Mac works.
@@ -273,7 +309,7 @@
 - **Fix:** `modules` lists every module of either build and a dump takes those of the build row it matches (`dump_modules`: all of them, unless the dump has fewer and a row names exactly those with the dump's build IDs). Every build row counts when a module's build ID is checked (`unregistered`). The profile's `shader_optional.tsv` names the keys of its map that only some builds have (`optional_keys`): the split may lack exactly those, any other missing key still stops the pack, and the lacking ones are written to `<package>/_absent.tsv` (`split_shaders`).
 - **Fix (unregistered build, Forgejo #152):** a dump whose modules match no row (Mario Kart World 1.0.0, whose row was dropped, has no `subsdk1`) still stopped with `no subsdk1`, so "Try anyway" never got to try. `dump_modules` now takes the modules the dump has when `main` is among them; build-gated cuts do not apply (`[RED] … is none of the profile's builds`). Open: whether 1.0.0 then boots is not tried (its `subsdk0` is the ecli module, the profile's is movie).
 - **Check:** `packer/tests/test_pack_android.py` (every row counts), `test_pack_android_builds.py` (modules of each build row, optional keys, the package's `_absent.tsv`, `absent_optional`) and `test_android_shader_delta.py` (`ShaderLibs.absentOptional`).
-- The desktop packer checks the package's `_absent.tsv`. The launcher computes the exclusions from the split map. Both pass their validated exclusions through [pixel shader pair expansion](shaders.md#other-versions-pixel-shaders-return-during-android-translation). <!-- PEANUTS -->
+- The desktop packer checks the package's `_absent.tsv`. The launcher computes the exclusions from the split map. Both pass their validated exclusions through [pixel shader pair expansion](shaders.md#other-versions-pixel-shaders-return-during-android-translation).
 - **Found on:** [Mario Kart World](../../games/0400C3F00006E000/README.md#builds).
 
 ### The phone's shaders step fails on a shader that does not build on the Mac either
@@ -307,7 +343,7 @@
 
 ### Prepare stops at "Finishing the pack" with EPERM on `dmsh_vk.lib.partial` on a microSD card (Android)
 
-<!-- PEANUTS(upstream-candidate): a copy's time where the storage keeps it (#495) -->
+<!-- a copy's time where the storage keeps it (#495) -->
 - **Symptom:** (Android) Prepare of a game whose build folder is on a microSD card (Settings › Library › Build folder) translates every shader, then stops at its last step: "Finishing up stopped on an unexpected error" (0.1.8; "Finishing the pack: exit code 1" before), with `PermissionError: [Errno 1] Operation not permitted: '<card>/<title ID>/pack/shaders/v-<V>/dmsh_vk.lib.partial' (shutil.py:446)` in `pack.log`. Retry stops at the same place; a build folder in internal storage works.
 - **Cause:** `pack_android.py` copied the shader library into the pack with its own counted copy (`copy_counted`), then `shutil.copystat`, and the stamp with `shutil.copy2`, to give the copies the cache's modification time, by which a later pack sees they are current. A microSD card's file system, served through Android's FUSE daemon, refuses to set a file's time (`os.utime`, the first thing `copystat` does: EPERM, even for the app that wrote the file). The copy itself had worked.
 - **Fix:** general: the copies take only the modification time (`copy_time`), never the permission bits or flags, and where the storage refuses it (EPERM, EACCES, ENOTSUP, ENOSYS) the copy is kept without it, with a line in `pack.log`; any other error still stops the pack. On such storage the next pack copies the library again, since its time differs from the cache's. Tests: `test_pack_android_copy_time.py` (a simulated card: `copy_counted` and `pack_shaders` finish and copy again; another error still stops). Not yet run on a phone with a card.
@@ -317,7 +353,7 @@
 
 - **Symptom:** Prepare's bar sits at 1 % under "Rewriting the game code" for minutes, with no count, and looks stalled; players reported it on 0.2.1.
 - **Cause:** 1 % is the end of "Checking the dump" (the steps' weights are 1, 5, 12, 78 and 4, `Job.WEIGHT`). The rewrite step that follows (`pack_android.py --code-only --in-process`, one worker) printed no progress lines: `patch_nso.py`'s output went only into `rewrite_<module>.log`, so the bar did not move until every module was done. With one worker the rewrite of a large `main` takes about a minute on the Mac (Splatoon Raiders' 41 MB `main`: x18 scan 16 s, the instruction scan 5 s, functions 8 s, spin waits 32 s) and several times that on a phone.
-- **Fix:** `patch_nso.py` prints `progress <n> 1000 <phase>` lines (`PHASES`: each phase a fixed share measured as above, its own count inside it, at most one line a second; one worker splits the spin wait search into 64 jobs instead of 8 so the lines come often enough; the regions are sorted afterwards, so the output is the same). `run_in_process` passes them on to the step log through `ProgressTee`, each module given a share of the step by its code size (`nso_text_size`), as `progress <n> 1000 code`; the card shows "Rewriting the game code (41 %)" (`Job.stepText`). The rewrite output is byte-identical (Splatoon Raiders' and Ocarina of Time's three modules, one and four workers; only `build_src.sha256` differs), so the earlier `patch_nso.py` is in `packer/rewriter_equiv` and existing packs stay current. Tests: `test_pack_android.py` (`Progress`). The shares were measured again after the spin wait search and the x18 scan got faster (peanuts-docs/reference/rewriter.md, [One decode per word in the spin wait search and the x18 scan](rewriter.md#one-decode-per-word-in-the-spin-wait-search-and-the-x18-scan)): load 125, x18 23, scan 31, functions 207, sites 37, spin 555 and write 22 thousandths (before: 30, 250, 80, 125, 15, 490, 10). And again with the spin wait search in C ([The spin wait search in C](rewriter.md#the-spin-wait-search-in-c)): load 277, x18 45, scan 62, functions 437, sites 79, spin 51 and write 49. <!-- PEANUTS(upstream-candidate) -->
+- **Fix:** `patch_nso.py` prints `progress <n> 1000 <phase>` lines (`PHASES`: each phase a fixed share measured as above, its own count inside it, at most one line a second; one worker splits the spin wait search into 64 jobs instead of 8 so the lines come often enough; the regions are sorted afterwards, so the output is the same). `run_in_process` passes them on to the step log through `ProgressTee`, each module given a share of the step by its code size (`nso_text_size`), as `progress <n> 1000 code`; the card shows "Rewriting the game code (41 %)" (`Job.stepText`). The rewrite output is byte-identical (Splatoon Raiders' and Ocarina of Time's three modules, one and four workers; only `build_src.sha256` differs), so the earlier `patch_nso.py` is in `packer/rewriter_equiv` and existing packs stay current. Tests: `test_pack_android.py` (`Progress`). The shares were measured again after the spin wait search and the x18 scan got faster (peanuts-docs/reference/rewriter.md, [One decode per word in the spin wait search and the x18 scan](rewriter.md#one-decode-per-word-in-the-spin-wait-search-and-the-x18-scan)): load 125, x18 23, scan 31, functions 207, sites 37, spin 555 and write 22 thousandths (before: 30, 250, 80, 125, 15, 490, 10). And again with the spin wait search in C ([The spin wait search in C](rewriter.md#the-spin-wait-search-in-c)): load 277, x18 45, scan 62, functions 437, sites 79, spin 51 and write 49.
 - **Found on:** [Splatoon Raiders](../../games/0400380020056000/README.md#found-on-this-game) (measured); applies to every game prepared on the phone.
 
 ### Prepare stays paused as "too hot" on a phone that is cool
@@ -327,7 +363,7 @@
 - **Fix:** the decision is `PackPolicy` (pure Java, `PackPolicyJvmTest`). Every pause and every going on is a line in the step's log and logcat (`[pack] <time> pausing: thermal: thermal status severe (…); thermal status 3 (severe), headroom 0.62, battery 80 %`), and the card and the notification show the readings. A heat pause below `CRITICAL` offers **Go on anyway** (the card's button, the notification's action, `PackService.ACTION_GO_ON`, adb `--ez ondevice_go_on true`), which lifts the heat pause until the job stops in that service; `CRITICAL` or worse still pauses. The battery pause has no override. Tests: `packer/tests/test_android_packpolicy.py`.
 - **Found on:** [Pokémon Pokopia](../../games/0400A3A01EE4C000/README.md#found-on-this-game) on an Ayaneo Pocket DS (Snapdragon G3x Gen 2, Android 13; GitHub issue #38). The cause on that device is open (the HAL's readings); the pause rule applies to every game.
 
-<!-- PEANUTS begin: GitHub #803 -->
+<!-- GitHub #803 -->
 ### A heat pause began the code step again from 0
 
 - **Symptom:** a build pauses for heat, goes on about 7 s later, and pauses again a minute or two later, for hours. The code step ("Converting the game's code") never gets past about a third: after each pause it begins again from 0. The step log (`ondevice/logs/rewrite.log`) repeats `pausing: thermal: thermal status severe …`, `[dm_pack] interrupted`, `rewrite: the tool ended with code 130 after 1 min 46 s`, `going on after the thermal pause: thermal status 2 (moderate)`, then the step's header line again.
@@ -335,7 +371,6 @@
 - **Fix:** a heat pause stops only a step that keeps its work (`PackPolicy.heatStops`: split, shaders). Any other step is held: `PackService.hold` makes the file `PN_HOLD_FILE` (`no_backup/pack-hold`) and writes the job paused; `scripts/pack_android.py` stops the rewrite's worker process and its forks while the file is there (`SIGSTOP` to its process group, `SIGCONT` when it goes), or, for a rewrite in the packer's own process, waits at the tool's next progress line (`ProgressTee`, `held()`). A tool that cannot hold (the identify and pack steps, seconds long) finishes its step and the job waits before the next one. The pause goes on at `LIGHT` or better, or at `MODERATE` once the status has stayed below `SEVERE` for `PackPolicy.COOL_MS` (2 minutes, counted from the fall; re-checked every 15 s); the build queue's wait between games uses the same cool-down. Go on anyway lifts the hold at once; a Pause, a Stop or the watchdog ends a held tool at once, as a running one. Each heat pause of a run is counted in job.json (`heat_pauses`); from the second one the card and the notification put **Go on anyway** first, with "The phone keeps getting hot; building on a charger heats it more. Go on anyway builds without pausing." The Peanuts build card now has its own **Go on anyway** button while a heat pause it can lift waits (`BuildPipeline.goOnOffered`, `PackService.ACTION_GO_ON` with `from` = `card`). Tests: `packer/tests/test_android_packpolicy.py`, `tests/test_heat_hold.py`.
 - **Check on a phone:** start a build and, during the code step, `adb shell cmd thermalservice override-status 3`; the step log says `the step is held where it is`, the rewrite's log says `held where it is`, and the card shows the pause with **Go on anyway**. `override-status 2` keeps it paused for 2 minutes (`1` goes on at once); the step log then says `going on after the thermal pause: … (the step goes on from where it was held)` and the progress goes on from where it was, with no new header line. `adb shell cmd thermalservice reset` ends the test.
 - **Found on:** FINAL FANTASY RESONANCE (`0100606026F12000`) on an AYN Odin 3 on its charger (Android 15), 0.1.8 and dev-0.1.9; GitHub issue #803.
-<!-- PEANUTS end -->
 
 ### The phone's shaders step translates on about one core
 
@@ -374,6 +409,15 @@
 - **Cause:** Prepare passed add-on RomFS paths to the shader splitter for direct NSP/XCI imports only. An older completed split of a NUP or folder could also survive a retry after the app was updated.
 - **Fix:** Prepare scans the NUP or folder for the same add-on roots the packer uses. It rescans older completed splits when resuming those unfinished jobs. Direct NSP/XCI splits and finished packs stay usable. The app still checks the split against the profile.
 - **Found on:** [Final Fantasy X/X-2 HD Remaster](../../games/0100BC300CB48000/README.md#found-on-this-game).
+
+### A build takes the captured shaders of the game built before it: "not the ones this app knows" (Android)
+
+- **Symptom:** a game that is not changed and was built before stops at "Finding the shaders" with `The shaders in your game files are not the ones this app knows`, or at another error of the full scan. `split.log` has `targeted split: not taken, the targeted scan made a shader_map.tsv that differs from the profile's`, and its `shaders:` line counts a few more than the profile has. A game that compiles its shaders at run time was built or checked shortly before.
+- **Cause:** the packer's process outlives a job, and `PackEngine.setenv` only ever added variables. A game with GLSLC shaders gets `DM_GLSLC_CAPTURE=<its captures>` in its `ondevice/env.txt` (`RuntimeShaders.rerun`). `PackService.step` sets every line of that file, and no later step took it back. The next game's split read the first game's captures as its own shaders: 43 more in one build (20 vertex, 23 pixel, as many as The Binding of Isaac has), 28 in another (8 and 20, as ASTLIBRA's captures on a phone). Its tables could then never be the profile's, so the targeted split and the Oodle decoder's output were refused too. Any other line of an `env.txt` stayed the same way, and so did `DM_NVN_SHDUMP_DIR` and the variables of the shader upgrade and the mods' shaders.
+- **Fix:** general. `PackEngine.clearenv` runs before the first variable of each step, shader upgrade and mod shader run. It takes back everything set for the tools before (`ToolEnv`), so each tool gets what it would get in a new process. Python starts before that, because the copy of the environment it takes at its start stays for every run.
+- **Builds that already failed:** Retry is enough after the update. The failed split's tables and results are deleted or belong to other settings, and the note that refuses the Oodle decoder (`ooz.refused`) names the app's commit. In an app without the fix, Retry should work once the packer's process is gone (Force stop, or a restart of the phone), as long as no game with captures is built or checked before it.
+- **Check:** `tests/test_tool_env.py` (two jobs through `PackEngine` and `PackService.step`'s own lines), `packer/tests/test_android_packrunner.py` (a variable that is gone for a run is gone for the processes it starts). Not run on a phone.
+- **Found on:** [Borderlands 3](../../games/01009970122E4000/README.md) (#3928) and [Ghost Trick: Phantom Detective](../../games/010029B018432000/README.md) (#3927); applies to every game prepared on the phone.
 
 ### The shader split prints nothing for minutes, then scans every file
 
@@ -448,6 +492,13 @@
 - **Check:** `packer/tests/test_android_packrunner.py` runs the runner's Python, taken from the C source, on tools that raise, exit with a text, a code or a `red()` line; `PrepareTextJvmTest` (`StopReason`, the card's texts). Reproduction attempts on the Mac (2026-11-09) with the phone's settings (`DM_SPLIT_TARGETED=1`, `J=1`, `DM_SPLIT_RESUME`, `DM_SPLIT_SELECTED=0`, `DM_NUP_FD=<fd>:<a path that does not exist>` on a 25.6 GB `.nup` of update 131072, CPython 3.14.6, `libzbicdec` through `DM_ZBIC_LIB`): the split with this tree and with v0.2.6's tools and profile, plain and through `dm_pack_cli` (the app's runner), and the app's rewrite then split in one embedded interpreter, each exit 0 in 40-50 s with the profile's tables byte for byte; a second run from the kept results, and runs killed at 38, 41 and 43 s then run again, the same. The full scan a targeted one falls back to (v0.2.6's tools, its profile's `shader_pairs.tsv` changed so the targeted tables differ), at `J=1`: no exception through 76,704 of 186,583 files, where it was stopped; the next run took `targeted.failed`, resumed 76,608 files from `full/` and went on without one (not run to the end: at `J=1` it needs about two hours on the Mac). Not tried: shared storage (the split's outputs go to `/storage/emulated/0`, through Android's FUSE layer), the phone's memory, a descriptor from a document provider.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../games/0400486024DEC000/README.md#found-on-this-game); applies to every step of every game prepared on the phone.
 
+### "Rewriting the game's code" stops with "patch_nso.py exit code 1 on main:" and no reason (Android)
+
+- **Symptom:** the build stops at "Rewriting the game's code". Details ends at `Last error: patch_nso.py exit code 1 on main:`, whatever stopped the rewriter, and the card says only to tap Retry.
+- **Cause:** the rewriter runs inside `pack_android.py` with a log of its own. The packer's error had that log's last lines below its first one, and the app keeps the `[RED]` line alone (`PrepareText.StopReason`), so the reason was in `rewrite.log` only. The card could not tell a full memory or a tool's bug from anything else either.
+- **Fix:** every game: `rewrite_stopped` (`scripts/pack_android.py`) puts the reason on the first line: `patch_nso.py ended with exit code 1 on main: KeyError: …`. It is the traceback's last line, else the last `[RED]` line, else the text the rewriter ended with; for a rewriter ended by a signal (`exit code -9`), none. `PrepareText.toolStopped` reads the reason after that prefix, so memory, a read error, a bug in the tools and a build Android closed get their own cards. Tests: `packer/tests/test_pack_android_rewrite_reason.py`, `packer/tests/test_android_preparetext.py`. Not run on a phone.
+- **Found on:** Pokémon Shield, update 458752 (GitHub issue #2737). Why its rewrite stopped is not known: the issue has no `rewrite.log`.
+
 ### Every phone build of a guest Vulkan game stops at "Finding the shaders" (Android)
 
 - **Symptom:** a build of Hades stops after a few seconds with "Finding the shaders stopped on an unexpected error", on every Retry and every device; `split.log` ends in `KeyError: '…/games/0100535012974000/game.tsv has no key shader_groups'` from `shader_split.py`.
@@ -460,6 +511,14 @@
 - **Symptom:** a build of Hades from its base game alone (main `c7c02b75…`, not the profile's 1.0.38233), started with Build anyway, spends 13 minutes in "Converting the game's code", then stops at "Finishing up" with "Tap Retry" (`build-tool-stopped: Finishing up, code 1, guest_vulkan does not identify the rewritten main build`), and stops the same way at every Retry.
 - **Cause:** a [guest Vulkan](rendering.md#guest-vulkan-on-android) game's `guest_vulkan` row names one main build, and the launcher passes the game's Vulkan calls to the phone's driver for that build alone (`Pack.embeddedShaders`, `GameActivity`), so no other version can be played. `scripts/pack_android.py` checked the row only at the pack's end (`verified_guest_bank`), after the rewrite, and its line had no card of its own, so the app offered Retry.
 - **Fix:** `guest_vulkan_main` checks the dump's main build right after the module check, before the rewrite, and stops with a line that names the version the game plays from (`[RED] Hades draws with its own Vulkan shaders, which this app passes to the phone only for version 1.0.38233 (v589824); the main build packed here is …`). The launcher reads that text (`PrepareText.GUEST_VULKAN_ONLY`, `build-guest-vulkan-version`) and shows "This game plays only from version 1.0.38233 (v589824), the version its own Vulkan shaders were checked with. Add that update to the game, then build again.", with no Retry. Its cause (`PrepareText.CAUSE_GUEST_VULKAN`) ends the build as `BuildListener.VERSION_UNPLAYABLE` (`Prepare`), as a damaged game file's ends as `FILE_DAMAGED`: Home's card and the Builds page offer "Open the game page", where the update is added, and no Retry, which would stop the same way. Tests: `test_android_guest_vk.py` (the check, its text and its place before the rewrite, Hades' profile), `test_android_preparetext.py` (the Java and Python texts match; the cause, its code and the cards' buttons; `PrepareTextJvmTest`: the card).
+
+### "Finishing graphics setup could not start the game" 30 s after the game had ended (Android)
+
+- **Symptom:** the build of a game that compiles shaders at run time stops at every Retry with "Finishing graphics setup could not start the game. Tap Retry. ...", after half a minute at "0 of 2". Nothing in the build log says why.
+- **Cause:** `RuntimeShaders.capture` starts the game and looks once a second whether its process runs. A start that ends within the first second is never seen, so the wait went on for the 30 s it gives a start that is still to come, and then threw before it read `capture-error.txt`, where the game's side had written its reason. In #3400's log the process ends 0.85 s after its start, on a phone the readiness check calls not ready: that check ends such a start (`GameActivity`).
+- **Fix:** each look reads the reason, and asks Android's exit records for a game process that ended since the start. On a phone that is not ready the card says so, with what is missing, and names the GPU driver setting where another driver can help. Another reason goes to Details as before.
+- **Check:** `tests/test_shader_capture_wait.py` runs the method against a simulated phone: a start that ends in 0.85 s with and without a reason, one that comes late, one that never comes. Not run on a phone.
+- **Found on:** GitHub issue #3400 (Crash Bandicoot N. Sane Trilogy, Mali-G615). #1689 (Crash Team Racing Nitro-Fueled, Adreno 735) shows the same card; why its game ends is not known, and the next log has the end's reason. Applies to every game with a capture start.
 
 ### The shaders step crashes at once on a game build the profile was not made from
 
@@ -475,6 +534,14 @@
 - **Fix:** the Android host takes that row when the pack has one (`pack_modules`, `engine/host/pack_modules.h`) and the profile's list otherwise; a row with a name that is not a plain module name (a `/`, a leading `.`) or with more names than the profile has is not trusted. The command line's own module list still wins, and the Mac and iOS builds, whose folders have no `pack.tsv`, are unchanged.
 - **Check:** `engine/host/tests/t_pack_modules.c`.
 - **Found on:** [Mario Kart World](../../games/0400C3F00006E000/README.md#builds).
+
+### A build without `main.fixups.tsv` closes at its start, and building it again changes nothing (Android)
+
+- **Symptom:** the game closes at once, and the run log ends with `FATAL open <pack>/main.fixups.tsv` (`read_layout` in `engine/host/loader.c`). The card shows the game as built, and a build from the start finishes without bringing the file back.
+- **Cause:** a module counted as finished with its code (`<module>.patched.bin`) and its key (`<module>.android.key`) alone, in the launcher (`Pack.unfinishedModule`, `Outputs.codeComplete`, `ModdedBuild.variantProblem`) and in the packer. With a current key `pack_android.py` `rewrite` said "unchanged, kept" and never looked for the module's layout, which the host cannot start without. The app's copy of the module's last rewrite (`engine/peanuts/reuse/rewrite_reuse.py`) was then taken from that folder, so a build made from the start, in a new folder, got the module back without its layout too. How the file went from the player's folder is open: the rewriter writes it with the code, and both go into the pack before the key.
+- **Fix:** a finished module has its code, layout and key (`MODULE_FILES` in `scripts/pack_android.py`, `Pack.missingFile`, `Outputs.whole`). The launcher says which file is missing and offers Prepare, whose rewrite step makes that module again (`main.fixups.tsv went from the pack: rewriting`); the shaders are kept. `rewrite_reuse.py` neither records nor gives back a module without its layout, also from a copy an earlier version took. The same holds for NROs, for a profile's variants and for a build with mods. A pack that has the file is not rewritten: the keys are the same.
+- **Check:** `test_rewrite_makes_a_missing_layout_again` in `packer/tests/test_android_rewritekey.py`, `packer/tests/test_pack_android_nro.py`, `packer/tests/test_pack_android_variants.py`, `tests/test_rewrite_reuse.py`, `tests/test_mod_hardening.py`, and the JVM tests `OutputsJvmTest` and `PackZipJvmTest`. Not run on a phone.
+- **Found on:** Mario Kart 8 Deluxe 4.0.1 on an AYN Thor (GitHub issue #2080). Applies to every game.
 
 ### Every Prepare stops at the shaders step: the translator does not match the lock file (Android)
 
@@ -514,8 +581,16 @@
 - **Check:** `packer/tests/test_split_cra.py` `Native` (every variant, against the Python loop; a library that does not load). 514 MB/s on one Mac core; the in-process split of 1.1.1 in 40 s on a Mac, every file passing the game's checksums and the tables the profile's; on an Odin 3 the split took 6 min 23 s, against about an hour.
 - **Found on:** [Mario Tennis Fever](../../games/0400D4201C6EA000/README.md#found-on-this-game) 1.1.1, the only game with this archive.
 
+### Adding a mod answers "No cheats in it" (Android)
+
+- **Symptom:** Mods & Cheats › Add, on the Mods tab, with a mod's zip or folder: the app answers "No cheats in it" and nothing is installed.
+- **Cause:** one picker serves cheats and mods, and only a pick with a folder named `romfs`, `exefs` or `exefs_patches` went to the mod import. A mod in another layout (an SD card's folders, or the game's files with no `romfs` folder around them) was taken for a cheat pick without cheats.
+- **Fix:** every game (`CheatImport.Found.noCheatsButFiles`, `CheatImportUi.decide`): a zip or folder with files and no cheat file goes to the mod import too. That installs an SD card's folders for a game whose mods read them, and for loose game files it says what is missing (a folder named `romfs`).
+- **Check:** `CheatLoaderJvmTest` through `tests/test_cheat_loader.py`.
+- **Found on:** Monster Hunter Rise (GitHub issue igawa6/peanuts-native #3373).
+
 ### A frame rate variant's game data hides a mod's copy of the same file (Android)
-<!-- PEANUTS: dev.peanuts.mods.VariantMerge -->
+<!-- dev.peanuts.mods.VariantMerge -->
 
 - **Symptom:** a files mod works at the game's own frame rate and does nothing at a frame rate that starts a variant, with nothing in the log. On Animal Crossing: New Horizons at 60 fps, ACNH Combined's River Hopping (hopping a river without a pole) stops at the bank; at Game owned, on the same save and route, it crosses.
 - **Cause:** the variant's game data (`<pack>/<variant>/romfs`, the variant's rows applied to the player's own files) goes first in `DM_ROMFS_OVERLAY`, ahead of the mods, and the first root that has a file wins (`rom_overlay_path`, `hle_fs.c`). The 60 fps variant ships `Pack/StaticParam.pack`, and so does River Hopping, whose one change is a float in `Param/Actor/PlayerActor.byml` (the widest gap the player hops, 35 to 100). The variant's copy hid the mod's whole file.
@@ -531,6 +606,14 @@
 - **Check:** `tests/test_frontend_folder.py` (`test_an_untested_build_is_built`). Not run on a device.
 - **Found on:** [Captain Toad: Treasure Tracker](../../games/01009BF0072D4000/README.md) 1.3.0 on an AYN Odin 3 (GitHub issue #2530). Applies to every game with a build of an untested version.
 
+### A shader map is too large for a build kit (Android)
+
+- **Symptom:** `kitctl check` rejects `shader_map.tsv` above 64 MiB. The kit repository also limits individual files to 32 MiB.
+- **Cause:** the packer needs the complete map, which can exceed both limits even when the compressed kit fits.
+- **Fix:** split the map at row boundaries in the same shader set, for example `shader_map.part1-of-2.tsv` and `shader_map.part2-of-2.tsv`. Keep the header only in the first part. During placement, `PnkStore` streams the parts in numeric order into one `shader_map.tsv` before applying the next set. A set with a missing part or both formats fails before the game folder is replaced.
+- **Check:** `tests/test_pnk_importer.py` checks byte order and line endings, conflicting files and a missing final part.
+- **Found on:** [Overcooked! All You Can Eat](https://github.com/igawa6/peanuts-native/issues/2637) 1.0.12 (104,058,780 bytes).
+
 ### A game's other program fails to build with remote build kits (Android)
 
 - **Symptom:** SONIC X SHADOW GENERATIONS builds and its card says ready, but choosing Sonic Generations in its menu says "Program 1 of SONIC X SHADOW GENERATIONS was not found, or it has no pack yet". Program 1's job (`01005EA01C0FC001-work/ondevice/job.json`) failed before its first step with "Checking the game files stopped because of a problem in the app".
@@ -539,12 +622,28 @@
 - **Check:** `KitsJvmTest` (`Kits.programs`), `tests/test_kits.py` (the wiring). On an AYN Thor with the signed `kits-0.2` manifest: both programs built from scratch, and the switch to Sonic Generations played Green Hill for about 8 minutes.
 - **Found on:** [SONIC X SHADOW GENERATIONS](../../games/01005EA01C0FC000/README.md) 1.1.0 (GitHub issues #2603 and #2666). Applies to every game with another program that has a kit of its own.
 
+### A mod for this game is refused as another game's (Android)
+
+- **Symptom:** installing a code mod stops with `This mod is for another game: its exefs/main.npdm is for title ID …, not this game`, though the zip has the game's own folder (`atmosphere/contents/<this title ID>/`) and the mod runs on a console.
+- **Cause:** the importer took the program ID in the mod's `main.npdm` for the mod's game in every layout. A console does not: Atmosphère writes the program's own ID over it when it loads the folder (`ldr_meta.cpp`), so mods ship with the npdm of whatever they were made from, and nobody notices.
+- **Fix:** every game (`ModImporter`, `Layout.byTitleId`): a mod that lies in a folder with this game's title ID (Atmosphère's, Ryujinx's, or a folder of that name) is this game's. The npdm is asked only when no such folder names the game, and another game's folder is still refused. The checks for a 32-bit npdm and for patches of other builds are as before.
+- **Check:** `tests/test_mod_importer.py` (`test_an_npdm_of_another_program_*`).
+- **Found on:** Jubbsticks' Additions 1.0.11 for Animal Crossing: New Horizons (`01006F8002326000`), whose npdm names `01006A800016E000` (GitHub issue igawa6/peanuts-native #1940).
+
 ### A mod port does not install on a game played from its NSP or XCI files (Android)
 
 - **Symptom:** with Settings' "Load NSP / XCI directly" on, installing a mod that a profile's mod port lays out (CTGP Deluxe on Mario Kart 8 Deluxe) stops with `Could not import the mod: nsp:<base>.nsp|<update>.nsp is not a file`, every time. With the option off (the game built as a `.nup`) the same mod installs.
 - **Cause:** a port edits the game's own text archives, which `dev.peanuts.app.GameFilesBridge.romfsFile` reads from the RomFS the pack plays (`Pack.romfsPath`). For a game played directly that is the importer's spec `nsp:<base>[|<update>]`, which `Nup.parse` took for a `.nup` (it ends in `.nsp`), so `Nup.open` was given the whole spec as a file name.
 - **Fix:** a `nsp:` RomFS is read through the importer's direct reader (`NspDirect.readRomfsFileOrFail`, over the reader `RomfsCheck` uses). The importer reads only with the player's keys, which the app's process may not have loaded yet (a fresh start whose library came from its cache), so `ModsSection` loads them first (`ImporterPort.ensureKeys`) and the install (or a mod's Convert, or What's new's Update, which read the same files) stops when they do not load. Only the importer's own whole `<spec>: <path> not found` for that file is a file the game does not have (`null`, as before); any other failed read stops the install with the importer's reason, since a port takes `null` as a file to leave unedited and would install without its edits. That read gives at most 16 MB (`nximport_jni.c`), so a file that large is refused with its name and what to do (turn off "Load NSP / XCI directly", build the game again) rather than edited cut short. Check: `tests/test_nsp_direct_java.py` (a direct game's file through the reader, a missing file, one the read may have cut short, a failed read, keys that do not load, and, through a stand-in for the importer, its "not found" against any other failure); on dev the check stops with the player's message.
 - **Found on:** [Mario Kart 8 Deluxe](../../games/0100152000022000/README.md#found-on-this-game): CTGP Deluxe on 4.0.1 with its DLC, from a microSD card, on 0.1.10 (issue #1552, AYN Thor). Applies to every game with a mod port.
+
+### Adding a mod never ends once it asked for its mod kit, and no other mod can be added (Android)
+
+- **Symptom:** a mod that needs its mod kit (CTGP Deluxe on Mario Kart 8 Deluxe) is opened with **Add mod** from another app. After **Use a kit file…** and a picked file, the page stays at "Adding to <game>" for good. Every later mod answers "Another mod is being installed. Add this one when it is done.", and the game's mods cannot be switched, changed or deleted until the app is closed. The same happens when Android closes or makes the page again (dark mode, the font size, the language) while the question is open, from the game's Mods & Cheats too.
+- **Cause:** the install's thread waits in `ModKitGet` for the player's answer. The picker was opened from `ModShareActivity`, which had no `onActivityResult`, so its result went nowhere. A destroyed page's dialogs are taken away by Android (`WindowManagerGlobal.closeAll`) without their dismiss listener, so nothing answered for a question that went with its page.
+- **Fix:** general. `ModShareActivity` hands a picker's result to `LibrarySettings.result`, as the launcher does. `ModKitGet` watches the page that asks (its own `ActivityLifecycleCallbacks`): when it is destroyed under the question, that is a Cancel. Under the file picker the launcher's page made again still gets the file, so there only a page that is closed is a Cancel; **Add mod**'s page starts over when it is made again. An answer that was given before counts.
+- **Check:** `tests/test_mod_share.py` (`KitQuestion`): the real page, question, picker's end and install on the JVM, with stand-ins for Android. Not run on a device. Open: a `.pnk` file picked there that is then refused still leaves the install waiting (`KitFile` tells only of a kit it took).
+- **Found on:** reading the code; no player's report. Applies to every mod with a mod kit.
 
 ## In-app updates (Android)
 
@@ -614,6 +713,14 @@
 - **Check:** `packer/tests/test_android_rewrite_beside.py`: `11gb_4_workers` is false, and the wiring test checks `besideFailed`. Not run on a device: no dump of the game here, and the memory kill was not reproduced with another game.
 - **Found on:** DRAGON BALL: Sparking! ZERO on 0.1.10, from a second player's split.log and rewrite.log (an 11 GB phone). Applies to every game on a phone of 10 to 14 GB.
 
+### Another region's update is taken as the game's, and the import stops (Android)
+
+- **Symptom:** the card says "The import stopped. Tap Retry. If it stops again, share the build log with a bug report.", at once and at every Retry. The build log has `update: <file> holds update <update title ID> v<version>` with a title ID that does not belong to the game, then `import: the importer returned -1: the update v<version> that was picked is not in the game's files` (GitHub issue #2816).
+- **Cause:** one game can have a title ID for each region or edition, and an update is for one of them. `GameSheet.picked` read a file picked as the update, but took any update it held as this game's. The importer takes in only updates with the game's application ID, so it found none of the version that was picked. The card did not name the reason.
+- **Fix:** a file whose updates are all for other titles is not taken. The page says which title it is for, and the choice before it stays (`FileChoice.otherGames`). A file that could not be read is taken as before. A build that already has such a choice stops with a card that says the update is not this game's and where to pick another (`Compressed.notItsUpdate`).
+- **Check:** `FileChoiceJvmTest` and `tests/test_file_choice.py` (`test_a_picked_update_of_another_title`), `tests/test_compressed.py` (`test_another_titles_update_in_a_players_words`). Not run on a device. A DLC file of another title is still taken and left out by the import without a word (open).
+- **Found on:** DRAGON QUEST XI S (01006C300E9F0000) with the update of 010054A0085CA000, app 0.2.0 (GitHub issue #2816). Applies to every game.
+
 ### A stopped build started again by itself when the app was opened (Android)
 
 - **Symptom:** after **Stop** (the build card, the Builds page or the notification's Cancel), the build log has "queue: its file could not be written (java.nio.channels.ClosedByInterruptException)" and "history: its file could not be written". `build-queue.tsv` keeps the game as `running`, the history has only an empty `build-history.tsv.part`, and when the app is swiped away and opened again the log says "queue: going on with 1 waiting game(s)" and the stopped game builds again. The history never shows "Stopped by you".
@@ -621,6 +728,22 @@
 - **Fix:** both write with a `FileOutputStream`, which an interrupt does not stop. The file is written beside itself and moved into place as before, and the interrupt stays set for the worker's loop.
 - **Check:** on an emulator with the fake pack engine, Stop 1 to 3 s into a build: before, the two errors, `running` and the restart that built again; after, the queue `stopped`, the history "stopped, cancelled", and nothing builds after a restart. Pause and Resume and a build that ends ready write both files. `BuildQueueJvmTest`/`BuildHistoryJvmTest` `interrupted()`, `tests/test_build_queue.py` `test_written_after_a_stop`. Not run on a device.
 - **Found on:** the 0.1.11 test build on an AYN Thor (Tomodachi Life, Stop and Pause in the shader step); the same code is in 0.1.10. Applies to every game.
+
+### A cancelled build with mods runs on in the packer, or is not cancelled at all (Android)
+
+- **Symptom:** after **Cancel** in the notification of a build with mods, or **Stop** on its card, the app says "Build cancelled.", but the packer goes on with the job and its own notification goes on counting. The next build of any game waits with "Waiting for <game> to finish building" until the cancelled job has run to its end. A Cancel while the card says "Getting the build kit" does nothing when the kit is on the phone, and the build goes on; when the kit has to be downloaded, the build ends with "Building <game> needs its build kit (...) once. It could not be downloaded, so nothing was started.".
+- **Cause:** `ModBuildService`'s Cancel ended the launcher's side only. A normal build's Stop also sends the packer its pause (`BuildService.pausePacker`), a build with mods sent none, so the job in the `:pack` process ran to its end. And the Cancel reached the build through its `Prepare` alone, which is made after `Kits.fetch`: before that nothing read the flag, and the interrupt ended one of the kit's requests, which counts as a failed download.
+- **Fix:** `Prepare.runModded`, once it has started the packer on its job, sends the packer's pause when it is cancelled (`Prepare.pausePacker`), not while the packer runs another job, and waits up to 30 s until the packer has stopped. Without the wait, the same mods built again at once took that pause for their own ("You paused the build."), since the packer drops a start that comes while it stops. `ModBuildService.run` reads the Cancel when the kit's fetch fails and before it starts `Prepare`. The job is kept as paused, and the next build with the same mods goes on with it.
+- **Check:** `tests/test_mod_build_cancel.py` runs the app's own `ModBuildService`, `Prepare`, `Kits` and `Job` on the JVM with a stand-in packer: a Cancel in the packer's job, in the kit's check and in its download; the same and other mods built after it; another game's job, which goes on; a finished build. Not run on a device.
+- **Found on:** reading the code of 0.2.3. Applies to every game built with code mods.
+
+### A finished build ends as failed because the list of companions could not be loaded (Android)
+
+- **Symptom:** a game's build ends with "Installing the dual-screen companion stopped. <game> is ready to play without it. Tap Retry to try the companion again.", and the build log with `[end] failed (other)` and `java.net.UnknownHostException: Unable to resolve host "api.github.com"`, although the pack is done and the companion is installed from an earlier build. A batch of builds that runs on without internet ends every game that has a companion this way (GitHub issue #2812).
+- **Cause:** the companion step (`BuildService.stepCompanion`) loaded the list of companions from GitHub before it looked at what is installed. The list is needed to install a companion or to find a newer version, not to keep the one that is there, but without it the step, and with it the build, stopped.
+- **Fix:** when the list cannot be loaded and the chosen companion is installed where the game looks for it, the step ends as done with that version (`Companions.installedOr`). The build log and the card say it was not checked for a newer one. Without an installed companion the build stops with the same words as before.
+- **Check:** `tests/test_companion_offline.py` (the real `Companions.java` with a catalog that has no network: an installed companion gives its version, an absent one the list's own error; the step's wiring). Not run on a device.
+- **Found on:** The Legend of Zelda: Tears of the Kingdom and Pokémon Brilliant Diamond in a queue of builds on 0.2.0 (GitHub issue #2812). Applies to every game with a dual-screen companion.
 
 ### DLC and update files beside a dump folder were left out without a word (Android)
 
@@ -646,6 +769,14 @@
 - **Check:** `engine/peanuts/import/tests/direct_test.c` runs the move in its three ways. With `rename` of a directory made to answer EPERM on Linux (an `LD_PRELOAD` shim), `direct_test` fails with the report's message before and passes after. Not run on a device.
 - **Found on:** a Galaxy Tab S9+ (Android 16, One UI 8.5), DRAGON QUEST III HD-2D Remake 1.1.2, app 0.1.11, as reported in GitHub issue #2524. Applies to every game built directly.
 
+### A direct NSP/XCI build stops at "patches the base game's RomFS, which the base dump lacks" (Android)
+
+- **Symptom:** with **Load NSP / XCI directly** on, the build stops at the import with "Direct NSP/XCI setup failed: the update v327680 patches the base game's RomFS, which the base dump lacks", though the base and the update are both there and complete. Through a .nup the same files import.
+- **Cause:** the base of such a game is a stub: its program NCA has an ExeFS and a logo, no RomFS, and the update's patch carries every byte. The .nup importer has taken such a pair since 0.1.10; the direct extract, the direct reader and the host's own reader (`peanuts_nsp.c`) each had the older check that the base has a RomFS.
+- **Fix:** one rule for all four (`nx_nca_set_update_base`, `nx_nca.c`): such a base gives the patch no base, and an update with a relocation that points into the base is refused with "the update v<n> reads parts of the base game's RomFS, and the base has no RomFS". An update without its base still asks for the base.
+- **Check:** `engine/peanuts/import/tests/direct_test.c` (the fixture's stub base and its update extract and read whole; an update made for another base is refused), and `nsp_test.c` for the host's reader (Linux). Not run on a device.
+- **Found on:** Batman: Arkham Knight (`0100ACD0163D0000`) 1.0.5, GitHub issue igawa6/peanuts-native #979. Applies to every game built directly.
+
 ### A prepared `.nup` of one program alone is refused at launch: "has no program/1 package" (Android)
 
 - **Symptom:** a game whose `.nup` holds one program of a multi-program application (`nximport_cli nup --program 1`) prepares without an error, then its launch is refused with "`<file>` has no program/1 package: import the game again (every program goes into its .nup)". Preparing it again does not help.
@@ -653,6 +784,13 @@
 - **Fix:** when the file has no package of program n and n is the file's own program, `BuildCheck.mod` takes the file's newest package. Another program is still refused.
 - **Check:** `packer/tests/test_android_packcheck.py` `test_a_program_pack_of_a_nup_of_that_program_alone` (fails without the fix). On an AYN Odin 2, Hotline Miami was refused before and starts with the fix; so does Hotline Miami 2, which was not tried without it.
 - **Found on:** Hotline Miami and Hotline Miami 2: Wrong Number, programs 1 and 2 of Hotline Miami Collection (#2531). Applies to every `.nup` of one program other than program 0.
+
+### A game file with holes is called a format the app cannot unpack (Android)
+
+- **Symptom:** the build stops after "Finding the shaders": "This game cannot be built on the phone yet. 390 of its compressed files use a format this app version cannot unpack, which is not a fault of your game files." `split.log` has the game's own `OODLE ERROR : OodleLZ_Decompress: first byte is zero; this is likely not valid compressed data!` for each, while hundreds of thousands of other blocks of the same files decode.
+- **Cause:** those blocks hold zeros in the game file, so the file is incomplete, and the game would stop at them too. The split named every stream its decoder refuses the same way, and the app took that as a format it does not know (`PackService.splitUnread`). How the holes got there is not known: a damaged copy imported before 0.1.10 (which checks what it reads, #561), or a `.nup` damaged later.
+- **Fix:** every game: when the decoder refuses a block that starts with 16 zeros or more, `shader_split.py` (`empty_block`) says that the game file is damaged and how much of the block is empty. The card then names the file and says to copy or dump the game again and import it again (`PrepareText.blocksEmpty`). A block refused for another reason keeps the old card. Tests: `packer/tests/test_split_empty_blocks.py`, `packer/tests/test_android_preparetext.py`. Not run on a phone or on the reports' files.
+- **Found on:** [Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2](../../games/0100AD80208A8000/README.md) 1.80 (GitHub issues #2706 and #3420).
 
 ### An import stopped at "the update v131072 patches program 1's RomFS" although the base was among the inputs
 
@@ -669,3 +807,19 @@
 - **Fix:** `frostbite.resources` raises `Damaged` (a `ValueError` with the file's path) for a table that cannot be read, a `.cas` file that is missing, empty or cut, a manifest that is not where its table says, and one that does not fit its table. `frostbite_jobs` ends the split with `<file>: the game file is damaged: it is not what the game's tables say (...)`, so the card names the file and offers no Retry, as for Trinity's archive in [issue 561](https://github.com/igawa6/peanuts-native/issues/561).
 - **Check:** `packer/tests/test_frostbite.py` `test_damaged_tables_name_their_file` and `tests/test_damaged_game_files.py` `Frostbite`, on a synthetic RomFS. Not run on a device, and not against the game.
 - **Found on:** the build log of GitHub issue #2434 (EA SPORTS FC 27 1.8d.6523, app 0.1.11, three runs). Applies to Frostbite games only; no other game's split reaches this code.
+
+### Closing a game started from a frontend returned to Peanuts Native instead of the frontend after an app update (Android)
+
+- **Symptom:** after updating Peanuts Native to a version with a new shader chain, starting an already-built game from an emulator frontend (such as Cocoon, ES-DE, Daijisho, or Beacon) and then choosing **Stop the game** lands on Peanuts Native's Home screen instead of returning to the frontend (GitHub issue #2695). Updating the game's shaders made it return to the frontend again.
+- **Cause:** `FrontendLaunch.ready` (`app/src/main/java/dev/peanuts/app/FrontendLaunch.java`) rejected any pack where `Pack.libraryProblem` reported this app version's shader library missing, even when `Pack.playableLibrary` had a compatible older library that the game could play directly. That handed the launch to Home (`MainActivity.fromFrontend`), which started the game without `FrontendLaunch`'s `"frontend"` extra, so `GameActivity.backToFrontend` never sent the task behind the frontend.
+- **Fix:** `FrontendLaunch.ready` now accepts a pack when `Pack.playableLibrary(packDir, id)` is non-null (short-circuiting after `Pack.libraryProblem`, keeping modded variant packs strict as in `#514` and `guestVulkan` packs strict via `Pack.playableLibrary`), so frontends start the game directly with the `"frontend"` extra as Play on Home does.
+- **Check:** `packer/tests/test_android_frontend.py` (`FrontendPlayableShaders`), `tests/test_frontend_folder.py`, `tests/test_mod_play_gate.py`, `tests/test_swap_screens.py`, `packer/tests/test_android_adbcontrol.py`. Not run on a device.
+- **Found on:** Bayonetta 3 (`01004A4010FEA000`) launched from Cocoon 3.13 on Peanuts Native 0.2.0 with a pack built on 0.1.11 (GitHub issue #2695). Applies to every game launched from a frontend or home-screen shortcut.
+
+### A game only a .pnk kit adds could not be built again after an app update (Android)
+
+- **Symptom:** (Android) building an already built game again stops within seconds at "Converting the game's code" with "This app version is missing a file it needs for this game. Install the app again, then tap Retry." The build log ends with `No generic host profile at assets/profiles/<title ID>.profile.bin`. Retry and installing the app again do not help.
+- **Cause:** the app update changed the host profile's form (`profile_rt.h`, its schema). A game the APK has no profile of plays with the pack's own `profile.bin`, which the pack step writes from the kit's `game.tsv` (`--own-profile`). `PackService` started without a profile only when the pack had none. With one in the old form it asked `GenericProfile.envLines`, which cannot use it either and looks for the APK's, so the build ended before the step that would have made the new one.
+- **Fix:** `PackService` takes a profile in another form as none (`GenericProfile.usable`), so the build goes on and writes the new one.
+- **Check:** `tests/test_generic_profile_install.py`, `tests/test_pnk_importer.py`. On an AYN Thor both games below failed this way and built with the fix.
+- **Found on:** XCOM 2 (`0100D0B00FB74001`) and War of the Chosen (`0100D0B00FB74002`), from local kits. Applies to every game that only a .pnk kit adds.
