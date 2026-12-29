@@ -715,6 +715,15 @@ static void steps_tick(const lock_t *L, int r, int target, const char *src) {
     }
 }
 
+// At 40 or 45 fps Unreal's rate variable paces the game. Its companion interval still needs a write:
+// integer 60 / t gives one vsync, clearing a previous 30 fps cap's two. Only the rate variable offers these caps (row_holds).
+static int rate_writable(const lock_t *L, int t) {
+    if (rate_ok(L->kind, t)) return 1;
+    if ((t != 40 && t != 45) || L->kind != VSYNCS_I32 || ue_missing) return 0;
+    for (size_t i = 0; i < sizeof ue / sizeof ue[0]; i++) if (L == &ue[i]) return 1;
+    return 0;
+}
+
 void dm_fps_lock_tick(void) {
     fps_limit_wait();
     atomic_fetch_add_explicit(&g_presents, 1, memory_order_relaxed);   // sead_rate's frame count
@@ -753,7 +762,7 @@ void dm_fps_lock_tick(void) {
                 }
             }
         }
-        else for (int r = 0; r < nrow; r++) if (!rate_ok(rows[r]->kind, t) && rows[r]->kind != STEPS_I32) LOG("main: %s cannot hold %d fps (whole vsyncs only): left as the game sets it (%s)", rows[r]->what, t, src);
+        else for (int r = 0; r < nrow; r++) if (!rate_writable(rows[r], t) && rows[r]->kind != STEPS_I32) LOG("main: %s cannot hold %d fps (whole vsyncs only): left as the game sets it (%s)", rows[r]->what, t, src);
         target = t; start_cap = first && t;
         if (!first) for (int r = 0; r < NROWS; r++) nlog[r] = over[r] = 0;
     }
@@ -779,7 +788,7 @@ void dm_fps_lock_tick(void) {
     }
     if (fb.n) fb_tick(target, src);
     for (int r = 0; r < nrow; r++) {
-        const lock_t *L = rows[r]; if (!rate_ok(L->kind, target) || L->kind == STEPS_I32) continue;   // step counts: steps_tick
+        const lock_t *L = rows[r]; if (!rate_writable(L, target) || L->kind == STEPS_I32) continue;   // step counts: steps_tick
         uint64_t obj = row_obj(L); if (!obj) continue;   // not created yet
         if (L->kind == MIN_VSYNCS_I32) { sead_pin(obj + L->field, 0); sead_ctl_tune(obj + L->field, target, src); }
         if (L->kind == FPS_F64) {
