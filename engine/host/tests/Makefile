@@ -41,6 +41,8 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_nv
 	$(B)/t_motion
 	$(B)/t_pad_motion
+	$(B)/t_motion_dsu
+	$(B)/t_pad_style_rules
 	TMPDIR="$(abspath $(B))" $(B)/t_hid
 	$(B)/t_haptics
 	$(B)/t_guest_layout
@@ -50,6 +52,7 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_android_av
 	$(B)/t_android_mavc $(QUIET)
 	$(B)/t_android_input
+	$(B)/t_android_dsu
 	$(B)/t_android_shlib
 	$(B)/t_android_spvpatch
 	$(B)/t_android_imgmem
@@ -395,6 +398,9 @@ $(B)/t_pad_motion: t_pad_motion.c ../android/pad_motion.h | $(B)
 # nxnative 84e63860, account::GetUserId takes any handle
 $(B)/t_account: t_account.c ../hle_account.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(GINC) -o $@ t_account.c
+run: $(B)/t_pad_style_rules
+$(B)/t_pad_style_rules: t_pad_style_rules.c ../pad_style_rules.h ../dm_input.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -o $@ t_pad_style_rules.c
 # On Linux built as if for Android, with t_hid_stubs.c for what hle_hid.c names in files it does not link (-Wno-format: hle_hid.c prints uint64_t with %llx)
 HID_LINUX = $(if $(filter Linux,$(shell uname -s)),$(ASIF) -Wno-format)
 HID_LINUX_SRC = $(if $(filter Linux,$(shell uname -s)),t_hid_stubs.c -lpthread -lm)
