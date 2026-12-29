@@ -125,7 +125,7 @@ int main(void) {
     assert(vka_ub_overlaps(&q, BASE + 70, 10) == 0);
     assert(vka_ub_overlaps(&q, BASE + 69, UINT64_MAX - (BASE + 69) + 1) == 1);
 
-    // 4. Queue capacity limit (VKA_UB_MAX disjoint entries -> 257th returns 0)
+    // 4. Queue capacity limit (VKA_UB_MAX disjoint entries -> the next one returns 0)
     vka_ub_reset(&q);
     uint8_t byte = 0x55;
     for (int i = 0; i < VKA_UB_MAX; i++) {
