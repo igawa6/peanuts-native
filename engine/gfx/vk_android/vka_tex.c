@@ -691,9 +691,14 @@ static int storage_mode(const tex_t *t, const uint8_t *c, const vka_fmt *f, int 
     if (rule_mark) want = ST_TRACK;
     g_tf_rule = vka_tf_takes(want == ST_TRACK, base_track, rule_first, rule_mark);
     g_tf_rkey = g_tf_rule && ((rule_first && DM_GAME_TEX_DIRTY_UPLOAD) || (rule_mark && DM_GAME_TEX_FLUSH_UPLOAD));
-    // No later CPU writes to follow: a pool the CPU cannot access, a virtual pool (its pages are not the storage's), storage outside every tracked pool, or tracking off
+    // No later CPU writes to follow: a virtual pool (its pages are not the storage's), storage outside every tracked pool, or tracking off.
+    // A CPU_NO_ACCESS pool stops tracking only without profile tex_dirty_upload in force: NVN's flag says the CPU may not write it, but this host's
+    // guest pages are ordinary write-what-you-like memory, and a game that writes a pool it declared CPU_NO_ACCESS (Diablo II: Resurrected fills
+    // its whole texture pool that way) would otherwise get one upload, taken before those writes, and never see them: its textures stayed zeros.
+    // The exclusion is unchanged for every game without the key, so what it bought (no page protection in a pool that should never be written) is kept.
     int trk = VKA_ENV("DM_VK_TEX_TRACK", 1) != 0;   // live: textures made from now on
-    if (want == ST_TRACK && !is_vid && (!trk || (pf & (NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS | NVN_MEMORY_POOL_FLAGS_VIRTUAL)) || !nvn_dirty_span(t->mem, t->L.size))) want = ST_FILL;
+    unsigned nowrite = (pf & NVN_MEMORY_POOL_FLAGS_VIRTUAL) || ((pf & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS) && !vka_tf_key(tfm, DM_GAME_TEX_DIRTY_UPLOAD));
+    if (want == ST_TRACK && !is_vid && (!trk || nowrite || !nvn_dirty_span(t->mem, t->L.size))) want = ST_FILL;
     if (want != ST_TRACK) g_tf_first = g_tf_rule = g_tf_rkey = 0;   // (texture follow: a fill does not follow)
     // Diagnostic DM_VK_ZEROLOG=<n>: the first n textures made as zero images whose storage holds data (virtual pools left out: their range may be reserved, inaccessible memory) (what they are, and whether their first use was a sample)
     { int zl = VKA_ENV("DM_VK_ZEROLOG", 0); static _Atomic int nz;
