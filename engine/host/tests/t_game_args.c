@@ -4,7 +4,9 @@
 #include <stdio.h>
 
 int main(void) {
-    char *argv[8] = {"game", "-a"};
+    char arg0[] = "game";
+    char *argv[8] = {arg0, "-a"};
+    argv[0][4] = '\0';   // writable argv[0], as in main.c (#4149)
     char s1[] = "-render_resolution_scale_console=0.75  -render_resolution_scale_handheld=0.75\t";
     int n = game_args_add(argv, 2, 7, s1);
     assert(n == 4 && !strcmp(argv[2], "-render_resolution_scale_console=0.75") && !strcmp(argv[3], "-render_resolution_scale_handheld=0.75"));   // after the profile's, extra spaces and a tab skipped
