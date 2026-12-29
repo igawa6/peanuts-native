@@ -145,5 +145,58 @@ class OneScreen(unittest.TestCase):
         self.assertIn('showPreview();\n    }', pic)   # every change of the pick or its background redraws the preview
 
 
+
+
+PREFS_TEST = REPO / 'app/src/jvmtest/java/dev/peanuts/users/UsersPrefsJvmTest.java'
+PREFS_STUBS = {
+    'android/content/Context.java': (
+        'package android.content;\n'
+        'public class Context {\n'
+        '  public static final int MODE_PRIVATE = 0;\n'
+        '  public SharedPreferences getSharedPreferences(String name, int mode) { return null; }\n'
+        '}\n'
+    ),
+    'android/content/SharedPreferences.java': (
+        'package android.content;\n'
+        'import java.util.Map;\n'
+        'public interface SharedPreferences {\n'
+        '  Map<String, ?> getAll();\n'
+        '  int getInt(String k, int d);\n'
+        '  String getString(String k, String d);\n'
+        '  Editor edit();\n'
+        '  interface Editor {\n'
+        '    Editor putInt(String k, int v);\n'
+        '    Editor putString(String k, String v);\n'
+        '    Editor remove(String k);\n'
+        '    void apply();\n'
+        '  }\n'
+        '}\n'
+    ),
+}
+
+
+@unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
+class UsersPrefsJvm(unittest.TestCase):
+    """Per-game "Always X" choices can be counted and cleared without disturbing who_plays or last_*."""
+
+    def test_clear_always(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            for rel, text in PREFS_STUBS.items():
+                f = d / 'stub' / rel
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(text, encoding='utf-8')
+            r = subprocess.run(
+                ['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', str(d / 'classes'),
+                 str(USERS / 'WhoPlays.java'), str(USERS / 'UsersPrefs.java'), str(PREFS_TEST),
+                 *map(str, (d / 'stub').rglob('*.java'))],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            r = subprocess.run(['java', '-cp', str(d / 'classes'), 'dev.peanuts.users.UsersPrefsJvmTest'], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn('PASS', r.stdout)
+
+
 if __name__ == '__main__':
     unittest.main()

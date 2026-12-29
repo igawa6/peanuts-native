@@ -489,16 +489,25 @@ public final class UsersPage {
 
     private String whoLabel() {
         if (users.size() < 2) return "Asks when there are two or more users";
-        if (UsersPrefs.whoMode(a) == WhoPlays.ASK) return "Asks when the app opens and before games from shortcuts";
+        if (UsersPrefs.whoMode(a) == WhoPlays.ASK) {
+            int skipped = UsersPrefs.alwaysCount(a);
+            if (skipped > 0) return "Asks when the app opens and before games from shortcuts (" + skipped + (skipped == 1 ? " game skipped)" : " games skipped)");
+            return "Asks when the app opens and before games from shortcuts";
+        }
         UsersPort.User d = find(UsersPort.defaultUid(a));
         return "Don't ask, " + (d != null ? d.name : users.get(0).name) + " plays";
     }
 
     private void whoPlays() {
         String[] items = {"Ask when the app opens and before games from shortcuts or frontends", "Don't ask"};   // one setting for both questions (WhoPlays)
-        AlertDialog d = new dev.peanuts.ui.Sheet(a).setTitle("Who's playing?")
+        AlertDialog.Builder b = new dev.peanuts.ui.Sheet(a).setTitle("Who's playing?")
                 .setSingleChoiceItems(items, UsersPrefs.whoMode(a), (x, w) -> { UsersPrefs.whoMode(a, w); Feel.picked(x); x.dismiss(); refresh(); })
-                .setNegativeButton("Cancel", null).create();
+                .setNegativeButton("Cancel", null);
+        int skipped = UsersPrefs.alwaysCount(a);
+        if (skipped > 0) {
+            b.setNeutralButton("Reset skipped games (" + skipped + ")", (x, w) -> { UsersPrefs.clearAlways(a); Feel.picked(x); refresh(); });
+        }
+        AlertDialog d = b.create();
         Feel.dialog(d);
         d.show();
         if (d.getWindow() != null) dev.peanuts.app.PadFocus.watch(d.getWindow());
