@@ -711,6 +711,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Check:** `t_touch_hist` (in `engine/host/tests`, 10 checks) covers the order, the old entries, the count returned and the bounds, with hand-written values; it fails on the old behaviour. Brotato reached its menus and played on the Odin 2 with it.
 - **Found on:** Brotato (`01002EF01A316000`) 1.1.14.5a.
 
+### Touches after Console mode is changed in the game
+
+- **Symptom:** the player changes **Console mode** from Docked to Handheld in the in-game panel, and the game does not react to the touch screen from then on, for many minutes, while the controller works. Or the game reacts to a tap nobody makes at the change: one that touched the picture while docked.
+- **Cause:** a touch state read in console mode took its sampling number from the controllers' counter, which starts at 65,536, and one read in handheld mode from the touch screen's own, which starts at 0. After the change the numbers fell back, and a game that takes only states newer than the last it handled ([Brotato does](#touch-screen-states-fill-every-entry-asked-for)) took none until the small counter had caught up: 19 minutes at 60 reads a second after a short time docked, longer after a long one. Also, a tap waits in the host until a read reports it, and in console mode none does, so the first read in handheld mode did, as a touch and as a gesture.
+- **Fix:** every game. The reads of both modes count on one counter (`hle_touch.c` `touch_fill_n`), and a change of the operation mode drops the touches that wait for a read (`touch_opmode_changing`, called from `hle_oe.c` `oe_state_set`). A finger that is still down is a new touch in the new mode.
+- **Check:** `tests/test_touch_after_mode_switch.py` compiles `hle_hid.c`, `hle_touch.c` and `hle_oe.c` whole and changes the mode with touches before, during and after it. Not run on a phone.
+- **Found on:** reading the code; no player's report.
+
 ### Mac pointer stays over the game
 
 - **Symptom:** on the Mac, the mouse pointer stays over the game picture while playing with a controller or the keyboard, in a window and in fullscreen ([issue #675](https://github.com/seedds/nxnative/issues/675)).
