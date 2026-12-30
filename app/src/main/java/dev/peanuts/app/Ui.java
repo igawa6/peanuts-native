@@ -823,4 +823,17 @@ final class Ui {
         });
         d.show();
     }
+
+    // ---- The end of work behind a wait dialog. Android may have made the screen again meanwhile (dark mode, a fold, a controller): its dialogs went with it ----
+
+    /** Closes the wait dialog; when its screen is gone there is no window left to close, and dismiss() throws */
+    static void closeWait(AlertDialog wait) {
+        try { wait.dismiss(); } catch (IllegalArgumentException e) { /* its activity is gone */ }
+    }
+
+    /** How the work went: explain() with OK on the screen that started it, a toast when that screen is gone (title and detail may be null) */
+    static void result(Activity a, String title, String message, String detail) {
+        if (!a.isFinishing() && !a.isDestroyed()) explain(a, title, message, detail).setPositiveButton("OK", null).show();
+        else dev.peanuts.ui.Toasts.makeText(a.getApplicationContext(), (title == null ? "" : title + ". ") + message, android.widget.Toast.LENGTH_LONG).show();
+    }
 }
