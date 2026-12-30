@@ -26,12 +26,20 @@ def built_rows():
     main = MAIN.read_text(encoding='utf-8')
     body = between(main, 'private void buildSettings(LinearLayout content)', '/** A settings group\'s card of rows')
     rows = ROW.findall(body)
+    if "SettingsText.capTitle(this), v -> fpsCap()" in body and "capRow.view.setTag(R.id.settings_identity, SettingKeys.FRAME_RATE_CAP)" in body:
+        rows.append("Frame rate cap")
+    if 'AppText.display(this, "Frame generation options")' in body and "fgOptionsRow.view.setTag(R.id.settings_identity, dev.peanuts.ui.SettingKeys.FRAME_GEN_OPTIONS)" in body:
+        rows.append("Frame generation options")
     for owner in ('ScreenMode', 'ResScale'):   # perf.addView(ScreenMode.defaultRow(this).view): the row is built in its own file
         if f'{owner}.defaultRow(this)' in body:
             src = (MAIN.parent / f'{owner}.java').read_text(encoding='utf-8')
             rows += ROW.findall(between(src, 'static Ui.Setting defaultRow(', '\n    }\n'))
     lib = (UI / 'LibrarySettings.java').read_text(encoding='utf-8')
     rows += ROW.findall(between(lib, 'public static void add(Activity a, LinearLayout content)', 'private static CharSequence companionsValue'))
+    rows += re.findall(r'LookText\.row\(a, "([^"]+)"', lib)
+    keys = (UI / 'SettingKeys.java').read_text(encoding='utf-8')
+    aliases = dict(re.findall(r'\{(\w+), "([^"]+)"\}', keys))
+    rows += [aliases[k] for k in re.findall(r'SettingsText\.(\w+)\.row\(a,', lib)]
     if 'card.addView(KitsUi.row(a))' in lib:   # Build kits: the row is built in its own file (an APK that downloads kits only)
         kits = (UI / 'KitsUi.java').read_text(encoding='utf-8')
         rows += ROW.findall(between(kits, 'static View row(Activity a) {', '\n    }\n'))
@@ -66,7 +74,7 @@ def by_value():
 class Jvm(unittest.TestCase):
     def test_jvm(self):
         with tempfile.TemporaryDirectory(prefix='settingssections_') as t:
-            subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', t, str(TABLE), str(UI / 'DeviceScreens.java'),
+            subprocess.run(['javac', '-encoding', 'UTF-8', '-Xlint:all', '-Werror', '-d', t, str(UI / 'SettingKeys.java'), str(TABLE), str(UI / 'DeviceScreens.java'),
                             str(APP / 'jvmtest/java/dev/peanuts/ui/SettingsSectionsJvmTest.java')], check=True)
             r = subprocess.run(['java', '-cp', t, 'dev.peanuts.ui.SettingsSectionsJvmTest'], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

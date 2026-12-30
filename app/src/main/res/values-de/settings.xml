@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_choice_description">%1$s, %2$s</string>
+    <string name="setting_system">System</string>
+    <string name="setting_off">Aus</string>
+    <string name="setting_haptics_title">Haptik</string>
+    <string name="setting_haptics_help">Wählen Sie aus, ob die App der Android-Touch-Feedback-Einstellung folgt oder Vibrationen ausschaltet.</string>
+    <string name="setting_haptics_system">Befolgen Sie die Touch-Feedback-Einstellungen von Android. Tippen Sie hier, um die Vibrationen in der App auszuschalten.</string>
+    <string name="setting_haptics_off">Aus. Tippen Sie hier, um der System-Touch-Feedback-Einstellung erneut zu folgen.</string>
+    <string name="setting_motion_title">Antrag</string>
+    <string name="setting_motion_help">Befolgen Sie die Android-Animationseinstellung oder behalten Sie nur Überblendungen und Fortschrittsanimationen bei.</string>
+    <string name="setting_motion_system">Befolgen Sie die Android-Animationseinstellungen. Tippen Sie, um die Bewegung zu reduzieren.</string>
+    <string name="setting_motion_reduced">Reduzierte Bewegung. Es bleiben nur Überblendungen und Fortschrittsanimationen übrig. Tippen Sie hier, um die Systemeinstellungen erneut zu befolgen.</string>
+    <string name="setting_sounds_title">Geräusche</string>
+    <string name="setting_sounds_help">Spielen Sie leise Töne ab, während Sie navigieren, Entscheidungen treffen und Spiele starten. Der Silent-Modus und die Android-Touch-Sound-Einstellung gelten weiterhin.</string>
+    <string name="setting_sounds_off">Aus. Tippen Sie hier, um Sounds in der App und in den Menüs im Spiel zu aktivieren.</string>
+    <string name="setting_sounds_on">Ein. Sie hören leise Töne, es sei denn, das Telefon ist stumm oder die Android-Touch-Sounds sind ausgeschaltet.</string>
+    <string name="setting_mix_audio_title">Spielen Sie mit dem Sound anderer Apps</string>
+    <string name="setting_mix_audio_help">Lassen Sie Musik und Videos parallel zum Spiel abspielen, einschließlich Bild-in-Bild-Videos. Anrufe unterbrechen immer noch den Spielton. Die Änderungen werden beim nächsten Start eines Spiels wirksam.</string>
+    <string name="setting_mix_audio_on">Ein. Neben dem Spiel wird weiterhin Musik oder ein Video abgespielt.</string>
+    <string name="setting_mix_audio_off">Aus. Wenn Sie ein Spiel starten, wird die Musik oder ein Video angehalten.</string>
+</resources>

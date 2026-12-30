@@ -136,6 +136,8 @@ public final class PagePlace {
 
     /** A row's first text (a settings row's title, a button's label, a tab's name); "" when it has none */
     static String word(View v) {
+        String identity = LookText.identity(v);
+        if (identity != null) return identity;
         if (v instanceof TextView) { CharSequence t = ((TextView) v).getText(); if (t != null && t.length() > 0) return t.toString(); }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;

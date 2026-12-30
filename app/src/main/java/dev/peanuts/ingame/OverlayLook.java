@@ -19,6 +19,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import dev.peanuts.overlay.HudSettings;
+import dev.peanuts.ui.AppText;
 import dev.peanuts.ui.MenuFeel;
 import dev.peanuts.ui.Sheet;
 
@@ -33,7 +34,7 @@ public final class OverlayLook {
         View[] s = new View[HudSettings.STYLE_NAMES.length];
         for (int i = 0; i < s.length; i++) {
             int k = i;
-            s[i] = style(a, i, HudSettings.STYLE_NAMES[i]);
+            s[i] = style(a, i, AppText.display(a, HudSettings.STYLE_NAMES[i]));
             s[i].setOnClickListener(v -> { MenuFeel.select(v); HudSettings.style(a, k); for (int j = 0; j < s.length; j++) chosen(s[j], j == k); });
             chosen(s[i], i == HudSettings.style(a));
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, Look.dp(a, 64), 1);
@@ -46,16 +47,16 @@ public final class OverlayLook {
         place.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout words = new LinearLayout(a);
         words.setOrientation(LinearLayout.VERTICAL);
-        TextView t = Pop.text(a, "Position", 15, Look.TEXT), now = Pop.text(a, HudSettings.SPOT_NAMES[HudSettings.spot(a)], 13, Look.QUIET);
+        TextView t = Pop.text(a, AppText.display(a, "Position"), 15, Look.TEXT), now = Pop.text(a, AppText.display(a, HudSettings.SPOT_NAMES[HudSettings.spot(a)]), 13, Look.QUIET);
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         words.addView(t);
         words.addView(now);
         place.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        Spot spot = new Spot(a, HudSettings.spot(a), i -> { HudSettings.spot(a, i); now.setText(HudSettings.SPOT_NAMES[i]); });
+        Spot spot = new Spot(a, HudSettings.spot(a), i -> { HudSettings.spot(a, i); now.setText(AppText.display(a, HudSettings.SPOT_NAMES[i])); });
         place.addView(spot, new LinearLayout.LayoutParams(Look.dp(a, 128), Look.dp(a, 72)));
         body.add(place, 12);
         String[] sizes = HudSettings.sizeNames();
-        body.row(new Row(a, "resize", "Size", 1, 0).slider(sizes, sizes.length - 1, HudSettings.sizeStep(a), i -> sizes[i], i -> HudSettings.sizeStep(a, i)));
+        body.row(new Row(a, "resize", AppText.display(a, "Size"), 1, 0).slider(sizes, sizes.length - 1, HudSettings.sizeStep(a), i -> sizes[i], i -> HudSettings.sizeStep(a, i)));
         if (dev.peanuts.companion.Companion.hasSecondDisplay(a))
             body.row(new Row(a, "companion", "Hide while the bottom screen shows stats", 1, 0).toggle(HudSettings.hidesForStats(a), on -> HudSettings.hidesForStats(a, on)));
         AlertDialog d = Pop.show(a, Pop.hints(a, Pop.sheet(a, "corner", "Style and position").closes().setView(body)), 440, s[HudSettings.style(a)]);
@@ -68,7 +69,7 @@ public final class OverlayLook {
         Sheet.Body body = new Sheet.Body(a);
         Row first = null;
         for (String[] l : HudSettings.lines(a)) {
-            Row r = new Row(a, l[2], l[1], 1, 0).toggle(HudSettings.line(a, l[0]), on -> HudSettings.line(a, l[0], on));
+            Row r = new Row(a, l[2], AppText.display(a, l[1]), 1, 0).toggle(HudSettings.line(a, l[0]), on -> HudSettings.line(a, l[0], on));
             body.row(r);
             if (first == null) first = r;
         }

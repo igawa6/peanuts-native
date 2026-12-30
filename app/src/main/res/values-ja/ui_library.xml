@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_checking">ビルド済みのゲームを確認中 %1$d / %2$d</string>
+    <string name="library_checking_game">%1$s、%2$s</string>
+    <string name="library_not_queued">キューに追加できませんでした。%1$s。ゲームページで不足ファイル、未テストのバージョン、再取り込みの設定を確認してください。</string>
+    <string name="library_making_game">ゲームを生成中</string>
+    <string name="library_installing_companion">コンパニオンをインストール中</string>
+    <string name="library_importing_game">ゲームを取り込み中</string>
+    <string name="library_background">。アプリを離れてもビルドは続きます。</string>
+    <string name="library_queued">キューに追加済み</string>
+    <string name="library_queued_position">キューに追加済み、%1$s</string>
+    <string name="library_position">%1$s / %2$s</string>
+    <string name="library_found">%1$sが見つかりました。</string>
+    <string name="library_supported">このアプリは%1$sに対応しています。</string>
+    <string name="library_cracked_one">割ったピーナッツ %1$s個</string>
+    <string name="library_summary_label">%1$s：</string>
+    <string name="library_first_folders">%1$s用のフォルダーを追加します。</string>
+    <string name="library_more_folders">%1$s用のフォルダーを複数追加できます。</string>
+    <string name="library_copying_progress">ファームウェアのZIPをコピー中、%1$s</string>
+    <string name="library_zip_failed">ファームウェアを追加できませんでした。ZIPのコピーに失敗しました（%1$s）</string>
+    <string name="library_firmware_failed">ファームウェアを追加できませんでした。%1$s%2$s</string>
+</resources>

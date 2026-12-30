@@ -1,5 +1,8 @@
 package dev.peanuts.app;
 
+import dev.peanuts.ui.SettingKeys;
+import dev.peanuts.ui.SettingsText;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
@@ -62,8 +65,13 @@ public final class MainActivity extends Activity {
     private String pendingId;
     private File pendingPackPick;   // the pack folder the user just picked (remembered in Prefs once it is accepted)
 
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(dev.peanuts.ui.AppLanguage.launcherContext(base));
+    }
+
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        dev.peanuts.ui.AppLanguage.migrate(this);
         Prefs.dropXboxSwap(this);   // Xbox button label swap removed
         if (saved != null) settingsPage = saved.getBoolean("settings");
         if (saved != null && saved.getString("game_settings") != null)   // a fold or unfold makes the activity again: the game's settings page stays open
@@ -342,6 +350,10 @@ public final class MainActivity extends Activity {
         content.addView(Ui.header(this, Ui.back(this, v -> page(false)), "Settings", null));
 
         dev.peanuts.ui.LibrarySettings.add(this, content);   // Settings › Library (folders, keys, fonts, rescan, the companions catalog)
+        Ui.add(content, Ui.section(this, "Look"), Ui.SECTION_GAP);
+        LinearLayout look = settingsCard(content);
+        look.addView(new Ui.Setting(this, "🌐", "App language", v -> dev.peanuts.ui.AppLanguage.show(this))
+                .value(dev.peanuts.ui.AppLanguage.value(this)).chevron(this).view);
         // Updates first, so the version and the check are easy to find (Updater: the release app also checks at every fresh start)
         Ui.add(content, Ui.section(this, "Updates"), 16);
         LinearLayout upd = settingsCard(content);
@@ -385,8 +397,10 @@ public final class MainActivity extends Activity {
         resRow = new Ui.Setting(this, "🖼️", "Resolution", v -> gameRes()).chevron(this);
         perf.addView(resRow.view);
         if (!Profile.anyResolution()) resRow.view.setVisibility(View.GONE);   // no game of this APK has a window_fn or graphics_scale lever: the default would do nothing
-        capRow = new Ui.Setting(this, "⏱️", "Frame rate cap", v -> fpsCap()).chevron(this);
+        capRow = new Ui.Setting(this, "⏱️", SettingsText.capTitle(this), v -> fpsCap()).chevron(this);
+        capRow.view.setTag(R.id.settings_identity, SettingKeys.FRAME_RATE_CAP);
         perf.addView(capRow.view);
+        capRow.value(SettingsText.updateCap(capRow.view, Prefs.fpsCap(this)));
         perf.addView(ScreenMode.defaultRow(this).view);   // Console mode's default for every game
         perf.addView(ResScale.defaultRow(this).view);   // Resolution scale's default for every game
         perf.addView(new Ui.Setting(this, "🚀", "Use fast cores", null).toggle(this, Prefs.pinThreads(this), (b, on) -> Prefs.pinThreadsDefault(this, on))
@@ -531,7 +545,7 @@ public final class MainActivity extends Activity {
         int level = dev.peanuts.overlay.HudSettings.level(this);
         overlayRow.value(dev.peanuts.overlay.HudSettings.LEVELS[level] + (level == dev.peanuts.overlay.HudSettings.CUSTOM ? ", " + dev.peanuts.overlay.HudSettings.count(this) + " lines" : ""));
         resRow.value(resLabel());
-        capRow.value(capLabel(Prefs.fpsCap(this)));
+        capRow.value(SettingsText.updateCap(capRow.view, Prefs.fpsCap(this)));
         upsRow.value(GameUpscaler.MODES[GameUpscaler.mode(this)]);
         sharpRow.value(GameUpscaler.sharpName(GameUpscaler.sharp(this)));
         sharpRow.view.setVisibility(GameUpscaler.mode(this) == GameUpscaler.MODE_FSR ? View.VISIBLE : View.GONE);
@@ -1784,14 +1798,14 @@ public final class MainActivity extends Activity {
     private void fpsCap() {
         int cur = Prefs.fpsCap(this), n = Prefs.FPS_CAPS.length;
         String[] labels = new String[n + 1];
-        labels[0] = capLabel(-1);
+        labels[0] = SettingsText.capLabel(this, -1);
         int checked = 0;
         for (int k = 0; k < n; k++) {
             int v = Prefs.FPS_CAPS[k];
-            labels[k + 1] = capLabel(v);
+            labels[k + 1] = SettingsText.capLabel(this, v);
             if (v == cur) checked = k + 1;
         }
-        new dev.peanuts.ui.Sheet(this).setTitle("Frame rate cap")
+        new dev.peanuts.ui.Sheet(this).setTitle(SettingsText.capTitle(this))
                 .setSingleChoiceItems(labels, checked, (d, w) -> { Prefs.fpsCap(this, w == 0 ? -1 : Prefs.FPS_CAPS[w - 1]); refreshSettings(); d.dismiss(); })
                 .setNegativeButton("Cancel", null).show();
     }

@@ -1,5 +1,7 @@
 package dev.peanuts.ui;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.graphics.drawable.Drawable;
 import android.view.View;
@@ -25,18 +27,18 @@ final class UpdateHint {
 
     /** Home's button in its bar (HomeBar): the download's icon with its word beside it (not on a phone upright); hidden while there is nothing newer or the player skipped it */
     static View button(Activity a) {
-        HomeBar.Item b = HomeBar.item(a, R.drawable.ic_build, "Update", "Update", null, Haptics.on(Haptics.Word.CLICK, v -> UpdatePage.open(a)));
+        HomeBar.Item b = HomeBar.item(a, R.drawable.ic_build, ui(a, R.string.label_update_2), ui(a, R.string.label_update_2), null, Haptics.on(Haptics.Word.CLICK, v -> UpdatePage.open(a)));
         Drawable d = Icons.get(a, "download", Icons.Ink.NORMAL);
         if (d != null) ((ImageView) b.getChildAt(0)).setImageDrawable(d);
         android.content.res.Configuration cf = a.getResources().getConfiguration();   // the page is built anew when the screen turns
         b.word.setVisibility(HomeViews.dock(cf.screenWidthDp, cf.screenHeightDp, cf.smallestScreenWidthDp) ? View.GONE : View.VISIBLE);   // a phone upright: the icon alone, Home's name keeps its room
-        b.word.setText("Update");
+        b.word.setText(ui(a, R.string.label_update_2));
         follow(b, () -> {
             b.setVisibility(Updates.hint(a) ? View.VISIBLE : View.GONE);
             Offer o = Updates.offer();
             if (o != null) {
                 b.word.setText(word());
-                b.setContentDescription("Update " + UpdatePage.offered(o.version) + ". " + line());
+                b.setContentDescription(ui(a, R.string.build_update, UpdatePage.offered(o.version), line()));
             }
         });
         return b;

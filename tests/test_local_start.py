@@ -95,7 +95,7 @@ class Wiring(unittest.TestCase):
         self.assertLess(g.index(HOOK_0), g.index('PlayMode.lines('), 'the armed start is taken before its lines')
         self.assertNotIn('user.addAll(guard(LinkPlay.env(this, id), "Link Play", false));', g)
         self.assertLess(g.index('PlayMode.lines('), g.index('List<String> extra = guard(envLines(Prefs.gameEnv(this, id))'), 'before the typed lines')
-        self.assertIn(HOOK_B + "a Local start's mods value from what it runs, its Wi-Fi lock and room beacon; online play's lines when the start goes online (PlayMode)\n            env.addAll(user);", g)
+        self.assertRegex(g, re.escape(HOOK_B) + r"[^\n]*\n\s*env\.addAll\(user\);", "LocalStart completes its launch lines before GameActivity applies them")
         p = PLAY.read_text(encoding='utf-8')   # PlayMode hands each hook to LocalStart first, so a Local start's lines are what they were
         self.assertIn('        if (LocalStart.hold(a, titleId, note, again)) return true;', p)
         self.assertIn('        return LocalStart.lines(a, titleId, linkPlay);', p)

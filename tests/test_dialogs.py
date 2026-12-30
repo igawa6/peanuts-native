@@ -8,7 +8,12 @@ explain and confirmDanger) and the slider dialogs go through it, and that a titl
 Sheet's own views."""
 import re
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 SRC = REPO / 'app/src'
@@ -18,7 +23,7 @@ NX = JAVA / 'dev/peanuts/app'
 
 
 def read(p):
-    return Path(p).read_text(encoding='utf-8')
+    return with_labels(Path(p).read_text(encoding='utf-8'))
 
 
 def sources():

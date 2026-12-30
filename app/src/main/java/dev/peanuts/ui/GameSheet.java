@@ -145,7 +145,7 @@ public final class GameSheet {
         if (title == null) return "Rebuild, import again";
         if (unknown()) {
             dev.peanuts.build.PnkFeedClient.FeedEntry fe = KitsUi.cachedEntry(titleId);
-            if (KitsUi.pnkCanDownload(fe)) return "Kit available";
+            if (KitsUi.pnkCanDownload(fe)) return AppText.display(a, "Kit available");
             if (fe != null && !fe.compatible) return KitsUi.pnkImpactBadge(fe);
             return a.getString(R.string.not_supported_yet);
         }
@@ -160,7 +160,7 @@ public final class GameSheet {
         if (stop != null) return BuildSteps.shortCause(stop.code);
         if (title.status == LibraryScanner.Status.READY) {
             UpdateFound.Found f = found();
-            return f != null ? UpdateFound.what(f, updateName(f)) : dev.peanuts.build.PnkStore.changedSince(a, titleId, title.packDir) ? "Build needed" : "Built";
+            return f != null ? UpdateFound.what(f, updateName(f)) : dev.peanuts.build.PnkStore.changedSince(a, titleId, title.packDir) ? AppText.display(a, "Build needed") : ui(a, R.string.game_built);
         }
         return foundLine();
     }
@@ -205,7 +205,7 @@ public final class GameSheet {
             dev.peanuts.build.PnkFeedClient.FeedEntry fe = KitsUi.cachedEntry(titleId);
             Primary p = new Primary();
             if (KitsUi.pnkCanDownload(fe)) {
-                p.label = "Get kit";
+                p.label = AppText.display(a, "Get kit");
                 p.line = KitsUi.pnkImpactDetail(fe);
                 p.icon = R.drawable.ic_build;
                 p.run = () -> KitsUi.downloadPnkUpdate(a, fe, this::afterPnkImported);

@@ -1,5 +1,6 @@
 package dev.peanuts.companion;
 
+import dev.peanuts.app.R;
 import android.app.Activity;
 import android.util.Log;
 import android.view.Gravity;
@@ -55,7 +56,7 @@ public final class CompanionBeside {
     public static boolean on() { return shown != null; }
 
     /** Why Arrange screens cannot open now, for the in-game menu's row; null: it can (the game's picture alone while no companion is beside it) */
-    public static String notArrangeable(Activity a) { return a != game || !on() && picture() == null ? "Not now" : null; }
+    public static String notArrangeable(Activity a) { return a != game || !on() && picture() == null ? dev.peanuts.ui.AppText.ui(a, R.string.home_not_now) : null; }
 
     /** The game's picture in its touch layer, for Arrange screens */
     static ArrangeScreens.Picture picture() { return controls instanceof ArrangeScreens.Picture ? (ArrangeScreens.Picture) controls : null; }

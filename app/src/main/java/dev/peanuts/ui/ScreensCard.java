@@ -1,5 +1,7 @@
 package dev.peanuts.ui;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.pm.PackageManager;
@@ -91,15 +93,15 @@ final class ScreensCard {
         name.setAccessibilityHeading(true);
         words.addView(name);
         LinearLayout chips = PUi.row(a);
-        chips.addView(PUi.chip(a, kind.label));
-        tvChip = PUi.chip(a, "TV connected");
+        chips.addView(PUi.chip(a, AppText.display(a, kind.label)));
+        tvChip = PUi.chip(a, AppText.display(a, "TV connected"));
         LinearLayout.LayoutParams cl = PUi.wrap();
         cl.setMarginStart(PUi.dp(a, 6));
         chips.addView(tvChip, cl);
         PUi.add(words, chips, 8);
         line = PUi.text(a, "", 14, R.color.pn_text_2, 400);
         PUi.add(words, line, 8);
-        PUi.add(words, PUi.small(a, "Choose a screen to go to its settings."), 6);
+        PUi.add(words, PUi.small(a, AppText.display(a, "Choose a screen to go to its settings.")), 6);
         if (wide) in.addView(words, PUi.weight()); else PUi.add(in, words, 14);
         view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View v) {
@@ -132,14 +134,14 @@ final class ScreensCard {
         if (a.isDestroyed()) return;
         DeviceScreens.State s = state(a);
         picture.show(DeviceScreens.picture(kind, s));
-        line.setText(DeviceScreens.line(kind, s));
+        line.setText(AppText.display(a, DeviceScreens.line(kind, s)));
         tvChip.setVisibility(s.tv ? View.VISIBLE : View.GONE);
     }
 
     /** The line at the end of Screens about the rows this device does not show; null on a device with a second screen */
     static View missing(Activity a, DeviceScreens.Kind kind) {
         String m = DeviceScreens.missing(kind);
-        return m == null ? null : PUi.small(a, m);
+        return m == null ? null : PUi.small(a, AppText.display(a, m));
     }
 
     /** The boxes of DeviceScreens.picture, each laid out at its fractions of a picture twice as wide as high */
@@ -210,7 +212,7 @@ final class ScreensCard {
             default: fill = PUi.col(c, R.color.pn_card); stroke = PUi.col(c, R.color.pn_card_stroke); ink = text2; break;   // ANDROID
         }
         TextView t = new TextView(c);
-        t.setText(b.word);
+        t.setText(AppText.display(c, b.word));
         t.setTextColor(ink);
         t.setTypeface(PUi.face(700));
         t.setGravity(Gravity.CENTER);
@@ -224,7 +226,7 @@ final class ScreensCard {
         if (b.group != null) {
             t.setClickable(true);
             t.setFocusable(true);
-            t.setContentDescription(b.says + ". Goes to " + b.group + ".");
+            t.setContentDescription(ui(c, R.string.home_goes_to, t.getText(), AppText.display(c, b.group)));
             t.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> SettingsPage.toGroup(b.group)));
         }
         return t;

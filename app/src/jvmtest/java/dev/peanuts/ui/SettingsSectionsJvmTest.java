@@ -1,4 +1,4 @@
-// SettingsSections on the JVM (tests/test_settings_sections.py); prints "ok <n>" or throws
+// PEANUTS: SettingsSections on the JVM (tests/test_settings_sections.py); prints "ok <n>" or throws
 package dev.peanuts.ui;
 
 import java.util.ArrayList;
@@ -24,16 +24,19 @@ public final class SettingsSectionsJvmTest {
             yes(s.icon != null && !s.icon.isEmpty(), s.key + " has an icon");
             yes(s.line != null && !s.line.isEmpty(), s.key + " has a line under its title");
             yes(!SettingsSections.summary(s, DeviceScreens.Kind.TWO_SCREENS).equals(s.line), s.key + " has a few words of what it holds (a tablet's tile)");
-            for (DeviceScreens.Kind k : DeviceScreens.Kind.values())   // only Screens shows the kind of device
+            for (DeviceScreens.Kind k : DeviceScreens.Kind.values())   // PEANUTS: only Screens shows the kind of device
                 eq(s.key.equals("screens") ? k.icon : s.icon, SettingsSections.icon(s, k));
             eq(s.icon, SettingsSections.icon(s, DeviceScreens.Kind.TWO_SCREENS));
         }
         eq("[Library, Console, Graphics, Controls, Screens, Users, App, Help, Developer, About]", labels);
         eq(labels, SettingsSections.names());
+        eq("graphics/Speed", SettingsSections.find(" FRAME RATE CAP "));
+        eq("gauge", SettingsSections.place(SettingKeys.FRAME_RATE_CAP, null).icon);
+        eq(0, SettingsSections.order(SettingsSections.section("graphics"), "Speed", SettingKeys.FRAME_RATE_CAP));
 
         // the rows of the long page, by the heading they were built under
         eq("library/Folders", SettingsSections.place("Game folder", "Library"));
-        // every folder a row of its kind, then Add folder, then the per-game Folders and Rescan (issue #546)
+        // PEANUTS: every folder a row of its kind, then Add folder, then the per-game Folders and Rescan (issue #546)
         eq("library/Folders", SettingsSections.place("Update and DLC folder", "Library"));
         eq("library/Folders", SettingsSections.place("Build folder", "Library"));
         eq("library/Folders", SettingsSections.place("Add folder", "Library"));
@@ -41,28 +44,46 @@ public final class SettingsSectionsJvmTest {
         String[] folderOrder = {"Game folder", "Update and DLC folder", "Build folder", "Add folder", "Folders", "Rescan"};
         for (int i = 1; i < folderOrder.length; i++)
             yes(SettingsSections.order(lib, "Folders", folderOrder[i - 1]) < SettingsSections.order(lib, "Folders", folderOrder[i]), folderOrder[i - 1] + " before " + folderOrder[i]);
-        eq("addons", SettingsSections.place("Update and DLC folder", "Library").icon);   // its own folder icon (pi_addons)
+        eq("addons", SettingsSections.place("Update and DLC folder", "Library").icon);   // PEANUTS: its own folder icon (pi_addons)
         eq("add", SettingsSections.place("Add folder", "Library").icon);
         eq("library/Space", SettingsSections.place("Storage", "System"));
         eq("console/Keys and firmware", SettingsSections.place("Keys", "Library"));
         eq("console/Keys and firmware", SettingsSections.place("Firmware", "Library"));
         eq("console/Clock", SettingsSections.place("Time of day", "System"));
         eq("graphics/Driver", SettingsSections.place("GPU driver", "System"));
+        eq("graphics/Speed", SettingsSections.place(SettingKeys.FRAME_RATE_CAP, "Performance and picture"));
+        eq("graphics/Speed", SettingsSections.find(SettingKeys.FRAME_RATE_CAP));
+        eq("graphics/Speed", SettingsSections.find("Frame rate cap"));
+        eq("graphics.frame_gen_options", SettingKeys.id("Frame generation options"));
+        eq("Frame generation options", SettingKeys.alias("graphics.frame_gen_options"));
+        eq("graphics/Speed", SettingsSections.find("graphics.frame_gen_options"));
         eq("graphics/Picture", SettingsSections.place("Upscaler", "Performance and picture"));
         eq("graphics/Speed", SettingsSections.place("Overlay", "Display"));
         eq("screens/Second screen", SettingsSections.place("Swap screens", "Library"));
         eq("screens/Second screen", SettingsSections.place("Match main screen brightness", "Library"));   // #1666
         eq("sun", SettingsSections.place("Match main screen brightness", "Library").icon);
         eq("screens/Display", SettingsSections.place("Keep the screen on while preparing", "System"));
-        // the Xbox button label swap row is removed (owner 2026-11-26)
+        // PEANUTS: the Xbox button label swap row is removed (owner 2026-11-26)
         eq("users/Users", SettingsSections.place("Users", "System"));
         eq("users/Miis", SettingsSections.place("Miis", "Library"));
         eq("app/Feel", SettingsSections.place("Haptics", "Library"));
-        eq("app/In-game panel", SettingsSections.place("Mods tab", "Library"));   // not under Controls, which is the controller's
+        eq("app/In-game panel", SettingsSections.place("Mods tab", "Library"));   // PEANUTS: not under Controls, which is the controller's
         eq("app/Updates", SettingsSections.place("Check for updates", "Updates"));
-        eq("app/Extras", SettingsSections.place("Smooth Experience", "Library"));   // Smooth Experience (dev.peanuts.smooth), built with Library's rows
+        eq("app/Extras", SettingsSections.place("Smooth Experience", "Library"));   // PEANUTS: Smooth Experience (dev.peanuts.smooth), built with Library's rows
         eq("app/Extras", SettingsSections.place("Start screen", "Library"));   // its parts right under it
-        eq("app/Extras", SettingsSections.place("Play with other apps' sound", "Library"));   // #819, built with Library's rows
+        eq("app/Extras", SettingsSections.place("Play with other apps' sound", "Library"));   // PEANUTS: #819, built with Library's rows
+        for (String[] item : new String[][] {
+                {"app.haptics", "Haptics", "Feel"}, {"app.motion", "Motion", "Feel"},
+                {"app.sounds", "Sounds", "Feel"}, {"app.mix_audio", "Play with other apps' sound", "Extras"}}) {
+            String key = item[0], alias = item[1], group = item[2];
+            eq(key, SettingKeys.id(alias));
+            eq(alias, SettingKeys.alias(key));
+            eq("app/" + group, SettingsSections.find(" " + key.toUpperCase(java.util.Locale.ROOT) + " "));
+            eq("app/" + group, SettingsSections.find(alias));
+            eq(SettingsSections.place(alias, null).icon, SettingsSections.place(key, null).icon);
+            eq(SettingsSections.order(SettingsSections.section("app"), group, alias),
+                    SettingsSections.order(SettingsSections.section("app"), group, key));
+        }
         eq("audio", SettingsSections.place("Play with other apps' sound", null).icon);
         eq("developer/Testing", SettingsSections.place("Developer view", "Library"));
         eq("help/Questions and logs", SettingsSections.place("Questions and answers", "Updates"));
@@ -70,7 +91,7 @@ public final class SettingsSectionsJvmTest {
         eq("developer/Testing", SettingsSections.place("Advanced", "System"));
         eq("developer/Testing", SettingsSections.place("ADB control (debug)", "Help"));
         eq("graphics", SettingsSections.place("Upscaler", null).section.key);   // the title decides, whatever the heading
-        eq("upscale", SettingsSections.place("Upscaler", null).icon);   // the game page's icon for it
+        eq("upscale", SettingsSections.place("Upscaler", null).icon);   // PEANUTS: the game page's icon for it
 
         // a row the table does not know: the section of its heading, in More, no icon (its emoji stays)
         eq("screens/More", SettingsSections.place("A new display row", "Display"));
@@ -80,7 +101,7 @@ public final class SettingsSectionsJvmTest {
         eq("null", SettingsSections.place("A row with no heading", null).icon);
 
         // no title in two places, every group has rows, More comes last
-        Set<String> seen = new HashSet<>();
+        Set<String> seen = new HashSet<>(), keys = new HashSet<>();
         for (SettingsSections.Section s : SettingsSections.ALL) {
             List<String> order = SettingsSections.groupOrder(s);
             eq(SettingsSections.MORE, order.get(order.size() - 1));
@@ -88,6 +109,14 @@ public final class SettingsSectionsJvmTest {
                 yes(!g.rows.isEmpty(), s.key + "/" + g.label + " has rows");
                 for (SettingsSections.Row r : g.rows) {
                     yes(seen.add(r.title), r.title + " is in one place only");
+                    yes(keys.add(r.key), "duplicate key " + r.key);
+                    yes(r.key.startsWith(s.key + "."), "key in wrong section " + r.key);
+                    eq(r.title, SettingKeys.alias(r.key));
+                    eq(r.key, SettingKeys.id(r.title));
+                    eq(s.key + "/" + g.label, SettingsSections.find(r.key));
+                    eq(SettingsSections.followsValue(r.title), SettingsSections.followsValue(r.key));
+                    eq(SettingsSections.icon(SettingsSections.place(r.key, null), r.title, "Off", null),
+                            SettingsSections.icon(SettingsSections.place(r.key, null), r.key, "Off", null));
                     yes(r.icon != null && !r.icon.isEmpty(), r.title + " has an icon");
                     eq(g.rows.indexOf(r), SettingsSections.order(s, g.label, r.title));
                 }
@@ -126,12 +155,12 @@ public final class SettingsSectionsJvmTest {
         eq("console", SettingsSections.icon(mode, "Console mode", "Handheld", null));
         eq("touch-controls", SettingsSections.icon(SettingsSections.place("On-screen controller", null), "On-screen controller", null, null));   // its own page
         eq("controls/Touch", SettingsSections.place("On-screen controller", null));
-        eq("docked", SettingsSections.icon(mode, "Console mode", "Each game's own (most: Docked)", null));   // no word of its own: the table's
-        eq("upscale", SettingsSections.icon(SettingsSections.place("Upscaler", null), "Upscaler", "FSR", null));   // a row that does not follow its value
+        eq("docked", SettingsSections.icon(mode, "Console mode", "Each game's own (most: Docked)", null));   // PEANUTS: no word of its own: the table's
+        eq("upscale", SettingsSections.icon(SettingsSections.place("Upscaler", null), "Upscaler", "FSR", null));   // PEANUTS: a row that does not follow its value
         eq("null", String.valueOf(SettingsSections.icon(SettingsSections.place("Not in the table", null), "Not in the table", "On", null)));
         yes(SettingsSections.followsValue("Swap screens") && !SettingsSections.followsValue("Upscaler"), "followsValue");
         yes(!SettingsSections.summary(SettingsSections.section("screens"), DeviceScreens.Kind.PHONE).contains("Both"), "one screen: Screens' tile says nothing of two");
-        // Screens' groups: the second screen's rows, then where the companion goes, the TV, the display
+        // PEANUTS: Screens' groups: the second screen's rows, then where the companion goes, the TV, the display
         eq("[Second screen, Companion, TV, Display, More]", SettingsSections.groupOrder(SettingsSections.section("screens")));
         eq("screens/Companion", SettingsSections.place("Companion beside the game", null));
         eq("screens/Companion", SettingsSections.place("Companion on a TV", null));
@@ -146,7 +175,7 @@ public final class SettingsSectionsJvmTest {
         // a phone's cards (SettingsPage's overview): the values a section is set to, short ones only; else its few words
         java.util.Map<String, String> now = new java.util.HashMap<>();
         now.put("GPU driver", "System");
-        now.put("Frame rate cap", "60 fps");
+        now.put(SettingKeys.FRAME_RATE_CAP, "60 fps");
         now.put("Theme", "Classic");
         now.put("Home view", "Grid");
         now.put("Button mapping", "Default");

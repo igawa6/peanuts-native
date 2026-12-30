@@ -1,5 +1,8 @@
 package dev.peanuts.folders;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.content.Context;
 
@@ -92,7 +95,7 @@ public final class FolderKinds {
                     String why = dev.peanuts.app.DefaultSaves.refuse(a, path);
                     if (why != null) {
                         PeanutsPrefs.saveDir(a, before);
-                        PUi.explain(a, "Not a saves folder", why, path).setPositiveButton("OK", null).setOnDismissListener(x -> done.run()).show();
+                        PUi.explain(a, ui(a, R.string.files_not_a_saves_folder), why, path).setPositiveButton(ui(a, R.string.label_ok), null).setOnDismissListener(x -> done.run()).show();
                         return;
                     }
                     // LibraryFolders.picked stored the new folder before this hook: the old one is put back until the last answer, so a game started meanwhile
@@ -107,23 +110,21 @@ public final class FolderKinds {
                     String gone = dev.peanuts.app.DefaultSaves.outOfReach(a, path);
                     if (gone != null) {
                         boolean folder = dev.peanuts.app.DefaultSaves.unreachable(a, path) != null;
-                        android.app.AlertDialog.Builder b = PUi.explain(a, folder ? "Saves folder out of reach" : "A game's save folder is gone",
-                                gone + (folder ? "" : " Its card on Home has \"Fix the saves folder\", which puts its save back first.") + " " + dev.peanuts.app.DefaultSaves.NOT_CHANGED, path)
-                                .setPositiveButton("OK", null);
-                        if (folder) b.setNeutralButton("Turn off anyway", (d, w) -> PUi.confirmDanger(a, "Turn off without copying?",
-                                        "The saves in " + path + " cannot be read now, so none is copied back. Each game then plays its copy in the app's storage, which may be "
-                                        + "older, or a new empty save. Nothing is deleted: once the folder is back, set it again, and each game with two different saves is asked about.",
-                                        "Turn off anyway", () -> { dev.peanuts.app.DefaultSaves.forget(a, path); remove.run(); }));
+                        android.app.AlertDialog.Builder b = PUi.explain(a, folder ? ui(a, R.string.home_saves_folder_out_of_reach) : ui(a, R.string.files_a_games_save_folder_is_gone),
+                                gone + (folder ? "" : ui(a, R.string.files_its_card_on_home_has_fix)) + " " + dev.peanuts.app.DefaultSaves.NOT_CHANGED, path)
+                                .setPositiveButton(ui(a, R.string.label_ok), null);
+                        if (folder) b.setNeutralButton(ui(a, R.string.files_turn_off_anyway), (d, w) -> PUi.confirmDanger(a, ui(a, R.string.files_turn_off_without_copying),
+                                        ui(a, R.string.files_the_saves_in_cannot_be_read, path),
+                                        ui(a, R.string.files_turn_off_anyway), () -> { dev.peanuts.app.DefaultSaves.forget(a, path); remove.run(); }));
                         b.show();
                         return;
                     }
-                    PUi.confirmDanger(a, "Turn off the saves folder?", "Each game's save is copied back into the app's storage and plays from there. A game with a different "
-                            + "save in each place asks which one to keep. The saves in " + path + " stay as they are: nothing is deleted.", "Turn off",
+                    PUi.confirmDanger(a, ui(a, R.string.files_turn_off_the_saves_folder), ui(a, R.string.files_each_games_save_is_copied_back, path), ui(a, R.string.label_turn_off),
                             () -> dev.peanuts.app.DefaultSaves.changed(a, path, null, ok -> { if (ok) remove.run(); }));
                 }
                 @Override public CharSequence state(Context c, String path) {
                     int n = dev.peanuts.app.DefaultSaves.count(path);
-                    return n == 0 ? "No saves in it yet" : n == 1 ? "Saves of 1 game" : "Saves of " + n + " games";
+                    return n == 0 ? ui(c, R.string.files_no_saves_in_it_yet) : n == 1 ? ui(c, R.string.files_saves_of_1_game) : ui(c, R.string.files_saves_of_games, n);
                 }
                 @Override public String removeLabel() { return "Turn off"; }
                 @Override public CharSequence removeNote() { return "Turn off copies each game's save back into the app's storage, and asks about a game with two different saves. The saves in this folder stay."; }
@@ -144,7 +145,7 @@ public final class FolderKinds {
                 @Override public CharSequence state(android.content.Context c, String path) {
                     String l = FrontendMedia.layout(FrontendMedia.systemDir(new java.io.File(path)));
                     if (l != null) return l;
-                    return android.os.Environment.isExternalStorageManager() ? "No ES-DE or Cocoon pictures for the Switch in it" : "Allow all files access to read it";
+                    return android.os.Environment.isExternalStorageManager() ? ui(c, R.string.files_no_es_de_or_cocoon_pictures) : ui(c, R.string.files_allow_all_files_access_to_read);
                 }
             });
 
@@ -168,8 +169,8 @@ public final class FolderKinds {
             },
             new FolderKind.Hooks() {
                 @Override public void removing(Activity a, String path, Runnable remove) {
-                    PUi.confirmDanger(a, "Turn off the frontend folder?", "The app removes the files it wrote in " + path + ", so frontends no longer list these games after their next rescan. Your games, builds and saves stay.",
-                            "Turn off", remove);
+                    PUi.confirmDanger(a, ui(a, R.string.files_turn_off_the_frontend_folder), ui(a, R.string.files_the_app_removes_the_files_it, path),
+                            ui(a, R.string.label_turn_off), remove);
                 }
                 @Override public CharSequence state(Context c, String path) { return FrontendFolder.state(c); }
                 @Override public String removeLabel() { return "Turn off"; }

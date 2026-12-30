@@ -8,7 +8,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 SRC = REPO / 'app/src/main/java/dev/peanuts/app'
@@ -29,7 +34,7 @@ class EmulatorSaveJvm(unittest.TestCase):
 
 class ImportGoesThroughIt(unittest.TestCase):
     def setUp(self):
-        self.src = (SRC / 'SaveUi.java').read_text(encoding='utf-8')
+        self.src = with_labels((SRC / 'SaveUi.java').read_text(encoding='utf-8'))
 
     def test_the_staged_import_looks_for_the_games_folder(self):
         stage = self.src[self.src.index('private static void stage('):self.src.index('private static String name(')]

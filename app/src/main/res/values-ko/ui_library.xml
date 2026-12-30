@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_checking">빌드된 게임 확인 중: %1$d/%2$d</string>
+    <string name="library_checking_game">%1$s, %2$s</string>
+    <string name="library_not_queued">대기열에 추가되지 않음: %1$s. 게임 페이지를 열어 누락된 파일, 테스트되지 않은 버전 또는 새 가져오기를 확인하세요.</string>
+    <string name="library_making_game">게임 만들기</string>
+    <string name="library_installing_companion">듀얼 스크린 컴패니언 설치</string>
+    <string name="library_importing_game">게임 가져오기</string>
+    <string name="library_background">. 앱을 종료하면 빌드가 계속됩니다.</string>
+    <string name="library_queued">대기 중</string>
+    <string name="library_queued_position">대기 중, %1$s</string>
+    <string name="library_position">%2$s 중 %1$s</string>
+    <string name="library_found">%1$s을(를) 찾았습니다.</string>
+    <string name="library_supported">" 이 앱은 %1$s을(를) 지원합니다."</string>
+    <string name="library_cracked_one">%1$s 땅콩 깨짐</string>
+    <string name="library_summary_label">"%1$s: "</string>
+    <string name="library_first_folders">%1$s에 대한 폴더를 추가합니다.</string>
+    <string name="library_more_folders">%1$s. 원하는만큼.</string>
+    <string name="library_copying_progress">펌웨어 zip, %1$s 복사 중</string>
+    <string name="library_zip_failed">펌웨어가 추가되지 않았습니다. zip(%1$s)을 복사할 수 없습니다.</string>
+    <string name="library_firmware_failed">펌웨어가 추가되지 않았습니다: %1$s%2$s</string>
+</resources>

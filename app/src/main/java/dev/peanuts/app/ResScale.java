@@ -1,5 +1,7 @@
 package dev.peanuts.app;
-// new file. Resolution scale: the size the game's picture is drawn at, as a factor of the size the game itself asks for, for every game (the host's
+
+import static dev.peanuts.ui.AppText.ui;
+// PEANUTS: new file. Resolution scale: the size the game's picture is drawn at, as a factor of the size the game itself asks for, for every game (the host's
 // DM_RES_SCALE, engine/gfx/vk_android/vka_resscale.inc: the game's render targets are made larger or smaller without the game knowing). A default in Settings › Game
 // defaults and a row in each game's Picture settings, from the next start. It lives in this package because Ui.Setting, Prefs.of and Profile are
 // package-private; the hooks are one line each (Prefs.GAME_SETTINGS, GameActivity.settingsEnv, GameSettings' Picture, MainActivity's Settings, the card Performance and picture), as ScreenMode's.
@@ -53,26 +55,26 @@ final class ResScale {
         String id = g.titleId;
         Ui.Setting s = new Ui.Setting(a, "🔍", "Resolution scale", v -> {
             String[] labels = new String[NAMES.length + 1];
-            labels[0] = "Default (Settings: " + SHORT[index(global(a))] + ")";
+            labels[0] = ui(a, R.string.game_default_settings, SHORT[index(global(a))]);
             System.arraycopy(NAMES, 0, labels, 1, NAMES.length);
-            new dev.peanuts.ui.Sheet(a).setTitle("Resolution scale \u00b7 " + g.name).setSingleChoiceItems(labels, own(a, id) ? index(quarters(a, id)) + 1 : 0, (x, w) -> {
+            new dev.peanuts.ui.Sheet(a).setTitle(ui(a, R.string.game_resolution_scale, g.name)).setSingleChoiceItems(labels, own(a, id) ? index(quarters(a, id)) + 1 : 0, (x, w) -> {
                 set(a, id, w == 0 ? null : QUARTERS[w - 1]);
                 x.dismiss();
                 done.run();
-            }).setNegativeButton("Cancel", null).show();
-        }).value(SHORT[index(quarters(a, id))] + (own(a, id) ? "" : " (default)")).chevron(a);
+            }).setNegativeButton(ui(a, R.string.look_cancel), null).show();
+        }).value(SHORT[index(quarters(a, id))] + (own(a, id) ? "" : ui(a, R.string.game_default_3))).chevron(a);
         return s.note(NOTE);
     }
 
     /** Settings › Performance and picture */
     static Ui.Setting defaultRow(MainActivity a) {
         Ui.Setting[] s = new Ui.Setting[1];
-        s[0] = new Ui.Setting(a, "🔍", "Resolution scale", v -> new dev.peanuts.ui.Sheet(a).setTitle("Resolution scale")
+        s[0] = new Ui.Setting(a, "🔍", "Resolution scale", v -> new dev.peanuts.ui.Sheet(a).setTitle(ui(a, R.string.setting_graphics_resolution_scale_title))
                 .setSingleChoiceItems(NAMES, index(global(a)), (d, w) -> {
                     global(a, QUARTERS[w]);
                     s[0].value(NAMES[index(global(a))]);
                     d.dismiss();
-                }).setNegativeButton("Cancel", null).show()).chevron(a);
+                }).setNegativeButton(ui(a, R.string.look_cancel), null).show()).chevron(a);
         return s[0].value(NAMES[index(global(a))]).note(NOTE);
     }
 }

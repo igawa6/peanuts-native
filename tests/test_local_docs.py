@@ -2,14 +2,19 @@
 section and Players tab pointing to it, and the README's labels being the app's own words (dev.peanuts.local.LocalText and the sheet)."""
 import re
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 README = REPO / 'peanuts-docs/multiplayer/local/README.md'
 LOCAL = REPO / 'app/src/main/java/dev/peanuts/local'
 
 
-def read(p): return p.read_text(encoding='utf-8')
+def read(p): return with_labels(p.read_text(encoding='utf-8'))
 
 
 class Docs(unittest.TestCase):

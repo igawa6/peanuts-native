@@ -1,5 +1,7 @@
 package dev.peanuts.online;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -246,7 +248,7 @@ final class FriendsPage {
             if (w == 0) onConfirm(a, body, NextendoText.favoriteTitle(n, fav), null, items[0], false, acct -> NextendoFriends.favorite(acct, uid, x.pid, fav, new Confirmed(NextendoFriends.FAVORITE, x.pid, fav)), again);
             else if (w == 1) onConfirm(a, body, NextendoText.removeTitle(n), NextendoText.removeText(n), NextendoText.REMOVE_FRIEND, true, acct -> NextendoFriends.act(acct, uid, NextendoFriends.REMOVE, x.pid, new Confirmed(NextendoFriends.REMOVE, x.pid, null)), again);
             else onConfirm(a, body, NextendoText.blockTitle(n), NextendoText.blockText(n), NextendoText.BLOCK, true, acct -> NextendoFriends.act(acct, uid, NextendoFriends.BLOCK, x.pid, new Confirmed(NextendoFriends.BLOCK, x.pid, null)), again);
-        }).setNegativeButton("Cancel", null).create();
+        }).setNegativeButton(ui(a, R.string.look_cancel), null).create();
         show(d);
     }
 
@@ -262,7 +264,7 @@ final class FriendsPage {
         box.setOrientation(LinearLayout.VERTICAL);
         box.addView(f);
         PUi.add(box, PUi.small(a, NextendoText.FRIEND_CODE_LINE), 8);
-        AlertDialog d = PUi.sheet(a, NextendoText.ADD_FRIEND, box).setPositiveButton(NextendoText.CONTINUE, null).setNegativeButton("Cancel", null).create();
+        AlertDialog d = PUi.sheet(a, NextendoText.ADD_FRIEND, box).setPositiveButton(NextendoText.CONTINUE, null).setNegativeButton(ui(a, R.string.look_cancel), null).create();
         d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(Feel.button(v -> {   // its own press: a wrong code keeps the dialog and the text
             String code = friendCode(f.getText().toString());
             if (code == null) { Feel.refused(a); Toasts.makeText(a, NextendoText.CODE_FORM, Toast.LENGTH_LONG).show(); return; }
@@ -303,7 +305,7 @@ final class FriendsPage {
         if (danger) { PUi.confirmDanger(a, title, text == null ? "" : text, yes, go); return; }
         AlertDialog.Builder b = new dev.peanuts.ui.Sheet(a).setTitle(title);
         if (text != null) b.setMessage(text);
-        AlertDialog d = b.setPositiveButton(yes, Feel.confirm((x, w) -> go.run())).setNegativeButton("Cancel", null).create();
+        AlertDialog d = b.setPositiveButton(yes, Feel.confirm((x, w) -> go.run())).setNegativeButton(ui(a, R.string.look_cancel), null).create();
         show(d);
     }
 

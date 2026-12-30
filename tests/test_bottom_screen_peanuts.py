@@ -10,7 +10,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 UI = REPO / 'app/src/main/java/dev/peanuts/ui'
@@ -19,7 +24,7 @@ TEST = REPO / 'app/src/jvmtest/java/dev/peanuts/ui/BackgroundTapJvmTest.java'
 
 
 def read(p):
-    return p.read_text(encoding='utf-8')
+    return with_labels(p.read_text(encoding='utf-8'))
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
@@ -65,7 +70,7 @@ class Panel(unittest.TestCase):
         view = read(MAIN / 'PeanutBackgroundView.java')
         self.assertIn('private static final long POP_MS = 260, RESPAWN_MS = 5000, GROW_MS = 380;', view)
         self.assertIn('static long addBananaPopped(Context c)', read(MAIN / 'Prefs.java'))
-        self.assertIn('"Peanuts cracked: "', read(MAIN / 'MainActivity.java'))   # upstream's Settings card says what Peanuts' About says (2026-11-24)
+        self.assertIn('R.string.home_peanuts_cracked_2', read(MAIN / 'MainActivity.java'))   # upstream's Settings card says what Peanuts' About says (2026-11-24)
 
 
 if __name__ == '__main__':

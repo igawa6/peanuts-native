@@ -2346,7 +2346,7 @@ public final class Library {
             if (building) return "Open Builds";
             if (st == READY) return askFound ? "Update…" : kitFix ? "Rebuild…" : r.game != null ? "Play" : "Open";
             if (st == BUILD) return "Build…";
-            if (feedFresh) return "Get kit";
+            if (feedFresh) return AppText.display(a, "Get kit");
             return r.game != null ? null : "Details";
         }
 
@@ -3490,9 +3490,9 @@ public final class Library {
     /** Sheet for a compatible .pnk kit available in the feed for a game without a local profile yet. */
     private void askPnkInstall(Row r, dev.peanuts.build.PnkFeedClient.FeedEntry fe) {
         new Sheet(a)
-                .setTitle("Kit available for " + r.name())
+                .setTitle(ui(a, R.string.pnk_kit_available_for, r.name()))
                 .setMessage(KitsUi.pnkImpactDetail(fe))
-                .setPositiveButton("Get kit", (x, w) -> KitsUi.downloadPnkUpdate(a, fe, this::kits))
+                .setPositiveButton(AppText.display(a, "Get kit"), (x, w) -> KitsUi.downloadPnkUpdate(a, fe, this::kits))
                 .setNegativeButton("Details", (x, w) -> { if (r.game != null) toPage(r, null); else sheet(r.title); })
                 .show();
     }
@@ -3664,7 +3664,7 @@ public final class Library {
                 k.kind = BottomScreen.Card.K_BUILD;
                 k.state = "Kit available";
                 k.primary = tap;
-                k.primaryLabel = "Get kit";
+                k.primaryLabel = AppText.display(a, "Get kit");
                 k.primaryIcon = R.drawable.ic_build;
             } else if (fe != null && !fe.compatible) {
                 k.kind = BottomScreen.Card.K_NO_PROFILE;

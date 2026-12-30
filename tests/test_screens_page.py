@@ -1,7 +1,12 @@
 """Settings › Screens that fits the device: the picture of the device as data on the JVM (DeviceScreensJvmTest), and against the sources: the card on
 Screens' page, the second screen's rows only where there is one and named in a line elsewhere, the picture following the settings and a TV, a screen of
 the picture leading to its group, Screens' icon by the kind of device, and the new text keeping UI-RULES.md."""
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 import re
 import shutil
 import subprocess
@@ -14,7 +19,7 @@ JVMTEST = ROOT / 'app/src/jvmtest/java/dev/peanuts/ui'
 
 
 def read(name):
-    return (UI / name).read_text(encoding='utf-8')
+    return with_labels((UI / name).read_text(encoding='utf-8'))
 
 
 def body(src, head):
@@ -83,7 +88,9 @@ class Page(unittest.TestCase):
         card = read('ScreensCard.java')
         self.assertIn('SettingsPage.toGroup(b.group)', card)
         self.assertIn('t.setFocusable(true);', card, 'a controller reaches each screen')
-        self.assertIn('t.setContentDescription(b.says', card)
+        self.assertIn('t.setContentDescription(ui(c, R.string.home_goes_to', card)
+        self.assertIn('AppText.display(c, b.group)', card)
+        self.assertIn('t.getText(), AppText.display(c, b.group)', card)
         to = body(read('SettingsPage.java'), 'static void toGroup(String group) {')
         self.assertIn('flash(card);', to)
         self.assertIn('firstClickable(card)', to)

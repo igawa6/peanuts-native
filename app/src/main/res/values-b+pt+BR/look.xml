@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="look_settings">Configurações</string>
+    <string name="look_app">Aplicativo</string>
+    <string name="look_group">Aparência</string>
+    <string name="label_for_your_games">Para seus jogos</string>
+    <string name="label_companions">Companheiros</string>
+    <string name="look_home">Visualização inicial</string>
+    <string name="look_theme">Tema</string>
+    <string name="look_cancel">Cancelar</string>
+    <string name="look_close">Fechar</string>
+    <string name="look_search">Configurações de pesquisa</string>
+    <string name="look_search_hint">Pesquise todas as configurações</string>
+    <string name="look_app_line">A aparência do aplicativo, seus pop-ups, seu painel no jogo e suas atualizações.</string>
+    <string name="look_app_brief">Aparência, comportamento e atualizações</string>
+    <string name="look_app_summary">Visualização inicial, tema, idioma do aplicativo, sensação tátil, movimento, sons, pop-ups, painel do jogo, atualizações, Smooth Experience e som de outros aplicativos</string>
+    <string name="look_home_short">Página inicial</string>
+    <string name="look_home_help">Como o Home mostra seus jogos: Grade, Linha, Compacto, Carrossel ou Capas. Segure o botão Exibir na página inicial para escolher um layout.</string>
+    <string name="look_theme_help">Altere o plano de fundo e as cores em ambas as telas. Os jogos mantêm sua própria aparência.</string>
+    <string name="ui_language_name">Português (Brasil)</string>
+    <string name="ui_language_title">Idioma do aplicativo</string>
+    <string name="ui_language_picker">Idioma do aplicativo</string>
+    <string name="ui_language_system">Padrão do sistema</string>
+    <string name="ui_language_hint">Apenas a interface do aplicativo muda. A linguagem do jogo permanece a mesma.</string>
+    <string name="ui_language_busy">Aguarde o jogo ou a compilação terminar antes de alterar o idioma do aplicativo.</string>
+    <string name="ui_language_value">%1$s · %2$s</string>
+    <string name="look_theme_in_use">%1$s, em uso</string>
+    <string-array name="look_theme_classic">
+        <item>Clássico</item>
+        <item>Amendoins flutuando nas duas telas. Segue o modo escuro do Android.</item>
+    </string-array>
+    <string-array name="look_theme_black">
+        <item>Preto</item>
+        <item>Preto verdadeiro e nada se move.</item>
+    </string-array>
+    <string-array name="look_theme_aurora">
+        <item>Aurora</item>
+        <item>Aurora Boreal movendo-se lentamente em ambas as telas.</item>
+    </string-array>
+    <string-array name="look_theme_contours">
+        <item>Contornos</item>
+        <item>As linhas de um mapa, paradas.</item>
+    </string-array>
+    <string-array name="look_theme_horizon">
+        <item>Horizonte</item>
+        <item>Céu acima, colinas abaixo. Pequenas estrelas flutuam lentamente.</item>
+    </string-array>
+    <string-array name="look_theme_paper">
+        <item>Papel</item>
+        <item>Leve e calmo, o mesmo dia e noite.</item>
+    </string-array>
+    <string-array name="look_theme_mono">
+        <item>Monocromático</item>
+        <item>Somente cinzas, do branco ao preto. Nada se move.</item>
+    </string-array>
+    <string-array name="look_theme_frost">
+        <item>Geada líquida</item>
+        <item>Vidro fosco, com formas leves fluindo lentamente atrás dele.</item>
+    </string-array>
+    <string-array name="look_theme_iridescent">
+        <item>Iridescente</item>
+        <item>Cores que mudam como uma bolha de sabão, lentamente.</item>
+    </string-array>
+    <string-array name="look_theme_glass">
+        <item>Lente</item>
+        <item>Painéis de vidro transparente que curvam a luz que flui atrás deles.</item>
+    </string-array>
+    <string-array name="look_theme_gameart">
+        <item>Arte do jogo</item>
+        <item>O jogo em que você está preenche as duas telas, levemente desfocado.</item>
+    </string-array>
+    <string-array name="look_theme_custom">
+        <item>Personalizado</item>
+        <item>Sua própria imagem ou cor, com seu sotaque.</item>
+    </string-array>
+    <string-array name="look_theme_winter">
+        <item>Inverno</item>
+        <item>Edição limitada, inverno de 2026. A neve cai suavemente em ambas as telas.</item>
+    </string-array>
+    <string-array name="look_home_options">
+        <item>Grade</item>
+        <item>Linha</item>
+        <item>Compacto</item>
+        <item>Carrossel</item>
+        <item>Capas</item>
+    </string-array>
+    <string name="look_search_empty">Pesquise pelo nome de uma configuração, o que ela faz, seu valor ou uma opção avançada.</string>
+    <string name="look_search_none">Nada corresponde. Tente outra palavra ou uma palavra sobre o que a configuração faz.</string>
+    <string name="look_back">Voltar</string>
+    <string name="look_search_place">%1$s, %2$s</string>
+    <string name="look_theme_subtitle">O fundo, as cores e o visual de cada peça. Os jogos nunca mudam.</string>
+    <string name="look_theme_note">Um toque usa o tema de uma só vez. Personalizado abre sua própria página. Clássico é o visual próprio do aplicativo.</string>
+    <string name="look_theme_import">Importar um tema de um arquivo</string>
+    <string name="look_glass">Vidro</string>
+    <string name="look_glass_unavailable">%1$s não tem fundo para o vidro dobrar.</string>
+    <string name="look_glass_description">Painéis de vidro transparente que dobram o fundo do seu tema, um anel de foco deslizante e molas suaves.</string>
+    <string name="look_setup_step">Etapa %1$s de %2$s</string>
+    <string name="look_setup_games_found">Jogos %1$s encontrados</string>
+    <string name="look_setup_summary">Nas pastas de jogos %1$d e nas pastas de atualização e DLC %2$d. Você pode alterá-los posteriormente em Configurações.</string>
+    <string name="setting_frame_rate_cap_title">Limite de taxa de quadros</string>
+    <string name="setting_frame_rate_title">Taxa de quadros</string>
+    <string name="setting_frame_rate_cap_help">Define a taxa de quadros mais alta que um jogo pode usar. Uma tampa inferior economiza bateria e mantém o dispositivo mais fresco.</string>
+    <string name="setting_frame_rate_value">%1$d fps</string>
+    <string name="setting_frame_rate_default">Padrão</string>
+    <string name="setting_frame_rate_own">O próprio jogo</string>
+    <string name="setting_frame_rate_description">%1$s, %2$s</string>
+</resources>

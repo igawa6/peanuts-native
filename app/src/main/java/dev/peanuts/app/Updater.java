@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
@@ -86,7 +88,7 @@ final class Updater {
     /** The test app's override (update.txt): key → value; empty in the release app and without the file */
     private static java.util.Map<String, String> override(Context c) {
         java.util.Map<String, String> m = new java.util.HashMap<>();
-        if (BuildConfig.NX_RELEASE) return m;   // the Peanuts release reads no update.txt either: a file nobody checks would name where its updates come from
+        if (BuildConfig.NX_RELEASE) return m;   // PEANUTS: the Peanuts release reads no update.txt either: a file nobody checks would name where its updates come from
         File f = new File(c.getExternalFilesDir(null), "update.txt");
         try {
             if (!f.isFile()) return m;
@@ -103,16 +105,16 @@ final class Updater {
     /** Whether this app checks at all: the release app, or a test app with an update.txt naming a repository or a URL */
     static boolean available(Context c) { return !sources(c).isEmpty(); }
 
-    static final String PEANUTS_REPO = "igawa6/peanuts-native";   // where the Peanuts app's releases are published
+    static final String PEANUTS_REPO = "igawa6/peanuts-native";   // PEANUTS: where the Peanuts app's releases are published
 
     /** The sources this app asks, in order: UpdateCheck.SOURCES in the release app, those update.txt names in a test app (none without it) */
     static List<UpdateCheck.Source> sources(Context c) {
         java.util.Map<String, String> o = override(c);
         List<UpdateCheck.Source> l = new ArrayList<>();
-        if (o.isEmpty() && !BuildConfig.NX_PEANUTS_ID.isEmpty() && BuildConfig.APPLICATION_ID.equals("dev.nxnative.android.peanuts")) { l.add(UpdateCheck.github(PEANUTS_REPO)); return l; }   // official APKs update the standard package; side-by-side builds need update.txt
+        if (o.isEmpty() && !BuildConfig.NX_PEANUTS_ID.isEmpty() && BuildConfig.APPLICATION_ID.equals("dev.nxnative.android.peanuts")) { l.add(UpdateCheck.github(PEANUTS_REPO)); return l; }   // PEANUTS: official APKs update the standard package; side-by-side builds need update.txt
         if (o.containsKey("repo")) l.add(UpdateCheck.github(o.get("repo")));
         if (o.containsKey("forgejo")) l.add(UpdateCheck.forgejo(o.get("forgejo")));
-        if (o.containsKey("dir")) l.add(UpdateCheck.github("test/test"));   // a release in a folder (dev.peanuts.update.TestRelease)
+        if (o.containsKey("dir")) l.add(UpdateCheck.github("test/test"));   // PEANUTS: a release in a folder (dev.peanuts.update.TestRelease)
         if (o.containsKey("url")) {
             String u = o.get("url"), host = Uri.parse(u).getHost();
             List<String> hosts = new ArrayList<>(UpdateCheck.github(UpdateCheck.REPO).assetHosts);
@@ -149,7 +151,7 @@ final class Updater {
         c.setConnectTimeout(connectMs);
         c.setReadTimeout(readMs);
         c.setInstanceFollowRedirects(true);   // GitHub's release assets redirect to its object storage (https to https: HttpURLConnection never follows a change of protocol)
-        if (fresh) dev.peanuts.update.Updates.listAnswer(c);   // a list's refusal in the player's words (the limit with its time)
+        if (fresh) dev.peanuts.update.Updates.listAnswer(c);   // PEANUTS: a list's refusal in the player's words (the limit with its time)
         int code = c.getResponseCode();
         if (code == 403 || code == 429) { c.disconnect(); throw new Failure(label + " rate limit, try again later"); }
         if (code != 200) { c.disconnect(); throw new Failure(label + " answered HTTP " + code); }
@@ -176,7 +178,7 @@ final class Updater {
         HttpsURLConnection c = open(UpdateCheck.busted(s.api, Long.toString(System.currentTimeMillis())), s.accept, s.name, API_CONNECT_MS, API_READ_MS, true);
         String body;
         try (InputStream in = c.getInputStream()) {
-            byte[] b = Streams.readUpTo(in, MAX_LIST + 1);   // Android 12 (Streams: in.readNBytes from API 33)
+            byte[] b = Streams.readUpTo(in, MAX_LIST + 1);   // PEANUTS: Android 12 (Streams: in.readNBytes from API 33)
             if (b.length > MAX_LIST) throw new Failure(s.name + "'s answer is too large");
             body = new String(b, StandardCharsets.UTF_8);
         } finally { c.disconnect(); }
@@ -214,7 +216,7 @@ final class Updater {
             for (int k = 0; k < n; k++) {
                 List<UpdateCheck.Release> l = got.get(k);
                 if (l == null) {
-                    String e = err[k] != null ? err[k] : "No network (" + src.get(k).name + " did not answer in time)";
+                    String e = err[k] != null ? err[k] : ui(ctx, R.string.build_no_network_did_not_answer_in, src.get(k).name);
                     Log.w(TAG, "release source " + src.get(k).name + " failed: " + e);
                     fails.append(fails.length() > 0 ? "; " : "").append(e);
                 }
@@ -231,7 +233,7 @@ final class Updater {
 
     /** Home's start (MainActivity.onCreate, once per process): old downloads go, then the check; a newer release opens the release page */
     static void onStart(Activity a) {
-        if (dev.peanuts.ui.UpdatePage.onStart(a, peanuts(a), checks(a))) return;   // the app's update is dev.peanuts.update's (peanuts-docs/development/UPDATES.md)
+        if (dev.peanuts.ui.UpdatePage.onStart(a, peanuts(a), checks(a))) return;   // PEANUTS: the app's update is dev.peanuts.update's (peanuts-docs/development/UPDATES.md)
         if (checkedThisStart) return;
         checkedThisStart = true;
         Context app = a.getApplicationContext();
@@ -243,7 +245,7 @@ final class Updater {
             UpdateCheck.Update u;
             try { u = UpdateCheck.pickAll(releases(app), cur); }
             catch (Throwable e) {   // silent: a log line only
-                Log.w(TAG, "update check failed: " + why(e, "the release sources"));
+                Log.w(TAG, "update check failed: " + why(e, ui(a, R.string.build_the_release_sources)));
                 return;
             }
             if (u == null) { Log.i(TAG, "up to date (" + version(app) + ")"); return; }
@@ -256,39 +258,39 @@ final class Updater {
     /** Settings › Updates › Check for updates: the release page when a newer release exists, else "You're up to date" */
     static void checkNow(Activity a) {
         if (!available(a)) {
-            msg(a, "Updates", "Only the release app checks for updates. A test app checks when update.txt in its files folder names repo= or url=.");   // Peanuts' own words on its screens (0.1.8)
+            msg(a, ui(a, R.string.label_updates), ui(a, R.string.build_only_the_release_app_checks_for));   // PEANUTS: Peanuts' own words on its screens (0.1.8)
             return;
         }
         int[] cur = UpdateCheck.appVersion(version(a));
-        if (cur == null) { msg(a, "Updates", "This build's version (" + version(a) + ") is not a release version: nothing to compare."); return; }
-        if (dev.peanuts.ui.UpdatePage.checkNow(a, peanuts(a))) return;
-        AlertDialog wait = new dev.peanuts.ui.Sheet(a).setMessage("Checking for updates…").setCancelable(false).create();
+        if (cur == null) { msg(a, ui(a, R.string.label_updates), ui(a, R.string.build_this_builds_version_is_not_a, version(a))); return; }
+        if (dev.peanuts.ui.UpdatePage.checkNow(a, peanuts(a))) return;   // PEANUTS
+        AlertDialog wait = new dev.peanuts.ui.Sheet(a).setMessage(ui(a, R.string.build_checking_for_updates_2)).setCancelable(false).create();
         wait.show();
         Context app = a.getApplicationContext();
         new Thread(() -> {
             UpdateCheck.Update u = null; String err = null;
             try { u = UpdateCheck.pickAll(releases(app), cur); }
-            catch (Throwable e) { err = why(e, "the release sources"); Log.w(TAG, "update check failed: " + err); }
+            catch (Throwable e) { err = why(e, ui(a, R.string.build_the_release_sources)); Log.w(TAG, "update check failed: " + err); }
             final UpdateCheck.Update got = u; final String fail = err;
             UI.post(() -> {
                 if (gone(a)) return;
                 wait.dismiss();
-                if (fail != null) dev.peanuts.ui.Toasts.makeText(a, "Update check failed: " + fail, Toast.LENGTH_LONG).show();
-                else if (got == null) dev.peanuts.ui.Toasts.makeText(a, "You're up to date (v" + UpdateCheck.text(cur) + ")", Toast.LENGTH_LONG).show();
+                if (fail != null) dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.build_update_check_failed, fail), Toast.LENGTH_LONG).show();
+                else if (got == null) dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.build_youre_up_to_date_v, UpdateCheck.text(cur)), Toast.LENGTH_LONG).show();
                 else popup(a, got);
             });
         }, "nx-update-check").start();
     }
 
-    private static void msg(Activity a, String title, String msg) { new dev.peanuts.ui.Sheet(a).setTitle(title).setMessage(msg).setPositiveButton("OK", null).show(); }
+    private static void msg(Activity a, String title, String msg) { new dev.peanuts.ui.Sheet(a).setTitle(title).setMessage(msg).setPositiveButton(ui(a, R.string.label_ok), null).show(); }
 
     /** The release page (ReleasePage): version, the release notes with their pictures, size; Later, Update */
     static void popup(Activity a, UpdateCheck.Update u) {
-        if (dev.peanuts.ui.UpdatePage.sample(a, offer(u), peanuts(a))) return;   // the sample page's only way here (MainActivity.fromIntent)
+        if (dev.peanuts.ui.UpdatePage.sample(a, offer(u), peanuts(a))) return;   // PEANUTS: the sample page's only way here (MainActivity.fromIntent)
         try { ReleasePage.show(a, u, version(a), () -> download(a, u)); }
-        catch (Throwable e) {   // the page is shown at every start when a release is newer, so nothing in it may close the app (0.1.1 and 0.1.2 did, on Android 13: a NoSuchMethodError in the notes)
+        catch (Throwable e) {   // PEANUTS: the page is shown at every start when a release is newer, so nothing in it may close the app (0.1.1 and 0.1.2 did, on Android 13: a NoSuchMethodError in the notes)
             Log.e(TAG, "the update page did not open for " + u.tag(), e);
-            try { dev.peanuts.ui.Toasts.makeText(a, "Version " + UpdateCheck.text(u.version) + " is available, but its page could not be shown. Get it from the project's releases page.", Toast.LENGTH_LONG).show(); }
+            try { dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.build_version_is_available_but_its_page, UpdateCheck.text(u.version)), Toast.LENGTH_LONG).show(); }
             catch (Throwable ignored) { }
         }
     }
@@ -344,7 +346,7 @@ final class Updater {
         return b;
     }
 
-    // what dev.peanuts.update.Updates asks of this class: the newest release of the sources (the check above, its failure as it is) and the pictures of its notes
+    // PEANUTS begin: what dev.peanuts.update.Updates asks of this class: the newest release of the sources (the check above, its failure as it is) and the pictures of its notes
     private static boolean checks(Context c) { return available(c) && UpdateCheck.appVersion(version(c)) != null; }
 
     private static dev.peanuts.update.Offer offer(UpdateCheck.Update u) {
@@ -398,7 +400,7 @@ final class Updater {
             }
         };
     }
-
+    // PEANUTS end
 
     // ---- Download and install ----
 
@@ -413,18 +415,18 @@ final class Updater {
 
     private static void download(Activity a, UpdateCheck.Update u) {
         dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(a);
-        TextView st = box.text("Starting…");
+        TextView st = box.text(ui(a, R.string.build_starting));
         ProgressBar bar = Ui.progress(a);
         bar.setMax(1000);
         box.under(bar);   // the bar under its state line
         final boolean[] cancel = {false};
-        AlertDialog d = Ui.sheet(a, "Downloading " + u.tag(), box).setCancelable(false).setNegativeButton("Cancel", (x, w) -> cancel[0] = true).show();
+        AlertDialog d = Ui.sheet(a, ui(a, R.string.build_downloading, u.tag()), box).setCancelable(false).setNegativeButton(ui(a, R.string.look_cancel), (x, w) -> cancel[0] = true).show();
         Context app = a.getApplicationContext();
         new Thread(() -> {
             File f = null; String err = null;
             try { f = fetch(app, u, cancel, (n, total) -> UI.post(() -> {
                     bar.setProgress(total > 0 ? (int) (n * 1000 / total) : 0);
-                    st.setText(UpdateCheck.mb(n) + " of " + UpdateCheck.mb(total));
+                    st.setText(ui(a, R.string.game_of, UpdateCheck.mb(n), UpdateCheck.mb(total)));
                 })); }
             catch (Throwable e) { err = why(e, u.release.source.name); Log.w(TAG, "download of " + u.apk.url + " failed: " + err); }
             final File got = f; final String fail = err;
@@ -432,7 +434,7 @@ final class Updater {
                 if (d.isShowing()) d.dismiss();
                 if (cancel[0]) return;
                 if (gone(a)) return;
-                if (fail != null) { msg(a, "Update not installed", fail); return; }
+                if (fail != null) { msg(a, ui(a, R.string.build_update_not_installed), fail); return; }
                 install(a, got);
             });
         }, "nx-update-download").start();
@@ -481,16 +483,16 @@ final class Updater {
     private static void install(Activity a, File apk) {
         if (!a.getPackageManager().canRequestPackageInstalls()) {
             pending = apk;
-            new dev.peanuts.ui.Sheet(a).setTitle("Allow installs")
-                    .setMessage("To install the update, allow Peanuts Native to install apps (\"Install unknown apps\"), then come back.")   // rebrand
-                    .setPositiveButton("Open settings", (d, w) -> a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))))
-                    .setNegativeButton("Cancel", (d, w) -> { pending = null; apk.delete(); })
+            new dev.peanuts.ui.Sheet(a).setTitle(ui(a, R.string.build_allow_installs))
+                    .setMessage(ui(a, R.string.build_to_install_the_update_allow_peanuts))   // PEANUTS: rebrand
+                    .setPositiveButton(ui(a, R.string.label_open_settings), (d, w) -> a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))))
+                    .setNegativeButton(ui(a, R.string.look_cancel), (d, w) -> { pending = null; apk.delete(); })
                     .setCancelable(false).show();
             return;
         }
         pending = null;
         try { commit(a, apk); }
-        catch (IOException | RuntimeException e) { Log.w(TAG, "install failed: " + e); msg(a, "Update not installed", why(e, "the installer")); }
+        catch (IOException | RuntimeException e) { Log.w(TAG, "install failed: " + e); msg(a, ui(a, R.string.build_update_not_installed), why(e, ui(a, R.string.build_the_installer))); }
     }
 
     /** MainActivity.onResume: back from "Install unknown apps" with a download waiting */
@@ -500,7 +502,7 @@ final class Updater {
         if (f == null) return;
         if (!f.isFile()) { pending = null; return; }
         if (a.getPackageManager().canRequestPackageInstalls()) install(a, f);
-        else { pending = null; f.delete(); dev.peanuts.ui.Toasts.makeText(a, "Installs from this app are not allowed: the update was not installed", Toast.LENGTH_LONG).show(); }
+        else { pending = null; f.delete(); dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.build_installs_from_this_app_are_not), Toast.LENGTH_LONG).show(); }
     }
 
     private static void commit(Activity a, File apk) throws IOException {
@@ -525,7 +527,7 @@ final class Updater {
         Log.i(TAG, "install session " + id + " committed");
     }
 
-    // Android 12 defence in depth (the receiver already requires the app's signature permission there): the Intent the installer hands back is
+    // PEANUTS begin: Android 12 defence in depth (the receiver already requires the app's signature permission there): the Intent the installer hands back is
     // its confirmation screen, CONFIRM_INSTALL, never one that opens this app's own screens or carries URI grants of this app. Not used from API 33 (the flow as before)
     static boolean confirmIntent(Context c, Intent confirm) {
         if (!"android.content.pm.action.CONFIRM_INSTALL".equals(confirm.getAction())) return false;
@@ -534,22 +536,22 @@ final class Updater {
         return (confirm.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)) == 0;
     }
-
+    // PEANUTS end
 
     /** The installer's answers: its confirmation screen (the player taps Update there), or why it failed */
     private static synchronized void receiver(Context app) {
         if (receiverOn) return;
         receiverOn = true;
-        BroadcastReceiver rx = new BroadcastReceiver() {   // Android 12 (registered below)
+        BroadcastReceiver rx = new BroadcastReceiver() {   // PEANUTS: Android 12 (registered below)
             @Override public void onReceive(Context c, Intent i) {
                 int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
                 String msg = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
                 Activity a = front.get();
                 if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                    @SuppressWarnings("deprecation")   // Android 12: the typed overload is API 33, Android 12 has only the untyped one
+                    @SuppressWarnings("deprecation")   // PEANUTS: Android 12: the typed overload is API 33, Android 12 has only the untyped one
                     Intent confirm = android.os.Build.VERSION.SDK_INT >= 33 ? i.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class) : (Intent) i.getParcelableExtra(Intent.EXTRA_INTENT);
                     if (confirm == null) return;
-                    if (android.os.Build.VERSION.SDK_INT < 33 && !confirmIntent(c, confirm)) { Log.w(TAG, "installer answer ignored: not the install confirmation"); return; }
+                    if (android.os.Build.VERSION.SDK_INT < 33 && !confirmIntent(c, confirm)) { Log.w(TAG, "installer answer ignored: not the install confirmation"); return; }   // PEANUTS
                     if (a != null && !gone(a)) a.startActivity(confirm);
                     else c.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 } else if (st == PackageInstaller.STATUS_SUCCESS) {
@@ -557,11 +559,11 @@ final class Updater {
                 } else {
                     Log.w(TAG, "install failed: status " + st + (msg != null ? ": " + msg : ""));
                     if (st != PackageInstaller.STATUS_FAILURE_ABORTED && a != null && !gone(a))
-                        msg(a, "Update not installed", msg != null ? msg : "The installer answered status " + st + ".");
+                        msg(a, ui(c, R.string.build_update_not_installed), msg != null ? msg : ui(c, R.string.build_the_installer_answered_status, st));
                 }
             }
         };
-        // from API 33 not exported (the call as before); on Android 12 the app's signature permission (InternalBroadcast): the installer answers through
+        // PEANUTS: from API 33 not exported (the call as before); on Android 12 the app's signature permission (InternalBroadcast): the installer answers through
         // this app's own PendingIntent (explicit to this package), which is sent as this app and so holds it
         dev.peanuts.InternalBroadcast.register(app, rx, new IntentFilter(app.getPackageName() + ACTION));
     }

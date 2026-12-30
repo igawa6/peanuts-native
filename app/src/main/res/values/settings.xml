@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_choice_description">%1$s, %2$s</string>
+    <string name="setting_system">System</string>
+    <string name="setting_off">Off</string>
+    <string name="setting_haptics_title">Haptics</string>
+    <string name="setting_haptics_help">Choose whether the app follows the Android touch feedback setting or turns off vibrations.</string>
+    <string name="setting_haptics_system">Following Android touch feedback settings. Tap to turn off vibrations in the app.</string>
+    <string name="setting_haptics_off">Off. Tap to follow the system touch feedback setting again.</string>
+    <string name="setting_motion_title">Motion</string>
+    <string name="setting_motion_help">Follow the Android animation setting or keep only fades and progress animations.</string>
+    <string name="setting_motion_system">Following Android animation settings. Tap to reduce motion.</string>
+    <string name="setting_motion_reduced">Reduced motion. Only fades and progress animations remain. Tap to follow the system setting again.</string>
+    <string name="setting_sounds_title">Sounds</string>
+    <string name="setting_sounds_help">Play soft sounds as you navigate, make choices and start games. Silent mode and the Android touch sound setting still apply.</string>
+    <string name="setting_sounds_off">Off. Tap to enable sounds in the app and in-game menus.</string>
+    <string name="setting_sounds_on">On. You hear soft sounds unless the phone is silent or Android touch sounds are off.</string>
+    <string name="setting_mix_audio_title">Play with other apps\' sound</string>
+    <string name="setting_mix_audio_help">Keep music and videos playing alongside the game, including picture-in-picture video. Calls still interrupt game audio. Changes apply the next time you start a game.</string>
+    <string name="setting_mix_audio_on">On. Music or a video keeps playing alongside the game.</string>
+    <string name="setting_mix_audio_off">Off. Starting a game pauses music or a video.</string>
+</resources>

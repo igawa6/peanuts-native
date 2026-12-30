@@ -4,7 +4,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.Locale;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
@@ -110,7 +109,4 @@ final class Nacp {
         java.util.Arrays.sort(l);
         return Files.readAllBytes(l[0].toPath());
     }
-
-    /** The phone's language as a tag (Locale.toLanguageTag: en-US, zh-Hant-TW) */
-    static String phoneLanguage() { return Locale.getDefault().toLanguageTag(); }
 }

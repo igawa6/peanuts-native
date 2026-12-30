@@ -9,7 +9,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / 'app/src'
@@ -20,7 +25,7 @@ WATCH_TEST = APP / 'jvmtest/java/dev/peanuts/build/BuildWatchJvmTest.java'
 
 
 def read(p):
-    return Path(p).read_text(encoding='utf-8')
+    return with_labels(Path(p).read_text(encoding='utf-8'))
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
@@ -146,12 +151,13 @@ class Wiring(unittest.TestCase):
         self.assertNotIn('if (BuildPipeline.running() != 0) return "A build is running now.', lib)
         self.assertIn('BuildPipeline.watch(queueChanged)', lib)
         self.assertIn('BuildPipeline.resume(a);', lib)
-        self.assertIn('"Queued, " + p', lib)
-        self.assertIn('"Build all", "Build all that need it", v -> act(a, Library::buildAllAsk)', lib, "Build all in Home's bar (the dock on a phone)")
+        self.assertIn('"Queued, " + AppText.position(a, p)', lib)
+        self.assertIn('AppText.display(a, "Build all"), AppText.display(a, "Build all that need it"), v -> act(a, Library::buildAllAsk)', lib, "Build all in Home's bar (the dock on a phone)")
         self.assertIn('"Dismiss"', lib)
         self.assertIn('"Up next"', read(APP / 'main/java/dev/peanuts/ui/BuildsPage.java'), "Up next is the Builds page's")
         sheet = read(APP / 'main/java/dev/peanuts/ui/GameSheet.java')
-        self.assertIn('"Add to queue"', sheet)
+        self.assertIn('toQueue ? R.string.label_add_to_queue : R.string.label_build', sheet)
+        self.assertIn('p.enabled && p.builds', sheet)
         self.assertIn('"Remove from queue"', sheet)
         mods = read(APP / 'main/java/dev/peanuts/settings/ModsSection.java')
         self.assertIn('dev.peanuts.build.BuildPipeline.busy()', mods, 'a build with mods waits while the queue builds or waits')
@@ -189,8 +195,9 @@ class Wiring(unittest.TestCase):
         self.assertIn('UI.postDelayed(show, BUILD_ALL_SHEET_MS);', ask)
         self.assertIn('static final long BUILD_ALL_SHEET_MS = 100;', lib, 'at once (only a check over within 100 ms shows none)')
         self.assertIn('bar.setProgress(done)', ask)
-        self.assertIn('String line = checkingText(n, total, t.name);', ask, 'the sheet names how far it is and the game it reads')
-        self.assertIn('"Checking your built games: " + (done + 1) + " of " + total', lib)
+        self.assertIn('String line = words.getString(R.string.library_checking, n + 1, total);', ask)
+        self.assertIn('words.getString(R.string.library_checking_game, line, t.name);', ask, 'the sheet names how far it is and the game it reads')
+        self.assertIn('name="library_checking">Checking your built games: %1$d of %2$d', read(APP / 'main/res/values/ui_library.xml'))
         # nothing that reads files before the sheet: asksFirst (settings, the update choice) and the packs run in the thread
         head = ask[:ask.index('new Thread(')]
         self.assertNotIn('asksFirst(', head, 'asksFirst runs off the main thread')
@@ -203,7 +210,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('int n = 0, total = unknown.size();', body)
         self.assertIn('boolean fits = BuildPipeline.upToDateKept(app, t.launch, t.titleId, t.packDir);', body)
         self.assertNotIn('BuildPipeline.upToDate(', body)
-        self.assertIn('.setNegativeButton("Cancel", (d, w) -> stop.run())', ask)
+        self.assertIn('.setNegativeButton(AppText.display(a, "Cancel"), (d, w) -> stop.run())', ask)
         self.assertIn('wait.setOnCancelListener(d -> stop.run());', ask, 'Back cancels as Cancel does')
         self.assertIn('if (buildAllRun != run) return;   // cancelled: nothing is asked', ask, 'Cancel stops the reading')
         self.assertIn('if (buildAllRun != run) return;   // cancelled (a check', ask, "an old check's end never answers or frees a newer one")

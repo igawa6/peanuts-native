@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="not_supported_yet">Aún no compatible</string> <!-- the shared library and Prepare label -->
+    <!-- Cheats (a game whose profile has cheat files: Game settings › Game options, its Cheat files sheet, and the in-game panel's General tab; Cheats.java, CheatsUi.java) -->
+    <string name="cheats_title">Trucos</string>
+    <string name="cheats_caution">Los valores engañados se almacenan cuando se guarda el juego.</string>
+    <string name="cheats_off">Sin trampas</string>
+    <string name="cheats_files_title">Archivos de trucos</string>
+    <string name="cheats_files_note">El archivo propio del juego y los archivos en formato Atmosphère que importas para la compilación de este juego.</string>
+    <string name="cheats_shipped">%1$s (viene con la aplicación)</string>
+    <string name="cheats_shipped_missing">El archivo propio del juego: Prepárate nuevamente para agregarlo al paquete de este juego.</string>
+    <string name="cheats_import_file">Importar archivo de trucos…</string>
+    <string name="cheats_export">Exportar trucos…</string>
+    <string name="cheats_import_zip">Importar trucos…</string>
+    <string name="cheats_remove">Eliminar</string>
+    <string name="cheats_imported">Importado %1$s. Sus trucos se enumeran en el panel del juego desde el siguiente inicio.</string>
+    <string name="cheats_refused">No importado: %1$s</string>
+    <string name="cheats_zip_done">Se importaron %1$d archivos de trucos y los interruptores de trucos.</string>
+    <string name="cheats_exported">Trucos exportados.</string>
+</resources>

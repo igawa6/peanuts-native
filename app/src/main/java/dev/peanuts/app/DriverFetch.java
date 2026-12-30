@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Handler;
@@ -132,13 +134,13 @@ final class DriverFetch {
     static void dialog(Activity a, int request) {
         String[] labels = new String[REPOS.length];
         for (int k = 0; k < REPOS.length; k++) labels[k] = REPOS[k][1] + "\n  github.com/" + REPOS[k][0];
-        new dev.peanuts.ui.Sheet(a).setTitle("Download a driver (GitHub releases)")
+        new dev.peanuts.ui.Sheet(a).setTitle(ui(a, R.string.build_download_a_driver_github_releases))
                 .setItems(labels, (d, w) -> releases(a, REPOS[w][0], request))
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton(ui(a, R.string.look_cancel), null).show();
     }
 
     private static void releases(Activity a, String repo, int request) {
-        AlertDialog wait = busy(a, "Reading the releases of " + repo + "…");
+        AlertDialog wait = busy(a, ui(a, R.string.build_reading_the_releases_of, repo));
         new Thread(() -> {
             List<Asset> l = null; String err = null;
             try { l = list(repo); } catch (Throwable e) { err = why(e); }   // nothing on this thread may end the app
@@ -147,18 +149,18 @@ final class DriverFetch {
                 if (gone(a)) return;
                 wait.dismiss();
                 if (fail != null) { dev.peanuts.ui.Toasts.makeText(a, repo + ": " + fail, Toast.LENGTH_LONG).show(); return; }
-                if (got.isEmpty()) { dev.peanuts.ui.Toasts.makeText(a, repo + ": no .zip assets in its releases", Toast.LENGTH_LONG).show(); return; }
+                if (got.isEmpty()) { dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.build_no_zip_assets_in_its_releases, repo), Toast.LENGTH_LONG).show(); return; }
                 String[] labels = new String[got.size()];
                 for (int k = 0; k < got.size(); k++) labels[k] = got.get(k).label();
                 new dev.peanuts.ui.Sheet(a).setTitle(repo)
                         .setItems(labels, (d, w) -> download(a, got.get(w), request))
-                        .setNegativeButton("Back", (d, w) -> dialog(a, request)).show();
+                        .setNegativeButton(ui(a, R.string.look_back), (d, w) -> dialog(a, request)).show();
             });
         }, "driver-list").start();
     }
 
     private static void download(Activity a, Asset as, int request) {
-        AlertDialog wait = busy(a, "Downloading " + as.name + "…");
+        AlertDialog wait = busy(a, ui(a, R.string.build_downloading_2, as.name));
         new Thread(() -> {
             GpuDriver.Info i = null; String err = null;
             try { i = fetch(a, as); } catch (Throwable e) { err = why(e); }   // a damaged zip throws unchecked exceptions too (DriverZip turns them into reasons)
@@ -167,8 +169,8 @@ final class DriverFetch {
             UI.post(() -> {
                 if (gone(a)) return;
                 wait.dismiss();
-                if (fail != null) { dev.peanuts.ui.Toasts.makeText(a, "Not installed: " + fail, Toast.LENGTH_LONG).show(); return; }
-                dev.peanuts.ui.Toasts.makeText(a, "Installed and picked " + got.label(), Toast.LENGTH_LONG).show();
+                if (fail != null) { dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.build_not_installed, fail), Toast.LENGTH_LONG).show(); return; }
+                dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.build_installed_and_picked, got.label()), Toast.LENGTH_LONG).show();
                 GpuDriver.dialog(a, request);
             });
         }, "driver-download").start();

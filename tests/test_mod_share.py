@@ -3,11 +3,15 @@ is, which game a zip is for), and that the alias, the activity and the install p
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
+import sys
 import zipfile
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import android_stubs, with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / 'app'
@@ -410,7 +414,7 @@ CUT
 
 
 def read(p):
-    return Path(p).read_text(encoding='utf-8')
+    return with_labels(Path(p).read_text(encoding='utf-8'))
 
 
 class Wiring(unittest.TestCase):
@@ -482,7 +486,7 @@ class Wiring(unittest.TestCase):
         for glyph in ('\u00b7', '\u2014', '\u2013', '\u2022'):
             self.assertNotIn(glyph, said)
         self.assertIsNone(re.search(r'[\U0001F300-\U0001FAFF☀-➿]', said), 'no emoji')
-        self.assertIn('Extract this', a, 'a RAR or a 7z says what to do')
+        self.assertIn('R.string.extras_peanuts_native_adds_zip_files_extract', a, 'a RAR or a 7z says what to do')
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
@@ -529,6 +533,7 @@ class KitQuestion(unittest.TestCase):
         for name, code in {**{n: c for n, c in STUBS.items() if n.startswith('org/json/')}, **PHONE}.items():
             put(f'src/{name}', code.replace('CUT', cut))
             srcs.append(d / 'src' / name)
+        srcs += [Path(path) for path in android_stubs(d / 'src')]
         real = ['build/' + n for n in ('Kits', 'ModKits', 'KitNotes', 'BuildListener', 'BuildLogBundle', 'BuildLog', 'ProfilePairs', 'PnkStore', 'PnkImporter', 'PnkNative')]
         real += ['mods/' + n for n in ('ModShareActivity', 'ModShare', 'ModImportUi', 'ModImporter', 'ModStore', 'ModPort', 'PortInstall', 'Bflan', 'Bflyt', 'Bntx', 'Msbt', 'Sarc')]
         srcs += [JAVA / f'dev/peanuts/{n}.java' for n in real + ['ui/ModKitGet', 'ui/KitImportUi']] + [APP / 'src/jvmtest/java/dev/peanuts/mods/ModShareKitJvmTest.java']

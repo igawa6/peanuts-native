@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -140,17 +142,17 @@ final class Ui {
         Details(Context c) {
             super(c);
             setOrientation(VERTICAL);
-            toggle = button(c, "Details", Kind.QUIET, v -> open(!isOpen()));
+            toggle = button(c, ui(c, R.string.label_details), Kind.QUIET, v -> open(!isOpen()));
             toggle.setPadding(dp(c, 4), 0, dp(c, 4), 0);
             addView(toggle, wrap());
             text = small(c, "");
             text.setTextIsSelectable(true);
             text.setVisibility(GONE);
             addView(text, fill());
-            copy = button(c, "Copy details", Kind.QUIET, v -> {
+            copy = button(c, ui(c, R.string.home_copy_details), Kind.QUIET, v -> {
                 android.content.ClipboardManager cm = c.getSystemService(android.content.ClipboardManager.class);
-                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Peanuts Native details", text.getText()));   // rebrand
-                android.widget.Toast.makeText(c, "Details copied", android.widget.Toast.LENGTH_SHORT).show();
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText(ui(c, R.string.home_peanuts_native_details), text.getText()));   // PEANUTS: rebrand
+                android.widget.Toast.makeText(c, ui(c, R.string.home_details_copied), android.widget.Toast.LENGTH_SHORT).show();
             });
             copy.setPadding(dp(c, 4), 0, dp(c, 4), 0);
             copy.setVisibility(GONE);
@@ -163,8 +165,8 @@ final class Ui {
         void open(boolean on) {
             text.setVisibility(on ? VISIBLE : GONE);
             copy.setVisibility(on ? VISIBLE : GONE);
-            toggle.setText(on ? "Hide details" : "Details");
-            toggle.setContentDescription(on ? "Hide details" : "Show details");
+            toggle.setText(on ? ui(Details.this.getContext(), R.string.home_hide_details) : ui(Details.this.getContext(), R.string.label_details));
+            toggle.setContentDescription(on ? ui(Details.this.getContext(), R.string.home_hide_details) : ui(Details.this.getContext(), R.string.home_show_details));
         }
 
         /** The details to show (the view hides when there are none); an open view stays open */
@@ -195,8 +197,8 @@ final class Ui {
         t.setPadding(dp(a, 10), dp(a, 5), dp(a, 12), dp(a, 5));
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setContentDescription(s + ": tap for details");
-        t.setOnClickListener(v -> new dev.peanuts.ui.Sheet(a).setTitle(title).setMessage(message).setPositiveButton("OK", null).show());
+        t.setContentDescription(ui(a, R.string.home_tap_for_details, s));
+        t.setOnClickListener(v -> new dev.peanuts.ui.Sheet(a).setTitle(title).setMessage(message).setPositiveButton(ui(a, R.string.label_ok), null).show());
         return t;
     }
 
@@ -362,7 +364,7 @@ final class Ui {
     }
 
     /** The back button of a page's header */
-    static ImageView back(Context c, View.OnClickListener l) { return iconButton(c, R.drawable.ic_back, "Back", Kind.TONAL, l); }
+    static ImageView back(Context c, View.OnClickListener l) { return iconButton(c, R.drawable.ic_back, ui(c, R.string.look_back), Kind.TONAL, l); }
 
     /**
      * Makes a card one touch target that a D-pad or controller can reach: focusable, with an accent ring while focused (the ring replaces the edge, so nothing moves),
@@ -443,7 +445,7 @@ final class Ui {
         b.setIncludeFontPadding(false);
         b.setTextColor(col(c, textColor(k)));
         style(c, b, k, 14);
-        b.setOnClickListener(dev.peanuts.ui.Feel.button(l));   // a button's tap clicks and dips (dev.peanuts.ui.Feel; null stays null)
+        b.setOnClickListener(dev.peanuts.ui.Feel.button(l));   // PEANUTS: a button's tap clicks and dips (dev.peanuts.ui.Feel; null stays null)
         return b;
     }
 
@@ -560,7 +562,7 @@ final class Ui {
             view.setPadding(dp(c, 10), dp(c, 7), dp(c, 10), dp(c, 7));
             view.setMinimumHeight(dp(c, 52));
             view.setBackground(ThemeParts.pressable(c, ThemeParts.Part.ROW, Color.TRANSPARENT, dp(c, 12), 0, 0));
-            view.setOnClickListener(dev.peanuts.ui.Feel.row(l));   // a row's tap ticks and dips (dev.peanuts.ui.Feel; null stays null)
+            view.setOnClickListener(dev.peanuts.ui.Feel.row(l));   // PEANUTS: a row's tap ticks and dips (dev.peanuts.ui.Feel; null stays null)
             tile = text(c, emoji, 17, R.color.pn_text, 400);
             tile.setGravity(Gravity.CENTER);
             tile.setIncludeFontPadding(false);
@@ -624,7 +626,7 @@ final class Ui {
         Setting toggle(Context c, boolean on, android.widget.CompoundButton.OnCheckedChangeListener l) {
             toggle = new Switch(c);
             toggle.setChecked(on);
-            toggle.setOnCheckedChangeListener((b, x) -> { dev.peanuts.ui.Feel.toggled(b, x); if (l != null) l.onCheckedChanged(b, x); says(); });   // the value line follows the switch (says)   // Feel.toggled, a switch's haptic
+            toggle.setOnCheckedChangeListener((b, x) -> { dev.peanuts.ui.Feel.toggled(b, x); if (l != null) l.onCheckedChanged(b, x); says(); });   // the value line follows the switch (says)   // PEANUTS: Feel.toggled, a switch's haptic
             view.addView(toggle);
             if (!view.hasOnClickListeners()) view.setOnClickListener(v -> { if (toggle.isEnabled()) toggle.toggle(); });
             return this;
@@ -691,7 +693,7 @@ final class Ui {
                 t.setPadding(dp(c, 10), 0, dp(c, 10), 0);
                 t.setClickable(true);
                 t.setFocusable(true);
-                t.setOnClickListener(v -> { if (i != selected) { dev.peanuts.ui.Feel.picked(v); select(i); ThemeParts.picked(v); pick.accept(i); } });   // Feel.picked, the choice's haptic
+                t.setOnClickListener(v -> { if (i != selected) { dev.peanuts.ui.Feel.picked(v); select(i); ThemeParts.picked(v); pick.accept(i); } });   // PEANUTS: Feel.picked, the choice's haptic
                 items[k] = t;
                 addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
             }
@@ -742,7 +744,7 @@ final class Ui {
             tab.setClickable(true);
             tab.setFocusable(true);
             tab.setSelected(on);
-            tab.setContentDescription(labels[k] + (on ? ", tab, selected" : ", tab"));
+            tab.setContentDescription(labels[k] + (on ? ui(c, R.string.home_tab_selected) : ui(c, R.string.home_tab)));
             tab.setOnClickListener(v -> { if (i != sel) pick.accept(i); });
             row.addView(tab, wrap());
         }
@@ -765,7 +767,7 @@ final class Ui {
         t.setFocusable(true);
         t.setSelected(selected);
         t.setContentDescription(label);
-        t.setOnClickListener(dev.peanuts.ui.Feel.nav(l));   // a rail entry clicks, and its section's pane enters (dev.peanuts.ui.Feel)
+        t.setOnClickListener(dev.peanuts.ui.Feel.nav(l));   // PEANUTS: a rail entry clicks, and its section's pane enters (dev.peanuts.ui.Feel)
         return t;
     }
 
@@ -814,7 +816,7 @@ final class Ui {
      */
     static void confirmDanger(Activity a, String title, CharSequence message, String yes, Runnable r) {
         AlertDialog d = new dev.peanuts.ui.Sheet(a).setTitle(title).setMessage(message)
-                .setPositiveButton(yes, (x, w) -> r.run()).setNegativeButton("Cancel", null).create();
+                .setPositiveButton(yes, (x, w) -> r.run()).setNegativeButton(ui(a, R.string.look_cancel), null).create();
         d.setOnShowListener(x -> {
             Button b = d.getButton(AlertDialog.BUTTON_POSITIVE);
             if (b != null) b.setTextColor(col(a, R.color.pn_danger));

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_device_language">전화 언어 · %1$s</string>
+    <string name="ui_overlay_items">켜기 · %2$s 항목 중 %1$s</string>
+    <string name="ui_whats_new">%1$s의 새로운 기능</string>
+    <string name="ui_release_only">%1$s · 앱만 출시</string>
+    <string name="ui_firmware_source">%1$s에서 펌웨어가 추가되었습니다.</string>
+    <string name="ui_on_detail">켜기 · %1$s</string>
+</resources>

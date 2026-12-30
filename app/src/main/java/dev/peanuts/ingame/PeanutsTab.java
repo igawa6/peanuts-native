@@ -1,5 +1,8 @@
 package dev.peanuts.ingame;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
@@ -121,7 +124,7 @@ public final class PeanutsTab extends LinearLayout {
         if (before == null && h.note().isEmpty()) noteRow(a, k, h);
 
         // Saves: a copy each time the game saves (SaveGuard), and the way back to one
-        k.section("Saves");
+        k.section(ui(a, R.string.label_saves));
         TextView[] guardLine = new TextView[1];
         Row[] back = new Row[1];
         Runnable[] load = new Runnable[1];
@@ -143,7 +146,7 @@ public final class PeanutsTab extends LinearLayout {
         live.add(() -> guardLine[0].setText(guardText(h)));
 
         // Battery target (#477)
-        k.section("Battery target");
+        k.section(ui(a, R.string.screens_battery_target));
         TextView[] notNow = new TextView[1];
         k.choice(ID + 2, "battery", "Aim", "Sets the frame rate limit, as Performance does, and keeps it for this game.", Power.NAMES, Power.profile(a), i -> {
             String why = Power.profile(a, i);
@@ -159,14 +162,14 @@ public final class PeanutsTab extends LinearLayout {
             hours[i] = m == 0 ? "Off" : m == 60 || m >= 120 && m % 60 == 0 ? m / 60 + " h" : "";
             if (m == Power.goal()) at = i;
         }
-        k.notches(ID + 3, "clock", "Play for", "Moves the limit a step every 30 seconds so the battery lasts that long. For this session.", hours, at, i -> goalText(Power.GOALS[i]), i -> Power.goal(Power.GOALS[i]));
+        k.notches(ID + 3, "clock", ui(a, R.string.screens_play_for), "Moves the limit a step every 30 seconds so the battery lasts that long. For this session.", hours, at, i -> goalText(Power.GOALS[i]), i -> Power.goal(Power.GOALS[i]));
         TextView powerLine = k.note(Power.line(a));
         live.add(() -> powerLine.setText(Power.line(a)));
 
         // Learn shaders while playing: this game's own choice over the one for all games (Settings, Graphics)
-        k.section("Smoother next start");
+        k.section(ui(a, R.string.screens_smoother_next_start));
         TextView[] learnLine = new TextView[1];
-        k.toggle(ID + 8, "shader-learn", "Learn shaders while playing", "What this game uses is made ready before its next start, so nothing shows up late because of it. For this game.", ShaderWatch.on(a, tid),
+        k.toggle(ID + 8, "shader-learn", ui(a, R.string.setting_graphics_learn_shaders_title), "What this game uses is made ready before its next start, so nothing shows up late because of it. For this game.", ShaderWatch.on(a, tid),
                 on -> { ShaderWatch.on(a, tid, on); learnLine[0].setText(learnText(a, tid)); });
         learnLine[0] = k.note("");
         live.add(() -> { String s = learnText(a, tid); learnLine[0].setText(s); learnLine[0].setVisibility(s == null ? GONE : VISIBLE); });
@@ -174,13 +177,13 @@ public final class PeanutsTab extends LinearLayout {
         // The bottom screen, while the game shows Peanuts' own page there (no companion has it)
         if (dev.peanuts.ui.GameScreen.playing()) {
             String[] pages = {dev.peanuts.PeanutsPrefs.GAMES_STATS, dev.peanuts.PeanutsPrefs.GAMES_COVER, dev.peanuts.PeanutsPrefs.GAMES_OFF};
-            k.section("Bottom screen");
-            k.choice(ID + 4, "companion", "Shows", "For this game, at once and at its next starts. Off keeps it black, which saves battery.", new String[] {"Stats", "Cover", "Off"},
+            k.section(ui(a, R.string.setting_screens_bottom_screen_title));
+            k.choice(ID + 4, "companion", "Shows", "For this game, at once and at its next starts. Off keeps it black, which saves battery.", new String[] {ui(a, R.string.label_stats), ui(a, R.string.game_cover), ui(a, R.string.setting_off)},
                     Math.max(0, java.util.Arrays.asList(pages).indexOf(dev.peanuts.ui.GameScreen.page(a))), i -> dev.peanuts.ui.GameScreen.page(a, pages[i]));
         }
 
         // The session report, with what shader learning did
-        k.section("Session report");
+        k.section(ui(a, R.string.screens_session_report));
         k.add(report(a, tid, h));
 
         refresh();
@@ -360,7 +363,7 @@ public final class PeanutsTab extends LinearLayout {
             bat[1].setText(Session.charging() ? "charging" : left > 0 ? GameStats.duration(left) + " left" : "");   // here, not as the power: four narrow tiles have no room for the word at full size
             int s = Session.soc(), pk = Session.socPeak();
             soc[0].setText(s == dev.peanuts.overlay.SocTemp.NONE ? NONE : s + " °C");
-            soc[1].setText(pk == Integer.MIN_VALUE ? "" : "peak " + pk);
+            soc[1].setText(pk == Integer.MIN_VALUE ? "" : ui(a, R.string.screens_peak_2, pk));
         });
         return card;
     }
@@ -412,14 +415,14 @@ public final class PeanutsTab extends LinearLayout {
         // Export: the report's file (JSON, for tools and an issue); Share: its text (a chat, a comment)
         export.setOnClickListener(v -> {
             File f = Session.save();
-            if (f == null) { dev.peanuts.ui.Toasts.makeText(a, "The report could not be written. Try again in a moment.", Toast.LENGTH_LONG).show(); return; }
+            if (f == null) { dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.screens_the_report_could_not_be_written), Toast.LENGTH_LONG).show(); return; }
             File j = new File(f.getParentFile(), f.getName().replace(".txt", ".json"));
             send(a, j, "application/json", "Export the session report");
         });
         share.setOnClickListener(v -> {
             Session.save();
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Session.text()).putExtra(Intent.EXTRA_SUBJECT, "Peanuts session report");
-            start(a, Intent.createChooser(send, "Share the session report"));
+            start(a, Intent.createChooser(send, ui(a, R.string.screens_share_the_session_report)));
         });
         LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(0, Look.dp(a, 38), 1);
         LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, Look.dp(a, 38), 1);
@@ -516,7 +519,7 @@ public final class PeanutsTab extends LinearLayout {
     }
 
     private static void start(Activity a, Intent i) {
-        try { a.startActivity(i); } catch (RuntimeException e) { dev.peanuts.ui.Toasts.makeText(a, "No app on this device takes it.", android.widget.Toast.LENGTH_LONG).show(); }
+        try { a.startActivity(i); } catch (RuntimeException e) { dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.screens_no_app_on_this_device_takes), android.widget.Toast.LENGTH_LONG).show(); }
     }
 
     // ---- Lines ----

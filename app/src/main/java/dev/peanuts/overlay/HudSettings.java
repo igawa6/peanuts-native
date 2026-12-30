@@ -1,5 +1,8 @@
 package dev.peanuts.overlay;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.view.View;
@@ -137,7 +140,7 @@ public final class HudSettings {
     /** The lines Custom chooses from in the style that is on */
     public static String[][] lines(Context c) { int s = style(c); return s == 0 ? PILL_LINES : s == 1 ? TABLE_LINES : CLASSIC_LINES; }
     /** How many are on, "9 of 14" */
-    public static String count(Context c) { int on = 0; for (String[] l : lines(c)) if (line(c, l[0])) on++; return on + " of " + lines(c).length; }
+    public static String count(Context c) { int on = 0; for (String[] l : lines(c)) if (line(c, l[0])) on++; return ui(c, R.string.screens_of, on, lines(c).length, ""); }
     public static boolean line(Context c, String key) { return "tag".equals(key) ? Hud.tagOn(c) : Hud.item(c, key); }
     public static void line(Context c, String key, boolean on) {
         SharedPreferences.Editor e = prefs(c).edit();
@@ -169,8 +172,8 @@ public final class HudSettings {
         CheckBox master = (CheckBox) box.getChildAt(0);
         final Runnable[] sync = new Runnable[1];
         // Style before Preset: a preset's lines, and Custom's switches, depend on the style
-        choice(c, box, "Style", STYLE_NAMES, STYLES, () -> Hud.style(p), v -> { p.edit().putString(Hud.STYLE, v).commit(); sync[0].run(); }, ID + 10);
-        choice(c, box, "Preset", new String[] {"Minimal", "Normal", "Full", "Custom"}, PRESETS, () -> Hud.preset(p),
+        choice(c, box, ui(c, R.string.screens_style), new String[] {ui(c, R.string.screens_pill), ui(c, R.string.screens_table), ui(c, R.string.label_classic)}, STYLES, () -> Hud.style(p), v -> { p.edit().putString(Hud.STYLE, v).commit(); sync[0].run(); }, ID + 10);
+        choice(c, box, ui(c, R.string.screens_preset), new String[] {ui(c, R.string.screens_minimal), ui(c, R.string.label_normal), ui(c, R.string.screens_full), ui(c, R.string.label_custom)}, PRESETS, () -> Hud.preset(p),
                 v -> { level(c, 1 + Arrays.asList(PRESETS).indexOf(v)); master.setChecked(true); sync[0].run(); }, ID);
         // Custom: one "Items  9 of 14" row; a tap opens the switches of the style that is on (closed on each build). All three styles' switches are in the box from the start,
         // as the sheet styles them when it shows; a tap writes, so a line that follows another (PARENT) stays unset until the player sets it
@@ -184,7 +187,7 @@ public final class HudSettings {
             for (int i = 0; i < all[s].length; i++) {
                 String key = all[s][i][0];
                 CheckBox b = boxes[s][i] = new CheckBox(c);
-                b.setText(all[s][i][1]);
+                b.setText(dev.peanuts.ui.AppText.display(c, all[s][i][1]));
                 b.setOnClickListener(v -> { line(c, key, b.isChecked()); sync[0].run(); });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 lp.leftMargin = Math.round(24 * c.getResources().getDisplayMetrics().density);
@@ -192,12 +195,12 @@ public final class HudSettings {
             }
         }
         // Position: the corner code is its row (t / b) and its column (l / c / r), two short tracks like the picture's Top / Centre / Bottom
-        choice(c, box, "Position", new String[] {"Top", "Bottom"}, new String[] {"t", "b"}, () -> Hud.corner(p).substring(0, 1),
+        choice(c, box, ui(c, R.string.screens_position), new String[] {ui(c, R.string.label_top), ui(c, R.string.label_bottom)}, new String[] {"t", "b"}, () -> Hud.corner(p).substring(0, 1),
                 v -> p.edit().putString(Hud.CORNER, v + Hud.corner(p).charAt(1)).apply(), ID + 20);
-        choice(c, box, null, new String[] {"Left", "Centre", "Right"}, new String[] {"l", "c", "r"}, () -> Hud.corner(p).substring(1),
+        choice(c, box, null, new String[] {ui(c, R.string.game_left), ui(c, R.string.screens_centre), ui(c, R.string.screens_right)}, new String[] {"l", "c", "r"}, () -> Hud.corner(p).substring(1),
                 v -> p.edit().putString(Hud.CORNER, Hud.corner(p).charAt(0) + v).apply(), ID + 30);
         size(c, box, p);
-        choice(c, box, "With bottom stats", new String[] {"Hide", "Show"}, new String[] {"hide", "show"}, () -> p.getBoolean(Hud.HIDE_FOR_STATS, true) ? "hide" : "show",
+        choice(c, box, ui(c, R.string.screens_with_bottom_stats), new String[] {ui(c, R.string.label_hide), ui(c, R.string.label_show)}, new String[] {"hide", "show"}, () -> p.getBoolean(Hud.HIDE_FOR_STATS, true) ? "hide" : "show",
                 v -> p.edit().putBoolean(Hud.HIDE_FOR_STATS, v.equals("hide")).apply(), ID + 40);
         sync[0] = () -> {
             boolean custom = "custom".equals(Hud.preset(p));
@@ -209,7 +212,7 @@ public final class HudSettings {
                 if (s == style && set) on++;
             }
             itemsRow.setVisibility(custom ? View.VISIBLE : View.GONE);
-            count[0].setText(on + " of " + all[style].length + (open[0] ? " \u25BE" : " \u25B8"));
+            count[0].setText(ui(c, R.string.screens_of, on, all[style].length, (open[0] ? " \u25BE" : " \u25B8")));
         };
         sync[0].run();
     }
@@ -224,9 +227,9 @@ public final class HudSettings {
         int cur = p.getInt(Hud.SCALE, 100), at = 1;
         for (int i = 0; i < SIZES.length; i++) if (SIZES[i] == cur) at = i;
         bar.setProgress(at);
-        label.setText("Size " + SIZES[at] + "%");
+        label.setText(ui(c, R.string.screens_size_3, SIZES[at]));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar s, int v, boolean user) { label.setText("Size " + SIZES[v] + "%"); p.edit().putInt(Hud.SCALE, SIZES[v]).apply(); }
+            @Override public void onProgressChanged(SeekBar s, int v, boolean user) { label.setText(ui(c, R.string.screens_size_3, SIZES[v])); p.edit().putInt(Hud.SCALE, SIZES[v]).apply(); }
             @Override public void onStartTrackingTouch(SeekBar s) {}
             @Override public void onStopTrackingTouch(SeekBar s) {}
         });
@@ -253,7 +256,7 @@ public final class HudSettings {
         TextView name = new TextView(c), val = new TextView(c);
         for (TextView t : new TextView[] {name, val}) { t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textPx); t.setSingleLine(true); }
         name.setTextColor(textColor);
-        name.setText("Items");
+        name.setText(ui(c, R.string.screens_items));
         val.setTextColor(0xFFFFD54F);   // the panel's accent (SidePanel.FOCUS)
         row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(val, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));

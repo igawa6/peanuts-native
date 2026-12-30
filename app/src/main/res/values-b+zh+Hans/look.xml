@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="look_settings">设置</string>
+    <string name="look_app">应用</string>
+    <string name="look_group">外观</string>
+    <string name="label_for_your_games">游戏相关</string>
+    <string name="label_companions">游戏伴侣</string>
+    <string name="look_home">主页视图</string>
+    <string name="look_theme">主题</string>
+    <string name="look_cancel">取消</string>
+    <string name="look_close">关闭</string>
+    <string name="look_search">搜索设置</string>
+    <string name="look_search_hint">搜索所有设置项</string>
+    <string name="look_app_line">调整外观、操作反馈、弹窗、游戏内面板和更新。</string>
+    <string name="look_app_brief">外观、反馈和更新</string>
+    <string name="look_app_summary">主页视图、主题、应用语言、振动、动效、声音、弹窗、游戏内面板、更新、流畅体验和其他应用的声音</string>
+    <string name="look_home_short">主页</string>
+    <string name="look_home_help">选择主页的游戏排列方式。长按主页的视图按钮也能选择布局。</string>
+    <string name="look_theme_help">更改两个屏幕的背景和配色。游戏画面保持不变。</string>
+    <string name="ui_language_name">简体中文</string>
+    <string name="ui_language_title">应用语言</string>
+    <string name="ui_language_picker">应用语言 / App language</string>
+    <string name="ui_language_system">跟随系统</string>
+    <string name="ui_language_hint">仅更改应用界面，游戏语言保持不变。</string>
+    <string name="ui_language_busy">请在退出游戏或构建完成后再切换应用语言。</string>
+    <string name="ui_language_value">%1$s · %2$s</string>
+    <string name="look_theme_in_use">%1$s，正在使用</string>
+    <string-array name="look_theme_classic">
+        <item>经典</item>
+        <item>花生在双屏上缓缓飘动，配色跟随系统深色模式。</item>
+    </string-array>
+    <string-array name="look_theme_black">
+        <item>纯黑</item>
+        <item>纯黑背景，不显示动效。</item>
+    </string-array>
+    <string-array name="look_theme_aurora">
+        <item>极光</item>
+        <item>北极光在双屏上缓缓流动。</item>
+    </string-array>
+    <string-array name="look_theme_contours">
+        <item>等高线</item>
+        <item>静止的地图等高线。</item>
+    </string-array>
+    <string-array name="look_theme_horizon">
+        <item>地平线</item>
+        <item>蓝天与群山之间，星光缓缓漂移。</item>
+    </string-array>
+    <string-array name="look_theme_paper">
+        <item>纸张</item>
+        <item>浅色背景，日夜保持一致。</item>
+    </string-array>
+    <string-array name="look_theme_mono">
+        <item>单色</item>
+        <item>从白到黑的灰阶配色，不显示动效。</item>
+    </string-array>
+    <string-array name="look_theme_frost">
+        <item>冰霜</item>
+        <item>柔和的光影在磨砂玻璃后缓缓流动。</item>
+    </string-array>
+    <string-array name="look_theme_iridescent">
+        <item>虹彩</item>
+        <item>色彩像泡泡表面的虹彩一样缓慢变化。</item>
+    </string-array>
+    <string-array name="look_theme_glass">
+        <item>透镜</item>
+        <item>清透的玻璃面板折射背景中的流光。</item>
+    </string-array>
+    <string-array name="look_theme_gameart">
+        <item>游戏插画</item>
+        <item>用当前游戏的插画铺满双屏，背景轻微虚化。</item>
+    </string-array>
+    <string-array name="look_theme_custom">
+        <item>自定义</item>
+        <item>使用自己的图片、背景色和强调色。</item>
+    </string-array>
+    <string-array name="look_theme_winter">
+        <item>冬日</item>
+        <item>2026 年冬季限定，白雪在双屏上轻轻飘落。</item>
+    </string-array>
+    <string-array name="look_home_options">
+        <item>网格</item>
+        <item>单行</item>
+        <item>紧凑</item>
+        <item>轮播</item>
+        <item>封面</item>
+    </string-array>
+    <string name="look_search_empty">请输入设置名称、功能说明、当前值或高级设置中的文字。</string>
+    <string name="look_search_none">没有匹配项。试试其他词语或设置功能描述。</string>
+    <string name="look_back">返回</string>
+    <string name="look_search_place">%1$s · %2$s</string>
+    <string name="look_theme_subtitle">调整界面配色，不改变游戏画面。</string>
+    <string name="look_theme_note">点按即可应用主题。选择“自定义”可单独设置。“经典”是应用的默认主题。</string>
+    <string name="look_theme_import">从文件导入主题</string>
+    <string name="look_glass">玻璃效果</string>
+    <string name="look_glass_unavailable">“%1$s”主题没有可供折射的背景。</string>
+    <string name="look_glass_description">透明面板会折射主题背景，并启用滑动焦点框和轻柔的回弹效果。</string>
+    <string name="look_setup_step">第 %1$s 步，共 %2$s 步</string>
+    <string name="look_setup_games_found">找到 %1$s 个游戏</string>
+    <string name="look_setup_summary">已设置 %1$d 个游戏文件夹和 %2$d 个更新与 DLC 文件夹。之后可在设置中更改。</string>
+    <string name="setting_frame_rate_cap_title">帧率上限</string>
+    <string name="setting_frame_rate_title">帧率</string>
+    <string name="setting_frame_rate_cap_help">限制游戏可使用的最高帧率。降低上限可节省电量并减少发热。</string>
+    <string name="setting_frame_rate_value">%1$d 帧/秒</string>
+    <string name="setting_frame_rate_default">默认</string>
+    <string name="setting_frame_rate_own">游戏自身设置</string>
+    <string name="setting_frame_rate_description">%1$s，%2$s</string>
+</resources>

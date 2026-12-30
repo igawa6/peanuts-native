@@ -10,7 +10,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import default_strings, with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 SRC = REPO / 'app/src/main/java/dev/peanuts/app'
@@ -20,7 +25,7 @@ RULES_TEST = REPO / 'app/src/jvmtest/java/dev/peanuts/app/SavesFolderJvmTest.jav
 
 
 def read(name):
-    return (SRC / name).read_text(encoding='utf-8')
+    return with_labels((SRC / name).read_text(encoding='utf-8'))
 
 
 def between(text, start, end):
@@ -82,7 +87,10 @@ class DifferentSavesAreAsked(unittest.TestCase):
     def test_question(self):
         ask = between(self.s, 'private static void ask(', 'private static void copyChosen(')
         self.assertIn('setPositiveButton("Keep the newer one", (x, w) -> (fromNewer ? keepFrom : keepThere).run())', ask, 'the newer one first')
-        self.assertIn('" stays as it is."', ask, 'the other one stays as it is')
+        self.assertIn('ui(a, R.string.files_save_conflict_details, where(a, from), where(a, to))', ask)
+        detail = default_strings()['files_save_conflict_details']
+        self.assertIn('copy it to %2$s', detail, 'the new folder receives the copy')
+        self.assertIn('the save in %1$s stays as it is.', detail, 'the original stays as it is')
         self.assertIn('when(d.from)', ask)
         self.assertIn('when(d.there)', ask)
         self.assertIn('if (ok && !r.differ.isEmpty()) ask(', self.s)
@@ -164,7 +172,7 @@ class ThirdReview(unittest.TestCase):
         self.assertIn('ok -> { PeanutsPrefs.saveDir(a, ok ? path : before); done.run(); }', added)
 
     def test_turn_off_anyway_only_when_unreachable(self):
-        k = (PEANUTS / 'folders/FolderKinds.java').read_text(encoding='utf-8')
+        k = with_labels((PEANUTS / 'folders/FolderKinds.java').read_text(encoding='utf-8'))
         removing = between(k, '@Override public void removing(', '@Override public CharSequence state(')
         self.assertIn('boolean folder = dev.peanuts.app.DefaultSaves.unreachable(a, path) != null;', removing)
         self.assertIn('if (folder) b.setNeutralButton("Turn off anyway"', removing)
@@ -216,7 +224,7 @@ class Copies(unittest.TestCase):
 
 class Words(unittest.TestCase):
     def test_saves_folder(self):
-        kinds = (PEANUTS / 'folders/FolderKinds.java').read_text(encoding='utf-8')
+        kinds = with_labels((PEANUTS / 'folders/FolderKinds.java').read_text(encoding='utf-8'))
         self.assertIn('new FolderKind("saves", "Saves folder", "Saves", "folder-saves",', kinds, '"Saves folder", apart from a game\'s own "Save folder"')
         self.assertIn('DefaultSaves.refuse(a, path)', kinds, 'checks overlap with library folders when picking the saves folder')
         self.assertIn('DefaultSaves.refuseLibraryDir(a, path, label)', kinds, 'checks overlap with saves folder when adding library folders')

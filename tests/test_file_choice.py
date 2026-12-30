@@ -6,7 +6,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / 'app/src'
@@ -18,7 +23,7 @@ IMPORT = REPO / 'engine/peanuts/import'
 
 
 def read(p):
-    return Path(p).read_text(encoding='utf-8')
+    return with_labels(Path(p).read_text(encoding='utf-8'))
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
@@ -48,7 +53,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('Importer.sizes(inputs, importId(r), r.take)', svc, 'what stays out takes no room')
         self.assertIn('out.lastModified() >= newest && holds(out, r, inputs))', svc, 'a .nup made with another choice is not taken for this one')
         self.assertIn('for (File f : r.leftOut()) log("import: left out, a dump folder takes in only what it holds: " + f);', svc, 'a dump folder: the files it leaves out in the log (#2494)')
-        self.assertIn('shadersLeftOut(r, dump) + r.leftOutNote()', svc, 'and on the ready message')
+        self.assertIn('shadersLeftOut(r, dump), r.leftOutNote()', svc, 'and on the ready message')
         q = read(BUILD / 'BuildQueue.java')
         self.assertIn('r.take = FileChoice.parse(flag[1]);', q)
         self.assertIn('append(r.take.all() ? "" : " " + r.take)', q)
@@ -83,7 +88,7 @@ class Wiring(unittest.TestCase):
 
     def test_the_build_area(self):
         g = read(UI / 'GameSheet.java')
-        for words in ('"No update" + "\\nThe base game, "', '"Pick a file…"', '"DLC that goes in"', '"Add a file…"', '"Left out by you"', '"Imports the game files again first"'):
+        for words in ('R.string.game_no_update_the_base_game, versionWords(base), stateWord(base)', '"Pick a file…"', '"DLC that goes in"', '"Add a file…"', '"Left out by you"', '"Imports the game files again first"'):
             self.assertIn(words, g, words)
         self.assertIn('setMultiChoiceItems(labels, in, (d, w, on) -> in[w] = on)', g)
         self.assertIn('s.take = p.take;', g, 'Import again takes what its plan says')

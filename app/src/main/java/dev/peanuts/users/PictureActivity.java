@@ -1,5 +1,7 @@
 package dev.peanuts.users;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
@@ -90,8 +92,8 @@ public final class PictureActivity extends Activity {
         frame.removeAllViews();
         cells.clear();
         LinearLayout content = PUi.page(this, frame, wide ? 4000 : 760);   // beside the panel the page keeps its gutter only: the width limit counts the whole screen
-        View seg = UiPort.segmented(this, new String[] {"Miis", "Firmware"}, tab, k -> { tab = k; build(); });
-        LinearLayout head = PUi.header(this, PUi.back(this, v -> finish()), "Picture", null);
+        View seg = UiPort.segmented(this, new String[] {"Miis", ui(PictureActivity.this, R.string.setting_console_firmware_title)}, tab, k -> { tab = k; build(); });
+        LinearLayout head = PUi.header(this, PUi.back(this, v -> finish()), ui(PictureActivity.this, R.string.label_picture), null);
         head.addView(seg, new LinearLayout.LayoutParams(PUi.dp(this, wide ? 290 : 220), ViewGroup.LayoutParams.WRAP_CONTENT));
         content.addView(head);
         PUi.add(content, PUi.small(this, name), 0);
@@ -109,7 +111,7 @@ public final class PictureActivity extends Activity {
         } else {
             List<String> pics = FirmwarePictures.names(this);
             if (pics.isEmpty()) {
-                TextView t = PUi.body(this, "The console's own pictures come from your firmware. The app reads them from it at its next start, or when you choose the firmware again under Console in Settings.");
+                TextView t = PUi.body(this, ui(PictureActivity.this, R.string.files_the_consoles_own_pictures_come_from));
                 PUi.add(content, PUi.card(this), 12).addView(t);
             }
             for (String n : pics) {
@@ -140,7 +142,7 @@ public final class PictureActivity extends Activity {
         c.setBackground(cardBg(this, source.equals(pick.source)));
         c.setFocusable(true);
         c.setClickable(true);
-        c.setContentDescription(label != null ? label : "A picture from your firmware");
+        c.setContentDescription(label != null ? label : ui(PictureActivity.this, R.string.files_a_picture_from_your_firmware));
         View box = UserFace.box(this, label != null ? label : name, p, 84, 14, true);
         box.setTag(BOX);
         c.addView(box);
@@ -171,7 +173,7 @@ public final class PictureActivity extends Activity {
         ImageView plus = new ImageView(this);
         plus.setImageDrawable(PUi.icon(this, R.drawable.ic_add, R.color.pn_text_2));
         c.addView(plus, new LinearLayout.LayoutParams(PUi.dp(this, 26), PUi.dp(this, 26)));
-        TextView t = PUi.text(this, "New Mii", 13, R.color.pn_text_2, 600);
+        TextView t = PUi.text(this, ui(PictureActivity.this, R.string.files_new_mii), 13, R.color.pn_text_2, 600);
         t.setPadding(0, PUi.dp(this, 6), 0, 0);
         c.addView(t, PUi.wrap());
         c.setOnClickListener(Feel.button(v -> MiiEditor.edit(this, EDIT, null)));
@@ -226,8 +228,8 @@ public final class PictureActivity extends Activity {
             swatches.add(s);
         }
         PUi.add(card, row, 8);
-        edit = PUi.button(this, "Edit this Mii", PUi.Kind.TONAL, Feel.button(v -> { if (pick.mii() != null) MiiEditor.edit(this, EDIT, pick.mii()); }));
-        use = PUi.button(this, "Use this picture", PUi.Kind.PRIMARY, Feel.heavy(v -> use()));
+        edit = PUi.button(this, ui(PictureActivity.this, R.string.files_edit_this_mii), PUi.Kind.TONAL, Feel.button(v -> { if (pick.mii() != null) MiiEditor.edit(this, EDIT, pick.mii()); }));
+        use = PUi.button(this, ui(PictureActivity.this, R.string.files_use_this_picture), PUi.Kind.PRIMARY, Feel.heavy(v -> use()));
         if (wide) {   // a column at the panel's foot: Use this picture last
             PUi.add(card, edit, 12);
             PUi.add(card, use, 8);
@@ -251,7 +253,7 @@ public final class PictureActivity extends Activity {
     /** The bar for the pick as it is now: its background ringed and named, Edit this Mii only for a Mii, Use this picture once there is one */
     private void markBar() {
         if (barLabel == null) return;
-        barLabel.setText("Background: " + UserPictures.BACKGROUND_NAMES[pick.background]);
+        barLabel.setText(ui(PictureActivity.this, R.string.files_background, UserPictures.BACKGROUND_NAMES[pick.background]));
         for (int k = 0; k < swatches.size(); k++) {
             boolean on = k == pick.background;
             swatches.get(k).setBackground(PUi.ripple(this, PUi.round(0xff000000 | UserPictures.BACKGROUNDS[k], PUi.dp(this, 11), PUi.col(this, on ? R.color.pn_primary : R.color.pn_card_stroke), PUi.dp(this, on ? 3 : 1))));
@@ -294,7 +296,7 @@ public final class PictureActivity extends Activity {
         n.setGravity(Gravity.CENTER);
         PUi.add(col, n, 12, PUi.wrap());
         String bg = UserPictures.BACKGROUND_NAMES[pick.background].toLowerCase(java.util.Locale.ROOT);
-        PUi.add(col, PUi.small(c, pick.mii() != null ? "For " + name + ", on " + bg : "On " + bg), 4, PUi.wrap());   // the title names the user already when it is not a Mii
+        PUi.add(col, PUi.small(c, pick.mii() != null ? ui(c, R.string.files_for_on, name, bg) : ui(c, R.string.files_on, bg)), 4, PUi.wrap());   // the title names the user already when it is not a Mii
         return col;
     }
 
@@ -307,7 +309,7 @@ public final class PictureActivity extends Activity {
 
     private void use() {
         try { UserPictures.set(getFilesDir(), uid, pick); }
-        catch (IOException e) { dev.peanuts.ui.Toasts.makeText(this, "The picture was not saved: the app could not write its files. Try again.", Toast.LENGTH_LONG).show(); return; }
+        catch (IOException e) { dev.peanuts.ui.Toasts.makeText(this, ui(PictureActivity.this, R.string.files_the_picture_was_not_saved_the), Toast.LENGTH_LONG).show(); return; }
         UserImages.write(this, uid, pick);   // the picture a game asks the console for
         Feel.done(this);
         setResult(RESULT_OK);

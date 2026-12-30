@@ -7,7 +7,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 JAVA = REPO / 'app/src/main/java/dev/peanuts'
@@ -197,7 +202,7 @@ class Logic(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def read(self, rel):
-        return (JAVA / rel).read_text(encoding='utf-8')
+        return with_labels((JAVA / rel).read_text(encoding='utf-8'))
 
     def test_library_and_sheet(self):
         scan = self.read('ui/LibraryScanner.java')

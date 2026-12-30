@@ -1067,7 +1067,7 @@ public final class GamePage {
                 TextView head = headOf(v);
                 if (head != null) { heading = text(head); afterCard = false; continue; }   // Advanced's label with Show / Hide
                 if (v instanceof Button) {
-                    if (reset == null && "Reset to defaults".contentEquals(((Button) v).getText())) reset = v;
+                    if (reset == null && v.getId() == R.id.game_reset) reset = v;
                     continue;
                 }
                 if (v instanceof TextView) {
@@ -1076,9 +1076,8 @@ public final class GamePage {
                 }
                 if (!(v instanceof LinearLayout) || ((LinearLayout) v).getOrientation() != LinearLayout.VERTICAL) continue;
                 LinearLayout card = (LinearLayout) v;
-                String first = card.getChildCount() > 0 && card.getChildAt(0) instanceof TextView ? text(card.getChildAt(0)) : null;
-                if ("Recommended for this phone".equals(first)) { if (recommend == null) recommend = card; continue; }
-                if ("Shader update available".equals(first)) { if (shader == null) shader = card; continue; }
+                if (card.getId() == R.id.game_recommend_card) { if (recommend == null) recommend = card; continue; }
+                if (card.getId() == R.id.game_shader_card) { if (shader == null) shader = card; continue; }
                 boolean any = false;
                 View last = null;
                 for (View k : children(card)) {

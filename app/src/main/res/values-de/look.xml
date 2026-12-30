@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="look_settings">Einstellungen</string>
+    <string name="look_app">App</string>
+    <string name="look_group">Darstellung</string>
+    <string name="label_for_your_games">Für deine Spiele</string>
+    <string name="label_companions">Begleiter</string>
+    <string name="look_home">Home-Ansicht</string>
+    <string name="look_theme">Thema</string>
+    <string name="look_cancel">Abbrechen</string>
+    <string name="look_close">Schließen</string>
+    <string name="look_search">Sucheinstellungen</string>
+    <string name="look_search_hint">Jede Einstellung durchsuchen</string>
+    <string name="look_app_line">Wie die App aussieht und sich anfühlt, ihre Pop-ups, ihr In-Game-Panel und ihre Updates.</string>
+    <string name="look_app_brief">Aussehen, Haptik und Aktualisierungen</string>
+    <string name="look_app_summary">Startansicht, Thema, App-Sprache, Haptik, Bewegung, Sounds, Pop-ups, das In-Game-Panel, Updates, Smooth Experience und der Sound anderer Apps</string>
+    <string name="look_home_short">Startseite</string>
+    <string name="look_home_help">So zeigt Home Ihre Spiele: Grid, Row, Compact, Carousel oder Covers. Halten Sie die Ansichtstaste auf der Startseite gedrückt, um ein Layout auszuwählen.</string>
+    <string name="look_theme_help">Ändern Sie den Hintergrund und die Farben auf beiden Bildschirmen. Spiele behalten ihr eigenes Erscheinungsbild.</string>
+    <string name="ui_language_name">Deutsch</string>
+    <string name="ui_language_title">App-Sprache</string>
+    <string name="ui_language_picker">App-Sprache</string>
+    <string name="ui_language_system">Systemstandard</string>
+    <string name="ui_language_hint">Nur die App-Oberfläche ändert sich. Die Spielsprache bleibt gleich.</string>
+    <string name="ui_language_busy">Warten Sie, bis das Spiel oder der Build abgeschlossen ist, bevor Sie die App-Sprache ändern.</string>
+    <string name="ui_language_value">%1$s · %2$s</string>
+    <string name="look_theme_in_use">%1$s, in Verwendung</string>
+    <string-array name="look_theme_classic">
+        <item>Klassisch</item>
+        <item>Erdnüsse schweben über beide Bildschirme. Folgt dem Dunkelmodus von Android.</item>
+    </string-array>
+    <string-array name="look_theme_black">
+        <item>Schwarz</item>
+        <item>Echtes Schwarz und nichts bewegt sich.</item>
+    </string-array>
+    <string-array name="look_theme_aurora">
+        <item>Aurora</item>
+        <item>Nordlichter bewegen sich langsam über beide Bildschirme.</item>
+    </string-array>
+    <string-array name="look_theme_contours">
+        <item>Konturen</item>
+        <item>Die Linien einer Karte stehen still.</item>
+    </string-array>
+    <string-array name="look_theme_horizon">
+        <item>Horizont</item>
+        <item>Himmel oben, Hügel unten. Kleine Sterne treiben langsam.</item>
+    </string-array>
+    <string-array name="look_theme_paper">
+        <item>Papier</item>
+        <item>Leicht und ruhig, der gleiche Tag und die gleiche Nacht.</item>
+    </string-array>
+    <string-array name="look_theme_mono">
+        <item>Monochrom</item>
+        <item>Nur Grautöne, von Weiß bis Schwarz. Nichts bewegt sich.</item>
+    </string-array>
+    <string-array name="look_theme_frost">
+        <item>Flüssiger Frost</item>
+        <item>Milchglas, dahinter langsam fließende Lichtformen.</item>
+    </string-array>
+    <string-array name="look_theme_iridescent">
+        <item>Schillernd</item>
+        <item>Farben, die sich langsam wie eine Seifenblase verändern.</item>
+    </string-array>
+    <string-array name="look_theme_glass">
+        <item>Objektiv</item>
+        <item>Klare Glasscheiben, die das dahinter fließende Licht beugen.</item>
+    </string-array>
+    <string-array name="look_theme_gameart">
+        <item>Spielkunst</item>
+        <item>Das Spiel, in dem Sie sich befinden, füllt beide Bildschirme mit sanfter Unschärfe aus.</item>
+    </string-array>
+    <string-array name="look_theme_custom">
+        <item>Benutzerdefiniert</item>
+        <item>Ihr eigenes Bild oder Ihre eigene Farbe mit Ihrem Akzent.</item>
+    </string-array>
+    <string-array name="look_theme_winter">
+        <item>Winter</item>
+        <item>Limitierte Auflage, Winter 2026. Schnee fällt sanft über beide Bildschirme.</item>
+    </string-array>
+    <string-array name="look_home_options">
+        <item>Raster</item>
+        <item>Zeile</item>
+        <item>Kompakt</item>
+        <item>Karussell</item>
+        <item>Deckt ab</item>
+    </string-array>
+    <string name="look_search_empty">Suchen Sie nach dem Namen einer Einstellung, ihrer Funktion, ihrem Wert oder einem erweiterten Schalter.</string>
+    <string name="look_search_none">Nichts stimmt überein. Versuchen Sie es mit einem anderen Wort oder einem Wort darüber, was die Einstellung bewirkt.</string>
+    <string name="look_back">Zurück</string>
+    <string name="look_search_place">%1$s, %2$s</string>
+    <string name="look_theme_subtitle">Der Hintergrund, die Farben und das Aussehen jedes Teils. Spiele ändern sich nie.</string>
+    <string name="look_theme_note">Durch Tippen wird das Thema sofort verwendet. Benutzerdefiniert öffnet eine eigene Seite. Klassisch ist der eigene Look der App.</string>
+    <string name="look_theme_import">Importieren Sie ein Thema aus einer Datei</string>
+    <string name="look_glass">Glas</string>
+    <string name="look_glass_unavailable">%1$s hat keinen Hintergrund zum Biegen von Glas.</string>
+    <string name="look_glass_description">Klarglasscheiben, die den Hintergrund Ihres Themas biegen, ein gleitender Fokusring und weiche Federn.</string>
+    <string name="look_setup_step">Schritt %1$s von %2$s</string>
+    <string name="look_setup_games_found">%1$s Spiele gefunden</string>
+    <string name="look_setup_summary">In den Spielordnern %1$d und den Update- und DLC-Ordnern %2$d. Sie können diese später in den Einstellungen ändern.</string>
+    <string name="setting_frame_rate_cap_title">Bildratenobergrenze</string>
+    <string name="setting_frame_rate_title">Bildrate</string>
+    <string name="setting_frame_rate_cap_help">Legt die höchste Bildrate fest, die ein Spiel verwenden kann. Eine untere Kappe spart Batterie und hält das Gerät kühler.</string>
+    <string name="setting_frame_rate_value">%1$d fps</string>
+    <string name="setting_frame_rate_default">Standard</string>
+    <string name="setting_frame_rate_own">Das eigene Spiel</string>
+    <string name="setting_frame_rate_description">%1$s, %2$s</string>
+</resources>

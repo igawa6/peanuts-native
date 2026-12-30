@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="ui_seconds">
+        <item quantity="one">%1$s segundo</item>
+        <item quantity="other">%1$s segundos</item>
+    </plurals>
+    <plurals name="ui_saves">
+        <item quantity="one">%1$s guardado</item>
+        <item quantity="other">%1$s guardados</item>
+    </plurals>
+    <plurals name="ui_miis">
+        <item quantity="one">%1$s Mii, compartido por todos los usuarios</item>
+        <item quantity="other">%1$s Miis, compartidos por todos los usuarios</item>
+    </plurals>
+    <plurals name="ui_found">
+        <item quantity="one">%1$s juego encontrado</item>
+        <item quantity="other">%1$s juegos encontrados</item>
+    </plurals>
+    <plurals name="ui_scanning">
+        <item quantity="one">Buscando en la carpeta %1$s…</item>
+        <item quantity="other">Buscando en %1$s carpetas…</item>
+    </plurals>
+    <plurals name="ui_scanned">
+        <item quantity="one">Listo: %1$s juego en tu biblioteca. Toque para leer las carpetas nuevamente.</item>
+        <item quantity="other">Listo: %1$s juegos en tu biblioteca. Toque para leer las carpetas nuevamente.</item>
+    </plurals>
+    <plurals name="ui_cheats">
+        <item quantity="one">%1$s trampa</item>
+        <item quantity="other">%1$s trucos</item>
+    </plurals>
+    <plurals name="ui_mods">
+        <item quantity="one">%1$s modificación</item>
+        <item quantity="other">%1$s modificaciones</item>
+    </plurals>
+    <plurals name="ui_files">
+        <item quantity="one">%1$s archivo</item>
+        <item quantity="other">%1$s archivos</item>
+    </plurals>
+    <plurals name="ui_groups">
+        <item quantity="one">%1$s grupo</item>
+        <item quantity="other">%1$s grupos</item>
+    </plurals>
+    <plurals name="ui_remove_items">
+        <item quantity="one">¿Eliminar %1$s artículo?</item>
+        <item quantity="other">¿Eliminar %1$s elementos?</item>
+    </plurals>
+    <plurals name="ui_phone_problems">
+        <item quantity="one">%1$s problema telefónico</item>
+        <item quantity="other">%1$s problemas telefónicos</item>
+    </plurals>
+    <plurals name="ui_miis_in_file">
+        <item quantity="one">%2$s tiene %1$s Mii.</item>
+        <item quantity="other">%2$s tiene %1$s Miis.</item>
+    </plurals>
+</resources>

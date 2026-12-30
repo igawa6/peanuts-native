@@ -1,5 +1,8 @@
 package dev.peanuts.ui;
 
+import dev.peanuts.app.R;
+import static dev.peanuts.ui.AppText.ui;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -164,7 +167,7 @@ public final class Popups {
                     d.dismiss();
                     sample(a);
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(ui(a, R.string.look_cancel), null)
                 .show()));
         card.addView(r.view);
     }
@@ -184,7 +187,7 @@ public final class Popups {
         int n = PopupQueue.samples(p == null ? 1 : p.max, SAMPLE_TEXT.length);
         for (int i = 0; i < n; i++) {
             boolean waits = n > 1 && i == n - 1;
-            show(a, waits ? PopupQueue.Kind.INFO : SAMPLE_KIND[i], waits ? "This one waited its turn" : SAMPLE_TEXT[i], waits ? null : SAMPLE_LINE[i],
+            show(a, waits ? PopupQueue.Kind.INFO : SAMPLE_KIND[i], waits ? ui(a, R.string.home_this_one_waited_its_turn) : SAMPLE_TEXT[i], waits ? null : SAMPLE_LINE[i],
                     "sample" + i, false, false);
         }
     }
@@ -419,7 +422,7 @@ public final class Popups {
                 layer.addView(m, lp);
                 layer.bringToFront();
                 m.animate().translationY(0).setDuration(PopupQueue.MOVE_MS).setInterpolator(OUT);
-                m.post(() -> m.setContentDescription("Weak connection"));
+                m.post(() -> m.setContentDescription(ui(a, R.string.home_weak_connection)));
             } else {
                 Mark m = mark;
                 mark = null;

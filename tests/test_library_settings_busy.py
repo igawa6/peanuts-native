@@ -1,14 +1,19 @@
 """Settings › Library, against the sources: Free up space's row says that it deletes and takes no second tap (a second tap asked again and then
 could not delete), and a firmware zip copied from a cloud app says how far the copy is (it said "Copying the firmware zip…" until the end)."""
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 SRC = Path(__file__).resolve().parents[1] / 'app/src/main/java/dev/peanuts/ui/LibrarySettings.java'
 
 
 class Busy(unittest.TestCase):
     def setUp(self):
-        self.src = SRC.read_text(encoding='utf-8')
+        self.src = with_labels(SRC.read_text(encoding='utf-8'))
 
     def test_free_up_space_row(self):
         free = self.src[self.src.index('static void freeUpSpace('):self.src.index('static void error(')]

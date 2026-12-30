@@ -1,12 +1,14 @@
 package dev.peanuts.app;
-// new file. Console mode (docked / handheld) for the games whose Resolution does not already set the operation mode: every Switch 1 game.
+
+import static dev.peanuts.ui.AppText.ui;
+// PEANUTS: new file. Console mode (docked / handheld) for the games whose Resolution does not already set the operation mode: every Switch 1 game.
 // The host has both modes (hle_oe.c dm_opmode: DM_OPMODE, else the profile's op_mode), but the Android launcher had no row for it outside the
 // graphics_scale games, so a game started as its profile says: docked, a 1080p picture, for nearly all of them. It lives in this package because
 // Ui.Setting, Prefs.of and Profile are package-private; the hooks are one line each (Prefs.GAME_SETTINGS, GameActivity.settingsEnv, GameSettings' Picture,
 // MainActivity's Settings, the card Performance and picture: "Game defaults" before Banana Native v0.3.22).
 
 import android.content.Context;
-import android.view.InputDevice;   // builtInPad (the Handheld default skips handhelds)
+import android.view.InputDevice;   // PEANUTS: builtInPad (the Handheld default skips handhelds)
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -67,7 +69,7 @@ final class ScreenMode {
 
     static int mode(Context c, String id) {
         int g = global(c);
-        return Prefs.of(c).getInt(Prefs.gameKey(KEY, id), g < 0 ? ownMode(c, id) : g) == 1 ? 1 : 0;   // ownMode (12 GB or less)
+        return Prefs.of(c).getInt(Prefs.gameKey(KEY, id), g < 0 ? ownMode(c, id) : g) == 1 ? 1 : 0;   // PEANUTS: ownMode (12 GB or less)
     }
 
     static void set(Context c, String id, Integer v) {
@@ -82,7 +84,7 @@ final class ScreenMode {
         if (m != profile(id)) env.add("DM_OPMODE=" + (1 - m));
     }
 
-    static String globalLabel(Context c) { int g = global(c); return g < 0 ? "Each game's own (most: Docked)" : SHORT[g]; }
+    static String globalLabel(Context c) { int g = global(c); return g < 0 ? ui(c, R.string.label_each_games_own_most_docked) : SHORT[g]; }
 
     /** The game's row in Picture, or null for a game without one */
     static Ui.Setting row(MainActivity a, Game g, Runnable done) {
@@ -90,26 +92,26 @@ final class ScreenMode {
         if (fx != null && fx.isEmpty()) return null;
         if (fx != null) return new Ui.Setting(a, "📺", "Console mode", null).value(fx);
         Ui.Setting s = new Ui.Setting(a, "📺", "Console mode", v -> {
-            String[] labels = {"Default (" + (global(a) < 0 ? "this game: " + SHORT[ownMode(a, id)] /* ownMode */ : "Settings: " + SHORT[global(a)]) + ")", NAMES[0], NAMES[1]};
-            new dev.peanuts.ui.Sheet(a).setTitle("Console mode \u00b7 " + g.name).setSingleChoiceItems(labels, own(a, id) ? mode(a, id) + 1 : 0, (x, w) -> {
+            String[] labels = {ui(a, R.string.game_default_2, (global(a) < 0 ? ui(a, R.string.game_this_game, SHORT[ownMode(a, id)]) /* PEANUTS: ownMode */ : ui(a, R.string.game_settings, SHORT[global(a)]))), NAMES[0], NAMES[1]};
+            new dev.peanuts.ui.Sheet(a).setTitle(ui(a, R.string.game_console_mode, g.name)).setSingleChoiceItems(labels, own(a, id) ? mode(a, id) + 1 : 0, (x, w) -> {
                 set(a, id, w == 0 ? null : w - 1);
                 x.dismiss();
                 done.run();
-            }).setNegativeButton("Cancel", null).show();
-        }).value(SHORT[mode(a, id)] + (own(a, id) ? "" : " (default)")).chevron(a);
+            }).setNegativeButton(ui(a, R.string.look_cancel), null).show();
+        }).value(SHORT[mode(a, id)] + (own(a, id) ? "" : ui(a, R.string.game_default_3))).chevron(a);
         String n = note(id);
-        return s.note((n != null ? n + " " : "The picture size the game draws at, as on a Switch. Handheld also turns on the game's touch screen. ") + "From the next start; while the game runs, its in-game panel changes it at once.");
+        return s.note(ui(a, R.string.game_from_the_next_start_while_the, (n != null ? n + " " : ui(a, R.string.game_the_picture_size_the_game_draws))));
     }
 
     /** Settings › Performance and picture */
     static Ui.Setting defaultRow(MainActivity a) {
         Ui.Setting[] s = new Ui.Setting[1];
-        s[0] = new Ui.Setting(a, "📺", "Console mode", v -> new dev.peanuts.ui.Sheet(a).setTitle("Console mode")
-                .setSingleChoiceItems(new String[] {"Each game's own", NAMES[0], NAMES[1]}, global(a) + 1, (d, w) -> {
+        s[0] = new Ui.Setting(a, "📺", "Console mode", v -> new dev.peanuts.ui.Sheet(a).setTitle(ui(a, R.string.setting_graphics_console_mode_title))
+                .setSingleChoiceItems(new String[] {ui(a, R.string.label_each_games_own), NAMES[0], NAMES[1]}, global(a) + 1, (d, w) -> {
                     global(a, w - 1);
                     s[0].value(globalLabel(a));
                     d.dismiss();
-                }).setNegativeButton("Cancel", null).show()).chevron(a);
+                }).setNegativeButton(ui(a, R.string.look_cancel), null).show()).chevron(a);
         return s[0].value(globalLabel(a));
     }
 }

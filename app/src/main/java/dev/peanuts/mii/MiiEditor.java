@@ -1,5 +1,7 @@
 package dev.peanuts.mii;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -54,7 +56,7 @@ public final class MiiEditor extends Activity {
     /** Opens the editor on Mii id (its create ID, 32 hex digits), or on a new Mii when id is null; not for a new one while there are 100 already */
     public static void edit(Activity a, int request, String id) {
         if (id == null && MiiStore.load(a.getFilesDir()).size() >= MiiStore.MAX_MIIS) {   // Done could not save it: say so before the player makes one
-            dev.peanuts.ui.Toasts.makeText(a, "There are already " + MiiStore.MAX_MIIS + " Miis. Delete one first.", Toast.LENGTH_LONG).show();
+            dev.peanuts.ui.Toasts.makeText(a, ui(a, R.string.extras_there_are_already_miis_delete_one, MiiStore.MAX_MIIS), Toast.LENGTH_LONG).show();
             return;
         }
         a.startActivityForResult(new Intent(a, MiiEditor.class).putExtra(EXTRA_MII, id), request);
@@ -145,7 +147,7 @@ public final class MiiEditor extends Activity {
         all = MiiStore.load(getFilesDir());
         String id = getIntent().getStringExtra(EXTRA_MII);
         for (int i = 0; id != null && i < all.size(); i++) if (MiiStore.hex(all.get(i).createId).equals(id)) index = i;
-        m = index >= 0 ? all.get(index).copy(all.get(index).name) : MiiStore.fromDefault(0, "Mii " + (all.size() + 1));
+        m = index >= 0 ? all.get(index).copy(all.get(index).name) : MiiStore.fromDefault(0, ui(MiiEditor.this, R.string.extras_mii, (all.size() + 1)));
         if (index >= 0) keepId(m, all.get(index));
         original = MiiStore.charInfo(m);
         restore(saved);
@@ -212,14 +214,14 @@ public final class MiiEditor extends Activity {
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(16), dp(12), dp(16), dp(8));
         frame.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        LinearLayout head = PUi.header(this, PUi.back(this, v -> leave()), index >= 0 ? "Edit " + m.name : "New Mii", null);
+        LinearLayout head = PUi.header(this, PUi.back(this, v -> leave()), index >= 0 ? ui(MiiEditor.this, R.string.extras_edit, m.name) : ui(MiiEditor.this, R.string.files_new_mii), null);
         // Random, Undo and Done as icons (a die, an arrow turning back, a check), so the title keeps its room on a phone; the controller's Y and X do the same
-        head.addView(headIcon("random", "Random", PUi.Kind.TONAL, Feel.button(v -> random())), square(8));
-        undoButton = headIcon("undo", "Undo", PUi.Kind.TONAL, Feel.button(v -> undo()));
+        head.addView(headIcon("random", ui(MiiEditor.this, R.string.extras_random), PUi.Kind.TONAL, Feel.button(v -> random())), square(8));
+        undoButton = headIcon("undo", ui(MiiEditor.this, R.string.extras_undo), PUi.Kind.TONAL, Feel.button(v -> undo()));
         undoState();
         head.addView(undoButton, square(8));
-        if (index >= 0) head.addView(headIcon("more", "Save as a copy or delete", PUi.Kind.TONAL, Feel.button(v -> more())), square(8));   // a saved Mii: its copy and Delete, which the Miis list does not show any more
-        head.addView(headIcon("check", "Done", PUi.Kind.PRIMARY, Feel.heavy(v -> done())), square(8));
+        if (index >= 0) head.addView(headIcon("more", ui(MiiEditor.this, R.string.extras_save_as_a_copy_or_delete), PUi.Kind.TONAL, Feel.button(v -> more())), square(8));   // a saved Mii: its copy and Delete, which the Miis list does not show any more
+        head.addView(headIcon("check", ui(MiiEditor.this, R.string.label_done), PUi.Kind.PRIMARY, Feel.heavy(v -> done())), square(8));
         page.addView(head);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(mode == WIDE ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
@@ -272,7 +274,7 @@ public final class MiiEditor extends Activity {
             stage.addView(preview, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             preview.show(m);
         } else {
-            TextView t = PUi.small(c, "Your firmware's Mii parts are missing, so there is no picture. Add your firmware under Console in Settings to see your Mii here.");
+            TextView t = PUi.small(c, ui(c, R.string.extras_your_firmwares_mii_parts_are_missing));
             t.setGravity(Gravity.CENTER);
             int p = PUi.dp(c, 16);
             t.setPadding(p, p, p, p);
@@ -295,7 +297,7 @@ public final class MiiEditor extends Activity {
         String[] f = current().equals(PLACE) ? placed() : null;
         if (f != null && (f[0] != null || f[1] != null))
             PUi.add(col, pad(c, f[0], f[1]), 12, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, PUi.dp(c, 130)));
-        TextView hint = PUi.small(c, f != null ? "Drag on the pad to move the part. The steps are on the top screen." : "Drag the Mii to turn it.");
+        TextView hint = PUi.small(c, f != null ? ui(c, R.string.extras_drag_on_the_pad_to_move) : ui(c, R.string.extras_drag_the_mii_to_turn_it));
         hint.setGravity(Gravity.CENTER);
         PUi.add(col, hint, 10);
         return col;
@@ -393,7 +395,7 @@ public final class MiiEditor extends Activity {
 
     private String current() {
         String[] v = views();
-        return v.length == 0 ? "Body" : v[Math.max(0, Math.min(v.length - 1, view))];
+        return v.length == 0 ? ui(MiiEditor.this, R.string.extras_body) : v[Math.max(0, Math.min(v.length - 1, view))];
     }
 
     /** The band under the tabs: the switch between the part's views, then in Extras' Colour and Size and place which part of it they are for */
@@ -425,7 +427,7 @@ public final class MiiEditor extends Activity {
         String v = current();
         if (!TABS[tab].name.equals("Extras") || v.equals(STYLE)) return;
         boolean colour = v.equals(COLOUR);
-        String[] labels = colour ? new String[] {"Glasses", "Beard and mustache"} : new String[] {"Glasses", "Mustache", "Mole"};
+        String[] labels = colour ? new String[] {ui(MiiEditor.this, R.string.extras_glasses), ui(MiiEditor.this, R.string.extras_beard_and_mustache)} : new String[] {ui(MiiEditor.this, R.string.extras_glasses), ui(MiiEditor.this, R.string.extras_mustache), ui(MiiEditor.this, R.string.extras_mole)};
         String[] fields = colour ? new String[] {"glass_type", "beard_type"} : new String[] {"glass_type", "mustache_type", "mole_type"};
         String g = currentGroup().field;
         int sel = g.equals("glass_type") ? 0 : colour ? (g.equals("mole_type") ? 0 : 1) : g.equals("mole_type") ? 2 : 1;   // a part without this view: the nearest that has it
@@ -456,7 +458,7 @@ public final class MiiEditor extends Activity {
         Tab t = TABS[tab];
         if (!t.name.equals("Extras")) return t.steps;
         String[] x = EXTRA_FIELDS.get(currentGroup().field);
-        return x[3] != null ? new String[][] {{x[3], "Size", "Smaller", "Bigger"}} : new String[0][];
+        return x[3] != null ? new String[][] {{x[3], ui(MiiEditor.this, R.string.screens_size), ui(MiiEditor.this, R.string.extras_smaller), ui(MiiEditor.this, R.string.extras_bigger)}} : new String[0][];
     }
 
     /**
@@ -489,7 +491,7 @@ public final class MiiEditor extends Activity {
         countLine.setVisibility(style ? View.VISIBLE : View.GONE);
         if (!style) return;
         Group g = currentGroup();
-        countLine.setText((g.label != null ? g.label : TABS[tab].name) + " " + (m.get(g.field) + 1) + " of " + g.count);
+        countLine.setText(ui(MiiEditor.this, R.string.extras_of, (g.label != null ? g.label : TABS[tab].name), (m.get(g.field) + 1), g.count));
     }
 
     // ---- Style ----
@@ -636,10 +638,10 @@ public final class MiiEditor extends Activity {
     private boolean changed() { return !java.util.Arrays.equals(original, MiiStore.charInfo(m)) || index < 0; }
 
     private void done() {
-        if (index < 0 && all.size() >= MiiStore.MAX_MIIS) { dev.peanuts.ui.Toasts.makeText(this, "There are already " + MiiStore.MAX_MIIS + " Miis. Delete one first.", Toast.LENGTH_LONG).show(); return; }
+        if (index < 0 && all.size() >= MiiStore.MAX_MIIS) { dev.peanuts.ui.Toasts.makeText(this, ui(MiiEditor.this, R.string.extras_there_are_already_miis_delete_one, MiiStore.MAX_MIIS), Toast.LENGTH_LONG).show(); return; }
         if (index >= 0) all.set(index, m); else all.add(m);
         try { MiiStore.save(getFilesDir(), all); }
-        catch (IOException e) { dev.peanuts.ui.Toasts.makeText(this, "The Mii was not saved: the app could not write its files. Try again.", Toast.LENGTH_LONG).show(); return; }
+        catch (IOException e) { dev.peanuts.ui.Toasts.makeText(this, ui(MiiEditor.this, R.string.extras_the_mii_was_not_saved_the), Toast.LENGTH_LONG).show(); return; }
         Feel.done(this);
         if (index < 0) dev.peanuts.ui.Cracked.mii(this);   // Peanuts cracked: the first Mii of the player's own
         if (index >= 0) dev.peanuts.users.UserImages.miiChanged(this, MiiStore.hex(m.createId));   // a user whose picture it is gets the new face, in games too
@@ -650,29 +652,29 @@ public final class MiiEditor extends Activity {
     /** The header's menu for a saved Mii: Save as a copy (the Mii as it is now, as a new Mii; this one stays as it was) and Delete */
     private void more() {
         AlertDialog d = new dev.peanuts.ui.Sheet(this).setTitle(m.name)
-                .setItems(new String[] {"Save as a copy", "Delete " + m.name}, (x, w) -> { Feel.picked(x); if (w == 0) saveCopy(); else delete(); })
-                .setNegativeButton("Cancel", null).create();
+                .setItems(new String[] {ui(MiiEditor.this, R.string.extras_save_as_a_copy), ui(MiiEditor.this, R.string.extras_delete, m.name)}, (x, w) -> { Feel.picked(x); if (w == 0) saveCopy(); else delete(); })
+                .setNegativeButton(ui(MiiEditor.this, R.string.look_cancel), null).create();
         Feel.dialog(d);
         d.show();
         if (d.getWindow() != null) dev.peanuts.app.PadFocus.watch(d.getWindow());
     }
 
     private void saveCopy() {
-        if (all.size() >= MiiStore.MAX_MIIS) { dev.peanuts.ui.Toasts.makeText(this, "There are already " + MiiStore.MAX_MIIS + " Miis. Delete one first.", Toast.LENGTH_LONG).show(); return; }
+        if (all.size() >= MiiStore.MAX_MIIS) { dev.peanuts.ui.Toasts.makeText(this, ui(MiiEditor.this, R.string.extras_there_are_already_miis_delete_one, MiiStore.MAX_MIIS), Toast.LENGTH_LONG).show(); return; }
         MiiStore.Mii copy = m.copy(MiiStore.copyName(m.name));   // a create ID of its own: another Mii for games and pictures
         all.add(copy);
         try { MiiStore.save(getFilesDir(), all); }
-        catch (IOException e) { all.remove(copy); dev.peanuts.ui.Toasts.makeText(this, "The copy was not saved: the app could not write its files. Try again.", Toast.LENGTH_LONG).show(); return; }
+        catch (IOException e) { all.remove(copy); dev.peanuts.ui.Toasts.makeText(this, ui(MiiEditor.this, R.string.extras_the_copy_was_not_saved_the), Toast.LENGTH_LONG).show(); return; }
         Feel.done(this);
         setResult(RESULT_OK, new Intent().putExtra(EXTRA_MII, MiiStore.hex(copy.createId)));
         finish();
     }
 
     private void delete() {
-        PUi.confirmDanger(this, "Delete " + m.name + "?", "Games no longer list this Mii. A game that saved it keeps its own copy. A user whose picture it was keeps their background.", "Delete", () -> {
+        PUi.confirmDanger(this, ui(MiiEditor.this, R.string.files_delete, m.name), ui(MiiEditor.this, R.string.extras_games_no_longer_list_this_mii), ui(MiiEditor.this, R.string.home_delete), () -> {
             MiiStore.Mii gone = all.remove(index);
             try { MiiStore.save(getFilesDir(), all); }
-            catch (IOException e) { all.add(index, gone); dev.peanuts.ui.Toasts.makeText(this, "The Mii was not deleted: the app could not write its files. Try again.", Toast.LENGTH_LONG).show(); return; }
+            catch (IOException e) { all.add(index, gone); dev.peanuts.ui.Toasts.makeText(this, ui(MiiEditor.this, R.string.extras_the_mii_was_not_deleted_the), Toast.LENGTH_LONG).show(); return; }
             MiiActivity.forget(this, MiiStore.hex(gone.createId));
             setResult(RESULT_OK);   // no Mii to pick: result() gives null
             finish();
@@ -681,8 +683,8 @@ public final class MiiEditor extends Activity {
 
     private void leave() {
         if (!changed() || index < 0 && undo.isEmpty()) { setResult(RESULT_CANCELED); finish(); return; }
-        AlertDialog d = new dev.peanuts.ui.Sheet(this).setTitle("Leave without saving?").setMessage("The changes to this Mii are not kept.")
-                .setPositiveButton("Leave", (x, w) -> { setResult(RESULT_CANCELED); finish(); }).setNegativeButton("Keep editing", null).create();
+        AlertDialog d = new dev.peanuts.ui.Sheet(this).setTitle(ui(MiiEditor.this, R.string.extras_leave_without_saving)).setMessage(ui(MiiEditor.this, R.string.extras_the_changes_to_this_mii_are))
+                .setPositiveButton(ui(MiiEditor.this, R.string.extras_leave), (x, w) -> { setResult(RESULT_CANCELED); finish(); }).setNegativeButton(ui(MiiEditor.this, R.string.extras_keep_editing), null).create();
         Feel.dialog(d);
         d.show();
         if (d.getWindow() != null) dev.peanuts.app.PadFocus.watch(d.getWindow());   // its buttons show the controller's frame too
@@ -740,7 +742,7 @@ public final class MiiEditor extends Activity {
                 View f = swatches(col, field, palette, every, 10, 30);
                 if (!inClassic) first = f;
             } else {
-                View b = PUi.button(this, "More colours", PUi.Kind.QUIET, Feel.button(v -> { more = true; content(false); }));
+                View b = PUi.button(this, ui(MiiEditor.this, R.string.extras_more_colours), PUi.Kind.QUIET, Feel.button(v -> { more = true; content(false); }));
                 col.addView(b, PUi.wrap());
             }
             return first;
@@ -792,10 +794,10 @@ public final class MiiEditor extends Activity {
         String[][] steps = steps();
         if (mode != TWO && (across != null || down != null)) PUi.add(col, pad(this, across, down), 0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(110)));
         View first = null;
-        if (down != null) first = stepper(col, down, "Height", "Up", "Down");
+        if (down != null) first = stepper(col, down, ui(MiiEditor.this, R.string.extras_height), ui(MiiEditor.this, R.string.extras_up), ui(MiiEditor.this, R.string.extras_down));
         if (across != null) {
             boolean mole = across.equals("mole_x");
-            View s = stepper(col, across, mole ? "Across" : "Spacing", mole ? "Left" : "Closer", mole ? "Right" : "Wider");
+            View s = stepper(col, across, mole ? ui(MiiEditor.this, R.string.extras_across) : ui(MiiEditor.this, R.string.extras_spacing), mole ? ui(MiiEditor.this, R.string.game_left) : ui(MiiEditor.this, R.string.extras_closer), mole ? ui(MiiEditor.this, R.string.screens_right) : ui(MiiEditor.this, R.string.extras_wider));
             if (first == null) first = s;
         }
         for (String[] s : steps) {
@@ -806,7 +808,7 @@ public final class MiiEditor extends Activity {
         if (resetFields.length > 0) {
             LinearLayout r = PUi.row(this);
             r.setGravity(Gravity.END);
-            r.addView(PUi.button(this, "Reset", PUi.Kind.QUIET, Feel.button(v -> reset(resetFields))));
+            r.addView(PUi.button(this, ui(MiiEditor.this, R.string.game_reset), PUi.Kind.QUIET, Feel.button(v -> reset(resetFields))));
             PUi.add(col, r, 6);
         }
         return first;
@@ -836,7 +838,7 @@ public final class MiiEditor extends Activity {
         r.addView(PUi.text(this, label, 14, R.color.pn_text, 600), new LinearLayout.LayoutParams(dp(72), ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView value = PUi.text(this, "", 14, R.color.pn_text_2, 700);
         value.setGravity(Gravity.CENTER);
-        Runnable show = () -> value.setText((m.get(field) - fd.min + 1) + " of " + (fd.max - fd.min + 1));
+        Runnable show = () -> value.setText(ui(MiiEditor.this, R.string.game_of, (m.get(field) - fd.min + 1), (fd.max - fd.min + 1)));
         show.run();
         values.add(show);
         View lower = PUi.button(this, less, PUi.Kind.TONAL, Feel.button(v -> change(field, m.get(field) - 1, true)));
@@ -855,7 +857,7 @@ public final class MiiEditor extends Activity {
     private View pad(Context c, String across, String down) {
         FrameLayout f = new FrameLayout(c);
         f.setBackground(PUi.round(PUi.col(c, R.color.pn_tint), PUi.dp(c, 16), PUi.col(c, R.color.pn_card_stroke), PUi.dp(c, 1)));
-        TextView t = PUi.small(c, across != null && down != null ? "Drag up and down to move it, sideways to space it" : across != null ? "Drag sideways to move it" : "Drag up and down to move it");
+        TextView t = PUi.small(c, across != null && down != null ? ui(c, R.string.extras_drag_up_and_down_to_move) : across != null ? ui(c, R.string.extras_drag_sideways_to_move_it) : ui(c, R.string.extras_drag_up_and_down_to_move_2));
         t.setGravity(Gravity.CENTER);
         f.addView(t, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         float step = PUi.dp(c, 10);
@@ -886,14 +888,14 @@ public final class MiiEditor extends Activity {
 
     /** Body: the favourite colour, name, gender, height and build. Returns the picked colour */
     private View body(LinearLayout col) {
-        col.addView(PUi.section(this, "Favourite colour"));
+        col.addView(PUi.section(this, ui(MiiEditor.this, R.string.extras_favourite_colour)));
         View first = palette(col, "favorite_color", FAVORITE);
         LinearLayout card = PUi.add(col, PUi.listCard(this), 12);
         nameRow = new PUi.Setting(this, "", "Name", Feel.row(v -> rename())).value(m.name).chevron(this);
         dev.peanuts.users.UserFace.rowIcon(this, nameRow.view, "mii");
         card.addView(nameRow.view);
-        PUi.add(col, UiPort.segmented(this, new String[] {"Male", "Female"}, m.get("gender"), k -> change("gender", k, true)), 10);
-        for (String[] s : new String[][] {{"height", "Height"}, {"build", "Build"}}) {
+        PUi.add(col, UiPort.segmented(this, new String[] {ui(MiiEditor.this, R.string.extras_male), ui(MiiEditor.this, R.string.extras_female)}, m.get("gender"), k -> change("gender", k, true)), 10);
+        for (String[] s : new String[][] {{"height", ui(MiiEditor.this, R.string.extras_height)}, {"build", ui(MiiEditor.this, R.string.label_build)}}) {
             PUi.add(col, PUi.section(this, s[1]), 10);
             SeekBar bar = new SeekBar(this);
             bar.setMax(127);
@@ -915,9 +917,9 @@ public final class MiiEditor extends Activity {
         e.setFilters(new InputFilter[] {new InputFilter.LengthFilter(MiiStore.NAME_MAX)});
         dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(this);   // the field in a column: PUi.sheet clears the padding of the view it gets, the field keeps its own
         box.group(e);
-        AlertDialog d = PUi.sheet(this, "Name (up to " + MiiStore.NAME_MAX + " characters)", box)
-                .setPositiveButton("OK", Feel.confirm((x, w) -> { m.name = MiiStore.cleanName(e.getText().toString()); if (nameRow != null) nameRow.value(m.name); }))
-                .setNegativeButton("Cancel", null).create();
+        AlertDialog d = PUi.sheet(this, ui(MiiEditor.this, R.string.extras_name_up_to_characters, MiiStore.NAME_MAX), box)
+                .setPositiveButton(ui(MiiEditor.this, R.string.label_ok), Feel.confirm((x, w) -> { m.name = MiiStore.cleanName(e.getText().toString()); if (nameRow != null) nameRow.value(m.name); }))
+                .setNegativeButton(ui(MiiEditor.this, R.string.look_cancel), null).create();
         Feel.dialog(d);
         d.show();
         if (d.getWindow() != null) dev.peanuts.app.PadFocus.watch(d.getWindow());

@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.graphics.Color;
 import android.os.Build;
@@ -49,16 +51,16 @@ public final class SelftestActivity extends Activity implements SurfaceHolder.Ca
         root.addView(new TouchControls(this, Native.hasInput()), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         setContentView(root);
         File log = new File(LogProvider.dir(this), "selftest-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()) + ".log");
-        if (Native.openLog(log.getPath()) != 0) { status.setText("FAIL: cannot open the log " + log); return; }
+        if (Native.openLog(log.getPath()) != 0) { status.setText(ui(SelftestActivity.this, R.string.diagnostics_fail_cannot_open_the_log, log)); return; }
         Native.note("graphics selftest: nxnative " + BuildConfig.VERSION_NAME + " (" + BuildConfig.NX_COMMIT + "); device " + Build.MANUFACTURER + " " + Build.MODEL
                 + ", Android " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + "), " + Build.SUPPORTED_ABIS[0]);
-        status.setText(Native.hasSelftest() ? "Graphics self-test: waiting for the surface" : "FAIL: this host has no nxhost_vk_selftest");
+        status.setText(Native.hasSelftest() ? ui(SelftestActivity.this, R.string.diagnostics_graphics_self_test_waiting_for_the) : ui(SelftestActivity.this, R.string.diagnostics_fail_this_host_has_no_nxhost));
     }
 
     @Override public void surfaceCreated(SurfaceHolder h) {
         if (running || !Native.hasSelftest()) { Native.setSurface(h.getSurface()); return; }
         running = true;
-        status.setText("Graphics self-test running (" + FRAMES + " frames, about " + FRAMES / 60 + " s)");
+        status.setText(ui(SelftestActivity.this, R.string.diagnostics_graphics_self_test_running_frames_about, FRAMES, FRAMES / 60));
         Thread t = new Thread(null, () -> {
             // the selftest runs on the GPU driver the player picked, as a game does (GpuDriver.env at a game's start). This process is its own and
             // took nothing from the launcher, so it tested the system's driver: a phone whose own driver is Vulkan 1.1 failed here with a working custom
@@ -69,7 +71,7 @@ public final class SelftestActivity extends Activity implements SurfaceHolder.Ca
             int rc = Native.selftest(h.getSurface(), FRAMES);
             ui.post(() -> {
                 status.setTextColor(rc == 0 ? Color.GREEN : Color.RED);
-                status.setText((rc == 0 ? "PASS" : "FAIL") + " (return code " + rc + ")\nBack to return; Share log sends this run's log.");
+                status.setText(ui(SelftestActivity.this, R.string.diagnostics_return_code_back_to_return_share, (rc == 0 ? ui(SelftestActivity.this, R.string.diagnostics_pass) : ui(SelftestActivity.this, R.string.diagnostics_fail)), rc));
             });
         }, "nxselftest", 1 << 20);
         t.start();

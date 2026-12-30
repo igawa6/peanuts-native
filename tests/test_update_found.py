@@ -4,7 +4,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / 'app/src'
@@ -27,7 +32,7 @@ class Wiring(unittest.TestCase):
 
     def test_the_marks_follow_the_text_rules(self):
         # UI-RULES 1: no separator glyph between values (the cover's mark and the second screen's card had a middle dot before "later")
-        lib = (APP / 'main/java/dev/peanuts/ui/Library.java').read_text(encoding='utf-8')
+        lib = with_labels((APP / 'main/java/dev/peanuts/ui/Library.java').read_text(encoding='utf-8'))
         self.assertNotIn('· later', lib)
         self.assertIn('(k.askFound ? "" : ", for later")', lib)   # the cover's words (its mark is the round update arrow, quieter when seen)
         self.assertIn('", for later"', lib)

@@ -329,3 +329,62 @@ Peanuts Native is: [PEANUTS.md](../../PEANUTS.md). Where its code hooked into th
   2.0.2 with one byte changed stops with its name, where upstream main wrote a `.nup` from it. Numbers: `engine/peanuts/import/HOOKS.md`.
   2026-11-28: a compressed RomFS's hash levels are sized for its decompressed data, the hashes past its stored data zeros; only a level's blocks that hold
   hashes in use are checked now (a good Echoes of Wisdom base was refused as damaged at level 5). Round 64's follow-up.
+- 2026-12-16 (launcher language). Settings › App › Look › App language offers System default, English and 简体中文.
+  Simplified Chinese covers the ten settings sections and main launcher actions. Some deeper dialogs still use English.
+  Android 13+ stores the choice in LocaleManager. Android 12 uses launcher preferences. A game follows its own language choice, then the console's,
+  then the device language. Title metadata follows the device language.
+  Before the dev port, a UI test build on an AYANEO Pocket FIT (Android 14, Adreno 750, system driver) retained English,
+  Simplified Chinese and System default across three cold starts. Exit records and the crash log showed no crash or ANR
+  over 214 seconds. Android 12 and 14 emulator checks covered controller focus, bilingual search and unchanged DM_LANG
+  values for automatic and explicit choices. No game was launched.
+- 2026-12-17 (launcher language, [phase 1](../development/android/app-languages.md#migrate-one-setting)).
+  On an AYANEO Pocket FIT (Android 14, Adreno 750, system driver V@0762.24), the UI Lab debug build on
+  `dfa15b40` kept English, Simplified Chinese and System default across cold starts. The landscape keyboard
+  hid the search field. Moving Close beside the field kept the typed query visible in both languages.
+  Updating UI Lab preserved English. Changing the app locale with the controller focused on the 30 fps row
+  preserved its focus, value and localized accessibility label. Restored 60 fps and System default.
+  Exit records and the crash and event logs showed no crash or ANR over 1,591 seconds, including 734 seconds
+  on the fix. Four deliberate cold restarts and the package update account for all exits. No game was launched.
+  Android 12 and 14 emulators kept both language choices through an upgrade and cold start. A temporary English
+  title of “Maximum frame rate” preserved both navigation commands, bilingual search, help and controller focus.
+  Automatic game language and title metadata followed the device. An explicit Japanese choice stayed Japanese.
+  Two Android 12 emulator input timeouts during concurrent runs did not recur in the isolated rerun.
+- 2026-12-17 (launcher language, [phase 2](../development/android/app-languages.md#migrate-one-setting)).
+  The App section uses Android resources for Haptics, Motion, Sounds and Play with other apps' sound.
+  On Android 12 and 14 emulators with SwiftShader, a launcher-only debug build based on `e3757a34` passed
+  134 checks per emulator in the final runs (43 s on Android 12 and 52 s on Android 14). Both languages
+  found all four rows. Selecting the audio result brought it into view. Changing languages preserved the
+  focused row, preferences and game language arguments. Temporary English titles also passed the navigation,
+  help, value and accessibility checks. The first Android 12 run timed out on the key that opens Settings.
+  The isolated rerun, renamed build and final build passed. The cause remains unknown. No crash was logged.
+  No game ran.
+
+- 2026-12-18 (launcher language, [phase 2](../development/android/app-languages.md#migration-progress)).
+  The existing launcher screens, settings, first-run flow, game pages, dialogs, overlay controls, user and
+  controller pages, builds, mods, updates, help and diagnostics now use localized Android resources for
+  their fixed UI text. English and Simplified Chinese resource files keep matching keys and format arguments.
+  Controls and actions that could change with translation use stable view IDs or state.
+  Testing used a separate debug package with a fake pack engine. It used no
+  player game files or saves.
+
+  The app built successfully. Resource checks cover 3,306 entries. Android 12 and 14 emulators passed the
+  language, search, page and relaunch probes. An isolated test package on an AYANEO Pocket FIT running
+  Android 14 passed all 14 probes. These included English and Chinese search, language switching,
+  following the system after relaunch, both menu layout labels and the overlay master switch. The master
+  enabled and disabled all 11 items in both languages. The first regression run covered 550 tests with
+  2 skipped. After the game menu and game card fixes, 129 targeted tests passed and 1 was skipped.
+  No game ran. Populated game pages and a physical second display remain untested.
+
+- 2026-12-18 (launcher language, [phase 3](../development/android/app-languages.md#migration-progress)).
+  Traditional Chinese and Japanese now join English and Simplified Chinese in the app language picker
+  and settings search. Each translation covers 3,398 keys in 17 files. The app uses Android plurals for
+  counts in storage, diagnostics, Mii imports and mods. The save conflict dialog keeps the original and
+  destination paths in one translated message.
+
+  The isolated debug build with a fake pack engine passed five probes on each of the Android 12 and
+  Android 14 emulators. Both read all four resource sets, searched in all four languages, switched between
+  Japanese and Traditional Chinese, kept the settings section and game language arguments, relaunched in
+  Japanese and returned to the system language. All 195 targeted regression tests passed on Linux,
+  including the storage test that could not create a symbolic link on Windows. No USB test device was
+  available. No games ran. Populated game pages, gameplay on system and Turnip drivers, the physical
+  second display and review by fluent speakers remain unchecked.

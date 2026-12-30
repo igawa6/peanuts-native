@@ -9,6 +9,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from packer.tests.android_text import with_labels
+
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'packer')); sys.path.insert(0, str(REPO / 'tools')); sys.path.insert(0, str(REPO / 'games'))
 import game   # noqa: E402
@@ -51,7 +55,7 @@ class Wiring(unittest.TestCase):
         self.assertIn('[' + ', '.join(f"'{v}'" for v in recommend.FACTS) + ']', g)
         for p in recommend.FACT_PREFIXES: self.assertIn(f'"{p}"', rec); self.assertIn(f"'{p}'", g)
         # the launcher's lists, index for index
-        modes = java_list((SRC / 'GameUpscaler.java').read_text(encoding='utf-8'), 'MODES')
+        modes = java_list(with_labels((SRC / 'GameUpscaler.java').read_text(encoding='utf-8')), 'MODES')
         self.assertEqual(len(modes), len(recommend.UPSCALERS))
         for word, label in zip(recommend.UPSCALERS, modes):
             self.assertTrue(label.lower().replace(' ', '').startswith({'nearest': 'nearest', 'bilinear': 'bilinear', 'fsr1': 'fsr1', 'native': 'native', 'sgsr1': 'sgsr1'}[word]), (word, label))
@@ -67,11 +71,11 @@ class Wiring(unittest.TestCase):
         for getter in ('Recommend.VEGETATION), true)', 'Recommend.OPTION + env), false)', 'Recommend.HOLD60), false)', 'Recommend.SKIP_LAYERS), false)', 'Recommend.PSO_ASYNC), true)',
                        'Integer r = recCap(c, titleId);', 'rec(c, titleId, Recommend.DRS)', 'rec(c, titleId, Recommend.RES_PRESET)'):
             self.assertIn(getter, prefs, 'a getter whose default is the recommendation')
-        self.assertIn('Recommend.UPSCALERS, Prefs.rec(c, titleId, Recommend.UPSCALER)', (SRC / 'GameUpscaler.java').read_text(encoding='utf-8'))
-        self.assertIn('Recommend.DLSS_MODES, Prefs.rec(c, titleId, Recommend.UPSCALER)', (SRC / 'GameUpscaler.java').read_text(encoding='utf-8'))
-        self.assertIn('if (s == null) s = Prefs.recommendedDriver(c, titleId);', (SRC / 'GpuDriver.java').read_text(encoding='utf-8'))
+        self.assertIn('Recommend.UPSCALERS, Prefs.rec(c, titleId, Recommend.UPSCALER)', with_labels((SRC / 'GameUpscaler.java').read_text(encoding='utf-8')))
+        self.assertIn('Recommend.DLSS_MODES, Prefs.rec(c, titleId, Recommend.UPSCALER)', with_labels((SRC / 'GameUpscaler.java').read_text(encoding='utf-8')))
+        self.assertIn('if (s == null) s = Prefs.recommendedDriver(c, titleId);', with_labels((SRC / 'GpuDriver.java').read_text(encoding='utf-8')))
         self.assertNotIn('putString(gameKey(', prefs.split('---- Recommended settings')[1].split('static void backToRecommended')[0], 'a recommendation is never stored')
-        act = (SRC / 'GameActivity.java').read_text(encoding='utf-8')
+        act = with_labels((SRC / 'GameActivity.java').read_text(encoding='utf-8'))
         self.assertIn('Native.note(Recommend.logLine(Prefs.recStates(this, id)));', act)
         self.assertIn('Prefs.rememberFacts(this, probedChoice, vulkan);', act)
         hold = act.split('private boolean readinessHold(', 1)[1].split('\n    }', 1)[0]   # scope the order to this probe
@@ -79,8 +83,8 @@ class Wiring(unittest.TestCase):
         self.assertLess(hold.index('Prefs.pinDriver(this, id);'), env)
         self.assertLess(env, hold.index('Native.readiness(denv)'))
         self.assertIn('Prefs.chosenFpsCap(this, id)', act)
-        self.assertIn('Prefs.rememberFacts(app,', (SRC / 'ReadinessActivity.java').read_text(encoding='utf-8'))
-        gs = (SRC / 'GameSettings.java').read_text(encoding='utf-8')
+        self.assertIn('Prefs.rememberFacts(app,', with_labels((SRC / 'ReadinessActivity.java').read_text(encoding='utf-8')))
+        gs = with_labels((SRC / 'GameSettings.java').read_text(encoding='utf-8'))
         self.assertIn('"Recommended for this phone"', gs); self.assertIn('"Use recommended"', gs); self.assertIn('Prefs.backToRecommended(a, id)', gs)
         self.assertIn('Recommend.line(states,', gs); self.assertIn('"Recommended: " + Prefs.recName(', gs); self.assertIn('Recommend.changedLine(', gs)
         self.assertNotIn('Default · ', gs, 'rows show their value alone')
@@ -88,8 +92,8 @@ class Wiring(unittest.TestCase):
         self.assertIn('"Default (Settings: "', gs, "a list's first choice still says Default")
         for s in ('RES_PRESET', 'DRIVER', 'UPSCALER', 'HOLD60', 'FPS_CAP', 'DRS', 'VEGETATION', 'SKIP_LAYERS', 'PSO_ASYNC'):
             self.assertIn(f'track(recRows, Recommend.{s}, ', gs, f'{s}: its row carries the tag')
-        for t in ('fullVegetation', 'skipLayers', 'hold60', 'psoAsync'): self.assertIn(f'Prefs.{t}(a, id, on); refresh[0].run();', gs, f'{t}: the tag follows a toggle')
-        ui = (SRC / 'Ui.java').read_text(encoding='utf-8')
+        for t in ('fullVegetation', 'skipLayers', 'hold60', 'psoAsync'): self.assertIn(f'Prefs.{t}(a, id, on); refresh[0].run();', gs, f'{t}: the tag follows a toggle')   # PEANUTS(upstream-candidate)
+        ui = with_labels((SRC / 'Ui.java').read_text(encoding='utf-8'))
         self.assertIn('static TextView tag(Context c, CharSequence s, boolean warn)', ui)
         self.assertIn('R.color.pn_warn_tint', ui)
 

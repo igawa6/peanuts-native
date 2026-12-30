@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_checking">正在檢查已建置的遊戲 %1$d / %2$d</string>
+    <string name="library_checking_game">%1$s，%2$s</string>
+    <string name="library_not_queued">未加入佇列：%1$s。請進入遊戲頁面確認缺失檔案、未測試的版本或重新匯入選項。</string>
+    <string name="library_making_game">正在生成遊戲</string>
+    <string name="library_installing_companion">正在安裝雙螢幕伴侶</string>
+    <string name="library_importing_game">正在匯入遊戲</string>
+    <string name="library_background">。離開應用程式後仍會繼續建置。</string>
+    <string name="library_queued">已排隊</string>
+    <string name="library_queued_position">已排隊，%1$s</string>
+    <string name="library_position">第 %1$s 項，共 %2$s 項</string>
+    <string name="library_found">找到%1$s。</string>
+    <string name="library_supported">此應用程式支援 %1$s。</string>
+    <string name="library_cracked_one">已敲開 %1$s 顆花生</string>
+    <string name="library_summary_label">%1$s：</string>
+    <string name="library_first_folders">新增資料夾，用於%1$s。</string>
+    <string name="library_more_folders">可新增多個資料夾，用於%1$s。</string>
+    <string name="library_copying_progress">正在複製韌體壓縮包，%1$s</string>
+    <string name="library_zip_failed">未新增韌體，無法複製壓縮包（%1$s）</string>
+    <string name="library_firmware_failed">未新增韌體：%1$s%2$s</string>
+</resources>

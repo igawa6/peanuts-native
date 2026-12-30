@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_choice_description">%1$s，%2$s</string>
+    <string name="setting_system">跟随系统</string>
+    <string name="setting_off">关闭</string>
+    <string name="setting_haptics_title">触感反馈</string>
+    <string name="setting_haptics_help">选择跟随 Android 的触感反馈设置或关闭应用内振动。</string>
+    <string name="setting_haptics_system">跟随 Android 的触感反馈设置。点按可关闭应用内振动。</string>
+    <string name="setting_haptics_off">已关闭。点按可恢复跟随系统触感反馈设置。</string>
+    <string name="setting_motion_title">动效</string>
+    <string name="setting_motion_help">跟随系统动画设置，或仅保留淡入淡出和进度动画。</string>
+    <string name="setting_motion_system">跟随 Android 动画设置。点按可减少动效。</string>
+    <string name="setting_motion_reduced">已减少动效，仅保留淡入淡出和进度动画。点按可恢复跟随系统。</string>
+    <string name="setting_sounds_title">音效</string>
+    <string name="setting_sounds_help">为导航、选择和启动游戏播放轻柔音效。设备静音或关闭系统触摸音效时不播放。</string>
+    <string name="setting_sounds_off">已关闭。点按可为应用和游戏内菜单开启操作音效。</string>
+    <string name="setting_sounds_on">已开启。系统触摸音效关闭或设备静音时不播放。</string>
+    <string name="setting_mix_audio_title">与其他应用同时播放声音</string>
+    <string name="setting_mix_audio_help">允许音乐或视频在游戏运行时继续播放，包括画中画视频。来电仍会中断游戏声音。更改从下次启动游戏时生效。</string>
+    <string name="setting_mix_audio_on">已开启。游戏运行时继续播放音乐或视频。</string>
+    <string name="setting_mix_audio_off">已关闭。启动游戏时会暂停音乐或视频。</string>
+</resources>

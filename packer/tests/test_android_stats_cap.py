@@ -8,7 +8,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / 'app/src/main/java/dev/peanuts/app'
@@ -108,13 +113,13 @@ class DefaultLimit(unittest.TestCase):
         self.assertIn('boolean owned = FrameRateCaps.ownedBefore(p);', pace)
         self.assertIn('int defaultCap = owned ? FrameRateCaps.defaultLimit(p) :', pace)
         self.assertNotIn('GAME_OWNED : of(c)', pace, 'Game owned is no default')
-        act = (SRC / 'GameActivity.java').read_text(encoding='utf-8')
+        act = with_labels((SRC / 'GameActivity.java').read_text(encoding='utf-8'))
         self.assertIn('if (Prefs.chosenFpsCap(this, id) || FrameRateCaps.ownedBefore(prof)) { int pace = Prefs.paceCap(this, id); env.add("DM_FPS_LIMIT=" + limitRate(pace)); }', act,
                       'the default limit is passed at the start: an opt-in profile has no limit of its own')
         self.assertIn('List<String> to = Prefs.chosenFpsCap(this, id) ? unknownNotes : quietNotes;', act, 'a default 60 without its variant: the log line, no toast')
         self.assertIn('for (String n : quietNotes) Native.note(n);', act)
-        gs = (SRC / 'GameSettings.java').read_text(encoding='utf-8')
-        self.assertIn('labels[0] = "Default (" + Prefs.paceLabel(FrameRateCaps.defaultLimit(p)) + ")"', gs)
+        gs = with_labels((SRC / 'GameSettings.java').read_text(encoding='utf-8'))
+        self.assertIn('labels[0] = ui(a, R.string.game_default_2, Prefs.paceLabel(FrameRateCaps.defaultLimit(p)))', gs)
         self.assertNotIn('"Default (Game owned)"', gs)
 
 

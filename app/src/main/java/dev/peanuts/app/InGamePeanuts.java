@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.widget.LinearLayout;
 
@@ -105,8 +107,8 @@ final class InGamePeanuts {
         if (cap == 0) s.append("the game's own frame rate"); else if (cap > 0) s.append(cap).append(" fps limit");
         int p = Power.profile(a), g = Power.goal();
         if (p >= 0) s.append(s.length() > 0 ? ", " : "").append(Power.NAMES[p]);
-        if (g > 0) s.append(s.length() > 0 ? ", " : "").append("play for ").append(dev.peanuts.ui.GameStats.duration(g));
-        if (ShaderWatch.on(a, id)) s.append(s.length() > 0 ? ", " : "").append("learning shaders");
+        if (g > 0) s.append(s.length() > 0 ? ", " : "").append(ui(a, R.string.screens_play_for_2)).append(dev.peanuts.ui.GameStats.duration(g));
+        if (ShaderWatch.on(a, id)) s.append(s.length() > 0 ? ", " : "").append(ui(a, R.string.screens_learning_shaders));
         if (SaveGuard.on(a, id)) s.append(s.length() > 0 ? ", " : "").append("save timeline");
         return s.toString();
     }

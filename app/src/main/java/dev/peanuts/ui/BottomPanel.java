@@ -1,5 +1,7 @@
 package dev.peanuts.ui;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.Activity;
 import android.app.Presentation;
 import android.content.Context;
@@ -268,7 +270,7 @@ public final class BottomPanel extends Presentation {
         FrameLayout bar = new FrameLayout(c);
         int pad = PUi.dp(c, wide ? 24 : 16);
         bar.setPadding(pad, 0, pad, PUi.dp(c, 12));
-        Button b = PUi.button(c, "Settings", PUi.Kind.QUIET, v -> { Haptics.play(v, Haptics.Word.TICK); BottomScreen.settings(); });
+        Button b = PUi.button(c, ui(c, R.string.look_settings), PUi.Kind.QUIET, v -> { Haptics.play(v, Haptics.Word.TICK); BottomScreen.settings(); });
         settingsBtn = b;
         b.setCompoundDrawablePadding(PUi.dp(c, 10));
         LinearLayout row = PUi.row(c);
@@ -328,9 +330,9 @@ public final class BottomPanel extends Presentation {
         cardStats = stats(c);
         if (wide) PUi.add(info, cardStats, 12); else PUi.add(cardBox, cardStats, 14);
 
-        cardPrimary = PUi.action(c, 0, "Play", PUi.Kind.PRIMARY, v -> act(v, shownCard == null || slidingTo != null ? null : shownCard.primary, true));   // not mid-slide: that card is leaving
+        cardPrimary = PUi.action(c, 0, ui(BottomPanel.this.getContext(), R.string.label_play), PUi.Kind.PRIMARY, v -> act(v, shownCard == null || slidingTo != null ? null : shownCard.primary, true));   // not mid-slide: that card is leaving
         setKey(cardPrimary, "A");
-        cardSecond = keyButton(c, "Y", "Game page", v -> act(v, shownCard == null || slidingTo != null ? null : shownCard.second, false));
+        cardSecond = keyButton(c, "Y", ui(BottomPanel.this.getContext(), R.string.label_game_page), v -> act(v, shownCard == null || slidingTo != null ? null : shownCard.second, false));
         if (wide) {
             PUi.add(info, PUi.pair(c, cardPrimary, cardSecond), 16);
             cardSecond.getLayoutParams().height = ViewGroup.LayoutParams.MATCH_PARENT;   // as tall as A
@@ -377,7 +379,7 @@ public final class BottomPanel extends Presentation {
         exText = PUi.body(c, "");
         exText.setLineSpacing(0, 1.3f);
         PUi.add(exCard, exText, 12);
-        exSwitch = new PUi.Segmented(c, new String[] {"Off", "On"}, 0, i -> {
+        exSwitch = new PUi.Segmented(c, AppText.labels(c, new String[] {ui(BottomPanel.this.getContext(), R.string.setting_off), ui(BottomPanel.this.getContext(), R.string.label_on)}), 0, i -> {
             BottomScreen.Explain e = shownExplain;
             if (e == null || e.flip == null || e.on == null || (i == 1) == e.on) return;
             Haptics.play(exSwitch, Haptics.Word.CLICK);
@@ -387,7 +389,7 @@ public final class BottomPanel extends Presentation {
         exNowBox = PUi.inner(c, R.color.pn_tint);
         int q = PUi.dp(c, 12);
         exNowBox.setPadding(q, PUi.dp(c, 10), q, PUi.dp(c, 10));
-        exNowBox.addView(PUi.text(c, "Now", 12, R.color.pn_text_2, 700));
+        exNowBox.addView(PUi.text(c, ui(BottomPanel.this.getContext(), R.string.label_now), 12, R.color.pn_text_2, 700));
         exNow = PUi.text(c, "", 15, R.color.pn_text, 600);
         exNow.setMaxLines(4);
         exNow.setEllipsize(TextUtils.TruncateAt.END);
@@ -453,7 +455,7 @@ public final class BottomPanel extends Presentation {
         PUi.add(col, crCount, 10, PUi.wrap());
         LinearLayout next = column(c);
         LinearLayout labels = PUi.row(c);
-        labels.addView(PUi.text(c, "Next", 13, R.color.pn_text_2, 600), PUi.weight());
+        labels.addView(PUi.text(c, ui(BottomPanel.this.getContext(), R.string.label_next), 13, R.color.pn_text_2, 600), PUi.weight());
         crNext = PUi.text(c, "", 13, R.color.pn_text_2, 600);
         crNext.setFontFeatureSettings("tnum");
         labels.addView(crNext, PUi.wrap());
@@ -480,7 +482,7 @@ public final class BottomPanel extends Presentation {
     private void bindCracked() {
         Context c = getContext();
         long n = Cracked.total(c);
-        crCount.setText(AboutPage.number(n) + " cracked");
+        crCount.setText(ui(BottomPanel.this.getContext(), R.string.home_cracked, AboutPage.number(n)));
         long goal = CrackedCount.next(n);
         crNext.setText(AboutPage.number(goal));
         crFill.setScaleX(Math.max(0.02f, CrackedCount.progress(n)));
@@ -504,7 +506,7 @@ public final class BottomPanel extends Presentation {
                     t.setCompoundDrawablePadding(PUi.dp(c, 5));
                 }
             }
-            t.setContentDescription(AboutPage.number(m) + (reached ? ", reached" : ""));
+            t.setContentDescription(AboutPage.number(m) + (reached ? ui(BottomPanel.this.getContext(), R.string.home_reached) : ""));
             LinearLayout.LayoutParams lp = PUi.wrap();
             if (crChips.getChildCount() > 0) lp.setMarginStart(PUi.dp(c, 6));
             crChips.addView(t, lp);
@@ -546,10 +548,10 @@ public final class BottomPanel extends Presentation {
         PUi.add(card, buildBar, 10);
         buildPct = PUi.small(c, "");
         PUi.add(card, buildPct, 6);
-        buildStop = keyButton(c, "Y", "Stop build", v -> act(v, shownBuild == null ? null : shownBuild.stop, false));
-        buildOff = keyButton(c, null, "Screens off", v -> act(v, shownBuild == null ? null : shownBuild.screensOff, false));
+        buildStop = keyButton(c, "Y", ui(BottomPanel.this.getContext(), R.string.home_stop_build), v -> act(v, shownBuild == null ? null : shownBuild.stop, false));
+        buildOff = keyButton(c, null, ui(BottomPanel.this.getContext(), R.string.home_screens_off), v -> act(v, shownBuild == null ? null : shownBuild.screensOff, false));
         PUi.add(card, PUi.pair(c, buildStop, buildOff), 14);
-        buildOpen = keyButton(c, "A", "Open Builds", v -> act(v, shownBuild == null ? null : shownBuild.open, false));
+        buildOpen = keyButton(c, "A", ui(BottomPanel.this.getContext(), R.string.label_open_builds), v -> act(v, shownBuild == null ? null : shownBuild.open, false));
         PUi.add(card, buildOpen, 14);
         col.addView(card);
         return col;
@@ -664,7 +666,7 @@ public final class BottomPanel extends Presentation {
         boolean hasComp = ready && k.companion != null;
         cardBadge.setVisibility(hasComp ? View.VISIBLE : View.GONE);
         ((LinearLayout.LayoutParams) cardLine1.getLayoutParams()).leftMargin = hasComp ? PUi.dp(c, 8) : 0;
-        String l1 = ready ? (hasComp ? "Companion " + k.companion : "") : toBuild ? k.found : "This app version does not include this game.";
+        String l1 = ready ? (hasComp ? ui(BottomPanel.this.getContext(), R.string.home_companion, k.companion) : "") : toBuild ? k.found : ui(BottomPanel.this.getContext(), R.string.home_this_app_version_does_not_include);
         long last = Math.max(k.played, k.play == null ? 0 : k.play.last);
         boolean stats = ready && last > 0;   // the tiles say when it was last played; before any play, nothing
         cardStats.setVisibility(stats ? View.VISIBLE : View.GONE);
@@ -678,9 +680,9 @@ public final class BottomPanel extends Presentation {
         setLine(cardLine1, cardLine1Row, l1);
         setLine(cardLine2, cardLine2, l2);
         cardPrimary.setVisibility(k.primary != null ? View.VISIBLE : View.GONE);
-        if (k.primary != null) { cardPrimary.setText(k.primaryLabel); setKey(cardPrimary, pad ? "A" : null, k.primaryIcon); }
+        if (k.primary != null) { cardPrimary.setText(AppText.display(getContext(), k.primaryLabel)); setKey(cardPrimary, pad ? "A" : null, k.primaryIcon); }
         cardSecond.setVisibility(k.second != null ? View.VISIBLE : View.GONE);
-        if (k.second != null) cardSecond.setText(k.secondLabel);
+        if (k.second != null) cardSecond.setText(AppText.display(getContext(), k.secondLabel));
         boolean together = k.together != null;
         cardTogether.setVisibility(together ? View.VISIBLE : View.GONE);
         ViewGroup.LayoutParams tile = cardTile.getLayoutParams();
@@ -777,7 +779,7 @@ public final class BottomPanel extends Presentation {
         exNowBox.setVisibility(now ? View.VISIBLE : View.GONE);
         if (now) exNow.setText(e.value);
         exChips.setVisibility(row && e.deflt != null ? View.VISIBLE : View.GONE);
-        if (e.deflt != null) exDefault.setText("App default: " + e.deflt);
+        if (e.deflt != null) exDefault.setText(AppText.display(getContext(), "App default") + ": " + e.deflt);
         bindKeys(e);
         exList.removeAllViews();
         exList.setVisibility(row ? View.GONE : View.VISIBLE);
@@ -951,7 +953,7 @@ public final class BottomPanel extends Presentation {
     /** Three stat tiles side by side, a value over its label: Total, Last run, Last played */
     private LinearLayout stats(Context c) {
         LinearLayout row = PUi.row(c);
-        String[] labels = {"TOTAL", "LAST RUN", "LAST PLAYED"};
+        String[] labels = {"TOTAL", ui(c, R.string.home_last_run), ui(c, R.string.home_last_played)};
         for (int i = 0; i < 3; i++) {
             LinearLayout t = column(c);
             t.setGravity(Gravity.CENTER_HORIZONTAL);

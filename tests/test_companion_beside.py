@@ -95,7 +95,7 @@ class Window(unittest.TestCase):
 class Menus(unittest.TestCase):
     def test_arrange_screens(self):
         panel = read('dev/peanuts/app/InGamePanel.java')
-        self.assertIn('new GameMenu.Item("panel", "Arrange screens", false,', panel)
+        self.assertIn('new GameMenu.Item("panel", ui(a, R.string.menu_arrange), false,', panel)
         self.assertIn('dev.peanuts.companion.ArrangeScreens.open(a)', panel)
         arrange = read('dev/peanuts/companion/ArrangeScreens.java')
         self.assertIn('PeanutsPrefs.besideLayout(game, CompanionBeside.titleId(), shape, auto ? null : BesideLayout.save(l, w, h));', arrange, 'the automatic layout saves nothing')
@@ -113,8 +113,8 @@ class Menus(unittest.TestCase):
         self.assertIn('CompanionBeside.on() ? null : CompanionBeside.picture()', arrange)
         self.assertIn('if (picture != null) { picture.picturePlace(px, py);', body(arrange, 'private void done() {'))
         self.assertEqual(arrange.count('picture.picturePlace(px, py)'), 1)
-        self.assertIn('if (picture == null) bar.addView(button(c, "Swap"', arrange)
-        self.assertIn('if (picture == null) box(c, 4, "Companion"', arrange)
+        self.assertIn('if (picture == null) bar.addView(button(c, ui(game, R.string.screens_swap)', arrange)
+        self.assertIn('if (picture == null) box(c, 4, ui(Board.this.getContext(), R.string.label_companion)', arrange)
 
     def test_setting_only_without_a_second_screen(self):
         src = read('dev/peanuts/ui/LibrarySettings.java')

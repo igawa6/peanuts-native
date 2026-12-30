@@ -88,6 +88,7 @@ public final class SettingsHelp {
         // App
         put(m, "Home view", "How Home shows your games: Grid, Row, Compact, Carousel or Covers. The View button on Home switches it too; hold it to choose.", "Grid");
         put(m, "Haptics", "The app's touch feedback. System follows Android's setting, Off turns the app's own feedback off.", "System");
+        put(m, "App language", "Choose the language of the app interface. Games keep their language.", "System default");
         put(m, "Theme", "How the app looks: its background and its colours, on both screens. Games never change.", "Classic");
         put(m, "Motion", "The app's animations and the moving backgrounds. System follows Android's setting, Reduced keeps fades and progress only.", "System");
         put(m, "Sounds", "Soft sounds for each step, choice and Play, in the app and in the in-game menus. Silent when Android's touch sounds are off or the phone is on silent.", "Off");
@@ -127,7 +128,7 @@ public final class SettingsHelp {
     }
 
     /** The row's help, null for a row this table does not know */
-    public static Help of(String title) { return title == null ? null : ALL.get(title); }
+    public static Help of(String title) { return title == null ? null : ALL.get(SettingKeys.alias(title)); }
 
     /** Every title with help, for the test */
     static java.util.Set<String> titles() { return ALL.keySet(); }

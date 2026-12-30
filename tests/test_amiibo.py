@@ -6,7 +6,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import sys
 from pathlib import Path
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from packer.tests.android_text import with_labels
 
 REPO = Path(__file__).resolve().parents[1]
 APP = REPO / 'app/src'
@@ -156,7 +161,7 @@ class Page(unittest.TestCase):
 
     def test_switch_first(self):
         """The area starts with the game's amiibo switch, the same setting as the one in its Game options; the tile says when it is off"""
-        page = (PKG / 'AmiiboPage.java').read_text(encoding='utf-8')
+        page = with_labels((PKG / 'AmiiboPage.java').read_text(encoding='utf-8'))
         self.assertIn('PUi.add(body, switchRow(a), 14);', page)
         self.assertIn('Icons.tile((TextView) row.view.getChildAt(0), "amiibo")', page, 'the switch row has the stand icon (a row of its own title, which GameAreas does not know)')
         self.assertIn('AmiiboSwitch.game(a, titleId, now)', page)

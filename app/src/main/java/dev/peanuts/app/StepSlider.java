@@ -1,5 +1,7 @@
 package dev.peanuts.app;
 
+import static dev.peanuts.ui.AppText.ui;
+
 import android.app.AlertDialog;
 import android.content.Context;
 import android.widget.CheckBox;
@@ -29,7 +31,7 @@ final class StepSlider {
         CheckBox def = null;
         if (dflt != null) {
             def = new CheckBox(c);
-            def.setText("Default (" + dflt + ")");
+            def.setText(ui(c, R.string.game_default_2, dflt));
             def.setChecked(!own);
             slider.setAlpha(own ? 1f : 0.4f);
             def.setOnCheckedChangeListener((b, on) -> slider.setAlpha(on ? 0.4f : 1f));
@@ -38,7 +40,7 @@ final class StepSlider {
         box.group(slider);
         CheckBox d = def;
         dlg[0] = new dev.peanuts.ui.Sheet(c).setTitle(title(label, names, index) + suffix).setView(box)
-                .setPositiveButton("OK", (x, w) -> { set.accept(d != null && d.isChecked() ? null : cur[0]); done.run(); })
-                .setNegativeButton("Cancel", null).show();
+                .setPositiveButton(ui(c, R.string.label_ok), (x, w) -> { set.accept(d != null && d.isChecked() ? null : cur[0]); done.run(); })
+                .setNegativeButton(ui(c, R.string.look_cancel), null).show();
     }
 }

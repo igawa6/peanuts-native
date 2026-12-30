@@ -231,7 +231,7 @@ public final class LibrarySettings {
         smoothPart(a, smoothBox, new PUi.Setting(a, "", "Graphics driver notice", null), dev.peanuts.smooth.SmoothItems.SKIP);
         // Play with other apps' sound (#819; SettingsSections puts the row under App › Extras): off, a game asks for the audio focus as before; on, it plays beside
         // a video in picture-in-picture or music, and only a phone call interrupts its sound (GameActivity.hostSetup, AudioFocus). From the next game start
-        mixAudioRow = new PUi.Setting(a, "", "Play with other apps' sound", null)
+        mixAudioRow = SettingsText.MIX_AUDIO.row(a, null)
                 .toggle(a, PeanutsPrefs.mixAudio(a), (b, on) -> {
                     Feel.toggled(b, on);
                     PeanutsPrefs.mixAudio(a, on);
@@ -301,9 +301,7 @@ public final class LibrarySettings {
             smoothRow.value(dev.peanuts.smooth.SmoothItems.rowLine(on, dev.peanuts.smooth.Smooth.picked(a)));
             if (smoothBox != null) smoothBox.setVisibility(on ? android.view.View.VISIBLE : android.view.View.GONE);   // the page grows under the switch while it is on
         }
-        if (mixAudioRow != null) mixAudioRow.value(PeanutsPrefs.mixAudio(a)
-                ? "On: music or a video keeps playing beside the game."
-                : "Off: starting a game pauses music or a video.");
+        if (mixAudioRow != null) SettingsText.MIX_AUDIO.update(mixAudioRow, PeanutsPrefs.mixAudio(a));
         if (devRow != null) devRow.value(dev.peanuts.smooth.DevView.on(a) ? "On: messages for testers and the in-game menu's tool words show. Tap to turn them off."
                 : "Off: no messages for testers, and the in-game menu in plain words. The log keeps them. Tap to show them.");
         if (swapRow != null) swapRow.value(PeanutsPrefs.swapScreens(a)

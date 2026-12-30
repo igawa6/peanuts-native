@@ -1,0 +1,41 @@
+<resources>
+    <string name="pnk_get_kit">Obtenir le kit</string>
+    <string name="pnk_update_kit">Kit de mise à jour</string>
+    <string name="pnk_update_kit_rebuild">Kit de mise à jour (reconstruction)</string>
+    <string name="pnk_install_kit">Kit d\'installation</string>
+    <string name="pnk_import_kit">Importer le kit .pnk</string>
+    <string name="pnk_import_kit_heading">Importer un kit .pnk</string>
+    <string name="pnk_kit_available">Kit disponible</string>
+    <string name="pnk_update_ready_badge">Mise à jour prête, pas de reconstruction</string>
+    <string name="pnk_update_rebuild_badge">Mise à jour disponible, reconstruction</string>
+    <string name="pnk_kit_details">Détails du kit</string>
+    <string name="pnk_app_versions">Versions de l\'application</string>
+    <string name="pnk_kit_asks">Ce que le kit demande de faire</string>
+    <string name="pnk_install_impact">Impact de l\'installation</string>
+    <string name="pnk_allow_unsigned">Autoriser ce kit local ou non signé, %1$s</string>
+    <string name="pnk_add_support">Ajout du support pour ce jeu à partir d\'un fichier de kit .pnk</string>
+    <string name="pnk_add_support_without_update">Ajoutez la prise en charge de ce jeu à partir d\'un fichier de kit .pnk sans mettre à jour ni redémarrer l\'application.</string>
+    <string name="pnk_kit_update_for">Mise à jour du kit pour %1$s
+Les kits</string>
+    <string name="pnk_kit_available_for">Kit disponible pour %1$s</string>
+    <string name="pnk_newer_app_required">Application plus récente requise</string>
+    <string name="pnk_downloading_kit">Kit de téléchargement</string>
+    <string name="pnk_preparing_download">Préparation de %1$s %2$s.</string>
+    <string name="pnk_download_progress">%1$s ou %2$s</string>
+    <string name="pnk_downloaded">%1$s téléchargé</string>
+    <string name="pnk_download_name_progress">%1$s %2$s : %3$s</string>
+    <string name="pnk_download_failed">Échec du téléchargement du kit</string>
+    <string name="pnk_needs_app">Nécessite l\'application %1$s</string>
+    <string name="pnk_needs_newer_app">Nécessite une application plus récente</string>
+    <string name="pnk_no_update">Aucune mise à jour du kit trouvée.</string>
+    <string name="pnk_new_version">Nouvelle version</string>
+    <string name="pnk_requires_app_version">Nécessite la version de l\'application %1$s ou une version plus récente.</string>
+    <string name="pnk_requires_newer_app">Nécessite une version plus récente de l\'application.</string>
+    <string name="pnk_version_ready">%1$s est prêt. Aucune reconstruction requise.</string>
+    <string name="pnk_version_metadata">%1$s met à jour uniquement les métadonnées. Aucune reconstruction requise.</string>
+    <string name="pnk_version_shaders">%1$s est disponible. La reconstruction des shaders est requise.</string>
+    <string name="pnk_version_code">%1$s est disponible. La reconstruction du code du jeu est requise.</string>
+    <string name="pnk_version_rebuild">%1$s est disponible. Une reconstruction est nécessaire.</string>
+    <string name="pnk_version_install">%1$s est disponible pour l\'installation.</string>
+    <string name="pnk_up_to_date">À jour.</string>
+</resources>

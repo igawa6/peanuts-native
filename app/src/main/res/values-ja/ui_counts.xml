@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="ui_seconds">
+        <item quantity="other">%1$s秒</item>
+    </plurals>
+    <plurals name="ui_saves">
+        <item quantity="other">セーブデータ%1$s件</item>
+    </plurals>
+    <plurals name="ui_miis">
+        <item quantity="other">Mii %1$s体、全ユーザーで共有</item>
+    </plurals>
+    <plurals name="ui_found">
+        <item quantity="other">ゲームが%1$s本見つかりました</item>
+    </plurals>
+    <plurals name="ui_scanning">
+        <item quantity="other">%1$s個のフォルダーをスキャン中…</item>
+    </plurals>
+    <plurals name="ui_scanned">
+        <item quantity="other">ライブラリにゲームが%1$s本あります。タップで再スキャンします。</item>
+    </plurals>
+    <plurals name="ui_cheats">
+        <item quantity="other">チート%1$s件</item>
+    </plurals>
+    <plurals name="ui_mods">
+        <item quantity="other">MOD %1$s件</item>
+    </plurals>
+    <plurals name="ui_files">
+        <item quantity="other">ファイル%1$s個</item>
+    </plurals>
+    <plurals name="ui_groups">
+        <item quantity="other">%1$sグループ</item>
+    </plurals>
+    <plurals name="ui_remove_items">
+        <item quantity="other">%1$s件のデータを削除しますか？</item>
+    </plurals>
+    <plurals name="ui_phone_problems">
+        <item quantity="other">端末に%1$s件の問題があります</item>
+    </plurals>
+    <plurals name="ui_miis_in_file">
+        <item quantity="other">%2$sにMiiが%1$s体あります。</item>
+    </plurals>
+</resources>

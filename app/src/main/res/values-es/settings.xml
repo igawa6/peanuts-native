@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setting_choice_description">%1$s, %2$s</string>
+    <string name="setting_system">Sistema</string>
+    <string name="setting_off">Desactivado</string>
+    <string name="setting_haptics_title">Hápticos</string>
+    <string name="setting_haptics_help">Elija si la aplicación sigue la configuración de respuesta táctil de Android o desactiva las vibraciones.</string>
+    <string name="setting_haptics_system">Siguiendo la configuración de comentarios táctiles de Android. Toque para desactivar las vibraciones en la aplicación.</string>
+    <string name="setting_haptics_off">Desactivado. Toque para seguir la configuración de respuesta táctil del sistema nuevamente.</string>
+    <string name="setting_motion_title">Moción</string>
+    <string name="setting_motion_help">Siga la configuración de animación de Android o mantenga solo desvanecimientos y animaciones de progreso.</string>
+    <string name="setting_motion_system">Siguiendo la configuración de animación de Android. Toque para reducir el movimiento.</string>
+    <string name="setting_motion_reduced">Movimiento reducido. Sólo quedan desvanecimientos y animaciones de progreso. Toque para seguir la configuración del sistema nuevamente.</string>
+    <string name="setting_sounds_title">Sonidos</string>
+    <string name="setting_sounds_help">Reproduzca sonidos suaves mientras navega, toma decisiones y comienza juegos. El modo silencioso y la configuración de sonido táctil de Android aún se aplican.</string>
+    <string name="setting_sounds_off">Desactivado. Toca para habilitar sonidos en la aplicación y en los menús del juego.</string>
+    <string name="setting_sounds_on">Activado. Escucha sonidos suaves a menos que el teléfono esté en silencio o los sonidos táctiles de Android estén desactivados.</string>
+    <string name="setting_mix_audio_title">Reproducir con el sonido de otras aplicaciones</string>
+    <string name="setting_mix_audio_help">Sigue reproduciendo música y vídeos junto con el juego, incluido el vídeo de imagen en imagen. Las llamadas aún interrumpen el audio del juego. Los cambios se aplican la próxima vez que inicies un juego.</string>
+    <string name="setting_mix_audio_on">Activado. La música o un vídeo siguen sonando junto con el juego.</string>
+    <string name="setting_mix_audio_off">Desactivado. Al iniciar un juego se pausa la música o un vídeo.</string>
+</resources>
