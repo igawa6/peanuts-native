@@ -283,8 +283,11 @@ class Wiring(unittest.TestCase):
         self.assertIn('if (!Library.scannedOnce() && PeanutsPrefs.gameDir(a) != null) {', result)
         self.assertIn('if (p != null) picked(a, p, source);', method(ui, 'static void scanned(Activity a) {'))
         self.assertIn('static boolean scannedOnce() { return everScanned; }', text(OWN / 'ui/Library.java'))
-        scan = method(text(OWN / 'ui/Library.java'), 'private void scan() {')
-        self.assertEqual(scan.count('PackImportUi.scanned(a);'), 2, 'after the scan, and after a failed one')
+        library = text(OWN / 'ui/Library.java')
+        scan = method(library, 'private void scan() {')
+        for call, end in (('current.scanned(t);', 'private void scanned('), ('current.scanFailed();', 'private void scanFailed() {')):
+            self.assertEqual(scan.count(call), 1, 'after the scan, and after a failed one')
+            self.assertEqual(method(library, end).count('PackImportUi.scanned(a);'), 1, end)
         prefs = text(OWN / 'PeanutsPrefs.java')
         self.assertIn('public static String packImportPick(Context c) { return of(c).getString("pack_import_pick", null); }', prefs)
         self.assertIn('public static void packImportPick(Context c, String pick) { put(c, "pack_import_pick", pick); }', prefs)

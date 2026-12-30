@@ -111,7 +111,7 @@ public final class Library {
         accessNeeded = need;
         if (current != null && current.a == a && current.box != null) { current.shown = null; current.render(); }
     }
-    // icons, listed and canon are shared by the main thread and the scan threads (two scans can overlap after the activity is made anew)
+    // icons, listed and canon are shared by the main thread and the scan threads (two can overlap: one still gets icons and the catalog when the next one starts)
     private static final Map<String, Bitmap> icons = Collections.synchronizedMap(new HashMap<>());   // synchronized, not concurrent: a get with a null title ID stays a miss
     private static final Set<String> listed = java.util.concurrent.ConcurrentHashMap.newKeySet();   // launch paths handed to upstream's list already (Upstream.addToList), so a failing add is not retried every refresh
     /**
@@ -147,7 +147,7 @@ public final class Library {
     private static final Runnable staleTick = new Runnable() {
         @Override public void run() {
             Library l = current;
-            if (l != null && l.box != null && !l.scanning && PeanutsPrefs.gameDir(l.a) != null) l.staleCheck();
+            if (l != null && l.box != null && !scanning && PeanutsPrefs.gameDir(l.a) != null) l.staleCheck();
             if (l != null) BuildPipeline.followPacker(l.a);   // a paused build queue whose game's job was resumed on upstream's Prepare card goes on (issue #348)
             if (l != null) dev.peanuts.build.ReuseCheck.startAny(l.a);   // a build's kept shaders checked in full while the phone charges (issue #120); it waits while a game runs
             UI.postDelayed(this, STALE_TICK_MS);
@@ -171,7 +171,7 @@ public final class Library {
     private Consumer<Object> manage = g -> {};
     private Runnable refresh = () -> {};
     private List<LibraryScanner.Title> titles = lastTitles;
-    private boolean scanning;
+    private static boolean scanning;   // the folders are being read: one scan at a time in the process, and its end goes to the library that shows then (scanned)
     private boolean staleChecking;   // one in flight at a time; staleTick skips a tick rather than piling up background threads
     private int filter = ALL;
     // F3: a large screen with no second one (a tablet, an unfolded phone): the covers at the left, the chosen game's pane at the right
@@ -260,7 +260,7 @@ public final class Library {
                     if (coverWords != null) { coverWords.setText("Ready"); coverWords.setTextColor(PUi.col(a, R.color.pn_leaf)); }
                     if (factsBuild != null) { factsBuild.setText("Ready"); factsBuild.setTextColor(PUi.col(a, R.color.pn_leaf)); }
                     if (pill != null) { pill.percent(100); pill.finish(() -> Motion.pop(tile)); } else Motion.pop(tile);
-                    UI.postDelayed(() -> { if (build == b) build = null; companions.clear(); if (current == Library.this) scan(); }, 400);
+                    UI.postDelayed(() -> { if (build == b) build = null; companions.clear(); current.scan(); }, 400);
                 } else {
                     build = null; companions.clear();
                     scan();
@@ -268,7 +268,7 @@ public final class Library {
             } else {
                 b.failed = true; b.error = message == null ? "" : message; b.code = code == null ? "" : code;
                 render();
-                if (b.reimport && !scanning) scan();   // an import again that stopped may have left another base than the one the titles name (the old .nup deleted first): read again
+                if (b.reimport) scan();   // an import again that stopped may have left another base than the one the titles name (the old .nup deleted first): read again
                 // a build the user stopped is not a refusal: the press on Stop was its feedback
                 if (inFront && !BuildListener.CANCELLED.equals(b.code)) { Haptics.play(anchor(), Haptics.Word.REJECT); if (coverMark != null) Motion.shake(coverMark); }
             }
@@ -509,7 +509,7 @@ public final class Library {
         dev.peanuts.ctl.PcWatch.start(a);   // the PC link: ctl/pc.json read when it changes and when Home comes to the front (PcBar)
         l.render();
         preloadIcons(a);
-        if (!everScanned && !l.scanning && PeanutsPrefs.gameDir(a) != null) l.scan();
+        if (!everScanned && !scanning && PeanutsPrefs.gameDir(a) != null) l.scan();
         if (!staleTimerStarted) { staleTimerStarted = true; UI.postDelayed(staleTick, STALE_TICK_MS); }
     }
 
@@ -522,7 +522,7 @@ public final class Library {
     static void rescan(Activity a) { rescan(a, null); }
 
     private static final List<Runnable> afterScan = new ArrayList<>();
-    private boolean rescanQueued;
+    private static boolean rescanQueued;   // a scan was asked for while one ran: that one may have passed the folder that changed, so another follows it
 
     /** Rescans the library folders and invokes {@code after} on the UI thread once the scan completes. */
     static void rescan(Activity a, Runnable after) {
@@ -536,10 +536,6 @@ public final class Library {
             return;
         }
         CompanionPort.resetNames(); catalogFetched = false;
-        if (current.scanning) {
-            current.rescanQueued = true;
-            return;
-        }
         current.scan();
     }
 
@@ -557,7 +553,7 @@ public final class Library {
     static void changed(Activity a) {
         if (current == null || current.a != a) return;
         current.render();
-        if (!current.scanning) current.scan();
+        current.scan();
     }
 
     /** The game sheet of a title (MainActivity's Manage › Build again, a cover's tap): the scanned title, else one made from upstream's list entry */
@@ -610,9 +606,10 @@ public final class Library {
     // ---- The scan ----
 
     private void scan() {
-        if (scanning) return;
+        if (scanning) { rescanQueued = true; return; }
         scanning = true;
         render();
+        boolean[] ended = new boolean[1];   // main thread: the titles were handed over
         new Thread(() -> { try {
             List<LibraryScanner.Title> t = new LibraryScanner(a).scan();
             // a scanned game that is ready and not in upstream's list goes into it: its card is then Banana's own
@@ -635,55 +632,55 @@ public final class Library {
                 handToRooms(t);
                 dev.peanuts.ctl.Ctl.libraryChanged();
                 dev.peanuts.launch.FrontendFolder.changed(a);   // a Rescan brings the Frontend folder up to date too
-                if (current != this) { drainAfterScan(); return; }
-                titles = t; gen++; scanning = false; companions.clear();
-                everScannedHere = true;
-                kits();
-                if (box != null && box.isAttachedToWindow()) refresh.run(); else render();   // upstream's list again too (Prepare and the add above put games into it)
-                PackImportUi.scanned(a);   // a pack picked while Android made the process anew (GitHub issue #44) goes on now that the game is known
-                LibrarySettings.scanned();   // Settings › Library › Rescan says what it found
-                if (rescanQueued) {
-                    rescanQueued = false;
-                    scan();
-                } else {
-                    drainAfterScan();
-                }
+                ended[0] = true;
+                current.scanned(t);
             });
             for (LibraryScanner.Title x : t) {   // the icons not kept yet (preloadIcons has the others), before anything slow: the catalog and the build ids below
                 if (icons.containsKey(x.titleId)) { LibraryScanner.keep(a, x); continue; }   // a .nup without an icon of its own gets this one beside it (issue #158)
                 File f = LibraryScanner.icon(a, x);
                 Bitmap b = f == null ? null : BitmapFactory.decodeFile(f.getPath());
                 if (b == null) continue;
-                UI.post(() -> { icons.put(x.titleId, b); BottomScreen.icon(x.titleId, b); TextView tile = tiles.get(x.titleId); if (tile != null) Motion.cover(tile, b); });
+                UI.post(() -> { icons.put(x.titleId, b); BottomScreen.icon(x.titleId, b); TextView tile = current.tiles.get(x.titleId); if (tile != null) Motion.cover(tile, b); });
             }
             GamePictures.sync(a, t, list);   // the frontend's covers and banners (Settings › Library › Frontend pictures), after the game's own are kept
             if (!catalogFetched) {
                 List<CompanionPort.Item> c = CompanionPort.fetch();
                 UI.post(() -> {
                     catalog = c; catalogFetched = true;
-                    if (current != this) return;
-                    companions.clear();
-                    if (box != null && box.isAttachedToWindow()) refresh.run(); else render();
+                    Library l = current;
+                    l.companions.clear();
+                    if (l.box != null && l.box.isAttachedToWindow()) l.refresh.run(); else l.render();
                 });
             }
             for (LibraryScanner.Title x : t)   // the fonts and build id every ready game's env needs (GameEnv)
                 if (x.status == LibraryScanner.Status.READY && x.launch != null) { GameEnv.ensureDefaults(a, x.titleId); GameEnv.ensureBuildId(a, x.titleId, x.launch); }
         } catch (RuntimeException e) {   // a failed scan must not leave the library "scanning" for good
-            UI.post(() -> {
-                scanning = false;
-                if (current == this) {
-                    render();
-                    PackImportUi.scanned(a);
-                    LibrarySettings.scanned();
-                    if (rescanQueued) {
-                        rescanQueued = false;
-                        scan();
-                        return;
-                    }
-                }
-                drainAfterScan();
-            });   // a waiting pick: its checks say what is wrong
+            UI.post(() -> { if (!ended[0]) current.scanFailed(); });   // after its titles nothing waits for this scan, and the next one may run already
         } }, "peanuts-scan").start();
+    }
+
+    /** A scan ended, whichever library started it: Android may have made the activity again meanwhile, and the one that shows now has the older titles */
+    private void scanned(List<LibraryScanner.Title> t) {
+        titles = t; gen++; scanning = false; companions.clear();
+        everScannedHere = true;
+        kits();
+        if (box != null && box.isAttachedToWindow()) refresh.run(); else render();   // upstream's list again too (Prepare and the add above put games into it)
+        PackImportUi.scanned(a);   // a pack picked while Android made the process anew (GitHub issue #44) goes on now that the game is known
+        LibrarySettings.scanned();   // Settings › Library › Rescan says what it found
+        afterScanned();
+    }
+
+    private void scanFailed() {
+        scanning = false;
+        render();
+        PackImportUi.scanned(a);   // a waiting pick: its checks say what is wrong
+        LibrarySettings.scanned();
+        afterScanned();
+    }
+
+    /** The scan asked for meanwhile, else what waited for the end */
+    private void afterScanned() {
+        if (rescanQueued) { rescanQueued = false; scan(); } else drainAfterScan();
     }
 
     /**
