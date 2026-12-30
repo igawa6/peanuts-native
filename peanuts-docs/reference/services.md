@@ -587,6 +587,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Open:** a game that asks for its vibration handles once, while Rumble is off, gets none (`GetVibrationDeviceHandles`, `hle_hid.c`), so it stays without rumble until its next start, on the phone's motor too.
 - **Found on:** no game: found in the code while looking at [GitHub issue #1834](https://github.com/igawa6/peanuts-native/issues/1834). Not yet run on a device.
 
+<!-- a rumble under way when the operation mode changes -->
+### A rumble went on after a change between Docked and Handheld
+
+- **Symptom:** the player changes **Console mode** between **Docked** and **Handheld** in the in-game panel while the game rumbles: the phone or the controller keeps vibrating after the game has stopped the rumble, until the game's next rumble ends.
+- **Cause:** player 1 is on npad No1 when docked and on npad Handheld in handheld mode, and a vibration handle names its npad. The game's stop goes to the handle it holds, whose npad has no controller after the change, so `vib_targets` gave it no motor and the stop was dropped. The motors kept their last state, which the front end renews.
+- **Fix:** `dm_hid_opmode_changed` (`hle_hid.c`) stops player 1's rumble on every controller it goes to, before the style events. The other players stay on their npads and keep theirs. Test: `tests/test_rumble_mode_switch.py`.
+- **Found on:** no game: found in the code. Not yet run on a device.
+
 ### The phone's motion in the picture's frame
 
 - **Symptom:** on iPhone Duo's inner display the phone's gyro is turned a quarter turn: tilting up and down moves the pointer left and right, and the other way round ([GitHub issue #569](https://github.com/seedds/nxnative/issues/569)); the outer display is right.
