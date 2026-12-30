@@ -10,7 +10,7 @@ public final class BuiltWithJvmTest {
     private static void check(boolean c, String what) { if (!c) throw new AssertionError(what); }
 
     // 0.1.9, a whole upgrade path to this version with its DMSH_CHAIN, and the REMAKE line for 0.1.7 and 0.1.8
-    static final String CUR = "aaaaaaaaaaaa", DM = "bbbbbbbbbbbb", V18 = "327c6383b614", DM18 = "cdcf140b1558", GAME = "0100ABCD00000000", ABI = "111111111111";
+    static final String CUR = "aaaaaaaaaaaa", DM = "bbbbbbbbbbbb", V18 = "327c6383b614", DM18 = "cdcf140b1558", V19 = "c1eff1d2d8c1", V111 = "67daf7a35f16", GAME = "0100ABCD00000000", ABI = "111111111111";
 
     static void lib(File pack, String version, String game) throws IOException { ShaderUpgradeJvmTest.lib(new File(pack, "shaders/v-" + version + "/dmsh_vk.lib"), version, game, ABI, 0); }
 
@@ -19,6 +19,13 @@ public final class BuiltWithJvmTest {
         check(BuiltWith.of(CUR, CUR, DM).kind == BuiltWith.Kind.CURRENT && BuiltWith.of(CUR, CUR, DM).release == null, "this app version");
         for (String[] r : new String[][] {{"c679ddfbc5db", "0.1.7"}, {V18, "0.1.8"}})
             check(BuiltWith.of(r[0], CUR, DM).kind == BuiltWith.Kind.REMAKE && r[1].equals(BuiltWith.of(r[0], CUR, DM).release), r[1] + " is made again");
+        // every release since: a library of 0.1.9, 0.1.10 or 0.1.11 has this host's ABI, so it plays until its shaders are made again
+        StringBuilder said = new StringBuilder();
+        for (String c : new String[] {V18, V19, V111}) said.append(BuiltWith.label(BuiltWith.of(c, CUR, DM))).append(BuiltWith.note(BuiltWith.of(c, CUR, DM)) == null ? ", no note" : ", a note").append("; ");
+        File both = new File(args.length > 0 ? args[0] : "built-with-run", "both");
+        lib(both, V18, GAME); lib(both, V19, GAME);
+        said.append("0.1.8's and 0.1.9's in one pack: ").append(BuiltWith.label(BuiltWith.of(both, GAME, CUR, DM)));
+        check(said.toString().equals("Built with 0.1.8, a note; Built with 0.1.9, a note; Built with 0.1.11, a note; 0.1.8's and 0.1.9's in one pack: Built with 0.1.9"), "the sheet says: " + said);
         String[][] old = {{"4b1886941d10", "0.1.0"}, {"c3959e8b8f88", "0.1.1"}, {"4d3a924dcd04", "0.1.3"}, {"c13dc8b37b0f", "0.1.4"}, {"dfebef5d68a9", "0.1.5"}, {"e084efc69b46", "0.1.6"}};
         for (String[] o : old) check(BuiltWith.of(o[0], CUR, DM).kind == BuiltWith.Kind.OLD && o[1].equals(BuiltWith.of(o[0], CUR, DM).release), o[0] + " is " + o[1]);
         for (String c : new String[] {"c9337a3f4e01", "68162be2976c", "66d1dd2cd5ff", "", null}) check(BuiltWith.of(c, CUR, DM).kind == BuiltWith.Kind.UNKNOWN, c + ": unknown");
@@ -38,7 +45,7 @@ public final class BuiltWithJvmTest {
         check(("This game's graphics were prepared with Peanuts Native 0.1.3. It still plays, but it misses the graphics fixes since then. Rebuild it to get them.")
                 .equals(BuiltWith.warning(BuiltWith.of("4d3a924dcd04", CUR, DM))), "old warning");
         String note = "This app version makes shaders in a new way, so this game's shaders are made again once, with Rebuild or Update shaders. It plays with the shaders it has until then.";
-        for (String c : new String[] {"c679ddfbc5db", V18}) {
+        for (String c : new String[] {"c679ddfbc5db", V18, V19, V111}) {
             BuiltWith.Result r = BuiltWith.of(c, CUR, DM);
             check(("Built with " + r.release).equals(BuiltWith.label(r)) && BuiltWith.warning(r) == null && note.equals(BuiltWith.note(r)), c + ": a plain line, no warning");
         }

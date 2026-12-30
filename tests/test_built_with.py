@@ -79,10 +79,10 @@ class Source(unittest.TestCase):
 
     def test_table(self):
         r = releases()
-        self.assertEqual([v for _, _, v in r], ['0.1.0', '0.1.1', '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8'])
+        self.assertEqual([v for _, _, v in r], ['0.1.0', '0.1.1', '0.1.3', '0.1.4', '0.1.5', '0.1.6', '0.1.7', '0.1.8', '0.1.9', '0.1.11'])
         self.assertEqual(len({c for c, _, _ in r}), len(r))
-        # the newest release's chains are the ones this tree moved from (#572: 0.1.8 to 0.1.9 moved both)
-        self.assertEqual(r[-1][:2], ('327c6383b614', 'cdcf140b1558'))
+        # the newest release's chains are the ones this tree moved from (0.1.11 to 0.2.0 moved both; 0.2.0 to 0.2.3 have this tree's)
+        self.assertEqual(r[-1][:2], ('67daf7a35f16', 'f36b2a1bcf19'))
 
     @unittest.skipUnless(TOOL.is_file(), 'no upgrade tool')
     def test_hops_are_the_tools(self):
