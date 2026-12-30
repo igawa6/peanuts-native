@@ -31,7 +31,8 @@
 #define CV_READY 4                  // decoded pictures waiting for a released buffer at which the submission-ready event goes down
 #define CV_HOLD 12                  // and at which packets are refused. Mario Tennis Fever's player sends one packet per signal and ignores the result (nro0+0xd16130), so a signal in flight when the
                                     // event goes down must still find room: refused at 4, a packet about 6 s into the title movie was lost, and libvpx found every frame after it corrupt
-#define CV_HOLDMAX (CV_HOLD + 16)  // room past CV_HOLD for frame-parallel dav1d (DM_AV1_DAV1D=fp): its pictures in flight (up to DM_DAV1D_FRAME_DELAY) come at once at the end of a stream
+#define CV_HOLDMAX (CV_HOLD + 16)  // room past CV_HOLD for the end of a stream, where a decoder gives all pictures it still keeps at once: the 16 an H.264 stream may reorder, those a hardware
+                                    // AV1 decoder is late, those in flight in frame-parallel dav1d (DM_AV1_DAV1D=fp, up to DM_DAV1D_FRAME_DELAY; it has this room all along)
 // With the decode thread, compressed packets queue apart from the decoded pictures: up to CV_QMAX packets (the event goes down at CV_QREADY), while the thread decodes only
 // as long as the pictures have room (CV_HOLD). Counted together against CV_HOLD, 5 pictures and 7 packets refused every video packet, and the movie library's demuxer waited
 // on it with the audio packets behind it unread: Super Mario Bros. Wonder's program 1 starved its movie's AudioOut stream (1,520 underruns in 2,000 callbacks) and its
@@ -528,7 +529,12 @@ static void cv_fp_take(void *c_, const mav1_picture *p, int64_t ts) {
     if ((im->user_priv = malloc((size_t)im->d_w * im->d_h * 4))) md_rgba(im, im->user_priv, (int)im->d_w, (int)im->d_h);
     c->pic[c->n] = im; c->pts[c->n++] = ts;
 }
-static int cv_room(cv_dec *d) { return d->codec == CV_AV1 && mav1_async(d->av1) ? CV_HOLDMAX : CV_HOLD; }   // pictures a decoder may hold (CV_HOLDMAX: frame-parallel dav1d)
+// The pictures a packet may give when it is decoded now, 0: it waits. The packet that ends the stream is decoded once fewer than CV_HOLD pictures wait, as any other, and gets
+// the room up to CV_HOLDMAX: what does not fit is lost, for nothing asks the decoder again after the end
+static int cv_room(cv_dec *d, bool eos) {
+    if (eos) return d->nheld < CV_HOLD ? CV_HOLDMAX - d->nheld : 0;
+    return (d->codec == CV_AV1 && mav1_async(d->av1) ? CV_HOLDMAX : CV_HOLD) - d->nheld;
+}
 static int cv_decode(cv_dec *d, const void *data, uint64_t size, int64_t ts, bool eos, vpx_image_t **pic, int64_t *pts, int cap) {
     int n = 0;
     if (d->codec == CV_AV1 && mav1_async(d->av1)) {   // DM_AV1_DAV1D=fp: pictures leave some packets after their own, each with its packet's time; all of them at the end of the stream
@@ -581,12 +587,12 @@ static void *cv_worker(void *a) {
     pthread_mutex_lock(&d->mu);
     for (;;) {
         // A packet is taken once its pictures have room (the packets wait queued meanwhile, CV_QMAX; drain_from wakes this thread when pictures go to buffers)
-        while (!d->quit && (!d->q || cv_room(d) - d->nheld <= 0)) pthread_cond_wait(&d->qcv, &d->mu);
+        while (!d->quit && (!d->q || cv_room(d, d->q->eos) <= 0)) pthread_cond_wait(&d->qcv, &d->mu);
         if (d->quit) break;
         cv_pkt *p = d->q; d->q = p->next; if (!d->q) d->qtail = &d->q;
         // The room the pictures have, taken under the lock as the synchronous path does: only this thread adds pictures and releases only take them, so it holds until
         // they are delivered. With CV_HOLD here, a packet's pictures beyond the room were dropped at delivery (cv_hold), most likely the last ones of a stream
-        uint32_t gen = d->qgen; int cap = cv_room(d) - d->nheld; d->busy = 1;
+        uint32_t gen = d->qgen; int cap = cv_room(d, p->eos); d->busy = 1;
         pthread_mutex_unlock(&d->mu);
         vpx_image_t *pic[CV_HOLDMAX]; int64_t pts[CV_HOLDMAX]; uint64_t t0 = now_ns();
         int n = cap > 0 ? cv_decode(d, p->data, p->size, p->ts, p->eos, pic, pts, cap) : 0;
@@ -643,7 +649,7 @@ static Result cv_dec_submit(uint64_t *out, void *t, const void *data, uint64_t s
         pthread_cond_signal(&d->qcv);
     } else {
         vpx_image_t *pic[CV_HOLDMAX]; int64_t pts[CV_HOLDMAX]; uint64_t t0 = now_ns();
-        int n = cv_decode(d, data, size, ts, eos, pic, pts, cv_room(d) - d->nheld);
+        int n = cv_decode(d, data, size, ts, eos, pic, pts, cv_room(d, eos));
         cv_deliver(d, pic, pts, n, eos, now_ns() - t0, size || eos);
     }
     *out = ++d->submits; d->stream_pkts++;
