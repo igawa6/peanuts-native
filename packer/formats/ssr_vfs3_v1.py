@@ -51,9 +51,12 @@ def members(ss, f, rel, known=KNOWN):
 
 
 def scan(ss, path, rel, head, args, found, trees):
+    mine = False
     with ss.open(path, 'rb') as f:
         for fid, data in members(ss, f, rel):
+            mine = True
             shaders = ss.glslc_shaders(data, f'/{rel}/{fid}', need=False)
             if len(shaders) != (n := data.count(b'\x91\x68\x86\x19')): print(f'[RED] /{rel}/{fid}: {len(shaders)} shaders read of {n} GLSLC outputs', flush=True)
             found.extend(shaders)
+    if not mine: return None   # no known shader folder (another game's archive, other pack names): given back, and the file is scanned whole
     return rel, ss.uniq_keys(found), ss.var_pairs(found), trees

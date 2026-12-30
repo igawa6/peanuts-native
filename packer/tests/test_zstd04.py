@@ -147,6 +147,19 @@ class Vfs3V1(unittest.TestCase):
     def test_an_archive_without_shaders(self):
         self.assertEqual(list(v1.members(Split, io.BytesIO(archive(self.FILES[:1])), 'data.vfs')), [])
 
+    def test_an_archive_with_other_names_is_given_back(self):   # shader_readers.py then lets the split scan the file whole
+        class Ss(Split):
+            asked = []
+            @staticmethod
+            def open(path, mode): return io.BytesIO(path)
+            @classmethod
+            def glslc_shaders(cls, data, name, need): cls.asked.append(name); return []
+            uniq_keys = var_pairs = staticmethod(lambda found: len(found))
+        self.assertIsNone(v1.scan(Ss, archive(self.FILES[:1]), 'x.vfs', b'', (), [], {}))
+        self.assertEqual(Ss.asked, [])
+        self.assertEqual(v1.scan(Ss, archive(self.FILES), 'data.vfs', b'', (), [], {}), ('data.vfs', 0, 0, {}))
+        self.assertEqual(Ss.asked, ['/data.vfs/1', '/data.vfs/2'])
+
     def test_name_id(self):
         self.assertEqual(v1.name_id('a'), ((5381 * 33 + ord('/')) * 33 + ord('a')) | 0x40000000)
         self.assertEqual([v1.name_id(p) for p in v1.KNOWN[:2]], [0x43905de5, 0x7c4b1309])   # as in the game's table
