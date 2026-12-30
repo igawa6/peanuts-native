@@ -40,6 +40,8 @@ too.
 
 The full searchable table of supported games, with title IDs, supported updates, kit versions, companions, and contributors, is maintained in [peanuts-kits](https://github.com/davdxpx/peanuts-kits#supported-games). The local list for this release is also kept in [peanuts-docs/players/supported-games.md](peanuts-docs/players/supported-games.md).
 
+A community retro-magazine guide ranks, reviews and scores the supported games: [207-page guide (PDF)](https://drive.google.com/file/d/1R4hi3hz23g6ZgQMfYtJBaYPSrIKwoTDx/view?usp=sharing), shared in [r/RetroHandhelds](https://www.reddit.com/r/RetroHandhelds/comments/1yioj0a/i_made_a_free_207page_retromagazine_guide_to_all/).
+
 Highlights include:
 
 - Super Mario Odyssey (`0100000000010000`)
