@@ -230,6 +230,14 @@
 - **Check:** on an AYN Odin 2 with Hotline Miami Collection: Home shows the two Ready cards with their names, from the NSPs after a build and from the whole-collection `.nup` alone (two cards to build); each card starts its own program. A `.nup` that keeps base packages (Kingdom Hearts HD 1.5+2.5 ReMIX's, `--keep-base`), and every application whose program 0 has a profile, is read as before: the new rows need a collection member with no base.
 - **Found on:** Hotline Miami Collection on an AYN Odin 2 (Adreno 740), Turnip 27.0.0-R2, while testing #2683 (GitHub pull request comment).
 
+### The next game added is refused as "holds another game" after "Pick it again" was cancelled (Android)
+
+- **Symptom:** a game's file is gone, Play offers **Pick it again**, and the picker is left without a file (or with a folder that is not on the phone's storage). The next game added in another way (Folders' **Pick…**, a frontend's game, **Copy into the app**) is not added: `<file> holds another game (<title ID>), not <the first game> (<title ID>).` Another copy or version of the first game takes its card's place without the question Add game asks. The second try works.
+- **Cause:** `MainActivity.relink` kept the card in a field, which only a picked file, or a `.nup` that could not be opened, cleared. `gamePicked` and `nupHere`, which the added games go through, took the next one for the card's file.
+- **Fix:** general. The answer of the relink's own picker takes the card, with a file or without one (`MainActivity.onActivityResult`), and only that answer's file goes to `relinkTo`.
+- **Check:** `tests/test_relink_cancelled.py`: `MainActivity`'s own methods on the JVM, with stand-ins for Android and its picker. Not run on a device. Open: when Android makes the screen again while the picker shows, the picked file goes to Add game (which asks whether it replaces the card), not to the card.
+- **Found on:** reading the code; no player's report. Applies to every game.
+
 ## External drives
 
 ### A build folder on an exFAT drive fails to remove a folder
