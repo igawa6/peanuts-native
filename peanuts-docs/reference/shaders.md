@@ -37,6 +37,14 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Found on:** [FINAL FANTASY X/X-2 HD Remaster](../../games/0100BC300CB48000/README.md); base and both supplied DLC packs yield 5,752 unique shaders.
 - **Check:** `test_vbf.py` covers raw and zlib blocks, shared/missing members, truncation, unaligned effects, loose shader keys and inconsistent lengths. All 5,752 programs translate on the Mac.
 
+### GLSLC outputs in Falcom's `.pkg` and `.pka` archives
+
+- **Symptom:** the build of a Falcom game stops at Finding the shaders with "The app found no shaders in the game files"; the RomFS keeps its files in `.pkg` packages and one multi-GB `.pka` archive (`data/asset/nx/assets.pka`).
+- **Cause:** the effects (`.fx#<hash>.phyre`) are Phyre `RYHP` files, but they wrap whole GLSLC outputs instead of the code area and control section pairs of the entry above, and nearly all of them are compressed: an entry of a `.pkg` or `.pka` is stored, one raw LZ4 block or one zstd frame. A `.pkg` has no magic. A `.pka` lists the entries of its packages by SHA-256 and stores each file once. No reader opened either archive, so the scan of whole files saw compressed bytes only.
+- **Fix:** `ssr_falcom.py` reads both by their tables, one entry at a time, without holding or copying the archive; the `.pka` is split in ranges for the workers. It takes a `.pkg` by its layout (a zero word, a count, the first entry's data right after the table), leaves out textures, meshes and asset lists by name, and tries `phyre_shaders`, then `glslc_shaders`, on a `RYHP` entry; any other entry is scanned like a loose file. A targeted scan reads only the `.pka` entries the shader map names. The sources are `/<file>/<entry>#...` and `/<file>/<package>/<entry>#...`, with the first package that lists a file.
+- **Found on:** The Legend of Heroes: Trails into Reverie (`01008CB0156BC000`, no profile in this repository, a kit). The formats and the source labels are those of nxnative's reader (seedds/nxnative, commit 930e91958), which found 58,567 shaders in its 8.09 GB `.pka` and 213 `.pkg` files. The reader here has run on synthetic archives only.
+- **Check:** `tests/test_split_falcom.py`: every kind of entry, damaged indexes and entries, a file that only starts like a package, reads by the entry, a targeted scan, and a whole split whose tables a targeted split makes again.
+
 ### Telltale `.ttarch2` archives
 
 - **Cause:** Telltale Tool's `.ttarch2` containers (`NCTT` / `4ATT` header followed by a `ZCTT` table of chunked Deflate streams) pack `.t3fxpack` shader blobs where each NVN control section sits beside its code area, and 24 compute shaders omit the `CS_MAGIC` header.
