@@ -10,11 +10,11 @@ int main(void) {
     assert(sec_config_hash(a) == sec_config_hash(b));        // same game passphrase: same hash
     assert(fnv64(a, 0x44) != fnv64(b, 0x44));                // the old hash disagreed
     b[9] ^= 1; assert(sec_config_hash(a) != sec_config_hash(b));   // another passphrase: another hash
-    b[9] ^= 1; b[0] = 2; assert(sec_config_hash(a) != sec_config_hash(b));   // another security mode
+    b[9] ^= 1; b[0] = 2; assert(sec_config_hash(a) != sec_config_hash(b) && sec_mode_hash(b, 1) == sec_config_hash(a));   // another security mode: another hash, which the host has too
     b[0] = 1; b[2] = 31; assert(sec_config_hash(a) != sec_config_hash(b));   // another length
     uint8_t z[0x44] = {0}; z[0] = 1; z[2] = 16; for (int i = 0; i < 16; i++) z[4 + i] = (uint8_t)(0x41 + i);
     assert(sec_config_hash(z) == fnv64(z, 0x44));            // zero leftovers: the hash older builds compute
-    uint8_t o[0x44]; memset(o, 7, sizeof o); o[2] = 0xFF; o[3] = 0xFF;
+    uint8_t o[0x44]; memset(o, 7, sizeof o); o[0] = 1; o[1] = 0; o[2] = 0xFF; o[3] = 0xFF;
     assert(sec_config_hash(o) == fnv64(o, 0x44));            // a size over 64 counts as 64
     puts("co-op SecurityConfig hash: 7 checks, 0 failed");
     return 0;

@@ -42,12 +42,20 @@ static uint64_t fnv64(const void *p, size_t n) {
 // of the passphrase are the game's; the rest is whatever its buffer held (Mario Kart 8 Deluxe sets 32 of the 64), which differs from
 // console to console. Hashing all 0x44 bytes made host and station disagree and every join came back CONNECT_REJECTED. A config whose
 // unused bytes are zero hashes as before.
-static uint64_t sec_config_hash(const void *sec) {
+// SecurityMode is hashed, as every build of the protocol does, but the host takes a station with any of them (sec_hash holds one hash for each): a retail
+// console's CreateNetwork and Connect write Product (1) over what the game gave (switchbrew, LDN services), so a game may give one value as the host and
+// another as the station (It Takes Two's joins came back CONNECT_REJECTED)
+#define SEC_MODE 1   // Product
+static uint64_t sec_mode_hash(const void *sec, unsigned mode) {
     const uint8_t *s = sec; uint8_t b[0x44]; size_t len = get16(s + 2);
     if (len > 0x40) len = 0x40;
     memset(b, 0, sizeof b); memcpy(b, s, 4 + len);
+    put16(b, mode);
     return fnv64(b, sizeof b);
 }
+static uint64_t sec_config_hash(const void *sec) { unsigned m = get16(sec); return sec_mode_hash(sec, m < SEC_MODES ? m : SEC_MODE); }   // what a station sends
+// for the log: enough to see on two devices whether the passphrases agree, not to learn one
+static unsigned sec_check(const void *sec) { uint64_t hash = sec_mode_hash(sec, SEC_MODE); return (unsigned)(hash ^ hash >> 16 ^ hash >> 32 ^ hash >> 48) & 0xFFFF; }
 void cldn_name(char *out, const uint8_t *p, size_t n) {   // up to n bytes to the first NUL, control bytes as '?'
     size_t k = 0;
     for (; k < n && p[k]; k++) out[k] = p[k] < 0x20 || p[k] == 0x7F ? '?' : (char)p[k];
@@ -334,7 +342,13 @@ static void host_teardown(coop_node *n, int reason) {   // the network ends: eve
 }
 uint32_t cldn_host_join(coop_node *n, conn *c, const uint8_t *netid, const uint8_t *user, uint16_t lcv, uint64_t sec_hash, const char *build, uint64_t mods) {
     if (n->ls != COOP_LS_AP_CREATED || memcmp(netid, n->info, 0x20)) return COOP_LDN_CONNECT_NOT_FOUND;
-    if (sec_hash != n->sec_hash || n->policy == 1) return COOP_LDN_CONNECT_REJECTED;
+    if (n->policy == 1) { coop_logf(n, "ldn: a station refused: the game accepts none (AlwaysReject)"); return COOP_LDN_CONNECT_REJECTED; }
+    int same = 0;
+    for (int m = 0; m < SEC_MODES; m++) same |= sec_hash == n->sec_hash[m];
+    if (!same) {
+        coop_logf(n, "ldn: a station refused: another passphrase (this host's check %04x; the station's log has its own)", n->sec_check);
+        return COOP_LDN_CONNECT_REJECTED;
+    }
     if (n->policy == 2 || n->policy == 3) {   // BlackList, WhiteList: the station's device against AddAcceptFilterEntry's
         uint8_t mac[6]; node_mac(n, mac, c->uid, 0); int listed = 0;
         for (int i = 0; i < n->nfilter; i++) listed |= !memcmp(n->filter[i], mac, 4);
@@ -420,15 +434,17 @@ static uint32_t create(coop_node *n, const void *netcfg, const void *sec, const 
     if (n->cfg.role != COOP_ROLE_JOIN && cmp_host_open(n)) { cnode_unlock(n); return COOP_LDN_DEVICE_DISABLED; }   // nothing can reach a network nobody listens for
     memcpy(n->netcfg, cf, 0x20); memcpy(n->user, user, 0x30);
     if (n->cfg.lcid && get64(n->netcfg) == ~0ull) put64(n->netcfg, n->cfg.lcid);
-    n->sec_mode = get16(sec); n->sec_hash = sec_config_hash(sec);   // the passphrase is compared as a hash and never leaves the node
+    n->sec_mode = SEC_MODE; for (unsigned m = 0; m < SEC_MODES; m++) n->sec_hash[m] = sec_mode_hash(sec, m);
+    n->sec_check = (uint16_t)sec_check(sec);   // the passphrase is compared as a hash and never leaves the node
     if (secparam) { memcpy(n->server_random, secparam, 16); memcpy(n->session, secparam + 16, 16); }   // CreateNetworkPrivate: the stations know them
     else { cplat_random(n->session, 16); cplat_random(n->server_random, 16); }
     cplat_random(&n->challenge, 8);
     n->subnet = VIP_PREFIX | (uint32_t)(1 + n->session[0] % 254) << 8;
     n->self = 0; n->self_lcv = get16(cf + 0x14);
     cldn_host_rebuild(n);
-    coop_logf(n, "ldn: CreateNetwork%s: NodeCountMax %u, LocalCommunicationVersion %u, network 169.254.%u.0/24%s", secparam ? "Private" : "", cf[0x12],
-              n->self_lcv, n->subnet >> 8 & 0xFF, n->cfg.role == COOP_ROLE_JOIN ? " (DM_COOP is join: nobody can reach this network)" : "");
+    coop_logf(n, "ldn: CreateNetwork%s: NodeCountMax %u, LocalCommunicationVersion %u, network 169.254.%u.0/24, security mode %u given, %u-byte passphrase (check %04x)%s",
+              secparam ? "Private" : "", cf[0x12], n->self_lcv, n->subnet >> 8 & 0xFF, get16(sec), get16((const uint8_t *)sec + 2), n->sec_check,
+              n->cfg.role == COOP_ROLE_JOIN ? " (DM_COOP is join: nobody can reach this network)" : "");
     return move(n, S(AP), COOP_LS_AP_CREATED);
 }
 uint32_t coop_ldn_create_network(coop_node *n, const void *netcfg, const void *sec, const void *user) { return create(n, netcfg, sec, user, NULL); }
@@ -566,7 +582,8 @@ uint32_t coop_ldn_connect(coop_node *n, const void *info, const void *sec, const
     while (!n->join_done && p->c.state == CONN_READY && cplat_now_ms() < until) cldn_wait(n, 1000000);
     uint32_t r = n->join_done ? n->join_result : p->c.state == CONN_READY ? COOP_LDN_CONNECT_TIMEOUT : COOP_LDN_CONNECT_NOT_FOUND;
     n->join_wait = 0; n->join_peer = -1;
-    coop_logf(n, "ldn: Connect (LocalCommunicationVersion %d) -> %#x%s", version, r, r ? "" : ", joined");
+    coop_logf(n, "ldn: Connect (LocalCommunicationVersion %d, security mode %u given, %u-byte passphrase, check %04x) -> %#x%s", version, get16(sec), get16((const uint8_t *)sec + 2),
+              sec_check(sec), r, r ? "" : ", joined");
     cnode_unlock(n);
     return r;
 }

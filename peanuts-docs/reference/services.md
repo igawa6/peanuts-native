@@ -1047,6 +1047,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [Mario Kart 8 Deluxe](../../games/0100152000022000/README.md) 4.0.1, local play between two Android devices (2026-11-29).
 - **Check:** `t_net_coop` (`engine/host/tests`).
 
+### Local wireless finds the room but every join is rejected
+
+- **Symptom:** It Takes Two 1.0.2 lists the other device's room, then says "The multiplayer session is no longer available". The station's log: `ldn: Connect ... -> 0x86cb`, then `Connect: no known host has that network` and `0x82cb` when the game starts local wireless again.
+- **Cause:** the host refused the station because the hash of the two `SecurityConfig`s differed, and the hash counted the `SecurityMode` each game gave: this game gives 1 in `CreateNetwork` and 0 in `Connect`. A retail console writes Product (1) over it in `CreateNetwork` and `Connect`, so it never makes two consoles disagree.
+- **Fix:** the host takes a station with any `SecurityMode` and the same passphrase (`coop_ldn.c`, `sec_mode_hash`). What a station sends is unchanged, so older builds still join. A refusal now says why in the host's log, and both sides log the mode given and a 16-bit check of the passphrase.
+- **Found on:** It Takes Two (`010092A0172E4000`) 1.0.2, local play between an Odin 3 and a Retroid Pocket Duo, 0.2.3 (2026-12-29); each hosted and each joined with the change.
+- **Check:** `t_coop_sec_hash` and `t_peanuts_local` (`engine/host/tests`).
+
 ### Local wireless crashes in SetWirelessControllerRestriction
 
 - **Symptom:** Super Smash Bros. Ultimate, started with Peanuts Local (host or join), crashes when it opens Local Wireless: a null read at `sdk+0x2bd944`, called from `main+0x16a5f34`, right after the log's `h_ldn_Init -> 0` and `h_ldn_State -> 0x1`.
