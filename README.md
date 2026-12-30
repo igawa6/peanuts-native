@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="status" src="https://img.shields.io/badge/release-0.2.2.1-brightgreen">
+  <img alt="status" src="https://img.shields.io/badge/release-0.2.3-brightgreen">
   <img alt="license" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue">
   <img alt="platform" src="https://img.shields.io/badge/platform-Android%2013%2B-green">
 </p>
@@ -52,7 +52,7 @@ Highlights include:
 - Persona 5 Royal (`01005CA01580E000`)
 - Hollow Knight: Silksong (`010013C00E930000`)
 
-0.2.2.1 was checked on an AYN Thor (Adreno 740): a build from scratch of DAVE THE DIVER, the game 0.2.2 stopped at "Making shaders for this phone", made its shaders and finished. 0.2.2 was checked there before: the update from 0.2.1 kept every build kit and the games' history, and Super Mario Odyssey and Mario Kart 8 Deluxe were played at 60 fps along their whole test route.
+0.2.3 was checked on an Anbernic RG406V (Mali-G57, PanVK): the update from 0.2.2.1 kept the built game, its save and the settings, and Super Mario Odyssey was built from its downloaded `.pnk` kit to the end and played into its opening. 0.2.2.1 was checked on an AYN Thor (Adreno 740): a build from scratch of DAVE THE DIVER, the game 0.2.2 stopped at "Making shaders for this phone", made its shaders and finished.
 
 ## Features
 
@@ -119,7 +119,7 @@ same: see [BUILDER.md](peanuts-docs/development/BUILDER.md).
 
 ## Companions
 
-Open Settings, then Screens, then Dual-screen companions, to see every companion and every release of it. You can install, update, remove or
+Open Settings, then App, then Companions, to see every companion and every release of it. You can install, update, remove or
 roll back to an earlier release, and each download is checked against its published checksum before it is used.
 Without the internet, **Install from file** there takes a companion's `.dsmod.zip` from the device, with the same checks. A
 game without a companion shows its live stats on the bottom screen, or its cover, or leaves the screen to Android

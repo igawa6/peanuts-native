@@ -980,6 +980,10 @@ public final class BuildService extends Service {
                     throw new CompressedDumpFallback(why);
                 }
                 if (BuildWatch.full(why)) throw new BuildListener.Failure("Not enough free space to extract " + name + "'s code. Free up some space, then tap Retry.\n" + why, BuildListener.OUT_OF_SPACE);
+                // the file or the keys are what stopped it: the .nup import's cards (a stopped extract leaves what was there before)
+                String unread = Compressed.failure(why, name, true), needsKey = unread == null ? Compressed.keys(why, name, true) : null;
+                if (unread != null) throw new BuildListener.Failure(unread, BuildListener.FILE_DAMAGED);
+                if (needsKey != null) throw new BuildListener.Failure(needsKey, BuildListener.OTHER);
                 throw new IOException("Direct NSP/XCI setup failed: " + why);
             }
             if (r.update != null) {
@@ -1115,6 +1119,8 @@ public final class BuildService extends Service {
                 if (damaged != null) throw new BuildListener.Failure(damaged + (deleted ? kept : ""), BuildListener.FILE_DAMAGED);
                 String missingKey = Compressed.keys(why, name, !deleted);
                 if (missingKey != null) throw new BuildListener.Failure(missingKey + (deleted ? kept : ""), BuildListener.OTHER);
+                String otherUpdate = Compressed.notItsUpdate(why, name, !deleted);
+                if (otherUpdate != null) throw new BuildListener.Failure(otherUpdate + (deleted ? kept : ""), BuildListener.OTHER);
                 throw new IOException("The import stopped." + (again ? kept : "") + " " + Prepare.RETRY_SHARE);
             }
             // A pack made from the file this import replaces (Import again, or inputs newer than the .nup) was made from other game files: marked before the
@@ -1234,7 +1240,7 @@ public final class BuildService extends Service {
      * network. A kit that is not downloaded now is tried again by that game's own build (stepKit), which says why when it fails too
      */
     private void prefetchKits(BuildQueue q) {
-        if (!Kits.remote()) return;
+        if (!Kits.remote() || PnkFeedClient.feedAllowed(this)) return;   // the signed .pnk kits come one with each build
         java.util.List<String> ids = new java.util.ArrayList<>();
         for (BuildQueue.Item it : q.waiting()) ids.add(it.titleId());
         if (ids.size() < 2) return;   // one game: its own build gets its kit
@@ -1247,26 +1253,32 @@ public final class BuildService extends Service {
     /** A remote APK carries no shader tables: the game's build kit comes first (Kits), so a missing one stops the build in seconds, before anything is imported */
     private void stepKit(BuildRequest r) throws IOException {
         if (!Kits.remote()) return;
-        boolean hasPnk = PnkStore.installedMeta(this, r.titleId) != null;
-        if (hasPnk && !Kits.manifest(this).containsKey(r.titleId)) {
-            log("build kit: " + r.titleId + " is not in the remote manifest; the installed .pnk kit builds the game");
-        } else {
-            progress("import", percent.hold(SystemClock.elapsedRealtime()), "Getting the build kit");
-            try {
-                Kits.fetch(this, r.titleId, name, (done, total) -> progress("import", percent.hold(SystemClock.elapsedRealtime()), "Getting the build kit, " + BuildLogBundle.size(done) + " of " + BuildLogBundle.size(total)), this::log);
-            } catch (IOException e) {   // an installed .pnk kit is the game's build kit when the releases have none (PnkStore.placeForPack, in the packer)
-                if (!hasPnk) throw e;
-                log("build kit: none downloaded (" + e.getMessage() + "): the installed .pnk kit of " + r.titleId + " builds the game");
-            }
-        }
+        progress("import", percent.hold(SystemClock.elapsedRealtime()), "Getting the build kit");
+        Kits.Progress shown = (done, total) -> progress("import", percent.hold(SystemClock.elapsedRealtime()), "Getting the build kit, " + BuildLogBundle.size(done) + " of " + BuildLogBundle.size(total));
+        if (!signedKit(r.titleId, shown)) Kits.fetch(this, r.titleId, name, shown, this::log);
         // the kits of the game's other programs (Kits.programs), now, while downloads are allowed: program n's build runs after this one in the packer's
         // process, which asks no one. One that cannot be had now is logged; that program's build gets it then, or says why it cannot
         for (String id : Kits.programs(this, r.titleId)) {
-            if (PnkStore.installedMeta(this, id) != null) { log("build kit: program " + id + ": its installed .pnk kit"); continue; }
+            if (signedKit(id, (done, total) -> { })) continue;
             String program = name + " (program " + (Long.parseUnsignedLong(id, 16) & 0xF) + ", " + id + ")";
             try { Kits.fetch(this, id, program, (done, total) -> { }, this::log); }
             catch (IOException e) { log("build kit: " + program + ": not downloaded now: " + e.getMessage()); }
         }
+    }
+
+    /** Whether the game's .pnk kit builds it: the one in place, else the feed's newest signed one, brought now when the player allowed downloads */
+    private boolean signedKit(String id, Kits.Progress shown) {
+        if (PnkStore.installedMeta(this, id) == null && PnkFeedClient.feedAllowed(this) && !Kits.isUnsigned(this, id)) {   // (a kit file the player chose stays)
+            try {
+                dev.peanuts.ui.KitWork.get(this, id, new PnkFeedClient.Progress() {
+                    @Override public void at(long done, long total) { shown.at(done, total); }
+                    @Override public boolean stopped() { return cancelled; }
+                });
+            } catch (Exception | LinkageError e) { log("build kit: the signed .pnk kit of " + id + " did not come: " + e); }
+        }
+        PnkStore.InstalledKit k = PnkStore.installedMeta(this, id);
+        if (k != null) log("build kit: the .pnk kit " + k.version + " builds " + id);
+        return k != null;
     }
 
     private void stepCompanion(BuildRequest r, File pack) throws IOException {
@@ -1274,7 +1286,17 @@ public final class BuildService extends Service {
         File root = companionRoot(pack, dumpWork(r, pack));
         log("companion " + r.companionPackage + " for " + r.titleId + " into " + root);
         progress("companion", percent.at(BuildPercent.COMPANION, 0, SystemClock.elapsedRealtime()), "Looking up the dual-screen companion");
-        Companions.Item item = Companions.find(Companions.fetch(), r.titleId);
+        List<Companions.Item> catalog;
+        try { catalog = Companions.fetch(); }
+        catch (IOException e) {
+            if (cancelled) throw e;
+            // #2812: no list (no internet, GitHub busy), but the companion is installed: the build is whole, only a newer version was not looked for
+            String there = Companions.installedOr(root, r.companionPackage, e);
+            log("companion: " + Companions.label(r.companionPackage, there) + " installed already; not checked for a newer version: " + String.valueOf(e.getMessage()).replace('\n', ' '));
+            progress("companion", percent.finish(BuildPercent.COMPANION, SystemClock.elapsedRealtime()), name + "'s dual-screen companion is installed already, version " + there + " (not checked for a newer one)");
+            return;
+        }
+        Companions.Item item = Companions.find(catalog, r.titleId);
         if (item == null) throw new BuildListener.Failure("No dual-screen companion is available for " + name + " now. The game is ready to play without one.", BuildListener.OTHER);
         String have = Companions.installedVersion(root, item.packageName);
         if (have != null && Companions.compareVersions(have, item.version) >= 0) { log("companion: " + Companions.label(item.packageName, have) + " installed already"); progress("companion", percent.finish(BuildPercent.COMPANION, SystemClock.elapsedRealtime()), name + "'s dual-screen companion is installed already, version " + have); return; }

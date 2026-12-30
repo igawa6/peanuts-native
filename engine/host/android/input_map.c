@@ -89,8 +89,28 @@ int nxin_pad_axis(nxin_pad *p, int axis, float v) {
     }
 }
 int nxin_pad_axes(nxin_pad *p, const int *axes, const float *v, int n) {
-    int z = 0, used = 0;
-    for (int i = 0; i < n; i++) z |= axes[i] == AA_Z || axes[i] == AA_RZ;
+    int z = 0, used = 0, zi = -1, rzi = -1, rxy = 0, trig = 0;
+    for (int i = 0; i < n; i++) {
+        z |= axes[i] == AA_Z || axes[i] == AA_RZ;
+        if (axes[i] == AA_Z) zi = i; else if (axes[i] == AA_RZ) rzi = i;
+        else if (axes[i] == AA_RX) rxy |= 1; else if (axes[i] == AA_RY) rxy |= 2;
+        else if (axes[i] == AA_LTRIGGER || axes[i] == AA_RTRIGGER || axes[i] == AA_GAS || axes[i] == AA_BRAKE) trig = 1;
+    }
+    // Z / RZ beside RX / RY and no trigger axis: the triggers or the right stick, by where they rest (input_map.h)
+    int kind = NXIN_Z_STICK;
+    if (zi >= 0 && rzi >= 0 && rxy == 3 && !trig) {
+        float a = clamp1(v[zi]), b = clamp1(v[rzi]);
+        if (!p->z_kind) p->z_kind = a <= -0.9f && b <= -0.9f ? NXIN_Z_TRIGGERS : fabsf(a) < 0.5f && fabsf(b) < 0.5f ? NXIN_Z_STICK : 0;
+        if (p->z_kind) kind = p->z_kind;
+    }
+    if (kind == NXIN_Z_TRIGGERS) {
+        for (int i = 0; i < n; i++) {
+            if (axes[i] == AA_Z) { p->lt = (clamp1(v[i]) + 1) / 2; used = 1; }
+            else if (axes[i] == AA_RZ) { p->rt = (clamp1(v[i]) + 1) / 2; used = 1; }
+            else used |= nxin_pad_axis(p, axes[i], v[i]);   // RX / RY: the right stick
+        }
+        return used;
+    }
     for (int i = 0; i < n; i++) if (!(z && (axes[i] == AA_RX || axes[i] == AA_RY))) used |= nxin_pad_axis(p, axes[i], v[i]);
     return used;
 }
@@ -353,4 +373,12 @@ int nxin_shake_feed(nxin_shake *s, const float a[3], uint64_t t) {
     for (int i = 0; i < 3; i++) s->g[i] += (a[i] - s->g[i]) * k;
     if (sqrtf(dx * dx + dy * dy + dz * dz) > (s->thr > 0 ? s->thr : 1.5f)) s->hit_ns = t ? t : 1;
     return s->hit_ns && t - s->hit_ns < 120000000ull;
+}
+int64_t nxin_sensor_skew_feed(nxin_sensor_skew *s, uint64_t now, int64_t lag) {
+    if (!s->have_cur || now - s->t0 >= NXIN_SENSOR_WINDOW_NS) {   // a new window; the one before counts only if it ended just now (not before a sleep)
+        s->have_prev = s->have_cur && now - s->t0 < 2ull * NXIN_SENSOR_WINDOW_NS; s->prev = s->cur;
+        s->cur = lag; s->have_cur = 1; s->t0 = now;
+    } else if (lag < s->cur) s->cur = lag;
+    int64_t m = s->have_prev && s->prev < s->cur ? s->prev : s->cur;
+    return m > NXIN_SENSOR_LAG_OK_NS ? m - NXIN_SENSOR_LAG_OK_NS : 0;
 }

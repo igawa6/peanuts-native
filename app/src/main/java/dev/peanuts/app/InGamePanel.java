@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.IntConsumer;
 
+import dev.peanuts.controllers.BackAsMinus;
 import dev.peanuts.ingame.GameMenu;
 import dev.peanuts.ingame.GameRows;
 import dev.peanuts.ingame.Look;
@@ -69,6 +70,8 @@ public final class InGamePanel {
         reset();
         panelOf = panel;
         dev.peanuts.ingame.Pop.keys = device -> keys(a, device);
+        dev.peanuts.ingame.Pop.finger = x -> { SidePanel p = shownPanel(x); return p != null ? p.isInTouchMode() : x.getWindow().getDecorView().isInTouchMode(); };
+        dev.peanuts.ingame.Pop.picture = to -> { if (a instanceof GameActivity) ((GameActivity) a).look(640, to); };
         float scale = PanelLook.textScale(Prefs.panelText(a));
         int size = Prefs.panelSize(a);
         int w = menuWidth(a, a.getResources().getDisplayMetrics().widthPixels);
@@ -342,7 +345,7 @@ public final class InGamePanel {
      */
     static boolean backKey(Activity a, KeyEvent e, boolean covered) {
         if (dev.peanuts.amiibo.AmiiboWatch.key(e)) return true;   // the amiibo card or show has the controller while it is up (#582)
-        if (!controllerBack(e)) return false;
+        if (!BackAsMinus.back(e)) return false;
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             if (e.getRepeatCount() > 0) return backDown;
             SidePanel p = panel(a);
@@ -362,6 +365,20 @@ public final class InGamePanel {
         return true;
     }
 
+    private static final BackAsMinus MINUS = new BackAsMinus();
+
+    /**
+     * GameActivity.dispatchKeyEvent, before backKey: the key to go on with. The Back of a controller without a Select button is the game's − (BackAsMinus,
+     * #2983), and its Home, or − and + held, opens the menus. It stays Back while a menu, the amiibo card or something under the menus has it (elsewhere: the
+     * same from the activity, as the pause screen)
+     */
+    static KeyEvent minusKey(Activity a, KeyEvent e, boolean elsewhere) {
+        if (!BackAsMinus.back(e)) return e;
+        SidePanel p = panel(a);
+        boolean open = one() != null || p != null && p.isOpen() || menu != null && menu.isOpen();
+        return MINUS.key(e, !open && !dev.peanuts.amiibo.AmiiboWatch.up() && !backBelongsElsewhere(a, elsewhere));
+    }
+
     /** Whether Back is the cover's, the preparation's or the controller applet's now (GameActivity.onBackPressed handles it before the menus) */
     static boolean backBelongsElsewhere(Activity a, boolean covered) {
         return covered || dev.peanuts.build.ShaderCapture.active(a) || ctrlAppletOpen();
@@ -375,16 +392,6 @@ public final class InGamePanel {
         } catch (UnsatisfiedLinkError e) {
             return false;
         }
-    }
-
-    /**
-     * Back from a controller's own key: Android gives such a key the keyboard's source alone (a gamepad's source only to its buttons), so the device tells
-     * it, a real one that is a gamepad. Not a Back Android made from an unused B (FLAG_FALLBACK), nor the navigation bar's or the edge swipe's
-     */
-    private static boolean controllerBack(KeyEvent e) {
-        if (e.getKeyCode() != KeyEvent.KEYCODE_BACK || (e.getFlags() & KeyEvent.FLAG_FALLBACK) != 0 || e.getDeviceId() == android.view.KeyCharacterMap.VIRTUAL_KEYBOARD) return false;
-        InputDevice d = e.getDevice();
-        return d != null && !d.isVirtual() && d.supportsSource(InputDevice.SOURCE_GAMEPAD);
     }
 
     /** Home pressed, − and + held, the controller's Back pressed: the game menu, or either menu closes */
@@ -454,9 +461,11 @@ public final class InGamePanel {
             if (down) taken.add(k); else if (up) taken.remove(k);
             // The bottom screen's window never has the keys' focus, so it does not hear that a key left touch mode: it leaves it here, or the focus would
             // move without its frame (SidePanel.focusMoved draws none in touch mode)
+            boolean wasKeys = bottomKeys;
             if (down && o == bottomPanel) bottomKeys = true;   // keys drive it now: SidePanel takes it as out of touch mode (keyDriven)
             if (down && o.isInTouchMode()) { View f = o.findFocus(); if (f != null) f.requestFocusFromTouch(); }
             Rail r = rails.get(o);
+            if (down && o == bottomPanel && !wasKeys && r != null) r.buttons();
             if ((k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1) && r != null) { if (down && e.getRepeatCount() == 0) r.step(k == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1); return true; }
             o.padKey(e);
             return true;
@@ -619,7 +628,7 @@ public final class InGamePanel {
 
     /** SidePanel's constructor: its sheet as rail | (header over rows) */
     static void frame(SidePanel p, LinearLayout sheet, LinearLayout tabs, ScrollView rows) {
-        rails.put(p, new Rail(p.getContext(), sheet, tabs, rows, () -> panelBack(p), makingBottom));
+        rails.put(p, new Rail(p.getContext(), sheet, tabs, rows, () -> panelBack(p), p::isInTouchMode, makingBottom));
         // Each step of the controller's focus in the quick menu: the fine tick (and the menu sound when on); a touch moves no focus
         Look.focusListener(p, (old, now) -> {
             if (now == null || !p.isOpen() || p.isInTouchMode() || !within(now, sheet)) return;
@@ -701,13 +710,6 @@ public final class InGamePanel {
     /** SidePanel.look, after a tab is built: the panel's look for a tab built the old way (Mods, Peanuts, Players), and a tab switched to comes up card by card */
     static void laid(SidePanel p, LinearLayout box, int tab) {
         if (p == bottomPanel) bottomSheet(p, p.getChildAt(1));
-        View map = box.findViewById(5300);   // SidePanel.ID_MAP: Button mapping is the game menu's
-        if (map != null && map.getParent() == box) {
-            int i = box.indexOfChild(map);
-            box.removeViewAt(i);
-            View before = i > 0 ? box.getChildAt(i - 1) : null;   // "Next start" with nothing under it
-            if (before instanceof TextView && "Next start".contentEquals(((TextView) before).getText()) && i - 1 == box.getChildCount() - 1) box.removeViewAt(i - 1);
-        }
         dev.peanuts.ui.PanelPolish.apply(box);
         if (shownTab >= 0 && shownTab != tab && p.isOpen()) {
             dev.peanuts.ui.MenuFeel.tab(box);
@@ -716,6 +718,10 @@ public final class InGamePanel {
         }
         shownTab = tab;
     }
+
+    /** The open quick menu's tab of this name (a row of one tab that leads to another) */
+    static void go(Activity a, String tab) { SidePanel p = shownPanel(a); if (p != null) p.go(tab); }
+    static void help(Activity a, String line) { SidePanel p = shownPanel(a); if (p != null) help(p, line); }
 
     /** The menu's foot: what the row with the focus does, beside the controller's buttons */
     static void help(SidePanel p, String line) { Rail r = rails.get(p); if (r != null) r.help(line); }
@@ -863,6 +869,8 @@ public final class InGamePanel {
         bottomKeys = false;
         View f = bottomPanel == null ? null : bottomPanel.findFocus();
         if (f != null) f.setForeground(null);   // SidePanel's focus frame (its only foreground)
+        Rail r = rails.get(bottomPanel);
+        if (r != null) r.buttons();
     }
 
     private static View topDim;   // the game on the top screen, dimmed a little while the bottom screen's menu is open: it runs on, but is not being played

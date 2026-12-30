@@ -16,7 +16,7 @@ INGAME = APP / 'main/java/dev/peanuts/ingame'
 RES = APP / 'main/res'
 UI_FILES = [LAUNCHER / 'InGamePanel.java', INGAME / 'GameMenu.java', INGAME / 'Rail.java', INGAME / 'Look.java', INGAME / 'GameRows.java', INGAME / 'BottomMenu.java', INGAME / 'BottomScreen.java', APP / 'main/java/dev/peanuts/ui/MenuFeel.java',
             APP / 'main/java/dev/peanuts/ui/LayoutChoice.java', APP / 'main/java/dev/peanuts/ui/QuickButton.java', INGAME / 'PlayersTab.java', INGAME / 'PlayersList.java',
-            *(INGAME / f'{n}.java' for n in ('Bars', 'Cards', 'Pop', 'Row'))]
+            LAUNCHER / 'SidePanel.java', LAUNCHER / 'PadMapUi.java', *(INGAME / f'{n}.java' for n in ('Bars', 'Cards', 'FilterPick', 'LiveCard', 'OverlayLook', 'Pop', 'Row'))]
 
 
 def marked(src, call):
@@ -36,6 +36,7 @@ class Hooks(unittest.TestCase):
     def test_game_activity(self):
         g = (LAUNCHER / 'GameActivity.java').read_text(encoding='utf-8')
         for call in ('InGamePanel.attach(this, root, panel)', 'InGamePanel.key(this, combo, k, down,', 'InGamePanel.toggle(this, true)',
+                     'InGamePanel.minusKey(this, e, prewarmCover != null || paused || !input || dev.peanuts.ui.StartCover.takesPad())',
                      'InGamePanel.backKey(this, e, prewarmCover != null)',
                      'InGamePanel.menuKey(this, e, gamepad(e.getSource()))', 'InGamePanel.menuMotion(this, e)', 'InGamePanel.back(this)',
                      'static File runSave()'):
@@ -46,9 +47,7 @@ class Hooks(unittest.TestCase):
         p = (LAUNCHER / 'InGamePanel.java').read_text(encoding='utf-8')
         back = p[p.index('static boolean backKey('):]
         back = back[:back.index('\n    }\n') + 6]
-        self.assertIn('controllerBack(e)', back, "only the controller's own Back")
-        self.assertIn('supportsSource(InputDevice.SOURCE_GAMEPAD)', p, "the device tells a controller's Back: Android gives it the keyboard's source alone")
-        self.assertIn('FLAG_FALLBACK', p, "a Back Android made from an unused B is not the controller's Back")
+        self.assertIn('BackAsMinus.back(e)', back, "only the controller's own Back (its rule: test_back_as_minus)")
         self.assertIn('PadPanel.HOLD_MS', back, 'held as long as Home for the quick menu')
         self.assertIn('toggle(a, true)', back, 'pressed: the game menu with the selection shown')
         plain = p[p.index('static void back(Activity a)'):]
@@ -184,7 +183,7 @@ class Rows(unittest.TestCase):
 
     def test_nothing_moves_under_reduced_motion(self):
         self.assertIn('ValueAnimator.areAnimatorsEnabled() && !dev.peanuts.PeanutsPrefs.motionReduced(c)', (INGAME / 'Bars.java').read_text(encoding='utf-8'))
-        for f in ('Bars.java', 'Row.java', 'Cards.java', 'Pop.java'):
+        for f in ('Bars.java', 'Row.java', 'Cards.java', 'Pop.java', 'LiveCard.java'):
             self.assertIn('moves(', (INGAME / f).read_text(encoding='utf-8'), f)
         prefs = (APP / 'main/java/dev/peanuts/PeanutsPrefs.java').read_text(encoding='utf-8')
         self.assertIn('game.getLong("motion_reduced_at", 0) >= launcher.getLong("motion_reduced_at", 0)', prefs, "the menu's switch and Settings': the newer choice counts")
@@ -195,14 +194,24 @@ class Rows(unittest.TestCase):
         self.assertIn('Theme_Peanuts_Dialog_Game', pop, 'a window of its own: in the middle of the screen, not in the panel')
         self.assertIn('first.requestFocusFromTouch()', pop, 'the focus starts on what is chosen')
         self.assertIn('bars.hide(WindowInsets.Type.systemBars())', pop, "the system's bars stay away")
+        side = (LAUNCHER / 'SidePanel.java').read_text(encoding='utf-8')
+        self.assertNotIn('new dev.peanuts.ui.Sheet(', side, "every dialog of the panel is Pop's")
+        self.assertIn('Pop.picture.accept(', (INGAME / 'FilterPick.java').read_text(encoding='utf-8'), "the filters on the game's own picture")
 
     def test_the_foot_names_the_buttons(self):
-        self.assertIn('foot.addView(hints = Pop.hints(c), l);', (INGAME / 'Rail.java').read_text(encoding='utf-8'))
+        rail = (INGAME / 'Rail.java').read_text(encoding='utf-8')
+        self.assertIn('foot.addView(hints = Pop.hints(c), l);', rail)
+        self.assertIn('boolean used = pad && !touch.getAsBoolean();', rail, 'no buttons under a finger')
+        self.assertNotIn('help.setLines', rail, 'no reserved help text lines in the foot')
+        self.assertIn('foot.setVisibility(View.GONE);', rail, 'hidden without a controller or under a finger')
+        self.assertIn('foot.setVisibility(View.VISIBLE);', rail, 'shown while a controller drives the menu')
+        self.assertIn('return s.foot(bar);', (INGAME / 'Pop.java').read_text(encoding='utf-8'), "a dialog's buttons stay in sight while its content scrolls")
+        for f in ('FilterPick', 'OverlayLook', 'SaveTimeline'): self.assertNotIn('Pop.hints(a, body)', (INGAME / f'{f}.java').read_text(encoding='utf-8'), f)
         self.assertIn('InGamePanel.help(this, row ? ((dev.peanuts.ingame.Row) now).help() : "");', (LAUNCHER / 'SidePanel.java').read_text(encoding='utf-8'))
 
     @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
     def test_jvm(self):
-        for name in ('Notches',):
+        for name in ('Notches', 'Doctor', 'SaveNames', 'FrameTimes'):
             with self.subTest(name), tempfile.TemporaryDirectory() as d:
                 srcs = [INGAME / f'{name}.java', APP / f'jvmtest/java/dev/peanuts/ingame/{name}JvmTest.java']
                 r = subprocess.run(['javac', '-Xlint:all', '-Werror', '-encoding', 'UTF-8', '-d', d, *map(str, srcs)], capture_output=True, text=True)

@@ -110,7 +110,7 @@ public final class Kits {
      * now and its bytes so far, and at the end why it ended. The run writes it, the dialog reads it; changed() and network() are KitsAhead's
      */
     public static class Tally implements Progress {
-        public enum End { ALL, FAILED, OFFLINE, METERED, STOPPED, OFF }
+        public enum End { ALL, FAILED, OFFLINE, METERED, STOPPED, OFF, SPACE }
         public volatile int have, of, failed;
         public volatile long haveBytes, ofBytes, part;
         public volatile String now;      // the title ID whose kit downloads now, null between kits
@@ -310,12 +310,18 @@ public final class Kits {
      * is left out, the others stay
      */
     static Map<String, List<KitNotes.Version>> parseHistory(String text) {
-        if (text == null) return null;
+        return parseHistory(text, null);
+    }
+
+    private static Map<String, List<KitNotes.Version>> parseHistory(String text, String titleId) {
+        if (text == null || text.startsWith("\n")) return null;
         String[] lines = text.split("\n");
         List<String> head = Arrays.asList(lines[0].split("\t"));
         if (!head.contains("# build kit history") || !head.contains("format 1")) return null;
         Map<String, List<KitNotes.Version>> out = new HashMap<>();
+        String field = titleId == null ? null : "\t" + titleId + "\t";
         for (String l : lines) {
+            if (field != null && !l.contains(field)) continue;
             String[] c = l.split("\t", -1);
             if (c.length < 6 || !c[1].matches("[0-9A-F]{16}") || !KitNotes.VERSION.matcher(c[3]).matches()) continue;
             List<KitNotes.Version> game = out.computeIfAbsent(c[1], x -> new java.util.ArrayList<>());
@@ -330,16 +336,32 @@ public final class Kits {
         return out;
     }
 
-    /** The game's versions, newest first: those the releases' history has (fetched), else the APK's; empty when neither has the game */
+    /** The game's versions, newest first: from the newer history for this game; empty when neither has the game */
     public static List<KitNotes.Version> history(Context c, String titleId) {
-        Map<String, List<KitNotes.Version>> all = parseHistory(historyText(c));
+        Map<String, List<KitNotes.Version>> all = parseHistory(historyText(c, titleId), titleId);
         List<KitNotes.Version> out = all == null ? null : all.get(titleId);
         return out == null ? new java.util.ArrayList<>() : out;
     }
 
+    /** The newest version of each game's kit whose tables this APK carries itself, from its own history; a remote APK carries none */
+    static synchronized Map<String, String> ownVersions(Context c) {
+        if (ownVersions == null) {
+            ownVersions = new HashMap<>();
+            Map<String, List<KitNotes.Version>> all = null;
+            if (!remote()) {
+                try (InputStream in = c.getAssets().open(BAKED_HISTORY)) { all = parseHistory(text(in)); }
+                catch (IOException e) { /* no history in the APK */ }
+            }
+            if (all != null) for (Map.Entry<String, List<KitNotes.Version>> e : all.entrySet()) if (!e.getValue().isEmpty()) ownVersions.put(e.getKey(), latest(e.getValue()));
+        }
+        return ownVersions;
+    }
+
+    private static Map<String, String> ownVersions;
+
     /** The game's known issues, from the same history; empty when it has none */
     public static List<KitNotes.Note> known(Context c, String titleId) {
-        String text = historyText(c);
+        String text = historyText(c, titleId);
         List<KitNotes.Note> out = new java.util.ArrayList<>();
         if (text != null) for (String l : text.split("\n")) {
             KitNotes.Note n = l.startsWith(KitNotes.KNOWN + "\t") ? KitNotes.known(l.split("\t", -1)) : null;
@@ -348,16 +370,25 @@ public final class Kits {
         return out;
     }
 
-    /** The history's text: the releases' (fetched) when it is one, else the APK's; null when neither is */
-    private static String historyText(Context c) {
+    /** A download can predate an app update. Use the newer history for this game, keeping downloaded corrections on a tie. */
+    private static String historyText(Context c, String titleId) {
+        String fetched = null, baked = null;
         File f = new File(dir(c), HISTORY);
         if (f.isFile()) {
-            try {
-                String t = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-                if (parseHistory(t) != null) return t;
-            } catch (IOException e) { /* the APK's */ }
+            try { fetched = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8); }
+            catch (IOException e) { /* the APK's */ }
         }
-        try (InputStream in = c.getAssets().open(BAKED_HISTORY)) { String t = text(in); return parseHistory(t) != null ? t : null; } catch (IOException e) { return null; }
+        try (InputStream in = c.getAssets().open(BAKED_HISTORY)) { baked = text(in); }
+        catch (IOException e) { /* no history in the APK */ }
+        Map<String, List<KitNotes.Version>> remote = parseHistory(fetched, titleId);
+        Map<String, List<KitNotes.Version>> apk = parseHistory(baked, titleId);
+        if (remote == null) return apk == null ? null : baked;
+        if (apk == null) return fetched;
+        return KitNotes.compare(latest(apk.get(titleId)), latest(remote.get(titleId))) > 0 ? baked : fetched;
+    }
+
+    private static String latest(List<KitNotes.Version> versions) {
+        return versions == null || versions.isEmpty() ? "" : versions.get(0).version;
     }
 
     /** The version of the kit a pack was built with (its kit record), "" when it keeps none or the kit was a kit file that is not checked */
@@ -462,8 +493,12 @@ public final class Kits {
         } catch (IOException e) { return null; }
     }
 
-    /** The game's tables as a zip with games/&lt;title ID&gt;/ paths: its cached kit, or the APK's tools.zip in a bundled APK */
+    /**
+     * The game's tables as a zip with games/&lt;title ID&gt;/ paths: its installed .pnk kit's (what the packer builds with then, in every APK), else its cached
+     * kit, or the APK's tools.zip in a bundled APK
+     */
     public static InputStream tables(Context c, String titleId) throws IOException {
+        if (PnkStore.installedMeta(c, titleId) != null) return PnkStore.tables(PnkStore.dir(c), new File(c.getCacheDir(), "pnk-tables"), titleId);
         if (!remote()) return c.getAssets().open("pack/tools.zip");
         File f = kit(c, titleId);
         if (f == null) throw new FileNotFoundException("no build kit for " + titleId + " on this phone");
@@ -482,8 +517,8 @@ public final class Kits {
             try { unsignedInfo(c, unsigned(c, titleId), "", BuildConfig.NX_PROFILES); }
             catch (IOException | RuntimeException e) {
                 log.line("build kit: the unsigned kit of this game is not used: " + e.getMessage());
-                throw new BuildListener.Failure("The unsigned build kit of " + name + " cannot be used any more: " + e.getMessage() + ". Remove unsigned kits or turn "
-                        + "Allow unsigned build kits off in Settings › App › Build kits, then build it again.", BuildListener.OTHER);
+                throw new BuildListener.Failure("The unsigned build kit of " + name + " cannot be used any more: " + e.getMessage() + ". Get its signed kit in "
+                        + "Settings › App › Build kits, then build it again.", BuildListener.OTHER);
             }
             log.line(UNSIGNED_LOG + unsignedWhat(c, titleId));
             return unsigned(c, titleId);
@@ -751,7 +786,7 @@ public final class Kits {
         return conn;
     }
 
-    private static boolean offline(IOException e) {
+    static boolean offline(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause())
             if (t instanceof UnknownHostException || t instanceof ConnectException || t instanceof SocketTimeoutException) return true;
         return false;
@@ -1376,11 +1411,11 @@ public final class Kits {
      * (ProfilePairs), its profile.bin, seed and programs as the kit has them, and kit.tsv, which kit it was (title ID, version, SHA-256, the build and play digests)
      */
     public static final String PACK_KIT = "kit";
-    public static final String PAIRS = "pairs.bin", PROFILE = "profile.bin", SEED = "seed.bin", PROGRAMS = "programs.bin", RECORD = "kit.tsv";
+    public static final String PAIRS = "pairs.bin", MANIFEST = "manifest.bin", PROFILE = "profile.bin", SEED = "seed.bin", PROGRAMS = "programs.bin", RECORD = "kit.tsv";
 
     /** After a build, and after a fix of the play files: the game's kit's play files into the pack */
     public static void keep(Context c, String titleId, File pack) throws IOException {
-        if (!remote() || pack == null) return;
+        if (!remote() || pack == null || PnkStore.installedMeta(c, titleId) != null) return;   // built with its .pnk kit: GenericProfile.keepLists
         Kit pin = pinned(c, titleId), k = pin != null && cached(c, pin).isFile() ? pin : manifest(c).get(titleId);   // the kit the build took (kit()), not a newer one a check brought
         File kit = kit(c, titleId);
         boolean uns = isUnsigned(c, titleId);   // an unsigned kit: a game it added has no manifest row
@@ -1497,7 +1532,7 @@ public final class Kits {
      */
     public static String fix(Context c, String titleId, File pack) {
         if (PnkStore.changedSince(c, titleId, pack)) return FIX_BUILD;   // a .pnk kit installed, updated or removed since the pack was built (PnkStore.recordBuilt), in every APK
-        if (!remote()) return null;
+        if (!remote() || PnkStore.installedMeta(c, titleId) != null) return null;
         File f = kept(pack, RECORD);
         Kit k = f == null ? null : manifest(c).get(titleId);
         if (k == null) return null;

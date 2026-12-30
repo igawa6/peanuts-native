@@ -4,6 +4,7 @@
 //! when it fails.
 
 pub mod feed;
+pub mod oldkit;
 pub mod trust;
 
 use std::ffi::CStr;
@@ -11,7 +12,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::ptr;
 
-use jni_sys::{JNIEnv, jboolean, jbyte, jbyteArray, jclass, jlong, jsize, jstring};
+use jni_sys::{JNIEnv, jboolean, jbyte, jbyteArray, jclass, jint, jlong, jsize, jstring};
+use pnk::AppSupport;
 use pnk::ops::{self as kit_ops, error_json, to_json_string};
 use pnk_format::{BaselineWindow, PnkError, TrustPolicy};
 
@@ -28,11 +30,17 @@ pub fn pack_version() -> &'static str {
 pub const EPOCH_FLOOR: u32 = 0;
 pub const EPOCH_CURRENT: u32 = 3;
 
+/// What this app can do that a `.pnk` kit may ask for in its `[abi] needs`. A kit that names a feature missing here waits for a
+/// newer app, whatever this build's version is called. A change that kits rely on adds its name with the change itself
+/// (peanuts-docs/development/pnk-kits.md, "What a kit needs of the app"); a name is never removed or given another meaning.
+pub const FEATURES: &[&str] = &["kit.options", "kit.recommend", "kit.guest_vulkan"];
+
+fn app_support() -> AppSupport<'static> {
+    AppSupport::new(EPOCH_FLOOR, EPOCH_CURRENT, FEATURES)
+}
+
 pub(crate) fn app_baseline_window() -> BaselineWindow {
-    BaselineWindow {
-        floor: EPOCH_FLOOR,
-        current: EPOCH_CURRENT,
-    }
+    BaselineWindow::new(EPOCH_FLOOR, EPOCH_CURRENT)
 }
 
 /// `{"ok":true,…}`: the `pnk` result's fields after the flag the app reads first.
@@ -46,12 +54,18 @@ pub(crate) fn with_ok(json: String) -> String {
 
 /// What a `.pnk` kit is and may do (trust tier, capabilities, modules, baseline), read and checked without installing it.
 pub fn probe_kit_file(pnk_path: &Path, policy: &TrustPolicy) -> Result<String, PnkError> {
-    to_json_string(&kit_ops::probe_kit_file(
-        pnk_path,
-        policy,
-        Some(app_baseline_window()),
-    )?)
-    .map(with_ok)
+    let probe = kit_ops::probe_kit_file(pnk_path, policy, Some(app_baseline_window()))?;
+    let missing = missing_features(&probe.needs);
+    let mut answer =
+        serde_json::to_value(&probe).map_err(|e| PnkError::new("json", e.to_string()))?;
+    answer["missing"] = missing.into();
+    to_json_string(&answer).map(with_ok)
+}
+
+/// The features of `needs` this app does not have.
+fn missing_features(needs: &[String]) -> Vec<String> {
+    let lacks = |n: &&String| !FEATURES.contains(&n.as_str());
+    needs.iter().filter(lacks).cloned().collect()
 }
 
 /// Checks and unpacks the kit into `dest_dir` and compiles its `profile.bin`; a tier 2 (local or unsigned) kit only with `allow_tier2`.
@@ -207,13 +221,11 @@ pub fn verify_and_filter_feed_trusted(
 ) -> String {
     let trimmed = pubkey_hex.trim();
     if !trimmed.is_empty() {
-        return feed::verify_and_filter_feed_json(
+        return verify_and_filter_feed_with_keys(
             feed_json,
             sig_hex,
-            trimmed,
+            &[trimmed.to_string()],
             installed_json,
-            EPOCH_FLOOR,
-            EPOCH_CURRENT,
         );
     }
     let keys = trust::active_feed_pubkeys_hex();
@@ -239,14 +251,8 @@ fn verify_and_filter_feed_with_keys(
     }
     let mut last_err = "feed signature did not verify against any active trusted key".to_string();
     for key in keys {
-        let res = feed::verify_and_filter_feed(
-            feed_json,
-            sig_hex,
-            key,
-            installed_json,
-            EPOCH_FLOOR,
-            EPOCH_CURRENT,
-        );
+        let res =
+            feed::verify_and_evaluate_feed(feed_json, sig_hex, key, installed_json, &app_support());
         if res.signature_verified {
             return serde_json::to_string(&res).unwrap_or_else(|e| {
                 serde_json::json!({
@@ -357,6 +363,56 @@ pub unsafe extern "system" fn Java_dev_peanuts_build_PnkNative_nativeDiffKitImpa
     })
 }
 
+/// A GPU and its driver under the names test reports use: `{"gpu":"Adreno 740","group":"adreno-7xx","driver":"turnip"}`. The driver
+/// goes by its `VkDriverId`, and by the text only when that is not known (0) or is none of the kinds.
+fn gpu_json(name: &str, driver_id: u32, driver: &str) -> String {
+    let gpu = pnk::gpu_name(name);
+    let kind = match pnk::driver_kind_of_id(driver_id) {
+        "other" => pnk::driver_kind(driver),
+        k => k,
+    };
+    serde_json::json!({"gpu": gpu.model, "group": gpu.group, "driver": kind}).to_string()
+}
+
+/// `PnkNative.nativeGpu(name, driverId, driver)`
+///
+/// # Safety
+/// The JVM calls it, with the calling thread's JNIEnv and the arguments' local references.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_dev_peanuts_build_PnkNative_nativeGpu(
+    env: *mut JNIEnv,
+    _cls: jclass,
+    name: jstring,
+    driver_id: jint,
+    driver: jstring,
+) -> jstring {
+    json_call(env, || {
+        let (name, driver) = unsafe { (rust_string(env, name)?, rust_string(env, driver)?) };
+        Ok(with_ok(gpu_json(
+            &name,
+            u32::try_from(driver_id).unwrap_or(0),
+            &driver,
+        )))
+    })
+}
+
+/// `PnkNative.nativePnkFromFolder(dir, out)`
+///
+/// # Safety
+/// The JVM calls it, with the calling thread's JNIEnv and the arguments' local references.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_dev_peanuts_build_PnkNative_nativePnkFromFolder(
+    env: *mut JNIEnv,
+    _cls: jclass,
+    dir: jstring,
+    out: jstring,
+) -> jstring {
+    json_call(env, || {
+        let (dir, out) = unsafe { (rust_string(env, dir)?, rust_string(env, out)?) };
+        oldkit::pnk_from_folder(Path::new(&dir), Path::new(&out))
+    })
+}
+
 /// `PnkNative.nativeSetTrust(rootKeys, delegations, revocations, minDelegationsSerial, minRevocationsSerial)`
 ///
 /// # Safety
@@ -414,6 +470,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_gpu_and_its_driver_go_by_the_reports_names() {
+        for (name, id, text, json) in [
+            (
+                "Adreno (TM) 740",
+                18,
+                "Mr. Purple T30",
+                r#"{"driver":"turnip","gpu":"Adreno 740","group":"adreno-7xx"}"#,
+            ),
+            (
+                "Adreno (TM) 740",
+                0,
+                "Adreno (TM) 740",
+                r#"{"driver":"qualcomm","gpu":"Adreno 740","group":"adreno-7xx"}"#,
+            ),
+            (
+                "Mali-G57 MC4",
+                0,
+                "PanVK_faux123_universal",
+                r#"{"driver":"panvk","gpu":"Mali-G57","group":"mali"}"#,
+            ),
+        ] {
+            assert_eq!(gpu_json(name, id, text), json);
+        }
+    }
+
+    #[test]
     fn version_is_three_numbers() {
         let parts: Vec<&str> = pack_version().split('.').collect();
         assert_eq!(parts.len(), 3, "{}", pack_version());
@@ -430,6 +512,17 @@ mod tests {
     fn answers_put_ok_first() {
         assert_eq!(with_ok("{}".into()), "{\"ok\":true}");
         assert_eq!(with_ok("{\"a\":1}".into()), "{\"ok\":true,\"a\":1}");
+    }
+
+    #[test]
+    fn features_are_names_and_a_kit_learns_what_is_missing() {
+        let own: Vec<String> = FEATURES.iter().map(|f| f.to_string()).collect();
+        pnk_format::check_needs(&own).unwrap();
+        assert!(missing_features(&own).is_empty());
+        assert_eq!(
+            missing_features(&["kit.options".into(), "kit.next".into()]),
+            ["kit.next"]
+        );
     }
 
     #[test]
@@ -475,16 +568,10 @@ mod tests {
             scope: &[&str],
             expires_at: Option<&str>,
         ) -> DelegationEntry {
-            let p = pk(seed);
-            DelegationEntry {
-                key_id: key_id_hex(&p),
-                pubkey: p,
-                role,
-                scope_title_ids: scope.iter().map(|s| s.to_string()).collect(),
-                valid_from: None,
-                expires_at: expires_at.map(str::to_string),
-                note: None,
-            }
+            let mut e = DelegationEntry::new(pk(seed), role);
+            e.scope_title_ids = scope.iter().map(|s| s.to_string()).collect();
+            e.expires_at = expires_at.map(str::to_string);
+            e
         }
 
         let root_seed = [0x11u8; 32];
@@ -526,15 +613,8 @@ mod tests {
         .unwrap();
         let rev_toml = sign_signed_toml(
             &root_seed,
-            format_revocations_toml(
-                1,
-                &[RevocationEntry {
-                    key_id: key_id_hex(&pk(&revoked_seed)),
-                    revoked_on: None,
-                    reason: None,
-                }],
-            )
-            .as_bytes(),
+            format_revocations_toml(1, &[RevocationEntry::new(key_id_hex(&pk(&revoked_seed)))])
+                .as_bytes(),
         )
         .unwrap();
 

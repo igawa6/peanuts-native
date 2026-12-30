@@ -296,8 +296,8 @@ public final class MainActivity extends Activity {
     /** the count Peanuts' About shows (dev.peanuts.ui.Cracked, made from these taps), in its words: upstream's line said "Bananas Popped" (n: the taps, now in it) */
     private String poppedLine(long n) { return "Peanuts cracked: " + java.text.NumberFormat.getIntegerInstance().format(dev.peanuts.ui.Cracked.total(this)); }
 
-    /** The player wiki (its pages are written and kept up to date on the project's site, so the app links to it and keeps no copy) */
-    static final String WIKI_URL = "https://github.com/igawa6/peanuts-native/tree/main/peanuts-docs/players/faq";   // this fork's questions and answers, a folder of topic pages whose README is the index (upstream: Banana Native's player wiki, which describes that app's screens and games)
+    /** Questions and answers on the project's site: Home's FAQ button, Settings › Help and About open it */
+    static final String WIKI_URL = "https://peanuts-native.dev/faq";
 
     // FAQ, Settings and the user playing now end Home's bar (dev.peanuts.ui.HomeBar)
     private void headerButtons(LinearLayout bar) {
@@ -411,6 +411,7 @@ public final class MainActivity extends Activity {
         drsRow = new Ui.Setting(this, "📐", "Dynamic resolution", v -> DrsSlider.dialog(this, "", Prefs.drs(this), null, true, w -> Prefs.drsDefault(this, w),
                 this::refreshSettings)).chevron(this);
         perf.addView(drsRow.view);
+        if (!Profile.anyDrs()) drsRow.view.setVisibility(View.GONE);   // as Resolution's: no game with drs_ctl rows, so the default would do nothing (GitHub #3484)
         // Frame generation as the Upscaler: the generator picked from a list (Off, ZeroFG, LSFG), and its options in a row of their own while one is chosen
         lsfgRow = new Ui.Setting(this, "✨", "Frame generation", v -> {
             if (!BuildConfig.NX_LSFG) { frameGen(); return; }
@@ -527,9 +528,8 @@ public final class MainActivity extends Activity {
         updateRow.value("Peanuts Native " + Updater.version(this) + (Updater.available(this) ? "" : " · release app only"));   // PEANUTS: rebrand
         boolean ov = Prefs.overlay(this);
         if (overlayRow.toggle.isChecked() != ov) overlayRow.toggle.setChecked(ov);
-        int n = 0;
-        for (String[] it : Overlay.ITEMS) if (Prefs.overlayItem(this, it[0])) n++;
-        overlayRow.value(ov ? "On · " + n + " of " + Overlay.ITEMS.length + " items" : "Off");
+        int level = dev.peanuts.overlay.HudSettings.level(this);
+        overlayRow.value(dev.peanuts.overlay.HudSettings.LEVELS[level] + (level == dev.peanuts.overlay.HudSettings.CUSTOM ? ", " + dev.peanuts.overlay.HudSettings.count(this) + " lines" : ""));
         resRow.value(resLabel());
         capRow.value(capLabel(Prefs.fpsCap(this)));
         upsRow.value(GameUpscaler.MODES[GameUpscaler.mode(this)]);
@@ -819,7 +819,7 @@ public final class MainActivity extends Activity {
             s.resume = j != null;
             s.reason = dump || j != null ? PrepareText.needsPreparing(pd.isDirectory() && readError != null && new File(pd, "pack.tsv").isFile(), unfinished != null, j != null)
                     : "This game has no build that fits, and these game files cannot be built from here. Pick a build on the game page under Folders.";
-            s.detail = (j != null ? j.statusText(false) + "\n\n" : "") + (readError != null ? readError : unfinished + ".android.key is missing: the rewrite of " + unfinished + " did not finish.")
+            s.detail = (j != null ? j.statusText(false) + "\n\n" : "") + (readError != null ? readError : p.missingFile(unfinished) + " is missing: the rewrite of " + unfinished + " did not finish, or the file was deleted.")
                     + "\nPack: " + pd + (j != null ? "\n" + j.errorDetail() : "");
             return s;
         }
@@ -883,6 +883,7 @@ public final class MainActivity extends Activity {
             String restamped = Pack.restamp(new File(g.packDir), g.titleId);
             if (restamped != null) android.util.Log.i("nxnative", g.titleId + ": shader library v-" + restamped + " taken over as v-" + BuildConfig.NX_DMSH_VK_CHAIN + " (restamp)");
             Problem problem = problem(g);
+            String saveOverlap = Folders.saveOverlap(this, g);
             Boolean ok = null;
             if (problem == null) try { ok = PackCheck.code(this, Pack.read(new File(g.packDir)), new File(g.gameDir)); } catch (IOException e) { ok = null; }
             Boolean code = ok;
@@ -930,10 +931,16 @@ public final class MainActivity extends Activity {
                     wl.topMargin = dp(6);
                     info.addView(n, wl);
                 }
+                if (saveOverlap != null) {   // Play stays Play; a chip tells the player where to pick another save folder
+                    TextView n = Ui.warnChip(this, "Save folder overlaps game", "Save folder overlaps game files", saveOverlap);
+                    LinearLayout.LayoutParams wl = Ui.wrap();
+                    wl.topMargin = dp(6);
+                    info.addView(n, wl);
+                }
                 if (problem != null && problem.prepare && !problem.playable && !problem.legacy) {   // the big button prepares (Ondevice asks first and says what it will make)
                     play.setText(problem.resume ? "Continue preparing" : problem.shadersOnly ? "Prepare shaders" : "Prepare");
                     play.setIcon(R.drawable.ic_build);
-                    play.setOnClickListener(v -> { if (!needAccess(new File(g.gameDir))) Ondevice.prepare(this, new File(g.gameDir), false); });
+                    play.setOnClickListener(v -> { if (!needAccess(new File(g.gameDir))) Ondevice.prepare(this, new File(g.gameDir), g.titleId, false); });
                     st.setOnClickListener(v -> play.performClick());   // the state chip does what the state needs
                     st.setContentDescription(play.label.getText() + ": " + st.getText());
                 }
@@ -941,7 +948,7 @@ public final class MainActivity extends Activity {
                 // The app's own pack whose code older tools made (an APK update changed the rewriter or the profile's patches): updated in the background, no question;
                 // the card says so like a shader update. Play stays on: the new code is swapped in only when the rewrite is complete
                 if (own) {
-                    if (Ondevice.autoCodeUpdate(this, new File(g.gameDir), new File(g.packDir))) {
+                    if (Ondevice.autoCodeUpdate(this, new File(g.gameDir), new File(g.packDir), g.titleId)) {
                         Ui.status(st, "Ready · updating game code", R.color.pn_leaf);
                         updating.put(st, g); updateTick();
                     } else Ui.status(st, "Ready · game code update waits", R.color.pn_leaf);   // a game or another job runs (or it was tried this run): the next check starts it
@@ -956,7 +963,7 @@ public final class MainActivity extends Activity {
     void manageGame(Game g) { manage(g); }
 
     /** The optional shader update from the game's page: Home, then Prepare (Ondevice asks first and says what it will make) */
-    // the card's Update shaders opens this fork's build sheet, as the Build again row does (upstream: Ondevice.prepare(this, new File(g.gameDir), true)): a build
+    // the card's Update shaders opens this fork's build sheet, as the Build again row does (upstream: Ondevice.prepare(this, new File(g.gameDir), g.titleId, true)): a build
     // from the sheet keeps the pack's note, its companion and its builds with mods in step (dev.peanuts.build.Prepare), which upstream's own Prepare card does not know
     void updateShaders(Game g) {
         Runnable sheet = () -> { if (isFinishing() || isDestroyed()) return; page(false); dev.peanuts.ui.GameSheet.open(this, g.titleId); };
@@ -1016,7 +1023,7 @@ public final class MainActivity extends Activity {
         Ui.add(content, Ui.section(this, "Pack"), 16);
         LinearLayout pack = Ui.add(content, Ui.listCard(this), 6);
         if (Ondevice.isDump(new File(g.gameDir)) && noProfile == null)
-            pack.addView(new Ui.Setting(this, "🔁", "Prepare again", v -> { page(false); Ondevice.prepare(this, new File(g.gameDir), true); }).value("Remakes what does not fit").chevron(this).view);
+            pack.addView(new Ui.Setting(this, "🔁", "Prepare again", v -> { page(false); Ondevice.prepare(this, new File(g.gameDir), g.titleId, true); }).value("Remakes what does not fit").chevron(this).view);
         if (Ondevice.shows(g))   // its card is the progress card: the job's own Manage (Forget, the deletes)
             pack.addView(new Ui.Setting(this, "⏳", "Preparing", v -> { page(false); Ondevice.manageJob(this); }).value("Forget the job or delete its files").chevron(this).view);
         pack.addView(new Ui.Setting(this, "📦", "Export pack…", v -> PackUi.exportPick(this, g)).value("One .zip, into a folder you pick").chevron(this).view);
@@ -1036,6 +1043,7 @@ public final class MainActivity extends Activity {
             more.addView(again.view);
         }
         more.addView(new Ui.Setting(this, "📨", "Share log…", v -> dev.peanuts.ui.BuildLogUi.shareLog(this, g.titleId, g.name, null, () -> shareLog(g.titleId))).value("This game's newest run or build").chevron(this).view);   // one row asks which (dev.peanuts.ui.BuildLogUi.shareLog; upstream: Share log, shareLog(g.titleId))
+        more.addView(new Ui.Setting(this, "🧪", "Report how it runs…", v -> dev.peanuts.ui.KitReport.open(this, g.titleId, g.name)).value("Helps others with your GPU").chevron(this).view);   // a test report for the game's build kit
         String lp = Pack.libraryProblem(new File(g.packDir), g.titleId);
         File save = Folders.save(this, g);
         Ui.Details info = Ui.details(this, "Title ID: " + g.titleId + "\nGame: " + (PickedNup.is(this, g.gameDir) ? new File(g.gameDir).getName() + " (.nup used where it is, picked with the file picker)"
@@ -1285,7 +1293,7 @@ public final class MainActivity extends Activity {
         File pd = pp == null ? null : new File(pp);
         try { if (pd != null && !Pack.read(pd).titleId.equals(k.id)) pd = null; } catch (IOException e) { pd = null; }
         k.pack = Folders.find(this, pd, g, k.id);
-        if (k.pack == null) k.found = DumpLayout.find(g);   // no pack: whether Prepare can start from it (any layout), or why not (another build, incomplete)
+        if (k.pack == null) k.found = Pack.memberProgram(g, k.id) > 0 ? new DumpLayout.Found() : DumpLayout.find(g);   // no pack: whether Prepare can start from it (any layout), or why not (another build, incomplete)
         else if (!k.pack.pack.gameVersion(g).equals(k.pack.pack.version))   // the pack's build under another version number of this dump: the same code, played as it is
             android.util.Log.i("nxnative", "Add game: " + g.getName() + " keeps the pack's build (version " + k.pack.pack.version + ") as version " + k.pack.pack.gameVersion(g) + ": same build IDs, same code");
         k.key = Game.key(g.getPath(), k.id);   // read here, off the main thread: the add takes the keys from the cache
@@ -1347,10 +1355,10 @@ public final class MainActivity extends Activity {
                 if (k.found != null && k.found.error == null) {
                     if (k.found.build >= 0 && k.found.build != k.found.version)
                         android.util.Log.i("nxnative", "Add game: " + k.game.getName() + " " + DumpLayout.name(k.found.version) + " is " + Profile.of(k.id).buildName(k.found.build) + " by its build IDs");
-                    Ondevice.prepare(this, k.game, false);
+                    Ondevice.prepare(this, k.game, k.id, false);
                     return;
                 }   // a dump of a supported build: Prepare makes its pack
-                if (k.found != null && k.found.otherBuild) { Ondevice.prepare(this, k.game, false); return; }   // a build this app does not list: Prepare says so and offers Try anyway
+                if (k.found != null && k.found.otherBuild) { Ondevice.prepare(this, k.game, k.id, false); return; }   // a build this app does not list: Prepare says so and offers Try anyway
                 pendingGame = k.game;
                 pendingId = k.id;
                 String what = Nup.isNup(k.game) ? ".nup" : "folder";
@@ -1583,9 +1591,27 @@ public final class MainActivity extends Activity {
                 packProblem(g, cut > 0 ? bad.substring(0, cut) : bad, cut > 0 ? bad.substring(cut + 2) : "", pickPack);
                 return;
             }
-            if (!playAnyway.contains(g.gameDir)) {
-                Ui.explain(this, "Untested game version", b.message + "\n\n" + PrepareText.ANYWAY_WARNING, b.detail + "\nPack: " + g.packDir)
-                        .setPositiveButton("Play anyway", (d, w) -> { playAnyway.add(g.gameDir); launch(g); })
+            String rememberKey = UntestedVersionSkip.preferenceKey(Game.key(g));
+            boolean remembered = rememberKey != null && Prefs.of(this).getBoolean(rememberKey, false);
+
+            if (!remembered && !playAnyway.contains(g.gameDir)) {
+                dev.peanuts.ui.Sheet.Body box = new dev.peanuts.ui.Sheet.Body(this);
+                box.text(b.message + "\n\n" + PrepareText.ANYWAY_WARNING);
+                box.add(Ui.details(this, b.detail + "\nPack: " + g.packDir), dev.peanuts.ui.Sheet.LABEL);
+
+                android.widget.CheckBox again = new android.widget.CheckBox(this);
+                again.setText("Don't show for this game version again");
+                if (rememberKey == null) again.setEnabled(false);
+                box.group(again);
+
+                new dev.peanuts.ui.Sheet(this).setTitle("Untested game version")
+                        .setView(box)
+                        .setPositiveButton("Play anyway", (d, w) -> {
+                            if (again.isChecked() && rememberKey != null)
+                                Prefs.of(this).edit().putBoolean(rememberKey, true).apply();
+                            playAnyway.add(g.gameDir);
+                            launch(g);
+                        })
                         .setNegativeButton("Cancel", null).show();
                 return;
             }
@@ -1630,7 +1656,7 @@ public final class MainActivity extends Activity {
                     .setMessage((dump ? Ondevice.shadersText(new File(g.packDir), g.titleId) : "Without them the game draws nothing.")
                             + "\n\n" + lp)
                     .setNeutralButton("Pick pack folder", (d, w) -> pickPack.run()).setNegativeButton("Cancel", null);
-            if (dump) b.setPositiveButton("Prepare", (d, w) -> Ondevice.prepare(this, gd, false));
+            if (dump) b.setPositiveButton("Prepare", (d, w) -> Ondevice.prepare(this, gd, g.titleId, false));
             else b.setPositiveButton("Start anyway", (d, w) -> start(g));
             b.show();
             return;
@@ -1666,7 +1692,7 @@ public final class MainActivity extends Activity {
         AlertDialog.Builder b = Ui.explain(this, "The pack cannot start this game", why + (dump ? "\n\nPrepare again rewrites the game's code from your dump (a few minutes; shaders are kept)." : ""),
                         (detail.isEmpty() ? "" : detail + "\n") + "Pack: " + g.packDir)
                 .setNegativeButton("Cancel", null).setNeutralButton("Pick pack folder", (d, w) -> pickPack.run());
-        if (dump) b.setPositiveButton("Prepare again", (d, w) -> Ondevice.prepare(this, gd, false));
+        if (dump) b.setPositiveButton("Prepare again", (d, w) -> Ondevice.prepare(this, gd, g.titleId, false));
         b.show();
     }
 

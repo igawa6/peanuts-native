@@ -800,6 +800,8 @@ public final class PackService extends Service {
                 if (s.equals("split")) Job.deleteTree(j.splitScan(this));   // recorded done: the scan results are no longer needed
             }
             if (j.next() < 0) {
+                try { dev.peanuts.build.GenericProfile.keepLists(j.pack(), pnk ? new File(PackNative.repo(), "games/" + j.titleId()) : null); }
+                catch (IOException e) { stepLog(j, "build kit: the lists for a start's shaders were not kept: " + e.getMessage()); }   // the game plays, and prepares fewer shaders
                 dev.peanuts.build.PnkStore.recordBuilt(j.pack(), kitNow);   // every step done: the pack is made with the kit placed above
                 j.state("done", null, null);
                 // the split and the translation results are not needed once the library is in the pack
@@ -992,6 +994,7 @@ public final class PackService extends Service {
                 File dir = log.getParentFile();
                 if (dir != null) dir.mkdirs();
                 Files.write(log.toPath(), new byte[0]);   // a new log for each upgrade; the tool appends to it
+                engine.clearenv();
                 // the build's settings that make its bytes (the zstd level of a rewritten module: the result must be a full build's byte for byte) and its threads
                 PackEngine.setenv("DMSH_VK_ZSTD_LEVEL", "3");   // as the shaders step (step below)
                 PackEngine.setenv("J", String.valueOf(Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()))));
@@ -1116,6 +1119,7 @@ public final class PackService extends Service {
                         {"DM_NUP_FD", ""}, {"DM_SPLIT_RESUME", ""}, {"PN_HOLD_FILE", ""}, {"TMPDIR", getCacheDir().getPath()}, {"PN_MOD_SHADERS_WORK", new File(getCacheDir(), "mod_shaders").getPath()},
                         {"XLATE", "libdmsh_xlate.so"}, {"SPIRV_VAL", "libSPIRV-Tools-shared.so"}, {"DMSH_VK_ZSTD_LEVEL", "3"}, {"DMSH_VK_XLATE_J", String.valueOf(Math.min(mem.xlate, 4))},
                         {"DMSH_VK_PROCS", String.valueOf(mem.workers)}, {"DMSH_VK_WORKER", w}, {"DMSH_VK_WORKERS", workers}};
+                engine.clearenv();
                 for (String[] kv : env) PackEngine.setenv(kv[0], kv[1]);
                 int ok = 0;
                 for (String md : mods) {
@@ -1408,6 +1412,7 @@ public final class PackService extends Service {
         workers = Math.min(workers, Math.max(1, mem.workers * 2));
         stepLog(j, s + ": " + mem.why);
         if (j.memLevel() > 0 && (s.equals("split") || s.equals("shaders"))) j.stepNote(s, "slower this time, to use less memory");
+        engine.clearenv();   // nothing another job's step or a short tool set (its env.txt lines): only what follows, for each step again
         PackEngine.setenv("DM_GAME", j.titleId());
         PackEngine.setenv("DM_REWRITE_J", "1");
         PackEngine.setenv("NX_PACK_JOBS", String.valueOf(workers));
@@ -1434,13 +1439,14 @@ public final class PackService extends Service {
         // -PnxGenericHost=true ships one libnxhost.so for every title, not libnxhost_<title ID>.so; the worker process
         // (DM_UE_HOST) goes through the same host_preload() that loads the profile, so it needs DM_PROFILE_PATH/DM_PROFILE_SEED too, inherited from this process' env
         PackEngine.setenv("DM_UE_HOST_LIB", BuildConfig.NX_GENERIC_HOST ? "libnxhost.so" : "libnxhost_" + j.titleId() + ".so");
-        // Clear prior queued job's profile vars before populating (a brand-new .pnk-only game before --own-profile has none yet).
+        // Clear prior queued job's profile vars before populating (a brand-new .pnk-only game before --own-profile has none yet, nor has one whose
+        // pack was built by an app version with another profile form: envLines cannot use that profile, and --own-profile writes a new one)
         for (String key : new String[] {"DM_PROFILE_PATH", "DM_PROFILE_SEED", "DM_PROFILE_PAIRS", "DM_PROFILE_PROGRAMS", "DM_PROFILE_MANIFEST"}) {
             PackEngine.setenv(key, "");
         }
         boolean hasPnkOnlyProfile = false;
         if (dev.peanuts.build.PnkStore.installedMeta(this, j.titleId()) != null
-                && !new File(pack, "profile.bin").isFile()) {
+                && !dev.peanuts.build.GenericProfile.usable(this, j.titleId(), pack)) {
             try (java.io.InputStream assetIn = getAssets().open("profiles/" + j.titleId() + ".profile.bin")) {
                 hasPnkOnlyProfile = false;
             } catch (java.io.FileNotFoundException missingAsset) {
@@ -1595,7 +1601,7 @@ public final class PackService extends Service {
         List<String> gone = j.dropMissing();
         if (!gone.isEmpty()) {
             stepLog(j, "outputs missing " + when + ": " + String.join(", ", gone) + " recorded done, but "
-                    + (gone.contains("rewrite") ? "the pack folder " + j.pack() + " has no complete " + String.join(", ", j.codeModules()) + " (patched.bin and its key)" : "")
+                    + (gone.contains("rewrite") ? "the pack folder " + j.pack() + " has no complete " + String.join(", ", j.codeModules()) + " (patched.bin, fixups.tsv and its key)" : "")
                     + (gone.contains("rewrite") && gone.contains("shaders") ? " and " : "")
                     + (gone.contains("shaders") ? "no shader library v-" + BuildConfig.NX_DMSH_VK_CHAIN + " in " + cache : "")
                     + ": running " + (gone.size() == 1 ? "it" : "them") + " again (finished shader results are kept)");
@@ -1610,16 +1616,7 @@ public final class PackService extends Service {
         return ShaderLibs.selection(new File(PackNative.repo(), "games/" + j.titleId()));
     }
 
-    /**
-     * null when the split found the shaders the app's profile lists (its shader_map.tsv byte for byte, as a Mac split of the same dump does), else what to do.
-     * vk_android_build.py builds the keys of the profile's map from the split's package: another map means a dump with other shaders (modified, or incomplete).
-     */
-    private static java.util.List<String> tableRows(byte[] b) {   // a table's rows without its comment lines
-        java.util.List<String> out = new java.util.ArrayList<>();
-        for (String l : new String(b, StandardCharsets.UTF_8).split("\n")) if (!l.startsWith("#")) out.add(l);
-        return out;
-    }
-
+    /** null when the split found the shaders the profile lists, else what to do. The library uses the profile's rows to read the split's package. */
     private String splitMatchesProfile(Job j, File split) {
         if (engine.simulated()) return null;
         File have = new File(split, "shader_map.tsv");
@@ -1638,7 +1635,7 @@ public final class PackService extends Service {
                 Log.i(TAG, "split: .pnk kit for " + j.titleId() + " declares no shader sets; skipping shader_map comparison");
                 return null;
             }
-            if (tableRows(Files.readAllBytes(want.toPath())).equals(tableRows(Files.readAllBytes(have.toPath())))) return null;   // without the comment lines (shader_split.py tables_data, upstream's since Banana Native v0.3.22; table_rows before: the header prose changed with the tool's wording on 2026-10-28, and 86 profiles carry the older prose)
+            if (ShaderLibs.sameMapRows(want, have)) return null;
             if (ShaderLibs.absentOptional(want.getParentFile(), have, j.version()) != null) return null;   // a registered build that lacks only the profile's optional shaders (the shaders step leaves them out); j.version(): or only what another listed version of the game has, checked before any message below
             if (dev.peanuts.build.RuntimeShaderMap.missingRuntime(want, have) != null) return null;   // boot-generated shaders are completed by Build, not missing DLC
         } catch (IOException | RuntimeException | UnsatisfiedLinkError e) {
@@ -1815,6 +1812,14 @@ public final class PackService extends Service {
                     + PrepareText.RETRY_SHARE, "Not unpacked: " + String.join("\n", skipped) + "\nLog: " + new File(new File(j.dir(), "logs"), "rewrite.log") + "\n" + log, PrepareText.FIX_RETRY);
             return "the rewrite beside the split failed, so the game's own decoder could not unpack " + skipped.size() + (skipped.size() == 1 ? " file" : " files") + " of " + j.name()
                     + " (" + rw + "): see rewrite.log, not the dump's fault";
+        }
+        // compressed blocks that are empty in the game file: the file, not the format (GitHub #2706)
+        List<String> empty = new java.util.ArrayList<>();
+        for (String w : skipped) if (w.contains(PrepareText.DAMAGED)) empty.add(w);
+        if (!empty.isEmpty()) {
+            String first = empty.get(0).substring(0, empty.get(0).indexOf(PrepareText.DAMAGED));
+            failure = PrepareText.blocksEmpty(Job.STEP_TEXT[java.util.Arrays.asList(Job.STEPS).indexOf("split")], first, empty.size(), "Not read: " + String.join("\n", skipped) + "\n" + log);
+            return "the game file is damaged: " + empty.size() + " of the parts the split read have no data (first: " + empty.get(0) + "). Copy or dump the game again, then import it again";
         }
         // files compressed with the game's own decoder that the app could not run are the app's limit, not a damaged dump (Pokemon Legends: Arceus's 678 GFPAK archives)
         String dec = null;

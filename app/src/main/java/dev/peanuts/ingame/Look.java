@@ -80,6 +80,13 @@ public final class Look {
         return d;
     }
 
+    /** Rows that go under an edge fade out there instead of being cut, and no grey bar comes and goes beside them */
+    public static void soft(android.view.View scroll) {
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(scroll.getContext(), 24));
+    }
+
     /** The controller's focus: the panel's own frame (SidePanel.focusMoved), a yellow ring with a light yellow tint, here with the row's corners */
     public static GradientDrawable focus(Context c, float radiusDp) {
         GradientDrawable d = new GradientDrawable();
@@ -97,6 +104,14 @@ public final class Look {
 
     /** A knob or a thumb that goes to its new place: a little past it and back */
     public static final Interpolator SPRING = new PathInterpolator(0.2f, 1.35f, 0.4f, 1f);
+
+    /** A touch mode listener that stays with v from window to window, as {@link #focusListener} */
+    static void touchListener(android.view.View v, android.view.ViewTreeObserver.OnTouchModeChangeListener l) {
+        v.addOnAttachStateChangeListener(new android.view.View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(android.view.View x) { x.getViewTreeObserver().addOnTouchModeChangeListener(l); }
+            @Override public void onViewDetachedFromWindow(android.view.View x) { x.getViewTreeObserver().removeOnTouchModeChangeListener(l); }
+        });
+    }
 
     /**
      * A global focus listener that stays with v from window to window. One added while v has no window is kept by the first window it joins only: the bottom

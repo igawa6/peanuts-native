@@ -18,7 +18,7 @@ PNK_NATIVE_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/PnkNative.java"
 PNK_IMPORTER_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/PnkImporter.java"
 PNK_STORE_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/PnkStore.java"
 KITS_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/Kits.java"
-PNK_SHEET_JAVA = ROOT / "app/src/main/java/dev/peanuts/ui/PnkCapabilitySheet.java"
+PNK_SHEET_JAVA = ROOT / "app/src/main/java/dev/peanuts/ui/KitAsk.java"
 KIT_IMPORT_UI_JAVA = ROOT / "app/src/main/java/dev/peanuts/ui/KitImportUi.java"
 GAME_SHEET_JAVA = ROOT / "app/src/main/java/dev/peanuts/ui/GameSheet.java"
 
@@ -328,6 +328,14 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 public final class PnkImporterJvmTest {
+    /** A table of a kit as PnkStore.tables hands it out (games/<title ID>/<name> in a zip), null when it is not there */
+    private static String tableOf(File pnkRoot, File cache, String id, String name) throws IOException {
+        try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(PnkStore.tables(pnkRoot, cache, id))) {
+            for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) if (e.getName().equals("games/" + id + "/" + name)) return new String(z.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        return null;
+    }
+
     private static void check(boolean cond, String msg) {
         if (!cond) throw new AssertionError(msg);
     }
@@ -341,6 +349,20 @@ public final class PnkImporterJvmTest {
             Path workDir = Path.of(args[1]);
             Files.createDirectories(workDir);
             runPnkV1ShaderLayoutTests(workDir);
+            System.out.println("ok");
+            return;
+        }
+        if (args.length == 2 && "--guest-vulkan-only".equals(args[0])) {
+            Path workDir = Path.of(args[1]);
+            Files.createDirectories(workDir);
+            runGuestVulkanOverlayTests(workDir);
+            System.out.println("ok");
+            return;
+        }
+        if (args.length == 2 && "--fps-rates-only".equals(args[0])) {
+            Path workDir = Path.of(args[1]);
+            Files.createDirectories(workDir);
+            runFpsRatesOverlayTests(workDir);
             System.out.println("ok");
             return;
         }
@@ -412,7 +434,7 @@ public final class PnkImporterJvmTest {
                 t0.engineBaseline, t0.engineHolds, t0.baselineStatusRaw, t0.baselineStatus,
                 t0.signatureState, t0.tier, t0.verifiedKeyIds, t0.capabilities, t0.modules,
                 t0.compatStatus, t0.compatConfidence, t0.hasRuntimeProfile, t0.hasPatches, t0.hasAnchors);
-        check(!legacy21.delegatedByRoot && legacy21.delegationRole == null, "21-arg ctor defaults delegated fields");
+        check(!legacy21.delegatedByRoot && legacy21.delegationRole == null && legacy21.missing.isEmpty(), "21-arg ctor defaults delegated fields");
 
         // 3. Parse live Tier 1 (TrustedCreator) probe JSON.
         PnkImporter.ProbeResult t1 = PnkImporter.parseProbeJson(read(opsDir, "probe_tier1.json"));
@@ -558,7 +580,7 @@ public final class PnkImporterJvmTest {
                 "in_window", PnkImporter.BaselineStatus.IN_WINDOW, "verified",
                 PnkImporter.Tier.OFFICIAL, Collections.singletonList("10ba682c8ad13513"),
                 t0.capabilities, Collections.emptyMap(), "playable", "device-verified",
-                true, false, false, true, "trusted_ci");
+                true, false, false, true, "trusted_ci", Collections.emptyList());
         PnkImporter.InstallResult instA = new PnkImporter.InstallResult(
                 probeA.id, idA, "1.2.0", PnkImporter.Tier.OFFICIAL, 2,
                 profFileA.getPath(), 8, 4);
@@ -634,6 +656,7 @@ public final class PnkImporterJvmTest {
         String[] betaCols = rows[2].split("\t", -1);
         check(betaCols.length == 57, "expected 57 columns, got " + betaCols.length);
         check(idB.equals(betaCols[0]) && "Beta Game".equals(betaCols[1]) && "0".equals(betaCols[2]), "Beta cols 0..2");
+        check("unknown".equals(betaCols[3]), "Beta shaderInputs unknown (not empty): " + betaCols[3]);
         check("bring-up".equals(betaCols[6]), "Beta status bring-up");
         check(betaCols[48].isEmpty(), "CODE_COLUMN 48 empty");
 
@@ -644,6 +667,7 @@ public final class PnkImporterJvmTest {
         String[] alphaCols = alphaRows[1].split("\t", -1);
         check(alphaCols.length == 57, "Alpha 57 cols");
         check("Alpha Game  Test".equals(alphaCols[1]), "sanitized name without tabs/newlines: " + alphaCols[1]);
+        check("unknown".equals(alphaCols[3]), "Alpha shaderInputs unknown (not empty): " + alphaCols[3]);
         check("playable".equals(alphaCols[6]), "Alpha status playable");
         check(alphaCols[48].isEmpty(), "Alpha CODE_COLUMN 48 empty");
 
@@ -894,6 +918,28 @@ public final class PnkImporterJvmTest {
         PnkStore.recordBuilt(packB, "none");
         check(!new File(packB, PnkStore.BUILT_WITH).exists() && !PnkStore.changedSince(pnkRoot, idB, packB), "built without a kit: no record, current");
 
+        // A pack made on a PC says so in its record: a device without the kit, or with an older one, has nothing to build again
+        File packPc = workDir.resolve("pack_pc").toFile();
+        String idPc = "0100DDDD0000D000", sha = "ab".repeat(32);
+        Files.createDirectories(packPc.toPath());
+        Path recordPc = new File(packPc, PnkStore.BUILT_WITH).toPath();
+        Files.writeString(recordPc, "kit\tpeanuts/d 1.0.9 " + sha + "\n", StandardCharsets.UTF_8);
+        check(PnkStore.changedSince(pnkRoot, idPc, packPc), "built on the device, and its kit is gone: needs a build");
+        Files.writeString(recordPc, "kit\tpeanuts/d 1.0.9 " + sha + "\nmade\tpc\n", StandardCharsets.UTF_8);
+        check(PnkStore.builtWith(packPc).equals("peanuts/d 1.0.9 " + sha) && !PnkStore.changedSince(pnkRoot, idPc, packPc), "built on a PC, no kit here: current");
+        File metaPc = new File(PnkStore.kitDir(pnkRoot, idPc), ".installed.json");
+        Files.createDirectories(metaPc.getParentFile().toPath());
+        String[][] here = {{"peanuts/d", "1.0.9", sha, "", "the same kit"}, {"peanuts/d", "1.0.8", sha, "", "an older kit"}, {"peanuts/d", "1.0.10", sha, "x", "a newer kit"},
+                {"peanuts/d", "1.0.9", "cd".repeat(32), "x", "other content of the same version"}, {"other/d", "1.0.8", sha, "x", "another kit"}};
+        for (String[] k : here) {
+            Files.writeString(metaPc.toPath(), "{\"title_id\":\"" + idPc + "\",\"id\":\"" + k[0] + "\",\"version\":\"" + k[1] + "\",\"tier\":\"official\",\"content_sha256\":\"" + k[2] + "\"}", StandardCharsets.UTF_8);
+            check(PnkStore.identity(pnkRoot, idPc).equals(k[0] + " " + k[1] + " " + k[2]), "read: " + PnkStore.identity(pnkRoot, idPc));
+            check(PnkStore.changedSince(pnkRoot, idPc, packPc) == !k[3].isEmpty(), "built on a PC, and the device has " + k[4]);
+        }
+        Files.writeString(recordPc, "kit\tpending none\nmade\tpc\n", StandardCharsets.UTF_8);
+        PnkStore.deleteQuietly(PnkStore.kitDir(pnkRoot, idPc));
+        check(PnkStore.changedSince(pnkRoot, idPc, packPc), "a record that names no kit is never current");
+
         // install: a run that stopped between its two renames left only <id>.old: it is the installed kit again, and an install that fails keeps it
         File oldB = new File(pnkRoot, idB + ".old");
         Files.createDirectories(oldB.toPath());
@@ -907,6 +953,38 @@ public final class PnkImporterJvmTest {
         boolean failed = false;
         try { PnkStore.install(failing, probeB, workDir.resolve("x.pnk").toFile(), pnkRoot, true); } catch (PnkImporter.PnkException expected) { failed = true; }
         check(failed && new File(PnkStore.kitDir(pnkRoot, idB), "kept.tsv").isFile() && !oldB.exists(), "the stopped run's kit is back and a failed install keeps it");
+
+        // The kit an update replaced stays beside it: going back changes the two, removing takes both, and it is never listed as a game's kit
+        String idC = "0100CCCC0000C000";
+        String[] text = {"one"};
+        PnkImporter writes = new PnkImporter(new PnkImporter.Backend() {
+            @Override public String probeKit(String p) { return "{}"; }
+            @Override public String installKit(String p, String d, boolean t) {
+                try {
+                    Files.createDirectories(new File(d).toPath());
+                    Files.writeString(new File(d, "what.tsv").toPath(), text[0], StandardCharsets.UTF_8);
+                } catch (IOException e) { throw new IllegalStateException(e); }
+                return "{\"ok\":true,\"id\":\"peanuts/c\",\"title_id\":\"" + idC + "\",\"version\":\"" + text[0] + "\",\"tier\":\"official\",\"tier_level\":0,"
+                        + "\"extracted_files\":1,\"profile_bin_path\":null,\"profile_bin_bytes\":0,\"engine_baseline\":1}";
+            }
+            @Override public String compileProfile(String a, String b) { return "{}"; }
+            @Override public String diffKitImpact(String a, String b) { return "{}"; }
+        });
+        PnkImporter.ProbeResult probeC = new PnkImporter.ProbeResult("peanuts/c", idC, "C", "1", null, Collections.emptyList(), null, 1, Collections.emptyList(),
+                "in_window", PnkImporter.BaselineStatus.IN_WINDOW, "verified", PnkImporter.Tier.OFFICIAL, Collections.emptyList(), t0.capabilities, Collections.emptyMap(),
+                null, null, true, false, false);
+        PnkStore.install(writes, probeC, workDir.resolve("x.pnk").toFile(), pnkRoot, true);
+        check(PnkStore.previous(pnkRoot, idC) == null && PnkStore.goBack(pnkRoot, idC) == null, "a first kit has none before it");
+        String identityOne = PnkStore.identity(pnkRoot, idC);
+        PnkStore.install(writes, probeC, workDir.resolve("x.pnk").toFile(), pnkRoot, true);
+        check(PnkStore.previous(pnkRoot, idC) == null, "the same kit again replaces nothing");
+        text[0] = "two";
+        PnkStore.install(writes, probeC, workDir.resolve("x.pnk").toFile(), pnkRoot, true);
+        check("two".equals(PnkStore.installedMeta(pnkRoot, idC).version) && "one".equals(PnkStore.previous(pnkRoot, idC).version), "the kit before stays");
+        check(PnkStore.listInstalled(pnkRoot).stream().filter(k -> k.titleId.equals(idC)).count() == 1, "the kit before is not listed");
+        check("one".equals(PnkStore.goBack(pnkRoot, idC).version) && identityOne.equals(PnkStore.identity(pnkRoot, idC)), "going back is the same kit as before: a pack built with it is current");
+        check("two".equals(PnkStore.goBack(pnkRoot, idC).version) && "one".equals(PnkStore.previous(pnkRoot, idC).version), "and forward again");
+        check(PnkStore.remove(pnkRoot, idC) && !new File(pnkRoot, idC + ".prev").exists(), "removing the kit takes the one before it too");
 
         // A game.tsv or patches.tsv outside the profile's top never reaches the game's folder: shaders/<set>/ and seeds/ place only their known names
         PnkStore.deleteQuietly(PnkStore.kitDir(pnkRoot, idB));
@@ -976,7 +1054,182 @@ public final class PnkImporterJvmTest {
         // 15. .pnk v1 shader layouts (kit.toml + shaders/base + base+<dir> + standalone:<dir> + traversal guards).
         runPnkV1ShaderLayoutTests(workDir.resolve("pnk_v1_shaders"));
 
+        // 16. Guest Vulkan (guest_vulkan / guest_spirv) shaderInputs in overlayIndex: verified Tier 0/1 only, strict format check, even with shaders/ dir.
+        runGuestVulkanOverlayTests(workDir.resolve("pnk_guest_vulkan"));
+
+        // 17. Engine fps_lock rates (fpsRates, col 42) in overlayIndex: verified Tier 0/1 only, every Android build's main has a rate kind.
+        runFpsRatesOverlayTests(workDir.resolve("pnk_fps_rates"));
+
         System.out.println("ok");
+    }
+
+    private static void runGuestVulkanOverlayTests(Path baseDir) throws Exception {
+        File root = baseDir.toFile();
+        Files.createDirectories(root.toPath());
+        String idHades = "0100535012974000";
+        String idSpirv = "0100535012974001";
+        String idUnsigned = "0100535012974002";
+        String idBad = "0100535012974003";
+        String idNvn = "0100535012974004";
+        String mainId = "d41357a3da356b09fa400b90f303b564";
+        String sha64 = "0123456789abcdef".repeat(4);
+
+        // Verified Tier 0 guest_vulkan kit with shaders/base directory (exact Hades 0.2.3 kit layout).
+        writeInstalledMeta(root, idHades, "1.0.2");
+        writeFile(PnkStore.kitDir(root, idHades), "profile/game.tsv",
+                "title_id\t0x" + idHades + "\nname\tHades\nstatus\tplayable\n"
+                + "build\tv589824\t1.0.38233\tmain=" + mainId + "\n"
+                + "guest_vulkan\t" + mainId + "\t\n");
+        writeFile(PnkStore.kitDir(root, idHades), "shaders/base/shader_map.tsv", "# empty\n");
+
+        // Verified Tier 0 guest_spirv kit.
+        writeInstalledMeta(root, idSpirv, "1.0.0");
+        writeFile(PnkStore.kitDir(root, idSpirv), "profile/game.tsv",
+                "title_id\t0x" + idSpirv + "\nname\tSpirvGame\nstatus\tplayable\n"
+                + "guest_spirv\t" + mainId + "\t1000\t200\t" + sha64 + "\n");
+
+        // Unsigned Tier 2 kit with guest_vulkan must NOT populate vulkan: (security gate).
+        File kdUnsigned = PnkStore.kitDir(root, idUnsigned);
+        Files.createDirectories(kdUnsigned.toPath());
+        Files.writeString(new File(kdUnsigned, ".installed.json").toPath(),
+                "{\"title_id\":\"" + idUnsigned + "\",\"id\":\"local/u\",\"name\":\"UnsignedVk\",\"version\":\"1.0.0\","
+                + "\"tier\":\"unsigned\",\"tier_level\":2,\"signature_state\":\"unsigned\",\"engine_baseline\":4,\"compat_status\":\"bring-up\"}",
+                StandardCharsets.UTF_8);
+        writeFile(kdUnsigned, "profile/game.tsv",
+                "title_id\t0x" + idUnsigned + "\nname\tUnsignedVk\nguest_vulkan\t" + mainId + "\n");
+
+        // Verified kit with malformed guest_spirv (size=0) alongside valid guest_vulkan must stay unknown (no silent fallback).
+        writeInstalledMeta(root, idBad, "1.0.0");
+        writeFile(PnkStore.kitDir(root, idBad), "profile/game.tsv",
+                "title_id\t0x" + idBad + "\nname\tBadSpirv\n"
+                + "guest_spirv\t" + mainId + "\t1000\t0\t" + sha64 + "\n"
+                + "guest_vulkan\t" + mainId + "\n");
+
+        // Normal NVN kit remains unknown.
+        writeInstalledMeta(root, idNvn, "1.0.0");
+        writeFile(PnkStore.kitDir(root, idNvn), "profile/game.tsv",
+                "title_id\t0x" + idNvn + "\nname\tNvnGame\nstatus\tplayable\n");
+        writeFile(PnkStore.kitDir(root, idNvn), "shaders/base/shader_map.tsv", "s0\n");
+
+        // Kit-only (non-superseding) overlay.
+        String mergedNew = PnkStore.overlayIndex(root, "", row -> true);
+        java.util.Map<String, String> inputsNew = new java.util.HashMap<>();
+        for (String line : mergedNew.split("\n", -1)) {
+            if (line.isEmpty()) continue;
+            String[] c = line.split("\t", -1);
+            inputsNew.put(c[0], c[3]);
+        }
+        check(("vulkan:" + mainId).equals(inputsNew.get(idHades)), "verified guest_vulkan kit sets vulkan: inputs: " + inputsNew.get(idHades));
+        check(("spirv:" + mainId + ":1000:200:" + sha64).equals(inputsNew.get(idSpirv)), "verified guest_spirv kit sets spirv: inputs: " + inputsNew.get(idSpirv));
+        check("unknown".equals(inputsNew.get(idUnsigned)), "unsigned kit must not set guest_vulkan inputs: " + inputsNew.get(idUnsigned));
+        check("unknown".equals(inputsNew.get(idBad)), "malformed guest_spirv must stay unknown: " + inputsNew.get(idBad));
+        check("unknown".equals(inputsNew.get(idNvn)), "normal NVN kit stays unknown: " + inputsNew.get(idNvn));
+
+        // Superseding an existing APK row also preserves vulkan: even when kit has shaders/ dir.
+        String[] apkRow = new String[57];
+        Arrays.fill(apkRow, "");
+        apkRow[0] = idHades;
+        apkRow[1] = "Hades";
+        apkRow[2] = "0";
+        apkRow[3] = "olddigest123";
+        apkRow[4] = "589824 main=" + mainId;
+        String mergedSup = PnkStore.overlayIndex(root, String.join("\t", apkRow), row -> true);
+        String hadesSupInputs = mergedSup.split("\n", -1)[0].split("\t", -1)[3];
+        check(("vulkan:" + mainId).equals(hadesSupInputs), "superseding verified guest_vulkan kit sets vulkan: inputs: " + hadesSupInputs);
+    }
+
+    private static void runFpsRatesOverlayTests(Path baseDir) throws Exception {
+        File root = baseDir.toFile();
+        Files.createDirectories(root.toPath());
+        String idRate = "0100770011000000";
+        String idVsync = "0100770011000001";
+        String idPartial = "0100770011000002";
+        String idFiltered = "0100770011000003";
+        String idUnsigned = "0100770011000004";
+        String idBad = "0100770011000005";
+        String b1 = "11111111111111111111111111111111";
+        String b2 = "22222222222222222222222222222222";
+
+        // 1. Verified kit: every build has a rate-kind fps_lock (mixed with vsyncs_i32) -> "40,45".
+        writeInstalledMeta(root, idRate, "1.0.0");
+        writeFile(PnkStore.kitDir(root, idRate), "profile/game.tsv",
+                "title_id\t0x" + idRate + "\nname\tRateGame\nstatus\tplayable\n"
+                + "build\tv0\t1.0.0\tmain=" + b1 + "\n"
+                + "build\tv65536\t1.1.0\tmain=" + b2 + "\n"
+                + "fps_lock\t" + b1 + "\tvsyncs_i32\t@0x100\t1\t0\tvsync\n"
+                + "fps_lock\t" + b1 + "\tfps_f32\t@0x104\t1\t0\trate\n"
+                + "fps_lock\t" + b2 + "\tfps_f64\t@0x200\t1\t0\trate2\n");
+
+        // 2. Verified kit with vsync-only kinds (mode_u32 + ticks_u32) -> "".
+        writeInstalledMeta(root, idVsync, "1.0.0");
+        writeFile(PnkStore.kitDir(root, idVsync), "profile/game.tsv",
+                "title_id\t0x" + idVsync + "\nname\tVsyncGame\nstatus\tplayable\n"
+                + "build\tv0\t1.0.0\tmain=" + b1 + "\n"
+                + "fps_lock\t" + b1 + "\tmode_u32\t@0x100\t1\t0\tmode\n"
+                + "fps_lock\t" + b1 + "\tticks_u32\t@0x104\t1\t19200000\tticks\n");
+
+        // 3. Verified kit where only 1 of 2 builds has a rate-kind fps_lock -> "".
+        writeInstalledMeta(root, idPartial, "1.0.0");
+        writeFile(PnkStore.kitDir(root, idPartial), "profile/game.tsv",
+                "title_id\t0x" + idPartial + "\nname\tPartialGame\nstatus\tplayable\n"
+                + "build\tv0\t1.0.0\tmain=" + b1 + "\n"
+                + "build\tv65536\t1.1.0\tmain=" + b2 + "\n"
+                + "fps_lock\t" + b1 + "\tms_f32\t@0x100\t1\t0\trate\n");
+
+        // 4. Verified kit with android_builds restricting to the covered build -> "40,45".
+        writeInstalledMeta(root, idFiltered, "1.0.0");
+        writeFile(PnkStore.kitDir(root, idFiltered), "profile/game.tsv",
+                "title_id\t0x" + idFiltered + "\nname\tFilteredGame\nstatus\tplayable\n"
+                + "android_builds\tv65536\n"
+                + "build\tv0\t1.0.0\tmain=" + b1 + "\n"
+                + "build\tv65536\t1.1.0\tmain=" + b2 + "\n"
+                + "fps_lock\t" + b2 + "\tfps_i32\t@0x200\t1\t0\trate\n");
+
+        // 5. Unsigned Tier 2 kit must NOT populate fpsRates (security gate).
+        File kdUnsigned = PnkStore.kitDir(root, idUnsigned);
+        Files.createDirectories(kdUnsigned.toPath());
+        Files.writeString(new File(kdUnsigned, ".installed.json").toPath(),
+                "{\"title_id\":\"" + idUnsigned + "\",\"id\":\"local/u\",\"name\":\"UnsignedRate\",\"version\":\"1.0.0\","
+                + "\"tier\":\"unsigned\",\"tier_level\":2,\"signature_state\":\"unsigned\",\"engine_baseline\":4,\"compat_status\":\"bring-up\"}",
+                StandardCharsets.UTF_8);
+        writeFile(kdUnsigned, "profile/game.tsv",
+                "title_id\t0x" + idUnsigned + "\nname\tUnsignedRate\n"
+                + "build\tv0\t1.0.0\tmain=" + b1 + "\n"
+                + "fps_lock\t" + b1 + "\tfps_f32\t@0x100\t1\t0\trate\n");
+
+        // 6. Verified kit with a malformed fps_lock row alongside a valid one must leave fpsRates empty.
+        writeInstalledMeta(root, idBad, "1.0.0");
+        writeFile(PnkStore.kitDir(root, idBad), "profile/game.tsv",
+                "title_id\t0x" + idBad + "\nname\tBadLock\n"
+                + "build\tv0\t1.0.0\tmain=" + b1 + "\n"
+                + "fps_lock\t" + b1 + "\tfps_f32\t@0x100\t1\t0\trate\n"
+                + "fps_lock\t" + b1 + "\tbad_kind\t@0x104\t1\t0\tbad\n");
+
+        String merged = PnkStore.overlayIndex(root, "", row -> true);
+        java.util.Map<String, String> rates = new java.util.HashMap<>();
+        for (String line : merged.split("\n", -1)) {
+            if (line.isEmpty()) continue;
+            String[] c = line.split("\t", -1);
+            rates.put(c[0], c[42]);
+        }
+        check("40,45".equals(rates.get(idRate)), "verified rate-kind kit sets fpsRates 40,45: " + rates.get(idRate));
+        check("".equals(rates.get(idVsync)), "vsync-only kit leaves fpsRates empty: " + rates.get(idVsync));
+        check("".equals(rates.get(idPartial)), "multi-build kit missing a build lock leaves fpsRates empty: " + rates.get(idPartial));
+        check("40,45".equals(rates.get(idFiltered)), "android_builds-filtered kit sets fpsRates 40,45: " + rates.get(idFiltered));
+        check("".equals(rates.get(idUnsigned)), "unsigned kit must not set fpsRates: " + rates.get(idUnsigned));
+        check("".equals(rates.get(idBad)), "malformed fps_lock kit leaves fpsRates empty: " + rates.get(idBad));
+
+        // 7. Superseding an APK row that had 40,45 with a vsync-only verified kit clears stale fpsRates.
+        String[] apkRow = new String[57];
+        Arrays.fill(apkRow, "");
+        apkRow[0] = idVsync;
+        apkRow[1] = "VsyncGame";
+        apkRow[2] = "0";
+        apkRow[4] = "0 main=" + b1;
+        apkRow[42] = "40,45";
+        String mergedSup = PnkStore.overlayIndex(root, String.join("\t", apkRow), row -> true);
+        String supRates = mergedSup.split("\n", -1)[0].split("\t", -1)[42];
+        check("".equals(supRates), "superseding vsync-only kit clears stale APK fpsRates: " + supRates);
     }
 
     private static void writeInstalledMeta(File pnkRoot, String titleId, String version) throws Exception {
@@ -1049,6 +1302,42 @@ public final class PnkImporterJvmTest {
         PnkStore.placeForPack(ctx, repo, idSingle, "1.0.0");
         check("single_map\n".equals(Files.readString(new File(destSingle, "shader_map.tsv").toPath(), StandardCharsets.UTF_8)),
                 "Context 4-arg placeForPack copies shaders/base/shader_map.tsv");
+
+        // Kits.tables of a game with a .pnk kit: the tables the packer was given, read without a build kit of the releases (0.2.3: a rebuild stopped there)
+        File tablesCache = new File(pnkRoot.getParentFile(), "pnk-tables");
+        check("single_map\n".equals(tableOf(pnkRoot, tablesCache, idSingle, "shader_map.tsv")), "tables: shaders/base/shader_map.tsv");
+        check(Files.readString(new File(kdSingle, "profile/game.tsv").toPath(), StandardCharsets.UTF_8).equals(tableOf(pnkRoot, tablesCache, idSingle, "game.tsv")), "tables: profile/game.tsv");
+        check(tableOf(pnkRoot, tablesCache, idSingle, "not_allowlisted.tsv") == null, "tables: only the shader tables");
+        boolean noKit = false;
+        try { PnkStore.tables(pnkRoot, tablesCache, "0100FFFFFFFFF000").close(); } catch (IOException expected) { noKit = true; }
+        check(noKit, "tables: a game without a .pnk kit has none");
+        check(tablesCache.list().length <= 1, "tables: nothing but the kept zip stays");
+
+        // A map larger than one kit entry is placed as one file. A bad update leaves that file alone.
+        File singleSet = new File(kdSingle, "shaders/base");
+        File placedMap = new File(destSingle, "shader_map.tsv");
+        Files.delete(new File(singleSet, "shader_map.tsv").toPath());
+        writeFile(singleSet, "shader_map.part2-of-2.tsv", "second\n");
+        writeFile(singleSet, "shader_map.part1-of-2.tsv", "first\r\n");
+        PnkStore.placeForPack(pnkRoot, repo, idSingle);
+        String joined = "first\r\nsecond\n";
+        check(joined.equals(Files.readString(placedMap.toPath())), "join map parts in order without changing line endings");
+        writeFile(singleSet, "shader_map.tsv", "extra\n");
+        try {
+            PnkStore.placeForPack(pnkRoot, repo, idSingle);
+            throw new AssertionError("accepted both a whole and a split map");
+        } catch (IOException expected) {
+            check(expected.getMessage().contains("both shader_map"), "reject ambiguous map");
+        }
+        Files.delete(new File(singleSet, "shader_map.tsv").toPath());
+        Files.delete(new File(singleSet, "shader_map.part2-of-2.tsv").toPath());
+        try {
+            PnkStore.placeForPack(pnkRoot, repo, idSingle);
+            throw new AssertionError("accepted a missing final part");
+        } catch (IOException expected) {
+            check(expected.getMessage().contains("Missing or empty shader map part"), "reject incomplete map");
+        }
+        check(joined.equals(Files.readString(placedMap.toPath())), "a failed placement keeps the previous map");
 
         // 15b. Multi-version kit: 1.0.0 ("base"), 1.1.0 ("base+v110"), 200 ("standalone:v200").
         String idMulti = "0100222200002000";
@@ -1263,6 +1552,8 @@ class PnkImporterTests(unittest.TestCase):
         self.assertIn("own_profile = a.own_profile or ", pack)
         service = (ROOT / "app/src/ondevice/java/dev/peanuts/app/PackService.java").read_text(encoding="utf-8")
         self.assertRegex(service, r'PnkStore\.installedMeta\(this, j\.titleId\(\)\) != null\) \{\s*argv = java\.util\.Arrays\.copyOf\(argv, argv\.length \+ 1\);\s*argv\[argv\.length - 1\] = "--own-profile";')
+        # a pack another app version built has a profile.bin of its form: as none, so the build goes on and --own-profile writes the new one
+        self.assertIn("&& !dev.peanuts.build.GenericProfile.usable(this, j.titleId(), pack)) {", service)
 
 
     def test_store_matches_the_launcher(self):
@@ -1278,18 +1569,11 @@ class PnkImporterTests(unittest.TestCase):
         src = PNK_SHEET_JAVA.read_text(encoding="utf-8")
         self.assertIn("new Sheet(", src)
         self.assertNotIn("AlertDialog.Builder", src)
-        self.assertIn("allowTier2", src)
-        self.assertIn("PnkStore.install(importer, probe, pnkFile", src)   # installed into a new folder, recorded, then put in place: a failure is said
-        self.assertIn("R.color.pn_on_leaf", src)
-        self.assertIn("setOnDismissListener", src)
-        self.assertIn("tier2Switch.setFocusable(false)", src)
-        self.assertIn("enable(installBtn, tier2Confirmed[0]);", src)   # Install off until the switch: faded, as the app's own disabled buttons
+        self.assertIn("enable(b, false);", src)   # the yes stays off until the player vouches for the file: faded, as the app's own disabled buttons
         self.assertIn("b.setAlpha(on ? 1f : 0.42f);", src)
-        self.assertNotIn("installBtn.setEnabled(", src)
         kit_import_src = KIT_IMPORT_UI_JAVA.read_text(encoding="utf-8")
         self.assertNotIn("AlertDialog.Builder", kit_import_src)
         self.assertIn("isRejectedRawProfileName", kit_import_src)
-        self.assertIn("Upstream.reloadProfiles()", kit_import_src)
         self.assertIn('"Import .pnk kit"', GAME_SHEET_JAVA.read_text(encoding="utf-8"))
         for path in (PNK_SHEET_JAVA, KIT_IMPORT_UI_JAVA, GAME_SHEET_JAVA):
             text = path.read_text(encoding="utf-8")
@@ -1329,6 +1613,15 @@ class PnkImporterTests(unittest.TestCase):
         rust = (ROOT / "crates/android-pack-jni/src/lib.rs").read_text(encoding="utf-8")
         have = tuple(int(re.search(rf"pub const {n}: u32 = (\d+);", rust).group(1)) for n in ("EPOCH_FLOOR", "EPOCH_CURRENT"))
         self.assertEqual(have, env_switches.window(), "move EPOCH_FLOOR / EPOCH_CURRENT with the default gates")
+
+    def test_nx_pack_tools_packages_baseline_epoch_tables(self):
+        """nxPackTools must package env_switches.tsv and env_gates_retired.tsv so on-device --own-profile builds accept kits with baseline >= 1"""
+        gradle = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
+        m = re.search(r"tasks\.register\('nxPackTools',\s*Zip\)\s*\{(.+?)\n\s*\}", gradle, re.DOTALL)
+        self.assertIsNotNone(m, "nxPackTools task not found in app/build.gradle")
+        block = m.group(1)
+        self.assertIn("peanuts-docs/reference/env_switches.tsv", block)
+        self.assertIn("peanuts-docs/reference/env_gates_retired.tsv", block)
 
     @unittest.skipUnless(
         shutil.which("javac") and shutil.which("java") and shutil.which("cargo"),
@@ -1458,6 +1751,24 @@ class PnkImporterTests(unittest.TestCase):
             )
             self.assertEqual(java_res.returncode, 0, java_res.stdout + java_res.stderr)
             self.assertEqual(java_res.stdout.strip(), "ok")
+
+            gv_dir = d / "pnk_guest_vulkan"
+            gv_res = subprocess.run(
+                ["java", "-cp", str(cls_dir), "dev.peanuts.build.PnkImporterJvmTest", "--guest-vulkan-only", str(gv_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(gv_res.returncode, 0, gv_res.stdout + gv_res.stderr)
+            self.assertEqual(gv_res.stdout.strip(), "ok")
+
+            fr_dir = d / "pnk_fps_rates"
+            fr_res = subprocess.run(
+                ["java", "-cp", str(cls_dir), "dev.peanuts.build.PnkImporterJvmTest", "--fps-rates-only", str(fr_dir)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(fr_res.returncode, 0, fr_res.stdout + fr_res.stderr)
+            self.assertEqual(fr_res.stdout.strip(), "ok")
 
 
 if __name__ == "__main__":

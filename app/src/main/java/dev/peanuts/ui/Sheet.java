@@ -58,6 +58,7 @@ public class Sheet extends AlertDialog.Builder {
     private TextView[] laid;   // the title and the message as laid out, once create() ran
     private boolean list, buttons, closes;
     private Drawable icon;
+    private View foot;   // stays under what scrolls (foot)
     private View head;   // the title's line: the title alone, or with its icon and the close button
     private AlertDialog made;
     private DialogInterface.OnKeyListener keys;
@@ -73,6 +74,15 @@ public class Sheet extends AlertDialog.Builder {
     public Sheet icon(Drawable d) { icon = d; return this; }
     /** A close button at the end of the title's line (a touch; a controller has B) */
     public Sheet closes() { closes = true; return this; }
+
+    /** What scrolls in the dialog made last, null for none */
+    public ScrollView scrolling() {
+        View v = content instanceof LinearLayout && foot != null ? ((LinearLayout) content).getChildAt(0) : content;
+        return v instanceof ScrollView ? (ScrollView) v : null;
+    }
+
+    /** A line that stays in sight under the scrolling content (the in-game dialogs' buttons) */
+    public Sheet foot(View v) { foot = v; return this; }
 
     @Override public Sheet setTitle(CharSequence t) { title = t; return this; }
     @Override public Sheet setTitle(int res) { return setTitle(getContext().getText(res)); }
@@ -123,7 +133,17 @@ public class Sheet extends AlertDialog.Builder {
                 if (view != null && view != body) body.group(view);
                 view = body;
             }
-            if (view != null) super.setView(content = scrolls ? padded(view, hasTitle) : scroll(c, (Body) view, hasTitle));
+            if (view != null) {
+                content = scrolls ? padded(view, hasTitle) : scroll(c, (Body) view, hasTitle);
+                if (foot != null) {
+                    LinearLayout all = new LinearLayout(c);
+                    all.setOrientation(LinearLayout.VERTICAL);
+                    all.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));   // it gives way, the foot does not
+                    all.addView(foot, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    content = all;
+                }
+                super.setView(content);
+            }
         }
         for (View v : new View[] {head, content}) if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
         AlertDialog d = made = super.create();
@@ -140,16 +160,36 @@ public class Sheet extends AlertDialog.Builder {
             if (e.getAction() == KeyEvent.ACTION_UP) d.onBackPressed();   // as Back: a dialog that is not cancelable stays
             return true;
         });
+        Window w = d.getWindow();
+        if (w != null) {
+            dev.peanuts.app.PadFocus.watch(w);
+            if (Feel.pad(c)) w.getDecorView().post(() -> focus(d));   // once it shows
+        }
+        ListView l = d.getListView();
+        if (l != null) l.setSelector(dev.peanuts.app.PadFocus.frame(d.getContext()));
         return d;
+    }
+
+    /**
+     * A dialog a controller opened starts with the focus. Android 13 and newer open its window in touch mode, where it takes none and refuses every requestFocus
+     * until the next key: out of it, onto the view the caller chose (setFocusedByDefault), else the first; a text that does not scroll leaves it to the buttons
+     */
+    private static void focus(AlertDialog d) {
+        if (d.getWindow() == null || d.getCurrentFocus() != null) return;
+        View root = d.getWindow().getDecorView();
+        root.requestFocusFromTouch();
+        root.restoreDefaultFocus();
+        View f = d.getCurrentFocus();
+        if (!(f instanceof ScrollView) || f.canScrollVertically(1)) return;
+        for (int b : new int[] {AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEUTRAL}) {
+            Button x = d.getButton(b);
+            if (x != null && x.isShown() && x.requestFocus()) return;
+        }
     }
 
     @Override public AlertDialog show() {
         AlertDialog d = create();
         d.show();
-        Window w = d.getWindow();
-        if (w != null) dev.peanuts.app.PadFocus.watch(w);
-        ListView l = d.getListView();
-        if (l != null) l.setSelector(dev.peanuts.app.PadFocus.frame(d.getContext()));
         View f = d.getCurrentFocus();
         if (f != null && !f.isInTouchMode()) f.requestFocus();   // the frame shows on what the dialog focused first
         return d;

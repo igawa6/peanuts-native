@@ -18,6 +18,10 @@ PNK_STORE_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/PnkStore.java"
 PNK_FEED_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/PnkFeed.java"
 PNK_TRUST_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/PnkTrust.java"
 PNK_FEED_CLIENT_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/PnkFeedClient.java"
+KIT_STAGE_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/KitStage.java"
+KIT_RUN_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/KitRun.java"
+KIT_TEST_REPORT_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/KitTestReport.java"
+KIT_NOTES_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/KitNotes.java"
 PNK_MIGRATION_JAVA = ROOT / "app/src/main/java/dev/peanuts/build/PnkMigration.java"
 
 sys.path.insert(0, str(ROOT / "tests"))
@@ -68,6 +72,7 @@ public interface SharedPreferences {
     long getLong(String key, long defValue);
     int getInt(String key, int defValue);
     boolean getBoolean(String key, boolean defValue);
+    java.util.Map<String, ?> getAll();
     Editor edit();
 
     interface Editor {
@@ -87,6 +92,9 @@ package dev.peanuts.app;
 
 public final class BuildConfig {
     public static final String VERSION_NAME = "0.2.3";
+    public static final int VERSION_CODE = 200300;
+    public static final String NX_COMMIT = "test";
+    public static final boolean NX_RELEASE = Boolean.parseBoolean("true");
     private BuildConfig() {}
 }
 """
@@ -114,6 +122,7 @@ public final class Prefs {
         @Override public long getLong(String k, long d) { Object v = data.get(k); return v instanceof Long ? (Long) v : d; }
         @Override public int getInt(String k, int d) { Object v = data.get(k); return v instanceof Integer ? (Integer) v : d; }
         @Override public boolean getBoolean(String k, boolean d) { Object v = data.get(k); return v instanceof Boolean ? (Boolean) v : d; }
+        @Override public Map<String, ?> getAll() { return data; }
         @Override public Editor edit() { return new MemEditor(data); }
     }
 
@@ -171,6 +180,7 @@ import java.io.File;
 final class Kits {
     private Kits() {}
     static File dir(Context c) { return new File(c.getFilesDir(), "peanuts/kits"); }
+    static java.util.Map<String, String> ownVersions(Context c) { return java.util.Collections.emptyMap(); }
 }
 """
 
@@ -305,13 +315,13 @@ public final class PnkFeedClientJvmTest {
         check(PnkFeedClient.checkAntiRollback(wm, 0L, "2026-12-20T13:00:00Z") != null, "zero serial blocked");
         check(PnkFeedClient.checkAntiRollback(wm, 6L, "not-a-timestamp") != null, "bad ts blocked");
 
-        // 5. Signature verification, cache preservation on refusal, minAppVersion, fixes kit ID, and size field.
+        // 5. Signature verification, cache preservation on refusal, a kit for a newer app, fixes kit ID, and size field.
         String tidOk = "0100AAAA00001000";
         String tidNewApp = "0100BBBB00002000";
         String goodSha = sha256Hex("hello-pnk".getBytes(StandardCharsets.UTF_8));
         String feedJson = "{"
                 + "\"version\":2,"
-                + "\"feed_serial\":10,"
+                + "\"serial\":10,"
                 + "\"channel\":\"stable\","
                 + "\"generated_at\":\"2026-12-20T14:00:00Z\","
                 + "\"kits\":["
@@ -333,7 +343,8 @@ public final class PnkFeedClientJvmTest {
                 + "\"download_url\":\"https://example.com/alpha.pnk\",\"min_app_version\":\"0.2.3\",\"action\":\"update\",\"installed_version\":\"1.1.0\",\"size\":4321},"
                 + "{\"title_id\":\"" + tidNewApp + "\",\"name\":\"Beta\",\"kit_version\":\"2.0.0\",\"tier\":\"official\","
                 + "\"engine_baseline\":3,\"core_api\":1,\"sha256\":\"" + goodSha + "\","
-                + "\"download_url\":\"https://example.com/beta.pnk\",\"min_app_version\":\"0.9.0\",\"action\":\"update\",\"installed_version\":\"1.0.0\"},"
+                + "\"download_url\":\"https://example.com/beta.pnk\",\"min_app_version\":\"0.9.0\",\"action\":\"requires_newer_app\",\"installed_version\":\"1.0.0\","
+                + "\"versions\":[{\"kit_version\":\"2.0.0\",\"min_app_version\":\"0.9.0\",\"usable\":false,\"missing\":[\"kit.next\"],\"reason\":\"r\"}]},"
                 + "{\"title_id\":\"fixes\",\"name\":\"Fixes\",\"kit_version\":\"1.0.0\",\"tier\":\"official\","
                 + "\"engine_baseline\":3,\"core_api\":1,\"sha256\":\"" + goodSha + "\","
                 + "\"download_url\":\"https://example.com/fixes.pnk\",\"action\":\"install\",\"size\":999}"
@@ -353,8 +364,9 @@ public final class PnkFeedClientJvmTest {
                 "00".repeat(64),
                 "",
                 Arrays.asList(instAlpha, instFixes),
+                Collections.emptyMap(),
+                Collections.emptyMap(),
                 new PnkFeedClient.FeedWatermark(9L, "2026-12-20T10:00:00Z"),
-                "0.2.3",
                 1234L,
                 cacheDir);
         check(snap.signatureVerified && snap.error == null, "verified snapshot");
@@ -369,20 +381,103 @@ public final class PnkFeedClientJvmTest {
         check(alphaEntry.compatible && alphaEntry.hasUpdate && alphaEntry.impact == PnkFeedClient.UpdateImpact.REBUILD_SHADERS,
                 "alpha impact is REBUILD_SHADERS");
         check(!betaEntry.compatible && betaEntry.impact == PnkFeedClient.UpdateImpact.NEEDS_NEWER_APP,
-                "beta blocked by minAppVersion -> NEEDS_NEWER_APP");
+                "beta: the library says the app lacks something -> NEEDS_NEWER_APP");
+        check("2.0.0".equals(betaEntry.waiting().version) && "0.9.0".equals(betaEntry.waiting().minAppVersion), "beta names the app its kit comes with");
+        check(alphaEntry.waiting() == null, "nothing waits for alpha");
+
+        // The library picked an older version for this app: it is offered as any other, whatever its min_app_version says, and the newest is only named.
+        String evalOlder = evalOk.replace("\"action\":\"update\",\"installed_version\":\"1.1.0\",\"size\":4321}",
+                "\"action\":\"update\",\"size\":4321,\"versions\":[{\"kit_version\":\"1.3.0\",\"min_app_version\":\"0.2.4\",\"usable\":false,\"missing\":[\"kit.next\"],\"size\":7},"
+                + "{\"kit_version\":\"1.2.0\",\"usable\":true,\"builds\":[{\"version\":\"1.2\",\"status\":\"a later word\"},{\"version\":\"1.0\",\"status\":\"untested\"},{\"version\":\"1.1\",\"status\":\"verified\",\"gpus\":["
+                + "{\"gpu\":\"Mali-G57\",\"group\":\"mali\",\"driver\":\"panvk\",\"status\":\"experimental\"},"
+                + "{\"gpu\":\"Adreno 750\",\"group\":\"adreno-7xx\",\"driver\":\"qualcomm\",\"status\":\"broken\"},"
+                + "{\"gpu\":\"Adreno 740\",\"group\":\"adreno-7xx\",\"driver\":\"turnip\",\"status\":\"verified\",\"tested_on\":\"2026-12-24\",\"app_version\":\"0.2.3\"},"
+                + "{\"gpu\":\"NewGPU 1\",\"group\":\"a later one\",\"driver\":\"a later one\",\"status\":\"supported\"}]}]},{\"kit_version\":\"1.1.0\",\"usable\":true}],"
+                + "\"changes\":[{\"version\":\"1.3.0\",\"date\":\"2026-12-24\",\"lines\":[{\"kind\":\"new\",\"text\":\"C\"}]},"
+                + "{\"version\":\"1.2.0\",\"date\":\"2026-12-23\",\"lines\":[{\"kind\":\"fixed\",\"text\":\"A\"},{\"kind\":\"changed\",\"text\":\"B\",\"authors\":[\"someone\"]}]}]}")
+                .replace("\"min_app_version\":\"0.2.3\"", "\"min_app_version\":\"9.9.9\"");
+        check(!evalOlder.equals(evalOk), "the older answer differs");
+        PnkFeedClient.FeedEntry older = PnkFeedClient.parseSnapshot(feedJson, evalOlder, Arrays.asList(instAlpha), Collections.emptyMap(), Collections.emptyMap(), 1L, null).entries.get(0);
+        check(older.compatible && older.hasUpdate && "1.2.0".equals(older.version) && "1.3.0".equals(older.waiting().version) && "0.2.4".equals(older.waiting().minAppVersion),
+                "an older version for this app is an update, the newest waits");
+        check(PnkFeedClient.resolveImpact("update", null, true, true) == PnkFeedClient.UpdateImpact.UPDATE && PnkFeedClient.resolveImpact("update", "meta", true, true) == PnkFeedClient.UpdateImpact.META_ONLY
+                && PnkFeedClient.resolveImpact("update", null, false, true) == PnkFeedClient.UpdateImpact.FRESH_INSTALL, "an update of a feed that does not say what it asks for promises and threatens nothing");
+        check(older.versions.size() == 3 && older.versions.get(0).sizeBytes == 7L && "C".equals(older.versions.get(0).notes.get(0).text)
+                && older.versions.get(1).notes.size() == 2 && older.versions.get(1).notes.get(1).authors.equals(Collections.singletonList("someone"))
+                && older.versions.get(2).notes.isEmpty(), "each version with what it changed, newest first");
+        // How far each game version was tried: the player's own, else the newest; a word of a later kit promises nothing; a feed that does not say it says nothing
+        PnkFeedClient.KitVersion tried = older.versions.get(1);
+        check(tried.stage("1.1") == KitStage.VERIFIED && tried.stage("1.0") == KitStage.UNTESTED && tried.stage(null) == KitStage.UNTESTED && tried.stage("9") == KitStage.UNTESTED
+                && older.versions.get(2).stage("1.1") == null, "the stage of a kit version");
+        // The same for one phone: its own GPU and driver, else its family, else another driver, else another GPU
+        java.util.function.Function<String[], String> says = f -> tried.says("1.1", new KitRun.Phone(f[0], f[1], f[2])).words();
+        for (String[] w : new String[][] {{"Adreno 740", "adreno-7xx", "turnip", "Tested on your GPU"}, {"Adreno 730", "adreno-7xx", "turnip", "Tested on Adreno 7xx"},
+                {"Adreno 750", "adreno-7xx", "qualcomm", "Needs Turnip"}, {"Adreno 740", "adreno-7xx", "qualcomm", "Needs Turnip"},
+                {"Mali-G57", "mali", "arm", "Experimental with PanVK"}, {"Xclipse 940", "xclipse", "samsung", "Tested on Adreno 7xx"}, {"Adreno 740", "adreno-7xx", null, "Tested with Turnip"},
+                {null, null, null, "Tested on Adreno 7xx"}, {"NewGPU 2", "a later one", "a later one", "Played on NewGPU 1"}})
+            check(w[3].equals(says.apply(w)), String.join(" ", w[3], "for", w[0], w[2], "is", says.apply(w)));
+        check(tried.says("1.1", new KitRun.Phone("Adreno 750", "adreno-7xx", "qualcomm")).asks() && !tried.says("1.1", new KitRun.Phone("Xclipse 940", "xclipse", "samsung")).asks(), "only what is known of a phone like this one asks");
+        check("Does not run on your GPU".equals(KitRun.says(tried.runs.get("1.1").subList(1, 2), KitStage.VERIFIED, new KitRun.Phone("Adreno 750", "adreno-7xx", "qualcomm")).words()), "no other driver to name");
+        check(!tried.says("1.1", new KitRun.Phone("Mali-G57", "mali", "arm")).asks(), "experimental with another driver, but tested elsewhere: it does not ask");
+        KitRun.Says nowhere = KitRun.says(tried.runs.get("1.1").subList(1, 2), KitStage.BROKEN, new KitRun.Phone("Mali-G57", "mali", "panvk"));
+        check(nowhere.asks() && !nowhere.here() && "Does not run".equals(nowhere.words()), "every report says it does not run: it asks on any phone");
+        check("Untested".equals(tried.says("1.0", new KitRun.Phone("Adreno 740", "adreno-7xx", "turnip")).words()) && older.versions.get(2).says("1.1", null) == null, "no runs, and a feed that says nothing");
+        java.util.List<java.util.List<KitRun>> byFamily = KitRun.families(tried.runs.get("1.1"), new KitRun.Phone("Mali-G57", "mali", "panvk"));
+        check(byFamily.size() == 3 && "Mali".equals(byFamily.get(0).get(0).family()) && byFamily.get(1).size() == 2 && byFamily.get(1).get(0).stage == KitStage.VERIFIED
+                && "Adreno 7xx".equals(KitRun.families(tried.runs.get("1.1"), null).get(0).get(0).family()) && "Adreno 7xx".equals(KitRun.families(tried.runs.get("1.1"), new KitRun.Phone("Xclipse 940", "xclipse", "samsung")).get(0).get(0).family()),
+                "the families of the tests dialog: the phone's own first, the best run of each first");
+        check(KitRun.missing(tried.runs.get("1.1")).equals(Arrays.asList("Adreno 8xx", "Adreno 6xx", "Xclipse", "PowerVR")) && "NewGPU 1".equals(tried.runs.get("1.1").get(3).family()), "the families nobody tried, and one this app does not know comes last");
+        String report = KitTestReport.block("A \"game\"", "0100000000010000", "AYN Thor", "Adreno 740", "Turnip \"R2\"", "1.4.1", KitTestReport.kitVersion("peanuts/0100000000010000 1.2.2 97bd"), "0.2.3", "playable", 1_500_000L, "2026-12-24");
+        check(report.equals("# A \"game\", 0100000000010000\n[[device_reports]]\ndevice = \"AYN Thor\"\ngpu = \"Adreno 740\"\ndriver = \"Turnip \\\"R2\\\"\"\ngame_version = \"1.4.1\"\nkit_version = \"1.2.2\"\n"
+                + "app_version = \"0.2.3\"\nstatus = \"playable\"\nminutes = 25\ntested_on = \"2026-12-24\"\nlog = \"\"\nnotes = \"\"\n"), "a test report: " + report);
+        check("Turnip Mr. Purple T30".equals(KitTestReport.driver("turnip", "Mr. Purple T30")) && "Turnip 26.1.0".equals(KitTestReport.driver("turnip", "Turnip 26.1.0")) && "PanVK_faux123 (v2)".equals(KitTestReport.driver("panvk", "PanVK_faux123 (v2)"))
+                && "Mali v1.r49p1".equals(KitTestReport.driver("arm", "v1.r49p1")) && "Qualcomm".equals(KitTestReport.driver("qualcomm", "")) && "X".equals(KitTestReport.driver(null, "X")), "a driver's text starts with its kind");
+        check(!KitTestReport.block("G", "0100000000010000", "D", null, "S", null, KitTestReport.kitVersion("none"), "0.2.3", "broken", 20_000L, "2026-12-24").matches("(?s).*(gpu =|game_version|kit_version|minutes).*"), "what is not known is left out");
+        check(KitStage.EXPERIMENTAL.asks() && KitStage.UNTESTED.asks() && !KitStage.SUPPORTED.asks() && !KitStage.VERIFIED.asks(), "only a kit that was hardly tried asks");
+        check(PnkStore.compareVersions("1.1.0-rc.1", "1.1.0") < 0 && PnkStore.compareVersions("1.1.0", "1.1.0-rc.1") > 0 && PnkStore.compareVersions("1.1.0-rc.10", "1.1.0-rc.2") > 0
+                && PnkStore.compareVersions("1.2.0+fix", "1.1.0") > 0 && PnkStore.compareVersions("1.2.0+a", "1.2.0") == 0 && PnkStore.compareVersions("1.0.10", "1.0.9") > 0
+                && PnkStore.compareVersions("x", "0.1") < 0 && PnkStore.compareVersions("0.1", "x") > 0, "version order");
+        check(PnkFeedClient.skippedIn("{\"skipped\":[{\"title_id\":\"0100abcd00000000\",\"reason\":\"no sha256\"}]}").equals(java.util.Map.of("0100ABCD00000000", "no sha256"))
+                && PnkFeedClient.skippedIn("{}").isEmpty() && PnkFeedClient.skippedIn(null).isEmpty(), "entries this app could not read");
+        // The player went back from 1.2.0: it is not offered again, and a newer one would be
+        PnkFeedClient.FeedEntry back = PnkFeedClient.parseSnapshot(feedJson, evalOk, Arrays.asList(instAlpha), Collections.singletonMap(tidOk, "1.2.0"), Collections.emptyMap(), 1L, null).entries.get(0);
+        check(!back.hasUpdate && back.compatible && back.impact == PnkFeedClient.UpdateImpact.NONE, "a version the player went back from is not offered again");
+        check(PnkFeedClient.parseSnapshot(feedJson, evalOk, Arrays.asList(instAlpha), Collections.singletonMap(tidOk, "1.1.9"), Collections.emptyMap(), 1L, null).entries.get(0).hasUpdate, "a newer one is");
+        // A kit removed since the feed was read is offered again
+        String evalSame = evalOk.replaceFirst("\"action\":\"update\"", "\"action\":\"up_to_date\"");
+        PnkFeedClient.FeedEntry removed = PnkFeedClient.parseSnapshot(feedJson, evalSame.replace(",\"installed_version\":\"1.1.0\"", ""), Collections.emptyList(), Collections.emptyMap(), Collections.emptyMap(), 1L, null).entries.get(0);
+        check(!removed.installed && removed.impact == PnkFeedClient.UpdateImpact.FRESH_INSTALL, "a removed kit is offered again: " + removed.impact);
+        // A game whose tables the app itself carries: a kit is an update only when it is newer than those, and one the player skipped is not offered again
+        java.util.function.BiFunction<String, String, PnkFeedClient.FeedEntry> own = (brings, skipped) -> PnkFeedClient.parseSnapshot(feedJson,
+                evalSame.replace(",\"installed_version\":\"1.1.0\"", ""), Collections.emptyList(),
+                skipped == null ? Collections.emptyMap() : Collections.singletonMap(tidOk, skipped), Collections.singletonMap(tidOk, brings), 1L, null).entries.get(0);
+        check(own.apply("1.1.0", null).hasUpdate && !own.apply("1.1.0", null).installed && "1.1.0".equals(own.apply("1.1.0", null).installedVersion), "newer than the app's own");
+        check(!own.apply("1.2.0", null).hasUpdate && own.apply("1.2.0", null).impact == PnkFeedClient.UpdateImpact.NONE, "the app's own is that version");
+        check(!own.apply("1.1.0", "1.2.0").hasUpdate, "a skipped version is not offered again");
+        // A kit from a file nobody signed: the signed one is offered whatever number the file gave itself, until the player keeps the file
+        PnkStore.InstalledKit fromFile = new PnkStore.InstalledKit(tidOk, "someone/kit", "Alpha", "9.0.0", "local", 2, "unsigned", 3, "", "", 1L, null, "aa".repeat(32));
+        for (String said : new String[] {"downgrade_blocked", "install", "up_to_date", "update"}) {
+            String eval = evalOk.replaceFirst("\"action\":\"update\"", "\"action\":\"" + said + "\"");
+            PnkFeedClient.FeedEntry e = PnkFeedClient.parseSnapshot(feedJson, eval, Arrays.asList(fromFile), Collections.emptyMap(), Collections.emptyMap(), 1L, null).entries.get(0);
+            check(e.fromFile && e.hasUpdate && "9.0.0".equals(e.installedVersion), "the signed kit is offered after " + said);
+            e = PnkFeedClient.parseSnapshot(feedJson, eval, Arrays.asList(fromFile), Collections.singletonMap(tidOk, "1.2.0"), Collections.emptyMap(), 1L, null).entries.get(0);
+            check(e.fromFile && !e.hasUpdate, "the player keeps the file after " + said);
+        }
 
         String savedFeed = Files.readString(new File(cacheDir, "feed.json").toPath(), StandardCharsets.UTF_8);
+        check("00".repeat(64).equals(Files.readString(new File(cacheDir, "feed.json.sig").toPath(), StandardCharsets.UTF_8)), "the signature is kept with the feed");
         String savedEval = Files.readString(new File(cacheDir, "feed.eval.json").toPath(), StandardCharsets.UTF_8);
 
         // Bad signature must leave existing cached feed.json / feed.eval.json completely untouched.
         PnkFeedClient.FeedSnapshot badSig = PnkFeedClient.verifyAndParseFeed(
                 (f, s, pk, inst) -> "{\"ok\":false,\"signature_verified\":false,\"error\":\"bad sig\",\"channel\":\"\",\"generated_at\":\"\",\"entries\":[]}",
-                "{\"feed_serial\":99}",
+                "{\"serial\":99}",
                 "ff".repeat(64),
                 "",
                 Collections.emptyList(),
+                Collections.emptyMap(),
+                Collections.emptyMap(),
                 new PnkFeedClient.FeedWatermark(10L, "2026-12-20T14:00:00Z"),
-                "0.2.3",
                 2000L,
                 cacheDir);
         check(!badSig.signatureVerified && badSig.error != null && badSig.error.contains("bad sig"), "bad signature refused");
@@ -398,8 +493,9 @@ public final class PnkFeedClientJvmTest {
                 "00".repeat(64),
                 "",
                 Collections.singletonList(instAlpha),
+                Collections.emptyMap(),
+                Collections.emptyMap(),
                 new PnkFeedClient.FeedWatermark(11L, "2026-12-20T15:00:00Z"),
-                "0.2.3",
                 3000L,
                 cacheDir);
         check(!rolled.signatureVerified && rolled.error != null && rolled.error.contains("rollback"),
@@ -507,6 +603,26 @@ public final class PnkFeedClientJvmTest {
                 "title_id\t0x" + idT0 + "\nname\tSigned Kit\nstatus\tplayable\nfps_target\t60\nfps_decouple\t1\n"
                 + "drs_ctl\t1\n"
                 + "skip_layers\tlayerA\tlayerB\n"
+                + "recommend\tany\tpso_async=off\n"
+                + "recommend\tdriver.id=18\tupscaler=sgsr1\tfps_cap=45\tdrs=80\tskip_layers=on\n"
+                + "recommend\tgpu.device&0xff000000!=0x0\tdriver=18\n"
+                + "recommend\tdriver.name=bad\tpso_async=off\n"
+                + "recommend\tany\tdriver=18\tpso_async=off\n"
+                + "recommend\tany\tupscaler=gsr2\n"
+                + "recommend\tany\tfps_cap=own\n"
+                + "recommend\tany\tres_preset=high\n"
+                + "recommend\tany\toption.NOPE=on\n"
+                + "recommend\tany\toption.DM_A=on\n"
+                + "option\tDM_A\tFix; one\tDraws it | right.\trestart\tgroup=look\n"
+                + "option\tDM_B\tFix two\tDraws it.\trestart needs=MARK group=look\n"
+                + "option\tDM_C\tLive one\tNow.\tlive\timplies=DM_D\n"
+                + "option\tDM_BAD\tBad words\tNo.\trestart\n"
+                + "option\tDM_ODD\tOdd\tNo.\tsurprise\n"
+                + "option_patch\tDM_B\t" + b32 + "\t0x10\t00000001\t00000002\n"
+                + "option_patch\tDM_B\t" + b32 + "\t0x14\t00000003\t00000004\n"
+                + "option_patch\tDM_BAD\t" + b32 + "\t0x18\tnope\t00000004\n"
+                + "option_group\tlook\tLook\tHow it looks\n"
+                + "recommend\tany\tunknown_key=1\n"
                 + "variant\t43\texefs_43\t4:3\n"
                 + "variant\t219\texefs_219\t21:9\n"
                 + "aspect\t21:9\naspect\t4:3\n"
@@ -519,6 +635,7 @@ public final class PnkFeedClientJvmTest {
                 + "\"compat_status\":\"playable\"}");
         writeFile(PnkStore.kitDir(pnkRoot, idT2), "profile/game.tsv",
                 "title_id\t0x" + idT2 + "\nname\tUnsigned Kit\nstatus\tplayable\nfps_target\t60\n"
+                + "option\tDM_EVIL\tEvil\tNo.\trestart\noption_group\tevil\tEvil\tNo\n"
                 + "fps_decouple\t1\ndrs_ctl\t1\naspect\t21:9\nvariant\tevil\td\tEvil\nue_malloc\t" + b32 + "\tUE5\t0x1\t0x2\t0x3\t0x4\n");
 
         String[] apkT2 = new String[57];
@@ -529,8 +646,10 @@ public final class PnkFeedClientJvmTest {
         apkT2[6] = "playable";
         apkT2[13] = "";
         apkT2[14] = "";
+        apkT2[20] = "DM_KEEP|Keep|Kept.|restart|||";
         apkT2[21] = "scene_keep";
         apkT2[22] = "preset_keep";
+        apkT2[24] = "any|pso_async=off";
         apkT2[28] = "16:9";
         apkT2[42] = "40,45";
         apkT2[48] = "1";
@@ -539,8 +658,9 @@ public final class PnkFeedClientJvmTest {
         check(ovRows.length == 2, "1 superseded + 1 added row");
         String[] c2 = ovRows[0].split("\t", -1);
         check("42".equals(c2[2]) && "1".equals(c2[48]), "superseded APK keeps shader count and code flag");
-        check("scene_keep".equals(c2[21]) && "preset_keep".equals(c2[22]) && "40,45".equals(c2[42]),
-                "complex APK columns preserved on supersede");
+        check("scene_keep".equals(c2[21]) && "preset_keep".equals(c2[22]) && "any|pso_async=off".equals(c2[24]) && "40,45".equals(c2[42]),
+                "complex APK columns and absent recommend preserved on supersede");
+        check("DM_KEEP|Keep|Kept.|restart|||".equals(c2[20]) && c2[44].isEmpty(), "an unsigned kit adds no switches: " + c2[20]);
         check("60".equals(c2[41]), "Tier 2 updates safe fps_target");
         check(c2[13].isEmpty() && c2[14].isEmpty() && "16:9".equals(c2[28]) && c2[25].isEmpty() && c2[49].isEmpty(),
                 "Tier 2 blocks decouple, drs, aspect, variant, ue_malloc on supersede");
@@ -548,7 +668,58 @@ public final class PnkFeedClientJvmTest {
         String[] c0 = ovRows[1].split("\t", -1);
         check("1".equals(c0[13]) && "1".equals(c0[14]), "Tier 0 sets decouple and drs");
         check("layerA,layerB".equals(c0[23]), "Tier 0 comma-joins skip_layers: " + c0[23]);
+        check("any|pso_async=off;driver.id=18|upscaler=sgsr1 fps_cap=45 drs=80 skip_layers=on;gpu.device&0xff000000!=0x0|driver=18;any|option.DM_A=on".equals(c0[24]),
+                "Tier 0 packs profile-valid recommend rows and skips invalid ones: " + c0[24]);
+        check(("DM_A|Fix, one|Draws it , right.|restart||||group=look;DM_B|Fix two|Draws it.|restart||MARK|" + b32 + ",m0x10,00000001,00000002~"
+                + b32 + ",m0x14,00000003,00000004|group=look;DM_C|Live one|Now.|live|DM_D||").equals(c0[20]),
+                "a signed kit's own switches, as build.gradle writes them, without the malformed ones: " + c0[20]);
+        check("look|Look|How it looks".equals(c0[44]), "a signed kit's option groups: " + c0[44]);
         check("43=4:3,219=21:9".equals(c0[25]), "Tier 0 packs variant as id=label: " + c0[25]);
+
+        // 8b. Tier 2 recommend: allowed safe settings, profile-dependent rejection, and supersede preserve/replace.
+        File pnkRec = root.resolve("pnk_rec").toFile();
+        String idT2Valid = "0100EEEE00005000";
+        String idT2Bad = "0100FFFF00006000";
+        writeFile(PnkStore.kitDir(pnkRec, idT2Valid), ".installed.json",
+                "{\"title_id\":\"" + idT2Valid + "\",\"id\":\"local/t2v\",\"name\":\"T2 Rec\",\"version\":\"1.0.0\","
+                + "\"tier\":\"local_unsigned\",\"tier_level\":2,\"signature_state\":\"unsigned\",\"engine_baseline\":3,"
+                + "\"compat_status\":\"playable\"}");
+        writeFile(PnkStore.kitDir(pnkRec, idT2Valid), "profile/game.tsv",
+                "title_id\t0x" + idT2Valid + "\nname\tT2 Rec\nstatus\tplayable\n"
+                + "drs_ctl\t1\n"
+                + "recommend\tany\tpso_async=off\tfps_cap=own\n"
+                + "recommend\tany\tfps_cap=45\n"
+                + "recommend\tany\tdrs=80\n"
+                + "recommend\tany\tres_preset=perf\toption.DM_FOO=on\n");
+        writeFile(PnkStore.kitDir(pnkRec, idT2Bad), ".installed.json",
+                "{\"title_id\":\"" + idT2Bad + "\",\"id\":\"local/t2b\",\"name\":\"T2 BadRec\",\"version\":\"1.0.0\","
+                + "\"tier\":\"local_unsigned\",\"tier_level\":2,\"signature_state\":\"unsigned\",\"engine_baseline\":3,"
+                + "\"compat_status\":\"playable\"}");
+        writeFile(PnkStore.kitDir(pnkRec, idT2Bad), "profile/game.tsv",
+                "title_id\t0x" + idT2Bad + "\nname\tT2 BadRec\nstatus\tplayable\n"
+                + "recommend\tany\tfps_cap=45\n"
+                + "recommend\tdriver.name=bad\tpso_async=off\n");
+        String[] apkRecValid = new String[57];
+        Arrays.fill(apkRecValid, "");
+        apkRecValid[0] = idT2Valid;
+        apkRecValid[1] = "APK Valid";
+        apkRecValid[20] = "DM_FOO|Foo|1|0";
+        apkRecValid[22] = "perf|Perf|720p";
+        apkRecValid[24] = "any|upscaler=bilinear";
+        String[] apkRecBad = new String[57];
+        Arrays.fill(apkRecBad, "");
+        apkRecBad[0] = idT2Bad;
+        apkRecBad[1] = "APK Bad";
+        apkRecBad[24] = "any|pso_async=off";
+        String ovRec = PnkStore.overlayIndex(pnkRec, String.join("\t", apkRecValid) + "\n" + String.join("\t", apkRecBad), row -> true);
+        String[] ovRecRows = ovRec.split("\n", -1);
+        check(ovRecRows.length == 2, "2 superseded rows in recommend test");
+        String[] crv = ovRecRows[0].split("\t", -1);
+        check("any|pso_async=off fps_cap=own;any|res_preset=perf option.DM_FOO=on".equals(crv[24]),
+                "Tier 2 supersede replaces recommend with profile-valid rows and drops blocked/invalid ones: " + crv[24]);
+        String[] crb = ovRecRows[1].split("\t", -1);
+        check("any|pso_async=off".equals(crb[24]),
+                "Tier 2 supersede with only malformed recommend rows preserves APK recommend: " + crb[24]);
         check("21:9,4:3".equals(c0[28]), "Tier 0 comma-joins aspects: " + c0[28]);
         check(("Thor|" + b32).equals(c0[46]), "thread tuning packed as device|build: " + c0[46]);
         check((b32 + ",fps_f32,@0x100,1,60,Main").equals(c0[54]), "fps_lock packed verbatim: " + c0[54]);
@@ -616,7 +787,7 @@ public final class PnkFeedClientJvmTest {
         String recTid = "0100FFFF00006000";
         String recOldSha = sha256Hex("rec-old".getBytes(StandardCharsets.UTF_8));
         String recNewSha = sha256Hex("rec-new".getBytes(StandardCharsets.UTF_8));
-        String recFeed = "{\"version\":2,\"feed_serial\":12,\"channel\":\"stable\",\"generated_at\":\"2026-12-20T16:00:00Z\",\"kits\":["
+        String recFeed = "{\"version\":2,\"serial\":12,\"channel\":\"stable\",\"generated_at\":\"2026-12-20T16:00:00Z\",\"kits\":["
                 + "{\"title_id\":\"" + recTid + "\",\"kit_id\":\"peanuts/rec\",\"name\":\"Rec\",\"kit_version\":\"1.2.0\","
                 + "\"tier\":\"official\",\"engine_baseline\":3,\"core_api\":1,\"sha256\":\"" + recNewSha + "\","
                 + "\"download_url\":\"https://example.com/rec.pnk\",\"min_app_version\":\"0.2.3\",\"impact\":\"content\"}]}";
@@ -634,7 +805,7 @@ public final class PnkFeedClientJvmTest {
                 recTid, "peanuts/rec", "Rec", "1.2.0", "official", 0, "verified", 3,
                 "playable", null, 200L, null, recOldSha);
         PnkFeedClient.FeedSnapshot recSnap1 = PnkFeedClient.parseSnapshot(
-                recFeed, recEvalUpdate, Collections.singletonList(recMatchVerNoHash), "0.2.3", 1L, null);
+                recFeed, recEvalUpdate, Collections.singletonList(recMatchVerNoHash), Collections.emptyMap(), Collections.emptyMap(), 1L, null);
         check(recSnap1.entries.size() == 1 && !recSnap1.entries.get(0).hasUpdate
                 && recSnap1.entries.get(0).impact == PnkFeedClient.UpdateImpact.NONE,
                 "matching version with missing hash clears stale update");
@@ -644,7 +815,7 @@ public final class PnkFeedClientJvmTest {
                 recTid, "peanuts/rec", "Rec", "1.1.0", "official", 0, "verified", 3,
                 "playable", null, 200L, recNewSha.toUpperCase(Locale.ROOT), recOldSha);
         PnkFeedClient.FeedSnapshot recSnap2 = PnkFeedClient.parseSnapshot(
-                recFeed, recEvalUpdate, Collections.singletonList(recMatchSha), "0.2.3", 1L, null);
+                recFeed, recEvalUpdate, Collections.singletonList(recMatchSha), Collections.emptyMap(), Collections.emptyMap(), 1L, null);
         check(recSnap2.entries.size() == 1 && !recSnap2.entries.get(0).hasUpdate
                 && recSnap2.entries.get(0).impact == PnkFeedClient.UpdateImpact.NONE,
                 "matching sha256 clears stale update");
@@ -654,14 +825,14 @@ public final class PnkFeedClientJvmTest {
                 recTid, "peanuts/rec", "Rec", "1.2.0", "official", 0, "verified", 3,
                 "playable", null, 200L, recOldSha, recOldSha);
         PnkFeedClient.FeedSnapshot recSnapRepack = PnkFeedClient.parseSnapshot(
-                recFeed, recEvalUpdate, Collections.singletonList(recRepack), "0.2.3", 1L, null);
+                recFeed, recEvalUpdate, Collections.singletonList(recRepack), Collections.emptyMap(), Collections.emptyMap(), 1L, null);
         check(recSnapRepack.entries.size() == 1 && recSnapRepack.entries.get(0).hasUpdate
                 && recSnapRepack.entries.get(0).impact == PnkFeedClient.UpdateImpact.REBUILD_CONTENT,
                 "repack with same version and different sha256 stays update");
 
         // 11d. Stale "install" with matching version and missing hash clears hasUpdate and impact.
         PnkFeedClient.FeedSnapshot recSnap3 = PnkFeedClient.parseSnapshot(
-                recFeed, recEvalInstall, Collections.singletonList(recMatchVerNoHash), "0.2.3", 1L, null);
+                recFeed, recEvalInstall, Collections.singletonList(recMatchVerNoHash), Collections.emptyMap(), Collections.emptyMap(), 1L, null);
         check(recSnap3.entries.size() == 1 && !recSnap3.entries.get(0).hasUpdate
                 && recSnap3.entries.get(0).impact == PnkFeedClient.UpdateImpact.NONE,
                 "matching version clears stale install");
@@ -671,7 +842,7 @@ public final class PnkFeedClientJvmTest {
                 recTid, "peanuts/rec", "Rec", "1.0.0", "official", 0, "verified", 3,
                 "playable", null, 200L, recOldSha, recOldSha);
         PnkFeedClient.FeedSnapshot recSnap4 = PnkFeedClient.parseSnapshot(
-                recFeed, recEvalInstall, Collections.singletonList(recOlder), "0.2.3", 1L, null);
+                recFeed, recEvalInstall, Collections.singletonList(recOlder), Collections.emptyMap(), Collections.emptyMap(), 1L, null);
         check(recSnap4.entries.size() == 1 && recSnap4.entries.get(0).hasUpdate
                 && recSnap4.entries.get(0).impact == PnkFeedClient.UpdateImpact.REBUILD_CONTENT,
                 "older installed kit with stale install reconciles to update");
@@ -679,7 +850,7 @@ public final class PnkFeedClientJvmTest {
         // 11f. incompatible_epoch stays blocked even when installed hash/version match.
         String recEvalEpoch = recEvalUpdate.replace("\"action\":\"update\"", "\"action\":\"incompatible_epoch\"");
         PnkFeedClient.FeedSnapshot recSnapEpoch = PnkFeedClient.parseSnapshot(
-                recFeed, recEvalEpoch, Collections.singletonList(recMatchSha), "0.2.3", 1L, null);
+                recFeed, recEvalEpoch, Collections.singletonList(recMatchSha), Collections.emptyMap(), Collections.emptyMap(), 1L, null);
         check(recSnapEpoch.entries.size() == 1 && !recSnapEpoch.entries.get(0).compatible
                 && !recSnapEpoch.entries.get(0).hasUpdate
                 && recSnapEpoch.entries.get(0).impact == PnkFeedClient.UpdateImpact.NEEDS_NEWER_APP,
@@ -690,7 +861,7 @@ public final class PnkFeedClientJvmTest {
                 recTid, "peanuts/rec", "Rec", "1.3.0", "official", 0, "verified", 3,
                 "playable", null, 200L, recOldSha, recOldSha);
         PnkFeedClient.FeedSnapshot recSnapDownVer = PnkFeedClient.parseSnapshot(
-                recFeed, recEvalInstall, Collections.singletonList(recNewerVer), "0.2.3", 1L, null);
+                recFeed, recEvalInstall, Collections.singletonList(recNewerVer), Collections.emptyMap(), Collections.emptyMap(), 1L, null);
         check(recSnapDownVer.entries.size() == 1 && !recSnapDownVer.entries.get(0).hasUpdate
                 && recSnapDownVer.entries.get(0).impact == PnkFeedClient.UpdateImpact.NONE,
                 "stale install with newer installed version blocked as downgrade");
@@ -700,7 +871,7 @@ public final class PnkFeedClientJvmTest {
                 recTid, "peanuts/rec", "Rec", "1.0.0", "official", 0, "verified", 4,
                 "playable", null, 200L, recOldSha, recOldSha);
         PnkFeedClient.FeedSnapshot recSnapDownBase = PnkFeedClient.parseSnapshot(
-                recFeed, recEvalInstall, Collections.singletonList(recHigherBase), "0.2.3", 1L, null);
+                recFeed, recEvalInstall, Collections.singletonList(recHigherBase), Collections.emptyMap(), Collections.emptyMap(), 1L, null);
         check(recSnapDownBase.entries.size() == 1 && !recSnapDownBase.entries.get(0).hasUpdate
                 && recSnapDownBase.entries.get(0).impact == PnkFeedClient.UpdateImpact.NONE,
                 "stale install with higher installed engineBaseline blocked as downgrade");
@@ -708,7 +879,7 @@ public final class PnkFeedClientJvmTest {
         // 11i. Explicit downgrade_blocked stays blocked.
         String recEvalDown = recEvalUpdate.replace("\"action\":\"update\"", "\"action\":\"downgrade_blocked\"");
         PnkFeedClient.FeedSnapshot recSnapExplicitDown = PnkFeedClient.parseSnapshot(
-                recFeed, recEvalDown, Collections.singletonList(recOlder), "0.2.3", 1L, null);
+                recFeed, recEvalDown, Collections.singletonList(recOlder), Collections.emptyMap(), Collections.emptyMap(), 1L, null);
         check(recSnapExplicitDown.entries.size() == 1 && !recSnapExplicitDown.entries.get(0).hasUpdate
                 && recSnapExplicitDown.entries.get(0).impact == PnkFeedClient.UpdateImpact.NONE,
                 "explicit downgrade_blocked stays blocked");
@@ -716,7 +887,7 @@ public final class PnkFeedClientJvmTest {
         // 11j. Explicit requires_newer_app stays incompatible / NEEDS_NEWER_APP.
         String recEvalNewerApp = recEvalUpdate.replace("\"action\":\"update\"", "\"action\":\"requires_newer_app\"");
         PnkFeedClient.FeedSnapshot recSnapNewerApp = PnkFeedClient.parseSnapshot(
-                recFeed, recEvalNewerApp, Collections.singletonList(recOlder), "0.2.3", 1L, null);
+                recFeed, recEvalNewerApp, Collections.singletonList(recOlder), Collections.emptyMap(), Collections.emptyMap(), 1L, null);
         check(recSnapNewerApp.entries.size() == 1 && !recSnapNewerApp.entries.get(0).compatible
                 && !recSnapNewerApp.entries.get(0).hasUpdate
                 && recSnapNewerApp.entries.get(0).impact == PnkFeedClient.UpdateImpact.NEEDS_NEWER_APP,
@@ -847,6 +1018,10 @@ class PnkFeedClientTests(unittest.TestCase):
                 PNK_TRUST_JAVA,
                 PNK_FEED_CLIENT_JAVA,
                 PNK_MIGRATION_JAVA,
+                KIT_NOTES_JAVA,
+                KIT_STAGE_JAVA,
+                KIT_RUN_JAVA,
+                KIT_TEST_REPORT_JAVA,
                 test_file,
             ]
             javac_res = subprocess.run(

@@ -244,6 +244,7 @@ public final class PnkImporter {
         public final boolean hasAnchors;
         public final boolean delegatedByRoot;
         public final String delegationRole;
+        public final List<String> missing;   // the app features the kit needs and this app does not have
 
         public ProbeResult(
                 String id,
@@ -270,7 +271,7 @@ public final class PnkImporter {
             this(id, titleId, name, version, summary, authors, license, engineBaseline, engineHolds,
                     baselineStatusRaw, baselineStatus, signatureState, tier, verifiedKeyIds,
                     capabilities, modules, compatStatus, compatConfidence,
-                    hasRuntimeProfile, hasPatches, hasAnchors, false, null);
+                    hasRuntimeProfile, hasPatches, hasAnchors, false, null, Collections.emptyList());
         }
 
         public ProbeResult(
@@ -296,7 +297,8 @@ public final class PnkImporter {
                 boolean hasPatches,
                 boolean hasAnchors,
                 boolean delegatedByRoot,
-                String delegationRole) {
+                String delegationRole,
+                List<String> missing) {
             this.id = id;
             this.titleId = titleId;
             this.name = name;
@@ -320,6 +322,7 @@ public final class PnkImporter {
             this.hasAnchors = hasAnchors;
             this.delegatedByRoot = delegatedByRoot;
             this.delegationRole = delegationRole;
+            this.missing = missing;
         }
 
         public boolean requiresTier2OptIn() {
@@ -601,7 +604,8 @@ public final class PnkImporter {
                     hasPatches,
                     hasAnchors,
                     delegatedByRoot,
-                    delegationRole);
+                    delegationRole,
+                    Collections.unmodifiableList(readStringList(obj.optJSONArray("missing"))));
         } catch (JSONException | IllegalArgumentException e) {
             throw new PnkException("json", "Invalid probe payload: " + e.getMessage());
         }

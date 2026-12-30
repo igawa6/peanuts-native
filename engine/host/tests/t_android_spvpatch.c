@@ -414,6 +414,27 @@ static uint32_t *insert_body(const uint32_t *w, size_t n, const uint32_t *ins, s
 int main(void) {
     int val = have_val();
     size_t n = sizeof SPV_TRI_VERT / 4, on = 0; char err[200] = "";
+    {   // SPV_TRI_VERT has a one-element array for both distances. Give its clip member the translator's eight.
+        uint32_t w[sizeof SPV_TRI_VERT / 4 + 8], id = SPV_TRI_VERT[3];
+        size_t at = 5;
+        while (at < n && SPV_TRI_VERT[at] != 0x6001e) at += SPV_TRI_VERT[at] >> 16;   // OpTypeStruct, four members
+        CHECK(at < n, "per-vertex block in the test shader");
+        if (at < n) {
+            uint32_t array[] = {0x4002b, 13, id, 8, 0x4001c, id + 1, 6, id};   // %13 = uint, %6 = float
+            memcpy(w, SPV_TRI_VERT, at * 4); memcpy(w + at, array, sizeof array);
+            memcpy(w + at + 8, SPV_TRI_VERT + at, (n - at) * 4);
+            w[3] += 2; w[at + 8 + 4] = id + 1;
+            // %55 is the output block, %73 the constant 3. A reference to member 3 must keep the block intact.
+            const uint32_t access[] = {0x60041, 69, id + 2, 55, 73, 22};   // &gl_CullDistance[0]
+            uint32_t *used = insert_body(w, n + 8, access, 6); used[3]++;
+            CHECK(vka_spv_trim_cull(used, n + 14) == n + 14, "cull distance in use");
+            free(used);
+            size_t nw = vka_spv_trim_cull(w, n + 8);
+            CHECK(nw == n + 2 && w[at + 8 - 5] == 0x5001e && w[at + 8 - 5 + 4] == id + 1, "only CullDistance and its decoration removed");
+            CHECK(vka_spv_trim_cull(w, nw) == nw, "already trimmed");
+            if (val) CHECK(validate(w, nw, "clip distances"), "valid without the unused cull member");
+        }
+    }
     {   // depth = fma(product, k, product) + k, with a precise product and a separate colour add.
         static const uint32_t shader[] = {
             0x07230203, 0x00010000, 0x00070000, 0x00000010, 0x00000000, 0x00020011, 0x00000001, 0x0006000b,
@@ -1004,6 +1025,52 @@ int main(void) {
             CHECK(caps == 2, "GroupNonUniform caps kept when SubgroupId present (%d)", caps);
             if (val) CHECK(validate(s1, sn, "subgroup single keep"), "kept CS module valid");
             free(s1);
+        }
+        // A pixel shader whose OpCompositeExtract index (2) equals its SubgroupLocalInvocationId variable's id (%2), assembled with spirv-as --preserve-numeric-ids:
+        // the literal is no use of the variable, so the variable, its decorations and the GroupNonUniform capabilities all go (#3122). The same shader copying the
+        // built-in to a Function variable (OpCopyMemory) keeps the variable, and with it the capabilities its BuiltIn decoration needs
+        static const uint32_t FS_SG_LITERAL[115] = {
+            0x07230203, 0x00010300, 0x00070000, 0x00000019, 0x00000000, 0x00020011, 0x00000001, 0x00020011, 0x0000003d, 0x00020011, 0x00000041, 0x0003000e,
+            0x00000000, 0x00000001, 0x0008000f, 0x00000004, 0x00000001, 0x6e69616d, 0x00000000, 0x00000002, 0x00000003, 0x00000004, 0x00030010, 0x00000001,
+            0x00000007, 0x00040047, 0x00000002, 0x0000000b, 0x00000029, 0x00030047, 0x00000002, 0x0000000e, 0x00040047, 0x00000003, 0x0000001e, 0x00000000,
+            0x00040047, 0x00000004, 0x0000001e, 0x00000000, 0x00020013, 0x0000000a, 0x00030021, 0x0000000b, 0x0000000a, 0x00030016, 0x0000000c, 0x00000020,
+            0x00040017, 0x0000000d, 0x0000000c, 0x00000004, 0x00040015, 0x0000000e, 0x00000020, 0x00000000, 0x00040020, 0x0000000f, 0x00000001, 0x0000000e,
+            0x00040020, 0x00000010, 0x00000001, 0x0000000d, 0x00040020, 0x00000011, 0x00000003, 0x0000000c, 0x0004002b, 0x0000000e, 0x00000012, 0x00000003,
+            0x0004003b, 0x0000000f, 0x00000002, 0x00000001, 0x0004003b, 0x00000010, 0x00000003, 0x00000001, 0x0004003b, 0x00000011, 0x00000004, 0x00000003,
+            0x00050036, 0x0000000a, 0x00000001, 0x00000000, 0x0000000b, 0x000200f8, 0x00000014, 0x0004003d, 0x0000000e, 0x00000015, 0x00000002, 0x0004003d,
+            0x0000000d, 0x00000016, 0x00000003, 0x00050051, 0x0000000c, 0x00000017, 0x00000016, 0x00000002, 0x00060159, 0x0000000c, 0x00000018, 0x00000012,
+            0x00000017, 0x00000015, 0x0003003e, 0x00000004, 0x00000018, 0x000100fd, 0x00010038
+        };
+        static const uint32_t FS_SG_COPY[126] = {
+            0x07230203, 0x00010300, 0x00070000, 0x0000001a, 0x00000000, 0x00020011, 0x00000001, 0x00020011, 0x0000003d, 0x00020011, 0x00000041, 0x0003000e,
+            0x00000000, 0x00000001, 0x0008000f, 0x00000004, 0x00000001, 0x6e69616d, 0x00000000, 0x00000002, 0x00000003, 0x00000004, 0x00030010, 0x00000001,
+            0x00000007, 0x00040047, 0x00000002, 0x0000000b, 0x00000029, 0x00030047, 0x00000002, 0x0000000e, 0x00040047, 0x00000003, 0x0000001e, 0x00000000,
+            0x00040047, 0x00000004, 0x0000001e, 0x00000000, 0x00020013, 0x0000000a, 0x00030021, 0x0000000b, 0x0000000a, 0x00030016, 0x0000000c, 0x00000020,
+            0x00040017, 0x0000000d, 0x0000000c, 0x00000004, 0x00040015, 0x0000000e, 0x00000020, 0x00000000, 0x00040020, 0x0000000f, 0x00000001, 0x0000000e,
+            0x00040020, 0x00000010, 0x00000001, 0x0000000d, 0x00040020, 0x00000011, 0x00000003, 0x0000000c, 0x0004002b, 0x0000000e, 0x00000012, 0x00000003,
+            0x00040020, 0x00000013, 0x00000007, 0x0000000e, 0x0004003b, 0x0000000f, 0x00000002, 0x00000001, 0x0004003b, 0x00000010, 0x00000003, 0x00000001,
+            0x0004003b, 0x00000011, 0x00000004, 0x00000003, 0x00050036, 0x0000000a, 0x00000001, 0x00000000, 0x0000000b, 0x000200f8, 0x00000014, 0x0004003b,
+            0x00000013, 0x00000019, 0x00000007, 0x0003003f, 0x00000019, 0x00000002, 0x0004003d, 0x0000000e, 0x00000015, 0x00000002, 0x0004003d, 0x0000000d,
+            0x00000016, 0x00000003, 0x00050051, 0x0000000c, 0x00000017, 0x00000016, 0x00000001, 0x00060159, 0x0000000c, 0x00000018, 0x00000012, 0x00000017,
+            0x00000015, 0x0003003e, 0x00000004, 0x00000018, 0x000100fd, 0x00010038
+        };
+        for (int t = 0; t < 2; t++) {
+            const uint32_t *in = t ? FS_SG_COPY : FS_SG_LITERAL; size_t in_n = t ? sizeof FS_SG_COPY / 4 : sizeof FS_SG_LITERAL / 4;
+            chg = 0; sn = 0; serr[0] = 0;
+            uint32_t *s2 = vka_spv_subgroup_single(in, in_n, &sn, &chg, serr, sizeof serr);
+            CHECK(s2 && chg, "subgroup single rewrites %s (%s)", t ? "the copying FS" : "the FS with a literal 2", serr);
+            if (!s2) continue;
+            int caps = 0, vars = 0, decs = 0;
+            for (size_t i = 5; i < sn && (s2[i] >> 16); i += s2[i] >> 16) {
+                uint32_t op = s2[i] & 0xffff;
+                if (op == 17 && s2[i + 1] >= 61 && s2[i + 1] <= 68) caps++;
+                if (op == 59 && s2[i + 2] == 2) vars++;
+                if (op == 71 && s2[i + 1] == 2) decs++;
+            }
+            if (!t) CHECK(caps == 0 && vars == 0 && decs == 0, "a literal equal to the built-in's id keeps nothing: caps %d, variable %d, decorations %d", caps, vars, decs);
+            else CHECK(caps == 2 && vars == 1 && decs == 2, "a copied built-in keeps its variable, decorations and caps: caps %d, variable %d, decorations %d", caps, vars, decs);
+            if (val) CHECK(validate(s2, sn, t ? "subgroup single copy" : "subgroup single literal"), "%s module valid", t ? "copying FS" : "literal FS");
+            free(s2);
         }
         {   // an access chain into the SubgroupEqMask variable (%3, index %15 = 0) whose result id is past the bound
             const uint32_t ch[5] = {5u << 16 | 65, 18, 0x100000, 3, 15};

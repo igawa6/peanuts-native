@@ -58,16 +58,17 @@ class Wiring(unittest.TestCase):
         t = read(APP / 'GameActivity.java')
         self.assertIn('usbPads.start();', t)
         self.assertIn('if (usbPads != null) { usbPads.stop(); usbPads = null; }', t[t.index('protected void onDestroy()'):])
-        self.assertIn('@Override public void key(KeyEvent e) { dispatchKeyEvent(e); }', t)                  # the same path as Android's controllers
-        self.assertIn('@Override public void motion(MotionEvent e) { dispatchGenericMotionEvent(e); }', t)
+        self.assertIn('@Override public void key(KeyEvent e) { if (dev.peanuts.ingame.Pop.showing()) dev.peanuts.ingame.Pop.feed(e); else dispatchKeyEvent(e); }', t)   # the same path as Android's controllers; a dialog of the in-game menu is a window of its own
+        self.assertIn('@Override public void motion(MotionEvent e) { if (dev.peanuts.ingame.Pop.showing()) dev.peanuts.ingame.Pop.feed(e); else dispatchGenericMotionEvent(e); }', t)
         self.assertIn('@Override public void gone(int id) { onInputDeviceRemoved(id); }', t)
-        self.assertIn('rumble.own(d -> usbPads == null ? null : usbPads.motor(d));', t)
         self.assertIn('int[] have = usb != null ? Xbox360Report.AXES : axesOf(e.getDevice(), e.getSource());', t)
         self.assertIn('if (usbPads != null) usbPads.lights();', t)
 
     def test_no_input_behind_a_dialog_or_another_app(self):
         # Android sends its own controllers' events to the focused window only; these are made here, so the reader lets everything go itself
-        self.assertIn('if (usbPads != null) usbPads.focus(hasFocus);', read(APP / 'GameActivity.java'))
+        g = read(APP / 'GameActivity.java')
+        self.assertIn('if (usbPads != null) usbPads.focus(resumedNow && (hasFocus || dev.peanuts.ingame.Pop.showing()));', g)   # but the in-game menu's own dialogs, which take them through Pop.feed
+        self.assertIn('if (usbPads != null) usbPads.focus(false);', g[g.index('protected void onPause()'):g.index('protected void onPause()') + 400])   # another app in front of such a dialog
         t = read(APP / 'UsbPad.java')
         self.assertIn('byte[] now = focused ? last : rest;', t)
         self.assertIn('Xbox360Report.buttons(now)', t)
@@ -81,6 +82,18 @@ class Wiring(unittest.TestCase):
         i = t.index('void route(int device)')
         route = t[i:t.index('\n    }\n', i)]
         self.assertLess(route.index('f.apply(device)'), route.index('InputDevice.getDevice(device)'))   # a USB controller's motors before Android's devices
+
+    def test_every_rumble_knows_the_motors(self):
+        # on from the game's start, or turned on in the in-game panel: one place makes the Rumble, and gives it the USB controllers' motors before the first route
+        t = read(APP / 'GameActivity.java')
+        self.assertEqual(t.count('new Rumble('), 1)
+        i = t.index('private void startRumble()')
+        make = t[i:t.index('\n    }\n', i)]
+        steps = [make.index(s) for s in ('new Rumble(', 'r.own(d -> usbPads == null ? null : usbPads.motor(d));', 'r.start()', 'r.route(p)')]
+        self.assertEqual(steps, sorted(steps))
+        self.assertIn('if (Prefs.rumble(this, id)) startRumble();', t)
+        i = t.index('void rumble(boolean on)')
+        self.assertIn('if (rumble == null && on) startRumble();', t[i:t.index('\n    }\n', i)])
 
 
 @unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')

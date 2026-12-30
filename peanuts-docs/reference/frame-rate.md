@@ -37,6 +37,13 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Resolved: movies interrupted thermal recovery, and acquire/present callers raced.** The cap getter short-circuited thermal sampling while a movie or a 30 fps target applied. A serious interval during a movie could leave an earlier calm timer intact and release the cap too soon; cooling during a movie instead added another 30 s hold after playback. Thermal sampling now runs independently of those caps, with a mutex protecting the sample, cached result and recovery timer across acquire/present threads.
 - **Check:** `make -C engine/gfx/tests GAME=01007EF00011E000 check_t_thermal thermal-tsan` drives the production cap getter with a controlled clock and thermal source: serious/critical, recovery interrupted by heat, cooling and heating during movies or a 30 fps target, one-second sampling, disabled/inactive caps, the Mac's absent thermal state, and concurrent readers under ThreadSanitizer. No new device gameplay run or on-device recovery observation is claimed.
 
+### Stats say Cool when Android supplies no thermal headroom
+
+- **Symptom:** the stats page says Cool when the device reports thermal status 0 and no headroom, even during a session with reduced GPU clocks.
+- **Cause:** some Android devices report nominal status without valid thermal telemetry. The stats page classified that pair of readings as Cool. Its GPU tile only showed the current clock, which rises and falls with demand.
+- **Fix:** require a valid headroom reading before showing Cool from nominal status alone. Show the current GPU clock and kernel ceiling together when both are readable. The ceiling can also reflect a performance mode. Android's thermal API still controls the profile's opt-in thermal frame cap and must report severe or above for it to engage.
+- **Found on:** AYN Thor, Android 13, in [#3225](https://github.com/igawa6/peanuts-native/issues/3225). Applies to every game on Android.
+
 ### Movies hold 30 fps under the frame step
 
 - **Symptom:** in a game the host steps at 60 fps (`FRAME_STEP`), a prerendered movie plays at twice its speed, its sound falls behind, and the frame counter shows 60 during it. The log has `[movie]` lines with pictures 33 ms apart (`time 0 / 33000 / 67000 µs`) and no `frame step cap 60 → 30` at the movie.
@@ -560,6 +567,14 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Found on:** DOOM Eternal (`0100B1A00D8CE000`), about 13,000 registered textures, on an Adreno 840 phone, in a build with the same scan. No frame has been measured with this change yet.
 - **Check:** `make -C engine/host/tests nvn-ftix` runs random adds, deletes, removals and flushes on two copies of the list and compares the linear flush with the indexed one.
 
+### The list of registered textures grows without end (texture follow)
+
+- **Symptom:** (Android) a game starts at full speed and slows down over minutes, match by match, with the GPU mostly idle; `registered` in the log's `texture follow up to frame` lines only climbs (2,900 to 81,500 in one session), and with `DM_VK_TEX_FOLLOW=0` the game keeps its speed.
+- **Cause:** the game initializes its texture objects again without a Finalize. `nvnTextureInitialize` let go of the old serial's image but left its entry in the list of registered textures and added a new one, so the list held every texture the game ever had. Each flush of a mapped range then walked the dead entries over it under `g_ft_mu`, and marked them.
+- **Fix:** every game (`nvn_texture.c` `ft_del`): the entry leaves when its serial ends, at a Finalize or a new Initialize, and is found through the list's address index instead of a scan. When the object is only a copy of a texture object still in use (`gpb_tex_release` says so, [Finalizing a copy of a texture object](nvn-objects.md#finalizing-a-copy-of-a-texture-object-vulkan-replay)), the original's entry stays.
+- **Check:** `tests/test_tex_follow_list.py` runs `nvn_texture.c`'s own code: 2,000 textures initialized again, a flush over all of them, copies finalized and initialized again.
+- **Found on:** [DRAGON BALL: Sparking! ZERO](../../games/010035F022078000/README.md) (GitHub issue igawa6/peanuts-native #2585): in every log `registered` starts to climb where the log has `TextureInitialize on a texture object that is still live`. Not run on a phone with the fix yet.
+
 ### Main guest thread keeps inherited default QoS
 
 - **Symptom:** gameplay has low CPU clocks, large render submission wall time compared with thread CPU time, and default QoS (`0x15`) on the main guest thread while workers report user-interactive (`0x21`).
@@ -629,6 +644,13 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Fix (diagnostic, not phone-checked):** a `[vk] pace` line every `DM_VK_PACE_LOG` ms (default 5000, live, 0 off; `vka_pace.h`, `vka_perf.c` `pace_tick`): the intervals' shares and fps, GPU busy and span (recording start to GPU end) p50/p90, the replay's recording and its CPU time a frame, draws a frame, the GPU floor (way, % last given, its result), the ADPF mode and target, the window's rate and the panel's refresh, the thermal status and headroom (`AThermal`), and each cpufreq policy's clock now / cap. How to read it after the phone cools: a span over 33 ms with the CPU clocks at their caps is the scene's own work, not a trap; a span p50 under 20 ms while the interval stays at 2-3 is a trap, named by the A/B arm that frees it (`DM_VK_ADPF_SPAN=100`: span reports for suspect 1; `DM_VK_FRAME_RATE_HOLD=0`: the window follows every rate change, for suspect 2); a recording time well above its CPU time is CPU contention (another process or thread). No default changed.
 - **Then:** the phone A/B of the fps-recover build found the frames bound by the replay's recording (about 1.5-1.8 us a draw plus a fixed part, the GPU busy 11-21 ms): [Recording time a draw and a frame on the Vulkan replay](rendering.md#recording-time-a-draw-and-a-frame-on-the-vulkan-replay).
 - **Found on:** [Donkey Kong Bananza](../../games/040074A01BF12000/README.md) on the Honor PNM-N49 with Turnip (Mainline Turnip v32), in the Hilltop area (GitHub issue moceure/BananaNative #16's save; open: the phone A/B after cooling).
+
+### A Vulkan present still waits for a gate after its deadline
+
+- **Symptom:** the present thread can wait for a gate to open after the time set by `DM_VK_PRESENT_GATE_WAIT` has run out.
+- **Cause:** the thread checks the time under the queue lock and subtracts a second reading after releasing it. If the deadline passes between readings, the remaining unsigned duration wraps.
+- **Fix:** `present_one` and `vka_gate_drain_until` check the same deadline, including time spent switching locks.
+- **Found on:** the host present deadline test (`test_vk_present_deadline.py`) with a 30 ms budget and a queue unlock delayed by 30 ms plus one nanosecond.
 
 ### Queue submits that wait a GPU frame on Turnip's emulated timelines
 

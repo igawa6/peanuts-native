@@ -15,6 +15,7 @@ crate-type = ["cdylib", "rlib"]
 jni-sys.workspace = true
 pnk.workspace = true
 pnk-format.workspace = true
+pnk-profile.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
