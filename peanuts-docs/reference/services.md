@@ -1079,6 +1079,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** a code audit (2026-12-19), reproduced over 127.0.0.1: a joined station that stopped reading made the host queue 4,193,137 bytes before closing it, and 16 links from one address held every slot past the 10 s link timeout. Not yet seen on a device.
 - **Check:** `t_coop_links` (`engine/host/tests`, `make coop-links`; `make coop-fuzz SECS=60` fuzzes the host and station parsers).
 
+### A local-play room whose host gets another address does not come back
+
+- **Symptom:** a game looks for local wireless rooms while the host's device gets another Wi-Fi address (it joined its network again, or moved to another one). The room leaves the game's list and stays away until the search is closed and opened again. The visitor's log has `mp: host <the old address> (<room>) does not answer`.
+- **Cause:** `disc_sync` (`coop_mpnet.c`) kept two values for a room, the addresses it has now (`alt[]`) and the one to dial (`ip`), and wrote `ip` only in the round that saw a new address, and only with no link to the room. While the old address was being dialled (3 s) or the old link was still open (10 s until its silence ends it), only `alt[]` took the new address. From then on the address was no longer new, so `ip` stayed the old one. The app gives one address per room, so the step to a room's next address after a failed dial never ran either.
+- **Fix:** whenever there is no link to a found room, the address to dial is its current one, `alt[alti]`. A link being dialled or open keeps its address until it ends. A typed address (`join:`, a room code) stays as typed.
+- **Found on:** reading the code (2026-12-29); not yet seen on a device.
+- **Check:** `tests/test_local_room_address.py`.
+
 <!-- offline NSD application environment query. -->
 ### NSD application server environment query aborts during startup
 

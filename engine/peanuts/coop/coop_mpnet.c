@@ -922,10 +922,8 @@ static void disc_sync(coop_node *n) {   // the station's peers follow what DNS-S
         if (k >= 0 && n->pr[k].src == PEER_DISC) {   // new addresses (the host moved networks): from the best one again
             peer *p = &n->pr[k]; int known = 0;
             for (int x = 0; x < p->nalt; x++) known |= p->alt[x] == e[i].ip;
-            if (!known) {
-                memcpy(p->alt, e[i].addrs, sizeof p->alt); p->nalt = e[i].naddrs; p->alti = 0;
-                if (p->c.state == CONN_FREE) p->ip = e[i].ip;
-            }
+            if (!known) { memcpy(p->alt, e[i].addrs, sizeof p->alt); p->nalt = e[i].naddrs; p->alti = 0; }
+            if (p->c.state == CONN_FREE) p->ip = p->alt[p->alti];   // a link being dialled or still open keeps its address until it ends
         }
         if (k < 0 && fr >= 0) {
             peer *p = &n->pr[fr]; peer_free(n, p);
