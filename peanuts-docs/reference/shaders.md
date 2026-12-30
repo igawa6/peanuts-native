@@ -53,6 +53,14 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Found on:** [Diablo III: Eternal Collection](../../games/01001B300B9BE000/README.md) 2.7.7: 1,324 shaders (562 vertex, 762 pixel) from 16 GB in 26 s, against none before; every program the game asked for up to its menus is among them.
 - **Check:** `packer/tests/test_split_d3cpk.py`: shaders in streams among stored data with a false zlib header, any cut of the byte ranges giving the same keys, a control section whose code area is cut short named, a record whose decoded length is wrong not taken.
 
+### Render programs in id Tech's IDCL archives
+
+- **Symptom:** the split names every `.resources` and `.pack` file of an id Tech game with `[RED] /base/gameresources.resources: the IDCL index cannot be read (IDCL header table extends past end of archive); skipped`, and the build stops at Finding the shaders with "The app found no shaders in the game files".
+- **Cause:** two engines write archives with the magic `IDCL` and version 12. DOOM Eternal's (id Tech 7) have a 0x7c-byte header, Wolfenstein II's (id Tech 6) a 0x78-byte header whose counts and table offsets are 8 bytes later. `ssr_idcl.py` knew only the first, so it read id Tech 6's fields from the wrong places.
+- **Fix:** the u64 at +0x50 tells them apart. In id Tech 7's header it is the start of the file table, 0x7c, right after the header. In id Tech 6's it is the end of the string table, which is at least 0x80. An id Tech 6 archive must also have its tables in their order (header, file table, strings, string indices, data). An id Tech 7 header read 8 bytes late never has that order, so an archive of neither kind is refused with a line that says so. The rest is the same for both: each `renderProgResource` entry is read alone, stored or one Oodle Kraken stream, and holds whole GLSLC outputs. The sources are `/<file>#<program>@<offset>#...` for id Tech 6 and `/<file>/<program>#...` for id Tech 7.
+- **Found on:** Wolfenstein II: The New Colossus (`01009040091E0000`, no profile in this repository, a kit; GitHub issue #4130). The id Tech 6 layout and its source labels are those of nxnative's reader (seedds/nxnative, commits 3c5f81037 and 22dd3354e), which found 4,366 shaders in its three `.resources` files. The reader here has run on synthetic archives only.
+- **Check:** `tests/test_split_idcl6.py`: archives of both layouts with stored and compressed programs, sound banks and an empty archive, damaged headers, id Tech 7 headers with the file table elsewhere, reads by the entry, and a whole split whose tables a targeted split makes again. `packer/tests/test_idcl.py`: DOOM Eternal's layout.
+
 ### A file no reader reads
 
 - **Symptom:** the shader split stops on one archive with a Python traceback (an `IndexError` or `struct.error` naming no file), or a reader's `[RED]` line about a format it does not know, and nothing is written; the NSP script loses the build at the split.
