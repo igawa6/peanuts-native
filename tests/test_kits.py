@@ -42,13 +42,16 @@ import java.util.*;
 public class JSONObject {
     public static final Object NULL = new Object();
     public JSONObject() {}
-    public JSONObject(String s) throws JSONException {}
+    private final Map<String, String> text = new TreeMap<>();   // the text values of one flat object, enough for a .pnk kit's .installed.json
+    public JSONObject(String s) throws JSONException {
+        for (java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\"(\\\\w+)\\": *\\"([^\\"]*)\\"").matcher(s); m.find();) text.put(m.group(1), m.group(2));
+    }
     public JSONObject put(String k, Object v) throws JSONException { return this; }
-    public boolean has(String k) { return false; }
-    public boolean isNull(String k) { return true; }
+    public boolean has(String k) { return text.containsKey(k); }
+    public boolean isNull(String k) { return !text.containsKey(k); }
     public Iterator<String> keys() { return Collections.emptyIterator(); }
-    public String getString(String k) throws JSONException { return ""; }
-    public String optString(String k, String d) { return d; }
+    public String getString(String k) throws JSONException { return text.getOrDefault(k, ""); }
+    public String optString(String k, String d) { return text.getOrDefault(k, d); }
     public int getInt(String k) throws JSONException { return 0; }
     public int optInt(String k, int d) { return d; }
     public long optLong(String k, long d) { return d; }
