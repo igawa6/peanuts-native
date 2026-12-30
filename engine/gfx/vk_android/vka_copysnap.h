@@ -9,7 +9,7 @@
 //
 // Only bytes the CPU has written by then can be read there. A copy is left to read the memory, as without the switch, when its source
 // - is still to be written by the GPU, in this submission or in one that is not done yet: by a copy, a clear or an inline update, or as the storage of a texture that is a
-//   copy's destination, cleared or a render target;
+//   copy's destination, cleared or a render target. A queue keeps its targets and storage buffers from one submission to the next, so those count again in each that has work;
 // - may be, by something whose range the records do not say: a dispatch, a storage image, a storage buffer binding, transform feedback, DLSS;
 // - comes after a wait for an event or a sync: what the wait is for may write it;
 // - has a length the walk does not compute as the replay does (a stride an earlier submission of the queue set): the replay asks for its own length.
@@ -33,9 +33,12 @@ enum { VKA_CPS_NW = 4096, VKA_CPS_DEPTH = 16 };         // GPU-written ranges re
 typedef struct { const void *rec; uint64_t src, len; size_t off; } vka_cps_ent;   // rec: the copy's payload in the command list; len 0: not kept
 typedef struct vka_cps_sub { struct vka_cps_sub *next; uint64_t fence; vka_cps_ent *e; int n, cap, at, kept, bad; uint8_t *d; size_t size, room; } vka_cps_sub;   // e: every copy of the submission, in replay order
 typedef struct { uint64_t lo, hi, fence; } vka_cps_wr;
+enum { VKA_CPS_NQ = 8, VKA_CPS_STAGES = 6, VKA_CPS_SSBOS = 16, VKA_CPS_NB = 9 + VKA_CPS_STAGES * VKA_CPS_SSBOS };
+typedef struct { uint64_t q, last, fence; struct { uint64_t a, n; } b[VKA_CPS_NB]; } vka_cps_q;   // what a queue has bound that draws write: 8 colour targets, depth, storage buffers; last: its last submission; fence: the one they were last counted for
 typedef struct {
     pthread_mutex_t mu; vka_cps_sub *subs; size_t bytes;                  // under mu: the submissions with kept bytes, their sum
     vka_cps_wr *w; int nw, wcap;                                          // the game's thread: ranges the GPU writes, and the submission that does
+    vka_cps_q q[VKA_CPS_NQ]; int nq;                                      // the game's thread too
     uint64_t opaque;                                                      // the last submission whose writes are not known
     _Atomic uint64_t n_kept, n_bytes, n_gpu, n_opaque, n_full, n_len;     // copies kept, their bytes; left: a known GPU write, an unknown one, the limit, no length or not readable
 } vka_cps;
@@ -93,7 +96,15 @@ static inline void vka_cps_keep(vka_cps *c, vka_cps_sub *s, const void *rec, uin
     if (!rd(src, n, s->d + s->size)) { c->n_len++; return; }
     e->len = n; s->size += n; s->kept++; c->n_kept++; c->n_bytes += n;
 }
-typedef struct { vka_cps *c; vka_cps_sub *s; vka_cps_read rd; int64_t row, img; } vka_cps_w;
+typedef struct { vka_cps *c; vka_cps_sub *s; vka_cps_read rd; int64_t row, img; vka_cps_q *q; } vka_cps_w;
+static inline void vka_cps_bind(vka_cps_w *w, int i, uint64_t a, uint64_t n) { w->q->b[i].a = a; w->q->b[i].n = n; }
+static inline void vka_cps_target(vka_cps_w *w, int i, const tex_t *t) { int m = t && t->mem; vka_cps_bind(w, i, m ? (uint64_t)(uintptr_t)t->mem : 0, m ? t->L.size : 0); vka_cps_tex(w->c, t, w->s->fence); }
+// Work, or anything else the walk does not know, in a submission: what the queue still has bound from the ones before may be written by it (once a submission)
+static inline void vka_cps_again(vka_cps_w *w) {
+    if (w->q->fence == w->s->fence) return;
+    w->q->fence = w->s->fence;
+    for (int i = 0; i < VKA_CPS_NB; i++) vka_cps_wrote(w->c, w->q->b[i].a, w->q->b[i].n, w->s->fence);
+}
 static inline void vka_cps_list(vka_cps_w *w, const uint8_t *p, int depth) {   // the lists walked as the replay walks them (jumps, calls), as vka_worker.c fence_syncs does
     vka_cps *c = w->c; uint64_t f = w->s->fence;
     for (;;) {
@@ -108,25 +119,35 @@ static inline void vka_cps_list(vka_cps_w *w, const uint8_t *p, int depth) {   /
         case OP_COPY_T2B: { p_copy_b2t t; memcpy(&t, a, sizeof t); uint64_t n = vka_cps_span(&t, w->row, w->img); if (n) vka_cps_wrote(c, t.src, n, f); else c->opaque = f; break; }
         case OP_COPY_T2T: { p_copy_t2t t; memcpy(&t, a, sizeof t); vka_cps_tex(c, t.dst, f); break; }
         case OP_COPY_B2B: memcpy(v, a, 24); vka_cps_wrote(c, v[1], v[2], f); break;                                              // src, dst, n
-        case OP_UPDATE_UB: memcpy(v, a, 16); vka_cps_wrote(c, v[0], v[1], f); break;                                             // dst, n, the bytes
+        case OP_UPDATE_UB: memcpy(v, a, 16);                                                                                     // dst, n, the bytes; in whole 4 KiB pages: a game can make thousands of small ones a frame
+            if (v[1]) { uint64_t lo = v[0] & ~(uint64_t)4095; vka_cps_wrote(c, lo, ((v[0] + v[1] + 4095) & ~(uint64_t)4095) - lo, f); } break;
         case OP_CLEAR_BUF: { p_clear_buf t; memcpy(&t, a, sizeof t); vka_cps_wrote(c, t.addr, t.size, f); break; }
         case OP_CLEAR_TEX: { p_clear_tex t; memcpy(&t, a, sizeof t); vka_cps_tex(c, t.tex, f); break; }
-        case OP_SET_RT: { p_set_rt t; memcpy(&t, a, sizeof t); for (int i = 0; i < t.n && i < 8; i++) vka_cps_tex(c, t.color[i], f); vka_cps_tex(c, t.depth, f); break; }
-        case OP_BIND_SSBO: { p_bind_buf t; memcpy(&t, a, sizeof t); if (t.size) c->opaque = f; break; }
+        case OP_SET_RT: { p_set_rt t; memcpy(&t, a, sizeof t); for (int i = 0; i < 8; i++) vka_cps_target(w, i, i < t.n ? t.color[i] : NULL); vka_cps_target(w, 8, t.depth); break; }
+        case OP_BIND_SSBO: { p_bind_buf t; memcpy(&t, a, sizeof t); if (t.size) c->opaque = f;
+            if (t.stage >= 0 && t.stage < VKA_CPS_STAGES && t.index >= 0 && t.index < VKA_CPS_SSBOS) vka_cps_bind(w, 9 + t.stage * VKA_CPS_SSBOS + t.index, t.addr, t.size);
+            break; }
         case OP_TF_BIND: { p_tf_bind t; memcpy(&t, a, sizeof t); if (t.size) c->opaque = f; break; }
         case OP_DISPATCH: case OP_TF_STATE: case OP_BIND_IMG: case OP_DLSS: case OP_WAIT_EVENT: case OP_WAIT_SYNC: c->opaque = f; break;
-        default: break;
+        default: vka_cps_again(w); break;
         }
         if (h.size < 8) return;
         p += h.size;
     }
 }
 // A submission of the game: the sources of its copies read now. fence: the one reserved for it, done: the last one the GPU has reached. Called for every submission while the
-// switch is on, with or without copies: what the GPU writes in one decides about the next
-static inline void vka_cps_walk(vka_cps *c, const uint8_t *const *h, int n, uint64_t fence, uint64_t done, vka_cps_read rd) {
+// switch is on, with or without copies: what the GPU writes in one decides about the next. q: the queue it goes to (its serial)
+static inline void vka_cps_walk(vka_cps *c, uint64_t q, const uint8_t *const *h, int n, uint64_t fence, uint64_t done, vka_cps_read rd) {
     vka_cps_prune(c, done);
+    int qi = 0; while (qi < c->nq && c->q[qi].q != q) qi++;
+    if (qi == c->nq) {
+        if (c->nq < VKA_CPS_NQ) c->nq++;
+        else { qi = 0; for (int i = 1; i < VKA_CPS_NQ; i++) if (c->q[i].last < c->q[qi].last) qi = i; c->opaque = fence; }   // the one not used for longest goes; a queue that went before may have things bound
+        memset(&c->q[qi], 0, sizeof c->q[qi]); c->q[qi].q = q;
+    }
+    c->q[qi].last = fence;
     vka_cps_sub *s = calloc(1, sizeof *s); if (!s) { c->opaque = fence; return; }
-    s->fence = fence; vka_cps_w w = {.c = c, .s = s, .rd = rd};
+    s->fence = fence; vka_cps_w w = {.c = c, .s = s, .rd = rd, .q = &c->q[qi]};
     for (int i = 0; i < n; i++) vka_cps_list(&w, h[i], 0);
     if (!s->kept || s->bad) { vka_cps_free(s); return; }
     pthread_mutex_lock(&c->mu); s->next = c->subs; c->subs = s; c->bytes += s->size; pthread_mutex_unlock(&c->mu);

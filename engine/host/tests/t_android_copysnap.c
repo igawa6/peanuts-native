@@ -1,5 +1,5 @@
 // t_android_copysnap: a buffer -> texture copy's source kept as it was at the game's submit (vka_copysnap.h), on real command records. What is kept (strides, layers, jumps and
-// calls, a list run twice), what is left (a source the GPU still writes, an unknown writer, a wait, the limit), when it is freed; then a game that writes one staging block again
+// calls, a list run twice), what is left (a source the GPU still writes, also through what an earlier submission bound, an unknown writer, a wait, the limit), when it is freed; then a game that writes one staging block again
 // right after each submit against a replay that comes later: every copy gets the bytes of its own submission.
 #include "../../gfx/vk_android/vka_copysnap.h"
 #include <assert.h>
@@ -21,7 +21,8 @@ static uint8_t *end(uint8_t *p) { return rec(p, OP_END, NULL, 0); }
 #define A(x) ((uint64_t)(uintptr_t)(x))
 static _Alignas(8) uint8_t L[4096], L2[1024], L3[1024]; static uint8_t S[8192]; static tex_t bc3, rgba, odd;
 static void fill(int v) { for (size_t i = 0; i < sizeof S; i++) S[i] = (uint8_t)(i * 7 + (size_t)v); }
-static void walk(vka_cps *c, uint64_t fence, uint64_t done) { const uint8_t *h[] = {L}; vka_cps_walk(c, h, 1, fence, done, rd); }
+static void walk(vka_cps *c, uint64_t fence, uint64_t done) { const uint8_t *h[] = {L}; vka_cps_walk(c, 77, h, 1, fence, done, rd); }
+static void walk_q(vka_cps *c, uint64_t q, uint64_t fence, uint64_t done) { const uint8_t *h[] = {L}; vka_cps_walk(c, q, h, 1, fence, done, rd); }
 static int same(const uint8_t *d, size_t at, size_t n, int v) { for (size_t i = 0; i < n; i++) if (d[i] != (uint8_t)((at + i) * 7 + (size_t)v)) return 0; return 1; }
 static uint64_t len;
 // The copy at record r gets n bytes, those the staging had with fill(v), from S + at / gets none
@@ -51,11 +52,11 @@ static void lists(void) {   // a jump and a call are followed; an unknown format
     a = copy(L, OP_COPY_B2T, S, &bc3, 4, 4, 1); end(rec(a, OP_CALL, &t1, 8)); walk(&c, 5, 4); assert(!c.subs && c.opaque == 5); over(&c);   // calls deeper than the walk goes: nothing is kept
 }
 static void gpu(void) {   // what the GPU still writes is not read early, in the submission of the write and until it is done
-    vka_cps c = VKA_CPS_INIT; fill(3); struct { uint64_t s, d, n; } bb = {A(S + 4096), A(S + 100), 50}; p_clear_buf cb = {A(S + 2048), 64, 0, 0}; uint64_t ub[3] = {A(S + 2112), 8, 0};
+    vka_cps c = VKA_CPS_INIT; fill(3); struct { uint64_t s, d, n; } bb = {A(S + 4096), A(S + 100), 50}; p_clear_buf cb = {A(S + 2048), 64, 0, 0}; uint64_t ub[3] = {0x100000, 8, 0};
     uint8_t *p = copy(L, OP_COPY_B2T, S, &bc3, 32, 32, 1); p = rec(p, OP_COPY_B2B, &bb, 24); p = copy(p, OP_COPY_B2T, S, &bc3, 32, 32, 1); p = copy(p, OP_COPY_B2T, S + 1024, &bc3, 32, 32, 1);
     p = rec(p, OP_CLEAR_BUF, &cb, sizeof cb); p = rec(p, OP_UPDATE_UB, ub, 24); p = copy(p, OP_COPY_T2B, S + 3072, &rgba, 8, 8, 1); end(p);
-    walk(&c, 5, 4); assert(c.n_kept == 2 && c.n_gpu == 1 && c.nw == 3);   // before the write: kept; over it: left; beside it: kept. The clear and the update behind it are one range
-    end(copy(copy(copy(L, OP_COPY_B2T, S + 2116, &bc3, 4, 4, 1), OP_COPY_B2T, S + 3320, &bc3, 4, 4, 1), OP_COPY_B2T, S + 3328, &bc3, 4, 4, 1));
+    walk(&c, 5, 4); assert(c.n_kept == 2 && c.n_gpu == 1 && c.nw == 4);   // before the write: kept; over it: left; beside it: kept
+    end(copy(copy(copy(L, OP_COPY_B2T, S + 2100, &bc3, 4, 4, 1), OP_COPY_B2T, S + 3320, &bc3, 4, 4, 1), OP_COPY_B2T, S + 3328, &bc3, 4, 4, 1));
     walk(&c, 6, 4); assert(c.n_kept == 3 && c.n_gpu == 3); walk(&c, 7, 5); assert(c.n_kept == 6 && c.n_gpu == 3 && !c.nw);
     // The storage of a texture the GPU writes: a copy's destination (after the copy itself), a copy between textures, a clear, a render target, a depth target
     tex_t t = rgba; t.mem = S + 512; t.L.size = 256; p_copy_t2t tt; memset(&tt, 0, sizeof tt); tt.dst = &t; p_clear_tex ct; memset(&ct, 0, sizeof ct); ct.tex = &t;
@@ -84,6 +85,23 @@ static void gpu(void) {   // what the GPU still writes is not read early, in the
     }
     over(&c);
 }
+static void again(void) {   // what a queue has bound stays bound: a later submission that draws writes it, though it binds nothing
+    static _Alignas(4096) uint8_t pages[3 * 4096]; enum { q1 = 1, q2 }; uint64_t draw[4] = {0}, k;
+    tex_t t = rgba; t.mem = S + 512; t.L.size = 256; p_set_rt rt; memset(&rt, 0, sizeof rt); rt.n = 1; rt.color[0] = &t; p_set_rt no; memset(&no, 0, sizeof no); p_bind_buf sb = {4, 2, A(S + 512), 256}, off = {4, 2, 0, 0};
+    for (int i = 0; i < 2; i++) {
+        vka_cps c = VKA_CPS_INIT; fill(4); end(i ? rec(L, OP_BIND_SSBO, &sb, sizeof sb) : rec(L, OP_SET_RT, &rt, sizeof rt)); walk_q(&c, q1, 1, 0);
+        end(copy(L, OP_COPY_B2T, S + 512, &rgba, 4, 4, 1)); walk_q(&c, q1, 2, 1); assert(c.n_kept == 1 && !c.nw);                                                        // no work before the copy: kept
+        uint8_t *p = rec(L, OP_DRAW, draw, sizeof draw); end(copy(copy(p, OP_COPY_B2T, S + 512, &rgba, 4, 4, 1), OP_COPY_B2T, S, &rgba, 4, 4, 1));
+        walk_q(&c, q2, 3, 2); assert(c.n_kept == 3 && !c.n_gpu);                                                                                                      // another queue has bound nothing
+        walk_q(&c, q1, 4, 3); assert(c.n_kept == 4 && c.n_gpu == 1);                                                                                                  // the queue that did: only the copy beside it
+        p = i ? rec(L, OP_BIND_SSBO, &off, sizeof off) : rec(L, OP_SET_RT, &no, sizeof no); p = rec(p, OP_DRAW, draw, sizeof draw); end(copy(p, OP_COPY_B2T, S + 512, &rgba, 4, 4, 1));
+        k = c.n_kept; walk_q(&c, q1, 5, 4); assert(c.n_kept == k + 1); over(&c);                                                                                      // taken off again
+    }
+    vka_cps c = VKA_CPS_INIT; uint64_t u[3] = {A(pages + 4096 + 100), 8, 0}; uint8_t *p = L; for (int i = 0; i < 60; i++, u[0] += 64) p = rec(p, OP_UPDATE_UB, u, 24);   // small updates apart from each other: one page
+    end(copy(copy(p, OP_COPY_B2T, pages, &rgba, 4, 4, 1), OP_COPY_B2T, pages + 4096, &rgba, 4, 4, 1)); walk(&c, 1, 0); assert(c.nw == 1 && c.n_kept == 1 && c.n_gpu == 1); over(&c);
+    vka_cps m = VKA_CPS_INIT; end(copy(L, OP_COPY_B2T, S, &rgba, 4, 4, 1)); for (uint64_t i = 0; i <= VKA_CPS_NQ; i++) walk_q(&m, 10 + i, i + 1, i);   // one queue more than remembered: its first submission's copies are left
+    assert(m.nq == VKA_CPS_NQ && m.n_kept == VKA_CPS_NQ && m.n_opaque == 1 && m.q[0].q == 10 + VKA_CPS_NQ); walk_q(&m, 10 + VKA_CPS_NQ, 20, 19); assert(m.n_kept == 1 + VKA_CPS_NQ); over(&m);
+}
 static void limit(void) {   // at the limit a copy reads the memory
     vka_cps c = VKA_CPS_INIT; enum { W = 4096 }; size_t n = (size_t)W * W * 4; uint8_t *big = calloc(1, n); assert(big);
     end(copy(copy(copy(L, OP_COPY_B2T, big, &rgba, W, W, 1), OP_COPY_B2T, big, &rgba, W, W, 1), OP_COPY_B2T, big, &rgba, W, W, 1));
@@ -107,11 +125,11 @@ static void race(void) {
     pthread_t t; assert(!pthread_create(&t, NULL, replay, NULL));
     for (uint64_t f = 1; f <= N; f++) {
         while (f > g_done + K - 1) sched_yield();   // the command memory comes round again only when it is free, as a game's does; the staging block does not wait
-        fill((int)(f & 255)); end(copy(g_l[f % K], OP_COPY_B2T, S, &bc3, 32, 32, 1)); const uint8_t *h[] = {g_l[f % K]}; vka_cps_walk(&g, h, 1, f, g_done, rd); g_sub = f;
+        fill((int)(f & 255)); end(copy(g_l[f % K], OP_COPY_B2T, S, &bc3, 32, 32, 1)); const uint8_t *h[] = {g_l[f % K]}; vka_cps_walk(&g, 1, h, 1, f, g_done, rd); g_sub = f;
     }
     pthread_join(t, NULL); assert(!g_bad && g.n_kept == N); over(&g);
 }
 int main(void) {
     alarm(120); bc3.d.format = 0x48; rgba.d.format = 0x25; odd.d.format = 0x7F;
-    kept(); lists(); gpu(); limit(); race(); printf("t_android_copysnap: OK (%d reads)\n", g_reads); return 0;
+    kept(); lists(); gpu(); again(); limit(); race(); printf("t_android_copysnap: OK (%d reads)\n", g_reads); return 0;
 }

@@ -406,7 +406,7 @@ static void copysnap_sub(const job_t *j) {   // on the game's thread, before the
         return;
     }
     if (!on) { on = 1; g_cps.nw = 0; g_cps.opaque = j->fence - 1; }   // turned on: what the submissions before this one write is not known
-    uint64_t t0 = wns(); vka_cps_walk(&g_cps, j->h, j->nh, j->fence, vka_done(), vka_cpu_read_gpu);
+    uint64_t t0 = wns(); vka_cps_walk(&g_cps, j->serial, j->h, j->nh, j->fence, vka_done(), vka_cpu_read_gpu);
     atomic_fetch_add_explicit(&g_cps_ns, wns() - t0, memory_order_relaxed);
 }
 const uint8_t *vka_copysnap_get(const void *rec, uint64_t fence, uint64_t src, uint64_t *len) { return vka_cps_get(&g_cps, rec, fence, src, len); }
