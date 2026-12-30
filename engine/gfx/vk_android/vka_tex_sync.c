@@ -334,6 +334,7 @@ typedef struct {
     uint8_t *data;
     size_t size;
     int copied;   // the drain recorded its copy (two copies over the same texels need a barrier between them)
+    int pic;      // a movie picture (gpb_tex_write_picture): lands on GPU content too
 } tex_region_write_t;
 static tex_region_write_t *g_reg_writes;
 static int g_nreg_writes, g_reg_writes_cap;
@@ -508,7 +509,10 @@ static void rw_note(int i) {   // copy i recorded
 }
 
 
-void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src, size_t row, size_t img) {
+// Whether a queued copy is still written when the drain reaches it: not once the GPU wrote the image (then the GPU's content wins), unless it is a movie picture; never into a
+// scaled image (rsc: the region is in the texture's pixels, and the GPU owns such an image anyway)
+static int rw_lands(const tex_region_write_t *w) { return (w->pic || !w->im->gpu_owned) && !img_pool_dead(w->im) && !w->im->rsc; }
+static void write_region(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src, size_t row, size_t img, int pic) {
     if (!t || !r || !src) return;
     pthread_mutex_lock(&g_tmu);
     smap_ent *e = map_get(t->serial);
@@ -519,7 +523,8 @@ void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const
         return;
     }
     vka_img *owner = im->par ? im->par : im;
-    if (im->gpu_owned || owner->gpu_owned || img_pool_dead(im)) {
+    int gpu = im->gpu_owned || owner->gpu_owned;
+    if ((gpu && !pic) || img_pool_dead(im)) {
         pthread_mutex_unlock(&g_tmu);
         return;
     }
@@ -530,7 +535,7 @@ void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const
     if (im->track || im->mode == ST_TRACK) { im->track = 0; im->mode = ST_FILL; }
     tf_img_untracked(im);
     im->wt = 1;
-    if (owner->cpu_dirty) {
+    if (owner->cpu_dirty && !gpu) {   // (gpu: the drain skips that re-upload, so a picture is queued)
         // a whole-image re-upload from guest storage is already scheduled, and write_region_bl already wrote the pixels there
         if (owner->rw_pend) rw_cancel_locked(owner, 1);
         if (im != owner && im->rw_pend) rw_cancel_locked(im, 1);
@@ -548,6 +553,8 @@ void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const
         (uint64_t)r->xoffset + (uint64_t)r->width > lw || (uint64_t)r->yoffset + (uint64_t)r->height > lh ||
         // a compressed copy (Vulkan): offsets on block corners, an extent of whole blocks or one reaching the level's edge
         r->xoffset % f->bw || r->yoffset % f->bh || (r->width % f->bw && (uint32_t)(r->xoffset + r->width) != lw) || (r->height % f->bh && (uint32_t)(r->yoffset + r->height) != lh)) {
+        if (gpu) VRED_ONCE("movie picture %dx%d into texture serial %llu %ux%u format %#x, which the GPU wrote and which takes no region copy: not shown",
+                           r->width, r->height, (unsigned long long)im->serial, im->w, im->h, im->d.format);
         rw_fallback_whole_locked(im);
         pthread_mutex_unlock(&g_tmu);
         return;
@@ -604,6 +611,7 @@ void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const
             .h = (uint32_t)r->height,
             .data = data,
             .size = slice_bytes,
+            .pic = pic,
         };
         im->refs++;
         im->rw_pend++;   // (not evicted while it waits: vka_tex_prune_locked)
@@ -611,6 +619,11 @@ void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const
     }
     pthread_mutex_unlock(&g_tmu);
 }
+void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src, size_t row, size_t img) { write_region(t, level, layer0, r, src, row, img, 0); }
+// A movie picture (nvn_host_write_texture) into level 0. The SDK draws it into the client's texture on the GPU, after what the GPU wrote there before, so it lands on GPU
+// content too, where a CPU write is left out. S.T.A.L.K.E.R.: Shadow of Chornobyl creates its movie textures with initial data (a buffer -> texture copy, a GPU write):
+// every picture was dropped and the texture kept its initial data. The image stays the GPU's
+void gpb_tex_write_picture(const tex_t *t, const NVNcopyRegion *r, const uint8_t *src, size_t row) { write_region(t, 0, 0, r, src, row, 0, 1); }
 void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // image retirement covers the recording submission
     bindless_init();
     nvn_pool_use(1);   // the re-uploads below read guest storage: no pool is finalized (and unmapped) under them. Taken before g_tmu, as write_tex does
@@ -645,7 +658,7 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // image retirement
         vka_img *im = w->im;
         if (!im) continue;                    // its image went with its pool before the copy (rw_cancel_locked)
         if (im->rw_pend) im->rw_pend--;       // (the entry's own reference is let go below)
-        if (!im->gpu_owned && !img_pool_dead(im) && !im->rsc) {   // rsc (a region in the texture's pixels: never into a scaled image, which the GPU owns anyway)
+        if (rw_lands(w)) {
             vka_span s;
             if (vka_scratch(w->size, 16, &s)) {
                 if (rw_overlaps(w, rw_since)) { vka_barrier(cb); rw_reset(); rw_since = i; }   // only copies since the last barrier, small ones by texel (rw_overlaps)

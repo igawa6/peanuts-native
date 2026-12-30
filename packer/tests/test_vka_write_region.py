@@ -18,6 +18,8 @@ PRELUDE = r'''
 
 enum { ST_ZERO = 0, ST_FILL = 1, ST_TRACK = 2 };
 #define VLOG(...) ((void)0)
+static int g_red;
+#define VRED_ONCE(...) ((void)g_red++)
 
 typedef struct { uint8_t kind, bw, bh, bpb; } vka_fmt;
 typedef struct { uint64_t size; } nvn_texlayout;
@@ -130,7 +132,7 @@ static void drain_prepare(void) {
         vka_img *im = w->im;
         if (!im) continue;
         if (im->rw_pend) im->rw_pend--;
-        if (!im->gpu_owned && !img_pool_dead(im) && !im->rsc) {
+        if (rw_lands(w)) {
             for (uint32_t row = 0; row < w->h; row++) {
                 memcpy(im->gpu_px + (size_t)(w->y + (int32_t)row) * im->w + w->x,
                        w->data + (size_t)row * w->w * 4,
@@ -325,6 +327,62 @@ int main(void) {
         drain_prepare();
         map_del(80);
         unref_locked(im);
+    }
+
+    // 9. A movie picture into a texture the GPU wrote (S.T.A.L.K.E.R.: created with initial data, a buffer -> texture copy): the SDK draws the picture on the GPU, so it
+    // comes after that copy and must land; a WriteTexels there is still left out, and the image stays the GPU's
+    {
+        enum { W = 16, H = 8 };
+        vka_img *im = make_img(90, W, H, W * H * 4);
+        tex_t t = {90};
+        NVNcopyRegion whole = {0, 0, 0, W, H, 1};
+        uint32_t pic[W * H];
+        for (int i = 0; i < W * H; i++) { im->gpu_px[i] = 0xff000000u; pic[i] = 0xff100000u + (uint32_t)i; }
+        im->gpu_owned = 1;
+        gpb_tex_write_region(&t, 0, 0, &whole, (const uint8_t *)pic, W * 4, 0);
+        assert(im->rw_pend == 0 && im->refs == 1);
+        drain_prepare();
+        assert(im->gpu_px[0] == 0xff000000u);
+
+        gpb_tex_write_picture(&t, &whole, (const uint8_t *)pic, W * 4);
+        assert(im->rw_pend == 1 && im->refs == 2);
+        drain_prepare();
+        assert(!memcmp(im->gpu_px, pic, sizeof pic) && im->gpu_owned == 1 && im->rw_pend == 0 && im->refs == 1);
+
+        // the copy of the initial data is recorded after the first picture was queued, before its drain: the picture still lands, a WriteTexels does not
+        im->gpu_owned = 0;
+        for (int i = 0; i < W * H; i++) pic[i] = 0xff200000u + (uint32_t)i;
+        gpb_tex_write_picture(&t, &whole, (const uint8_t *)pic, W * 4);
+        im->gpu_owned = 1;
+        drain_prepare();
+        assert(!memcmp(im->gpu_px, pic, sizeof pic));
+        im->gpu_owned = 0;
+        write_px(&t, im, 0, 0, 0x12345678u);
+        im->gpu_owned = 1;
+        drain_prepare();
+        assert(im->gpu_px[0] == 0xff200000u && im->refs == 1);
+
+        // a whole upload queued before the GPU's write is skipped by the drain, so the picture does not count on it
+        im->gpu_owned = 0;
+        gpb_tex_cpu_written(&t);
+        im->gpu_owned = 1;
+        pic[0] = 0xff300000u;
+        gpb_tex_write_picture(&t, &whole, (const uint8_t *)pic, W * 4);
+        assert(im->rw_pend == 1);
+        drain_prepare();
+        assert(im->gpu_px[0] == 0xff300000u && im->refs == 1);
+
+        // an image that takes no region copy (scaled) cannot show it: said in the log, nothing left queued
+        im->rsc = 1; g_red = 0;
+        gpb_tex_write_picture(&t, &whole, (const uint8_t *)pic, W * 4);
+        assert(g_red == 1 && im->rw_pend == 0 && !im->cpu_dirty && im->refs == 1);
+        map_del(90);
+        unref_locked(im);
+
+        // no image yet: marked as written by the CPU, uploaded at its first use
+        tex_t fresh = {91};
+        gpb_tex_write_picture(&fresh, &whole, (const uint8_t *)pic, W * 4);
+        assert(cpuw_take(91, 0) == 1);
     }
 
     free(g_redo);

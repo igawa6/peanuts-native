@@ -440,7 +440,8 @@ static int write_region_bl(const tex_t *t, unsigned level, unsigned layer, const
         }
     return 0;
 }
-static void write_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r, const uint8_t *src, size_t row, size_t img) {
+// pic: a movie decoder's picture (nvn_host_write_texture), not the game's own WriteTexels
+static void write_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r, const uint8_t *src, size_t row, size_t img, int pic) {
     if (!t->mem) { LOG("[RED] WriteTexels: texture has no storage"); return; }
     int bw, bh, bpb = nvn_fmt_bpb(t->d.format, &bw, &bh);
     if (!bpb) { ONCE_LOG("[RED] WriteTexels: unknown format %#x", t->d.format); return; }
@@ -484,7 +485,7 @@ static void write_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r
             if (r->zoffset + z < 0) { ok = 0; break; }
             ok = !write_region_bl(t, level, layer0 + (unsigned)(r->zoffset + z), r, src + (size_t)z * img0, row0, bw, bh, bpb);
         }
-        if (ok) { gpb_tex_write_region(t, level, layer0, r, src, row0, img0); return; }
+        if (ok) { if (pic) gpb_tex_write_picture(t, r, src, row0); else gpb_tex_write_region(t, level, layer0, r, src, row0, img0); return; }
     }
     size_t wb = (size_t)((r->width + bw - 1) / bw) * bpb, hb = (size_t)(r->height + bh - 1) / bh;
     if (!row) row = wb;
@@ -503,10 +504,10 @@ static void write_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r
     free(lin);
     gpb_tex_cpu_written(t);
 }
-NVN(nvnTextureWriteTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r, const void *src) { write_texels(CTX(t), (const view_t *)v, r, src, 0, 0); }
+NVN(nvnTextureWriteTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r, const void *src) { write_texels(CTX(t), (const view_t *)v, r, src, 0, 0, 0); }
 // with the source's row and image strides in bytes (0 = tightly packed, as WriteTexels)
 NVN(nvnTextureWriteTexelsStrided, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r, const void *src, ptrdiff_t row, ptrdiff_t img) {
-    write_texels(CTX(t), (const view_t *)v, r, src, (size_t)row, (size_t)img);
+    write_texels(CTX(t), (const view_t *)v, r, src, (size_t)row, (size_t)img, 0);
 }
 // GPU copies into a texture the host uploads from its storage (tex_mtl_'s packaged textures: a packaged layout, CPU-written, or registered by tex_flush_upload / tex_dirty_upload and not
 // resolved yet): the hardware's copy writes the storage, so the host writes the copied bytes there as well (copy_b2t / copy_t2t in nvn_mtl.m), and an upload from the storage later
@@ -555,7 +556,7 @@ int nvn_host_write_texture(const void *nvntex, const void *src, int w, int h, si
         ONCE_LOG("[RED] movie: client texture format %#x has %d bytes a block, the frame 4 a texel, not written", t->d.format, bpb);
         return (int)t->d.format;
     }
-    if (src) { NVNcopyRegion r = {0, 0, 0, w, h, 1}; write_texels(t, NULL, &r, src, row, 0); }
+    if (src) { NVNcopyRegion r = {0, 0, 0, w, h, 1}; write_texels(t, NULL, &r, src, row, 0, 1); }
     return (int)t->d.format;
 }
 NVN(nvnTextureFlushTexels, void, const NVNtexture *t, const NVNtextureView *v, const NVNcopyRegion *r) { (void)t; (void)v; (void)r; }   // unified memory + dirty page tracking: nothing to flush
