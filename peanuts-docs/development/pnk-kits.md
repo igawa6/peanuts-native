@@ -61,7 +61,8 @@ The packer places an installed kit over its `games/<title ID>/` (`PnkStore.place
 it, kept beside as `<title ID>.pnk-base`:
 
 - `profile/game.tsv` becomes the game's `game.tsv`, and the pack step writes the host's `profile.bin` from it (`--own-profile`,
-  `scripts/pack_android.py`). A kit for a game the APK lacks therefore needs a `game.tsv` with the game's memory keys.
+  `scripts/pack_android.py`). For a game the APK lacks, the rewrite step writes it already: the split's host needs it to run the game's own
+  decoder. A kit for such a game therefore needs a `game.tsv` with the game's memory keys.
 - The other `.tsv` tables of `profile/`, the tables of the kit's one shader set (`shaders/<set>/`) and the seeds (`seeds/`), at their paths.
 - Code: `game.tsv` is more than settings. Some of its rows change the game's code or write into its memory: the rows the rewriter reads
   (`fps_decouple`, `variant`), the code plans and memory rows (`fpslocker_plan`, `aspect_plan`, `fps_steps`, `drs_ctl`, `window_fn` and the

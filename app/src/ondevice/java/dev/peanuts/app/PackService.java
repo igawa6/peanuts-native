@@ -746,6 +746,12 @@ public final class PackService extends Service {
                         dev.peanuts.build.Kits.ownPatchesSha256(this, j.titleId()), buildSelector);
             }
             else dev.peanuts.build.PnkStore.unplace(PackNative.repo(), j.titleId(), fresh);
+            // a rewrite recorded done that left no profile.bin this app's host reads for a game only a kit knows (another app version ran it): the split's host would have none
+            if ("done".equals(j.stepState("rewrite")) && dev.peanuts.build.GenericProfile.kitOnly(this, j.titleId()) && !dev.peanuts.build.GenericProfile.usable(this, j.titleId(), j.pack())) {
+                stepLog(j, "rewrite: once more, for the game's profile (the code that fits is kept)");
+                j.stepState("rewrite", "pending");
+                save(j, true);
+            }
             // the kit this build uses, in the pack: a kit installed, updated or removed since makes the pack need a build (Kits.fix, Ondevice). "pending" until the
             // job is done, so a build that fails or stops part way is never taken for one made with this kit
             String kitNow = dev.peanuts.build.PnkStore.identity(dev.peanuts.build.PnkStore.dir(this), j.titleId());
@@ -1256,7 +1262,11 @@ public final class PackService extends Service {
                     System.arraycopy(extra, 0, withMods, argv.length, extra.length);
                     argv = withMods;
                 }
-
+                // a game only a .pnk kit knows: its profile.bin is written here already, not first by the pack step, as the split's host needs it (GenericProfile.packLines)
+                if (dev.peanuts.build.GenericProfile.kitOnly(this, j.titleId())) {
+                    argv = java.util.Arrays.copyOf(argv, argv.length + 1);
+                    argv[argv.length - 1] = "--own-profile";
+                }
                 break;
             case "split":
                 // only outputs a stopped run may have half written: the split writes them all at its end; what it kept is in Job.splitScan. The marker goes first
@@ -1439,24 +1449,12 @@ public final class PackService extends Service {
         // -PnxGenericHost=true ships one libnxhost.so for every title, not libnxhost_<title ID>.so; the worker process
         // (DM_UE_HOST) goes through the same host_preload() that loads the profile, so it needs DM_PROFILE_PATH/DM_PROFILE_SEED too, inherited from this process' env
         PackEngine.setenv("DM_UE_HOST_LIB", BuildConfig.NX_GENERIC_HOST ? "libnxhost.so" : "libnxhost_" + j.titleId() + ".so");
-        // Clear prior queued job's profile vars before populating (a brand-new .pnk-only game before --own-profile has none yet, nor has one whose
-        // pack was built by an app version with another profile form: envLines cannot use that profile, and --own-profile writes a new one)
+        // Clear a prior queued job's profile vars before populating: a game only a .pnk kit knows has the profile's path alone (packLines)
         for (String key : new String[] {"DM_PROFILE_PATH", "DM_PROFILE_SEED", "DM_PROFILE_PAIRS", "DM_PROFILE_PROGRAMS", "DM_PROFILE_MANIFEST"}) {
             PackEngine.setenv(key, "");
         }
-        boolean hasPnkOnlyProfile = false;
-        if (dev.peanuts.build.PnkStore.installedMeta(this, j.titleId()) != null
-                && !dev.peanuts.build.GenericProfile.usable(this, j.titleId(), pack)) {
-            try (java.io.InputStream assetIn = getAssets().open("profiles/" + j.titleId() + ".profile.bin")) {
-                hasPnkOnlyProfile = false;
-            } catch (java.io.FileNotFoundException missingAsset) {
-                hasPnkOnlyProfile = true;
-            }
-        }
-        if (!hasPnkOnlyProfile) {
-            for (String kv : dev.peanuts.build.GenericProfile.envLines(this, j.titleId(), pack)) {
-                int eq = kv.indexOf('='); PackEngine.setenv(kv.substring(0, eq), kv.substring(eq + 1));
-            }
+        for (String kv : dev.peanuts.build.GenericProfile.packLines(this, j.titleId(), pack)) {
+            int eq = kv.indexOf('='); PackEngine.setenv(kv.substring(0, eq), kv.substring(eq + 1));
         }
         PackEngine.setenv("DM_UE_MODULES", pack.getPath());
         PackEngine.setenv("PN_REWRITE_BESIDE_DONE", beside != null ? RewriteBeside.doneFile(besidePid(j)).getPath() : "");   // the split waits on it before the game's own decoder needs the rewritten modules (rewrite_wait.py, #120)

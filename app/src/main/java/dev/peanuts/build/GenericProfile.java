@@ -67,6 +67,22 @@ public final class GenericProfile {
                 "DM_PROFILE_MANIFEST=" + (manifest != null && manifest.length() > 0 ? manifest.getPath() : ""));
     }
 
+    /** Whether only an installed .pnk kit knows the game: this APK has no profile.bin of it, and a build makes the pack's from the kit's game.tsv (pack_android.py --own-profile) */
+    public static boolean kitOnly(Context c, String titleId) throws IOException {
+        if (!BuildConfig.NX_GENERIC_HOST || PnkStore.installedMeta(c, titleId) == null) return false;
+        try { c.getAssets().open("profiles/" + titleId + ".profile.bin").close(); } catch (FileNotFoundException e) { return true; }
+        return false;
+    }
+
+    /**
+     * envLines for the packer's steps (PackService), which start the host too: the split, for the game's own decoder. The profile of a game only a kit knows is
+     * the one the rewrite step writes into the pack, named by its place and not read here: that step may still be running beside the split, which waits for its
+     * end before it starts the host (rewrite_wait.py)
+     */
+    public static List<String> packLines(Context c, String titleId, File packDir) throws IOException {
+        return kitOnly(c, titleId) ? Collections.singletonList("DM_PROFILE_PATH=" + new File(packDir, "profile.bin").getPath()) : envLines(c, titleId, packDir);
+    }
+
     /**
      * Whether a profile has the form this app's host reads (its magic and schema; the host stops at any other). All profiles of an APK have one form, so one of a
      * game the APK lacks is held against any of them
