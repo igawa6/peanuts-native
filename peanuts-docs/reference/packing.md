@@ -188,6 +188,14 @@
 - **Fix:** `Kits.historyText` compares the newest version with readable notes for this game in each history. The download wins a tie so corrections and known issues can still arrive without a kit version change.
 - **Found on:** [#3388](https://github.com/igawa6/peanuts-native/issues/3388), Breath of the Wild and Castlevania: Belmont's Curse. Replayed on the JVM with the 0.2.1 history cached and the 0.2.2.1 APK's history.
 
+### A finished build still says "Build needed", or found games are missing on Home, until Rescan (Android)
+
+- **Symptom:** a build ends well, and Home shows the game twice, "Ready" and "Build needed". Or games whose file name has no title ID stay missing after the keys were added. Or a Rescan ends and Home still has the list from before it. Settings › Library › Rescan or a restart of the app puts it right.
+- **Cause:** `Library.scan` returned when a scan was running, so what asked for one meanwhile (a build's end, new keys) got none, though that scan was past the game already. And each `Library` had its own `scanning`, and a scan gave its games only to the `Library` that started it: when Android had made the launcher's screen again meanwhile (dark mode, the font size, a fold), they never reached the one on the screen.
+- **Fix:** one scan at a time in the process. Asked for while one runs, another follows it. Its games, covers and companions go to the `Library` that shows when it ends.
+- **Check:** `tests/test_library_scan.py`, the real scan on the JVM with stand-ins for Android and the folder walk. Not run on a device.
+- **Found on:** reading the code; no player's report. Applies to every game.
+
 ### A Mac front end's default settings change Metal execution paths
 
 - **Symptom:** starting a Mac app through a front end with unchanged settings enables the encode thread, and can disable Metal 4 pipelines and the pipeline archive; starting the same app from Finder keeps the host's defaults.
