@@ -1127,7 +1127,7 @@ public final class MainActivity extends Activity {
         startActivityForResult(PickedNup.pickIntent(), PICK_NUP_HERE);
     }
 
-    /** The card whose gone file is being picked again (relink): the next picked game goes to it */
+    /** The card whose gone file is being picked again (relink), until that picker answers (onActivityResult) */
     private Game relinkFor;
 
     /**
@@ -1168,8 +1168,8 @@ public final class MainActivity extends Activity {
         }, "nx-relink").start();
     }
 
-    /** A .nup picked to use where it is: its permission kept and the file opened off the main thread, then added as any picked game */
-    private void nupHere(Uri u) {
+    /** A .nup picked to use where it is: its permission kept and the file opened off the main thread, then added as any picked game, or taken for the card again (relink; null: none) */
+    private void nupHere(Uri u, Game again) {
         new Thread(() -> {
             File f = null;
             String err = null;
@@ -1181,13 +1181,12 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (isFinishing()) return;
                 if (ff == null) {
-                    relinkFor = null;
                     AlertDialog.Builder b = Ui.explain(this, "Cannot use this file", fe, u.toString()).setNegativeButton("OK", null);
                     if (fs) b.setPositiveButton("Copy into the app", (d, w) -> GameCopy.copyNup(this, u));
                     b.show();
                     return;
                 }
-                if (relinkFor != null) { Game g = relinkFor; relinkFor = null; relinkTo(g, ff); return; }
+                if (again != null) { relinkTo(again, ff); return; }
                 addAll(List.of(ff), true);
             });
         }, "nx-pick-nup").start();
@@ -1214,17 +1213,20 @@ public final class MainActivity extends Activity {
             if (settingsGame != null) gameSettingsAgain();
             return;
         }
+        Game again = null;   // the card whose file is picked again (relink): this answer is for it and ends it, also without a file, so that no game added in another way is taken for that file
+        if (request == PICK_GAME || request == PICK_NUP || request == PICK_NUP_HERE) { again = relinkFor; relinkFor = null; }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         if (request == PICK_DRIVER) { GpuDriver.picked(this, data.getData()); return; }
         if (GameCopy.activityResult(this, request, data)) return;
         if (PackUi.documentResult(this, request, data.getData())) return;
         if (SaveUi.documentResult(this, request, data.getData())) return;
         if (CheatsUi.documentResult(this, request, data.getData())) return;
-        if (request == PICK_NUP_HERE) { nupHere(data.getData()); return; }
+        if (request == PICK_NUP_HERE) { nupHere(data.getData(), again); return; }
         if (request == PICK_NUP) {
             String p = PathUtil.documentToPath(data.getData());
-            if (p == null) { nupHere(data.getData()); return; }   // Recent, Downloads: no path, but the file can be used where it is (PickedNup)
-            gamePicked(new File(p));
+            if (p == null) { nupHere(data.getData(), again); return; }   // Recent, Downloads: no path, but the file can be used where it is (PickedNup)
+            if (again != null) relinkTo(again, new File(p));
+            else gamePicked(new File(p));
             return;
         }
         if (request == PICK_DLL) {
@@ -1239,7 +1241,8 @@ public final class MainActivity extends Activity {
         File dir = new File(path);
         if (Folders.activityResult(this, request, dir)) return;
         if (PackUi.activityResult(this, request, dir)) return;
-        if (request == PICK_GAME) gamePicked(dir);
+        if (again != null) relinkTo(again, dir);
+        else if (request == PICK_GAME) gamePicked(dir);
         else if (request == PICK_PACK && pendingGame != null) { pendingPackPick = dir; addWithPack(pendingGame, pendingId, dir); }
     }
 
@@ -1248,7 +1251,6 @@ public final class MainActivity extends Activity {
      * dump subfolders), all of which are added (addAll); a folder with one game is that game
      */
     private void gamePicked(File game) {
-        if (relinkFor != null) { Game g = relinkFor; relinkFor = null; relinkTo(g, game); return; }
         if (Nup.isNup(game) || Nup.wrongCase(game)) { nupPicked(game); return; }
         if (Pack.npdmOf(game) != null) { addAll(List.of(game), true); return; }
         List<File> found = PackFind.gamesIn(game);
