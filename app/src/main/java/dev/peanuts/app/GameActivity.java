@@ -1218,6 +1218,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // Rumble (Game settings, Settings) once the host has its environment and the log (Native.start): its DM_RUMBLE / DM_RUMBLE_GAIN are read then, and the
             // setup lines reach the game's log. Pads registered before get their vibrator now
             if (Prefs.rumble(this, id)) startRumble();
+            if (dev.peanuts.PeanutsPrefs.hasMotionMount(this)) Native.motionMount(dev.peanuts.PeanutsPrefs.motionMount(this));   // Settings › Controls › Sensor orientation (the device's own IMU relative to its screen); Advanced › DM_MOTION_MOUNT when the player chose none
             // Whether this game picks its own frame rate (the host's cap status: no rate it can hold), remembered for its Game settings, which then offer no cap.
             // Read once the game has run a while (the host finds the game's limiter after it starts); the in-game panel updates it too
             ui.postDelayed(this::noteOwnRate, 30000);
