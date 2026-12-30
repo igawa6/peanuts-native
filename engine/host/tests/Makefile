@@ -92,6 +92,7 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_android_cmdhandle
 	$(B)/t_android_wbfollow
 	$(B)/t_android_acqwait
+	$(B)/t_android_retire
 # shader images viewed as raw R32 (profile image_raw32)
 	$(B)/t_android_raw32
 # uncompressed SPARSE plain-pool tracking and 2D_ARRAY mip mirroring (profile sparse_plain_all)
@@ -105,6 +106,8 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_android_csalias
 # cube views' layers, NVN cubes as Vulkan faces
 	$(B)/t_android_cubeview
+# RGB5A1 on a device without A1B5G5R5
+	$(B)/t_android_rbswap
 # depth feedback loop keep-pass without fb_loop
 	$(B)/t_android_dloop
 # occlusion queries out of tile memory (DM_VK_OQ_SYSMEM)
@@ -126,6 +129,7 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_android_pace
 	$(B)/t_android_skipwarn
 	$(B)/t_android_gmem
+	$(B)/t_android_fgbackend
 	$(B)/t_android_fpenv
 	$(B)/t_android_soft
 	$(B)/t_android_qsched
@@ -133,9 +137,27 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_android_prepass
 	$(B)/t_android_tlsig
 	$(B)/t_android_compwake
+	$(B)/t_android_ctlenv
 	$(B)/t_android_gbar
 	$(B)/t_android_memu
 	$(B)/t_android_memuahead
+# tests that were built as prerequisites of run but never ran
+	$(B)/t_android_depth_resolve
+	$(B)/t_android_fgpace
+	$(B)/t_android_glattr
+	$(B)/t_android_holes
+	$(B)/t_android_imglife
+	$(B)/t_android_panel
+	$(B)/t_android_pend_race
+	$(B)/t_android_placediag
+	$(B)/t_android_psosync
+	$(B)/t_android_resscale
+	$(B)/t_android_tbuf
+	$(B)/t_android_tf
+	$(B)/t_android_warmnote
+	$(B)/t_android_zonly
+	$(B)/t_audio_feed
+	$(B)/t_movie_vui
 # Tests with no build today (NO_HOST_BUILD), on any machine: since #2355 removed the Mac host, engine/host/plat/plat.h stops every build that is not Android arm64,
 # and these were built natively on the Mac. On this PC they need more than the as-if-Android flags (PN_ASIF): Darwin headers (mach/, mach-o/, malloc/, dispatch/,
 # sys/clonefile.h), AudioToolbox or VideoToolbox, or arm64 instructions in the host's inline assembly (plat.h's mrs, the big-stack trampolines) that an x86 compiler
@@ -287,10 +309,10 @@ $(B)/t_fs_directory: t_fs_directory.c t_fs_stub.c ../hle_fs.c ../romfs_image.h .
 .PHONY: fs-directory
 fs-directory: $(B)/t_fs_directory
 	TMPDIR="$(abspath $(B))" $(B)/t_fs_directory
-$(B)/t_fs_commit_list: t_fs_commit_list.c t_fs_stub.c ../hle_fs.c ../save_sync.c ../save_sync.h ../hle_bigstack.c ../hle.h ../dm.h $(GAME_H) | $(B)
-	$(CLANG) -O1 -Wall -Wno-unused-function -I.. $(GINC) -o $@ t_fs_commit_list.c t_fs_stub.c ../hle_bigstack.c ../save_sync.c
-$(B)/t_fs_commit_list_tsan: t_fs_commit_list.c t_fs_stub.c ../hle_fs.c ../save_sync.c ../save_sync.h ../hle_bigstack.c ../hle.h ../dm.h $(GAME_H) | $(B)
-	$(CLANG) -O1 -g -fsanitize=thread -Wall -Wno-unused-function -I.. $(GINC) -o $@ t_fs_commit_list.c t_fs_stub.c ../hle_bigstack.c ../save_sync.c
+$(B)/t_fs_commit_list: t_fs_commit_list.c t_fs_stub.c ../hle_fs.c ../save_sync.c ../plat/plat_android.c ../save_sync.h ../hle_bigstack.c ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -D_GNU_SOURCE -Wall -Wno-unused-function -I.. $(GINC) -o $@ t_fs_commit_list.c t_fs_stub.c ../hle_bigstack.c ../save_sync.c ../plat/plat_android.c
+$(B)/t_fs_commit_list_tsan: t_fs_commit_list.c t_fs_stub.c ../hle_fs.c ../save_sync.c ../plat/plat_android.c ../save_sync.h ../hle_bigstack.c ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -D_GNU_SOURCE -g -fsanitize=thread -Wall -Wno-unused-function -I.. $(GINC) -o $@ t_fs_commit_list.c t_fs_stub.c ../hle_bigstack.c ../save_sync.c ../plat/plat_android.c
 .PHONY: fs-tsan
 fs-tsan: $(B)/t_fs_commit_list_tsan
 	TMPDIR="$(abspath $(B))" $(B)/t_fs_commit_list_tsan
@@ -633,6 +655,10 @@ run: $(B)/t_android_wbfollow
 $(B)/t_android_acqwait: t_android_acqwait.c $(VKA)/vka_acqwait.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_acqwait.c
 run: $(B)/t_android_acqwait
+# The fence an image or view retired during recording waits for: the recording submission's, not the one before (vka_retire.h; vka_ndsr.c, vka_fsr3.c, vka_dlss.c, vka_tbuf.c)
+$(B)/t_android_retire: t_android_retire.c $(VKA)/vka_retire.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_retire.c
+run: $(B)/t_android_retire
 # which shader image bindings are viewed as their texel's raw bits, R32_UINT / R32_SINT (vka_raw32.h; vka_tex_desc.c id_view, profile image_raw32)
 $(B)/t_android_raw32: t_android_raw32.c $(VKA)/vka_raw32.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_raw32.c
@@ -681,6 +707,10 @@ $(B)/t_android_csalias: t_android_csalias.c $(VKA)/vka_csalias.h | $(B)
 run: $(B)/t_android_cubeview
 $(B)/t_android_cubeview: t_android_cubeview.c $(VKA)/vka_cubeview.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_cubeview.c
+# RGB5A1 read through A1R5G5B5 with red and blue exchanged (vka_rbswap.h; vka_tex_fmt.c fmt_of_slow, vka_tex_desc.c view_of, vka_exec.c clears)
+run: $(B)/t_android_rbswap
+$(B)/t_android_rbswap: t_android_rbswap.c $(VKA)/vka_rbswap.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_rbswap.c
 # depth feedback loop keep-pass without fb_loop, and depth feedback splits (vka_dloop.h; vka_draw.c draw_body)
 run: $(B)/t_android_dloop
 $(B)/t_android_dloop: t_android_dloop.c $(VKA)/vka_dloop.h | $(B)
@@ -733,6 +763,14 @@ $(B)/t_android_pend_race: t_android_pend_race.c $(VKA)/vka_pend.h | $(B)
 .PHONY: android-pend-race
 android-pend-race: $(B)/t_android_pend_race
 	$(B)/t_android_pend_race
+# Live control's "env KEY=VALUE" lines leave the process environment alone (vka_ctlenv.h; vka_ctl.c apply): a getenv reader thread beside many new keys under
+# AddressSanitizer, the old setenv order in a child (reported), and what the override-aware readers see. Run by run; android-ctlenv builds and runs it
+run: $(B)/t_android_ctlenv
+$(B)/t_android_ctlenv: t_android_ctlenv.c $(VKA)/vka_ctlenv.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -fno-sanitize-recover=undefined -pthread -o $@ t_android_ctlenv.c
+.PHONY: android-ctlenv
+android-ctlenv: $(B)/t_android_ctlenv
+	$(B)/t_android_ctlenv
 # Placed memory's diagnostics (vka_placediag.h; vka_mem.c "N placements" and "N give-backs" lines): asks by reason, ranges placed again after a give-back, waits for
 # give-backs. Built with run; android-placediag builds and runs it
 run: $(B)/t_android_placediag
@@ -773,6 +811,14 @@ $(B)/t_android_panel: t_android_panel.c $(VKA)/vka_panel.h | $(B)
 .PHONY: android-panel
 android-panel: $(B)/t_android_panel
 	$(B)/t_android_panel
+# frame generation backend choice (vka_fg_backend.h): DM_FG_BACKEND and the order backends are tried in, and ZeroFG's frame contexts, phases, ring and
+# sequences. Built with run; android-fgbackend builds and runs it
+run: $(B)/t_android_fgbackend
+$(B)/t_android_fgbackend: t_android_fgbackend.c $(VKA)/vka_fg_backend.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_fgbackend.c
+.PHONY: android-fgbackend
+android-fgbackend: $(B)/t_android_fgbackend
+	$(B)/t_android_fgbackend
 # how a texel buffer is read (vka_tbuf.h; vka_draw.c tbuf_view, DM_VK_TBUF_GW): in place, the CPU's copy or a copy the GPU makes, for every combination
 # of its inputs, and which GPU writes count as pending. Built with run; android-tbuf builds and runs it
 run: $(B)/t_android_tbuf
@@ -816,7 +862,7 @@ android-imgfam: $(B)/t_android_imgfam
 # which draws are not skipped while their pipeline is made in the background (vka_psosync.h vkps_why; vka_draw.c draw_body): small
 # targets and draws that write memory, the size limit's edges, other draws left skipped. Built with run; android-psosync builds and runs it
 run: $(B)/t_android_psosync
-$(B)/t_android_psosync: t_android_psosync.c $(VKA)/vka_psosync.h | $(B)
+$(B)/t_android_psosync: t_android_psosync.c $(VKA)/vka_psosync.h ../../gfx/nvn/dmsh_abi_vk.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_psosync.c
 .PHONY: android-psosync
 android-psosync: $(B)/t_android_psosync

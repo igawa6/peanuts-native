@@ -204,11 +204,11 @@ int vka_spv_subgroup_rows(const uint32_t *w, size_t nw) {
 uint32_t *vka_spv_subgroup_single(const uint32_t *w, size_t nw, size_t *out_nw, int *changed, char *err, size_t errn) {
 #define FAIL(...) do { snprintf(err, errn, __VA_ARGS__); goto fail; } while (0)
     enum { CapOp = 17, CapGroupNonUniform = 61, CapGroupNonUniformQuad = 68, SGSubgroupMaxSize = 37, SGSubgroupId = 40 };
-    uint8_t *bi = NULL, *bi_keep = NULL, *chain = NULL; int32_t *cval = NULL; vec_t o = {0}; *changed = 0;   // bi_keep
+    uint8_t *bi = NULL, *bi_keep = NULL, *chain = NULL; int32_t *cval = NULL; uint32_t *pos = NULL; vec_t o = {0}; *changed = 0;   // bi_keep, pos
     if (nw < 5 || w[0] != 0x07230203) { snprintf(err, errn, "not SPIR-V"); return NULL; }
     uint32_t bound = w[3], nb = bound;
-    bi = calloc(bound, 1); bi_keep = calloc(bound, 1); chain = calloc(bound, 1); cval = malloc((size_t)bound * 4);   // bi_keep
-    if (!bi || !bi_keep || !chain || !cval) FAIL("out of memory");
+    bi = calloc(bound, 1); bi_keep = calloc(bound, 1); chain = calloc(bound, 1); cval = malloc((size_t)bound * 4); pos = malloc(65536 * 4);   // bi_keep, pos
+    if (!bi || !bi_keep || !chain || !cval || !pos) FAIL("out of memory");
     for (uint32_t i = 0; i < bound; i++) cval[i] = -1;
     uint32_t t_u32 = 0, t_v4u = 0, t_bool = 0; size_t first_fn = nw; int any = 0, keep_sg = 0;   // keep_sg
     for (size_t i = 5; i < nw;) {
@@ -228,14 +228,18 @@ uint32_t *vka_spv_subgroup_single(const uint32_t *w, size_t nw, size_t *out_nw, 
         else if (op >= OpGNUElect && op <= OpGNUShuffleDown) any = 1;
 
         else if ((op >= 340 && op <= 344) || (op >= 349 && op <= 366)) keep_sg = 1;
+        // A built-in another instruction names stays. Only the id operands count (vka_spv_ids, by the grammar): an index, an extended instruction's number or a
+        // switch literal that equals the variable's id is no use of it, and keeping the variable for one left its BuiltIn decoration without the capability it needs
         if (i >= first_fn && op != OpLoad && op != OpAccessChain && op != OpInBoundsAccessChain) {
-            for (uint32_t k = 1; k < len; k++) if (w[i + k] < bound && bi[w[i + k]]) bi_keep[w[i + k]] = 1;
+            size_t np, res, rt; vka_spv_ids(w + i, len, pos, &np, &res, &rt);
+            for (size_t k = 0; k < np; k++) if (w[i + pos[k]] < bound && bi[w[i + pos[k]]]) bi_keep[w[i + pos[k]]] = 1;
         }
 
         i += len;
     }
     for (uint32_t i = 0; i < bound && !any; i++) any = bi[i] != 0;
-    if (!any) { free(bi); free(bi_keep); free(chain); free(cval); return NULL; }   // nothing to do //
+    for (uint32_t i = 0; i < bound && !keep_sg; i++) keep_sg = bi_keep[i];   // a built-in that stays keeps the capabilities its decoration needs
+    if (!any) { free(bi); free(bi_keep); free(chain); free(cval); free(pos); return NULL; }   // nothing to do //
     if (!t_u32) FAIL("no 32-bit unsigned type");
     uint32_t mk_v4 = t_v4u ? 0 : nb++, mk_bool = t_bool ? 0 : nb++; if (!t_v4u) t_v4u = mk_v4; if (!t_bool) t_bool = mk_bool;
     uint32_t c0 = nb++, c1 = nb++, cv0 = nb++, cv1 = nb++, ctrue = nb++;   // uint 0, uint 1, uvec4(0), uvec4(1, 0, 0, 0), true
@@ -300,10 +304,10 @@ uint32_t *vka_spv_subgroup_single(const uint32_t *w, size_t nw, size_t *out_nw, 
         i += len;
     }
     o.w[3] = nb;
-    free(bi); free(bi_keep); free(chain); free(cval);
+    free(bi); free(bi_keep); free(chain); free(cval); free(pos);
     *out_nw = o.n; return o.w;
 fail:
-    free(bi); free(bi_keep); free(chain); free(cval); free(o.w);
+    free(bi); free(bi_keep); free(chain); free(cval); free(pos); free(o.w);
     return NULL;
 #undef FAIL
 }
@@ -1083,6 +1087,7 @@ static int smod_open(spvmod_t *m, const uint32_t *w, size_t n) {
         // a type: its operands after the result; a variable or constant: its type, then the operands after the result (storage class; value)
         uint32_t r = 0, a[3] = {0};
         if (op == OpTypeFloat || op == OpTypeInt || op == OpTypeVector || op == OpTypePointer || op == OpTypeArrayL || op == OpTypeStruct) {
+            if (len < 2) return 0;
             r = w[i + 1]; for (int k = 0; k < 3; k++) a[k] = 2u + k < len ? w[i + 2 + k] : 0; }
         else if ((op == OpVariable || op == OpConstant) && len >= 4) { r = w[i + 2]; a[0] = w[i + 1]; a[1] = w[i + 3]; a[2] = len > 4 ? w[i + 4] : 0; }
         if (r && r < m->bound) { m->op[r] = op; m->a1[r] = a[0]; m->a2[r] = a[1]; m->a3[r] = a[2]; }
@@ -1091,6 +1096,89 @@ static int smod_open(spvmod_t *m, const uint32_t *w, size_t n) {
     return 1;
 }
 static void smod_close(spvmod_t *m) { free(m->op); free(m->a1); free(m->a2); free(m->a3); }
+// The translator gives gl_PerVertex eight clip distances and a spare cull distance, even without the CullDistance capability. Vulkan counts both declarations
+// against maxCombinedClipAndCullDistances (00710). Keep every clip distance. Only shorten a block whose variable is used exclusively through the first three
+// members, possibly indexed by vertex first. A whole-block copy, an unfamiliar layout or any use of the last member leaves the module alone.
+size_t vka_spv_trim_cull(uint32_t *w, size_t nw) {
+    enum { OpCapability = 17, CapCullDistance = 33, BIClipDistance = 3, BICullDistance = 4 };
+    struct { uint32_t type, var, array_type; int cull; } b[2] = {0};   // input, output
+    int n = 0;
+    spvmod_t m;
+    if (!smod_open(&m, w, nw)) goto done;
+    size_t body = nw;
+    for (size_t i = 5; i < nw;) {
+        const uint32_t *p = w + i; uint32_t op = *p & 0xffff, len = *p >> 16;
+        if (op == OpFunction) { body = i; break; }
+        if (op == OpCapability && len == 2 && p[1] == CapCullDistance) goto done;
+        if (op == OpGroupMemberDecorate) goto done;
+        if (op == OpMemberDecorate && len == 5 && p[2] == 2 && p[3] == DecBuiltIn && p[4] == BIClipDistance) {
+            if (n == 2 || !p[1] || p[1] >= m.bound) goto done;
+            b[n++].type = p[1];
+        }
+        for (int j = 0; j < n; j++) {
+            if (op == OpMemberDecorate && len >= 4 && p[1] == b[j].type && p[2] == 3) {
+                if (len != 5 || p[3] != DecBuiltIn || p[4] != BICullDistance) goto done;
+                b[j].cull = 1;
+            }
+            if (op == OpTypeStruct && p[1] == b[j].type) {
+                if (len != 6 || !b[j].cull) goto done;
+                for (int k = 4; k <= 5; k++) {
+                    if (p[k] >= m.bound || m.op[p[k]] != OpTypeArrayL || m.a1[p[k]] != p[3]) goto done;
+                    uint32_t id = m.a2[p[k]];
+                    if (id >= m.bound || m.op[id] != OpConstant || m.a2[id] != (k == 4 ? 8u : 1u)) goto done;
+                }
+            }
+            if (op == OpVariable && len >= 4 && p[1] < m.bound && m.op[p[1]] == OpTypePointer) {
+                uint32_t t = m.a2[p[1]]; int array = t < m.bound && m.op[t] == OpTypeArrayL;
+                if ((array ? m.a1[t] : t) == b[j].type) {
+                    if (b[j].var || len != 4 || (p[3] != SCInput && p[3] != SCOutput)) goto done;
+                    b[j].var = p[2]; b[j].array_type = array ? t : 0;
+                }
+            }
+        }
+        i += len;
+    }
+    if (!n || body == nw) goto done;
+    for (int j = 0; j < n; j++) {
+        if (!b[j].var || m.op[b[j].type] != OpTypeStruct) goto done;
+        for (size_t i = 5; i < nw;) {
+            const uint32_t *p = w + i; uint32_t op = *p & 0xffff, len = *p >> 16;
+            for (uint32_t k = 1; k < len; k++) {
+                if (i >= body && p[k] == b[j].var && !spv_op_literal(op, k, p, 1)) {
+                    unsigned at = 4 + (b[j].array_type != 0);
+                    if (k != 3 || (op != OpAccessChain && op != OpInBoundsAccessChain) || len <= at) goto done;
+                    uint32_t id = p[at];
+                    if (id >= m.bound || m.op[id] != OpConstant || m.a2[id] >= 3) goto done;
+                }
+                // Refuse aggregates shared with other types or values, for example an OpConstantComposite.
+                if (p[k] != b[j].type && (!b[j].array_type || p[k] != b[j].array_type)) continue;
+                if ((op == OpTypePointer && k == 3) || (op == OpTypeArrayL && p[1] == b[j].array_type && k == 2)) continue;
+                uint32_t ids[64]; size_t count, result, result_type;
+                if (len > sizeof ids / sizeof ids[0]) goto done;
+                vka_spv_ids(p, len, ids, &count, &result, &result_type);
+                for (size_t h = 0; h < count; h++) {
+                    if (ids[h] != k) continue;
+                    if ((op != OpName && op != OpMemberName && !is_annot(op)) || k != 1) goto done;
+                }
+            }
+            i += len;
+        }
+    }
+    size_t out = 5;
+    for (size_t i = 5; i < body;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16, keep = len;
+        if (len >= 2 && (w[i + 1] == b[0].type || (n == 2 && w[i + 1] == b[1].type))) {
+            if (op == OpTypeStruct) { keep--; w[i] -= 1u << 16; }
+            if ((op == OpMemberName || op == OpMemberDecorate || op == OpMemberDecorateString) && len >= 3 && w[i + 2] == 3) keep = 0;
+        }
+        if (out != i && keep) memmove(w + out, w + i, 4 * keep);
+        out += keep; i += len;
+    }
+    memmove(w + out, w + body, 4 * (nw - body)); nw -= body - out;
+done:
+    smod_close(&m);
+    return nw;
+}
 // A type's signature: kind (1 float, 2 int, 3 uint, all 32-bit) << 4 | components; 0 = not a 32-bit scalar or vector
 static uint32_t smod_sig(const spvmod_t *m, uint32_t t) {
     if (t >= m->bound) return 0;
