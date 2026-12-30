@@ -787,6 +787,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [Octopath Traveler 0](../../games/01005270232F2000/README.md).
 - **Check:** on the Mac `DM_KBD=<text> DM_TEST_SWKBD_HOLD_MS=8000` holds the keyboard up: frozen, 8.8 fps and 7,936 wakeups a second in that window; running, 30 fps and 1,788.
 
+### The rest of the game waited for the player to close the keyboard
+
+- **Symptom:** while the keyboard's input box is open the rest of the game stands still, and the log says `[RED] thread 0x... still not suspended after more than 1 second (stuck in host code?)`; a companion's or a cheat's write with the game stopped cannot be made until the box closes.
+- **Cause:** `android_text_input` (`input_android.c`) waited for the launcher's box without `dm_thread_native_wait`, which the user selector and the controller screen beside it have. The host took the thread in the box for one that runs. `SetThreadActivity` (a garbage collector's pause) waited until it was back in game code, `dm_guest_stop_all` gave up at its timeout, and a thread of the same core that had woken it stayed in its handoff.
+- **Fix:** the wait for the box is a native wait ([Pausing a guest thread blocked in a native HLE wait](threads.md#pausing-a-guest-thread-blocked-in-a-native-hle-wait)). `ShowKeyboard` runs on the big host stack, so a pause of its thread is complete at once. Open: the inline keyboard's `Calc` runs on the game's own stack, because it calls the game's callbacks. There the stop of all threads and the same-core thread go on, but `SetThreadActivity` still waits for the box.
+- **Found on:** no game. Found by reading the code, not seen on a device.
+- **Check:** `tests/test_keyboard_native_wait.py`: real game threads (`hle_thread.c`), the real keyboard calls and a box that stays open 5 s. Before: paused after 5 s, not all stopped after 25 ms, the same-core thread went on after 5 s. After: all three while the box is open.
+
 ### The inline keyboard as a resident library applet
 
 - **Symptom:** null read in `applet::CreateLibraryApplet` under `swkbd::InlineKeyboard::Initialize` (3D World, entering the save select after the character select).
