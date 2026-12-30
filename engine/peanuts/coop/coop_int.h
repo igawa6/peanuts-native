@@ -194,6 +194,7 @@ typedef struct cdisc {
 #define MP_DG_HDR 12    // u32 source address, u32 destination address, u16 source port, u16 destination port (virtual, host order)
 #define MP_UDP_HDR3 24  // internet play: u32 magic, u8 type, 3 reserved, u64 token, u64 sequence number; the tag follows the body
 
+#define SEC_MODES 4      // SecurityMode: Any, Product, Debug, SystemDebug
 struct coop_node {
     coop_cfg cfg;
     cmutex lk, life, dlk; // lk: all state below; life: Initialize / Finalize against each other; dlk: disc.e (DNS-SD callbacks on other threads)
@@ -203,7 +204,8 @@ struct coop_node {
     // ldn
     int ls, reason;
     uint8_t netcfg[0x20], user[0x30];
-    uint64_t sec_hash, challenge;
+    uint64_t sec_hash[SEC_MODES], challenge;   // the passphrase's hash with each SecurityMode
+    uint16_t sec_check;   // the passphrase in a log line
     uint16_t sec_mode;
     uint8_t adv[LDN_ADV_MAX]; uint16_t advn;
     int policy;

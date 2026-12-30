@@ -96,7 +96,11 @@ int main(void) {
     assert(coop_ldn_initialize(S) == 0 && coop_ldn_open_station(S) == 0);
     static uint8_t found_info[0x480 * 2]; int found = 0; uint8_t filter[0x60] = {0};
     CHECK(coop_ldn_scan(S, found_info, &found, 2, filter, 0) == 0 && found == 1, "the station finds the host");
-    CHECK(coop_ldn_connect(S, found_info, sec, us, 1, 0) == 0 && coop_ldn_state(S) == COOP_LS_STATION_CONNECTED, "the station joins");
+    CHECK(H->info[0x60] == 1 && H->info[0x61] == 0, "the network's SecurityMode is Product");
+    uint8_t other_key[0x44]; memcpy(other_key, sec, sizeof sec); other_key[4] ^= 1;
+    CHECK(coop_ldn_connect(S, found_info, other_key, us, 1, 0) == COOP_LDN_CONNECT_REJECTED && coop_ldn_state(S) == COOP_LS_STATION, "another passphrase is refused");
+    uint8_t any[0x44]; memcpy(any, sec, sizeof sec); any[0] = 0;   // SecurityMode Any, where the host's game gave Product
+    CHECK(coop_ldn_connect(S, found_info, any, us, 1, 0) == 0 && coop_ldn_state(S) == COOP_LS_STATION_CONNECTED, "the station joins, another SecurityMode given");
     coop_ldn_ipv4(S, &ips, &mask);
     R(H); snprintf(line, sizeof line, "node=1\t169.254.%u.2\tStation", ips >> 8 & 0xFF);
     CHECK(has("count=2") && has(line), "the host lists the station");

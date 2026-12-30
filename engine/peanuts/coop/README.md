@@ -53,6 +53,9 @@ Hashing all 0x44 bytes made two devices running the same game disagree: Mario Ka
 differed between an AYN Thor and a Xiaomi 15, and every join came back `CONNECT_REJECTED` (0x86cb in the game). A config whose unused bytes
 are zero hashes the same either way, so other builds of the protocol agree for such games.
 
+The host takes a station with any SecurityMode (it keeps the hash for each of the four): a retail console writes Product (1) over it in CreateNetwork and Connect
+(switchbrew, LDN services), so a game may give one value as the host and another as the station.
+
 ## Tests
 
 `make -C engine/host/tests` with `CLANG` set to a C compiler:
