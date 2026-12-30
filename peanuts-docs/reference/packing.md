@@ -816,6 +816,14 @@
 - **Check:** `packer/tests/test_android_frontend.py` (`FrontendPlayableShaders`), `tests/test_frontend_folder.py`, `tests/test_mod_play_gate.py`, `tests/test_swap_screens.py`, `packer/tests/test_android_adbcontrol.py`. Not run on a device.
 - **Found on:** Bayonetta 3 (`01004A4010FEA000`) launched from Cocoon 3.13 on Peanuts Native 0.2.0 with a pack built on 0.1.11 (GitHub issue #2695). Applies to every game launched from a frontend or home-screen shortcut.
 
+### A build kit installed after the first build stopped does not reach the game's code (Android)
+
+- **Symptom:** a game's first build stops after "Converting the game's code". The player installs the game's `.pnk` kit and taps **Retry**. The build ends well, but what the kit changes in the game's code is missing, and the app does not ask for a new build.
+- **Cause:** a Retry makes the finished steps again when the pack's record (`pnk.tsv`) says that the build started with another kit (`PnkStore.resumedWithOtherKit`). `PackService` wrote no such record at the start of a build without a kit whose pack had no folder yet, which is every first one. So the steps finished without the kit were kept, and at the end the pack was recorded as made with it. Where the rewrite runs beside the shader steps (`RewriteBesidePlan`, 14 GB of memory and more), a stop in those steps makes it run again anyway; there only the shaders found without the kit's tables were kept.
+- **Fix:** every build writes the record when it starts, also one without a kit. A pack made that way before the fix keeps its wrong record until its kit changes, or until **Remove game data** and a new build.
+- **Check:** `tests/test_kit_after_first_stop.py` runs `PackService`'s own loop with the real job and kit store. Not run on a device.
+- **Found on:** reading the code; no player's report. Applies to every game with a `.pnk` kit.
+
 ### A game only a .pnk kit adds could not be built again after an app update (Android)
 
 - **Symptom:** (Android) building an already built game again stops within seconds at "Converting the game's code" with "This app version is missing a file it needs for this game. Install the app again, then tap Retry." The build log ends with `No generic host profile at assets/profiles/<title ID>.profile.bin`. Retry and installing the app again do not help.
