@@ -1,5 +1,7 @@
 // draws that write no colour on Qualcomm's driver (engine/gfx/vk_android/vka_zonly.h): which colour targets DM_VK_DEPTH_ONLY_BLEND writes through blend ZERO, ONE
+#include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include "../../gfx/vk_android/vka_zonly.h"
 
 static int fails;
@@ -37,6 +39,28 @@ int main(void) {
     // a uint output into an RGBA8 target (the draw masked it): not blended
     w = vka_zonly_targets(2, (const uint32_t[]){RGBA8, RGBA8}, (const uint8_t[]){0, 0}, 3 & vka_zonly_float_outs(2u, 0, 0), 3);
     CHECK(w == 2, "the uint output's target left out (%#x)", w);
+
+    // float targets (vka_zonly_float_targets), taken with the pixel shader's outputs made finite. S.T.A.L.K.E.R.'s sun mask: one RGBA16F light target, mask 0
+    CHECK((w = vka_zonly_float_targets(1, (const uint32_t[]){RGBA16F}, (const uint8_t[]){0}, 1, 1, 0)) == 1, "an RGBA16F target alone (%#x)", w);
+    w = vka_zonly_float_targets(5, (const uint32_t[]){RGBA16F, R32F, B10G11R11, RGBA8UI, RGBA8_SNORM}, (const uint8_t[]){0, 0, 0, 0, 0}, 0x1f, 0x1f, 0);
+    CHECK(w == 7, "the float targets only (%#x)", w);
+    w = vka_zonly_float_targets(2, (const uint32_t[]){RGBA16F, RGBA8}, (const uint8_t[]){0, 0}, 3, 3, 0);
+    CHECK(w == 0, "none beside a fixed-point target, which is enough and needs no other module (%#x)", w);
+    w = vka_zonly_float_targets(2, (const uint32_t[]){RGBA16F, RGBA8}, (const uint8_t[]){0, 0}, 1, 3, 0);
+    CHECK(w == 1, "a fixed-point target the shader does not write does not count (%#x)", w);
+    w = vka_zonly_float_targets(2, (const uint32_t[]){RGBA16F, RGBA16F}, (const uint8_t[]){0, 1}, 3, 3, 0);
+    CHECK(w == 0, "a channel written: none (%#x)", w);
+    w = vka_zonly_float_targets(3, (const uint32_t[]){RGBA16F, R32F, B10G11R11}, (const uint8_t[]){0, 0, 0}, 5, 3, 0);
+    CHECK(w == 1, "written by the shader and blendable only (%#x)", w);
+    // alpha to coverage takes output 0's alpha, which the finite outputs change
+    w = vka_zonly_float_targets(2, (const uint32_t[]){RGBA16F, RGBA16F}, (const uint8_t[]){0, 0}, 3, 3, 1);
+    CHECK(w == 2, "alpha to coverage: target 0 left out (%#x)", w);
+    // the bits kept of an output: whatever they are, the float is finite, so ZERO times it is a zero
+    const uint32_t bits[] = {0x7fc00000u, 0xffffffffu, 0x7f800000u, 0xff800000u, 0x7f7fffffu, 0x3f800000u, 0x80000000u, 1u, 0u};
+    for (unsigned i = 0; i < sizeof bits / sizeof *bits; i++) {
+        uint32_t b = bits[i] & VKA_ZONLY_FINITE; float f; memcpy(&f, &b, 4);
+        CHECK(isfinite(f) && f * 0.0f == 0.0f && f < 2.0f, "%#x made finite and small enough for a half float (%g)", bits[i], f);
+    }
 
     printf("t_android_zonly: %s\n", fails ? "FAILED" : "ok");
     return fails != 0;

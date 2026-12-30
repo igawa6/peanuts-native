@@ -600,6 +600,36 @@ int main(void) {
         CHECK(!vka_spv_fout_retype(SPV_TRI_FRAG, fn, 2, 0, &on, err, sizeof err), "a location the module does not write is refused");
         CHECK(!vka_spv_fout_retype(SPV_TRI_FRAG, fn, 1, 1, &on, err, sizeof err), "a location both uint and int is refused");
     }
+    {   // A pixel shader's float outputs made finite (vka_spv_fout_finite), for a draw whose masked float targets are written through blend ZERO, ONE
+        size_t fn = sizeof SPV_TRI_FRAG / 4;
+        uint32_t *f = vka_spv_fout_finite(SPV_TRI_FRAG, fn, 1, 0x3fffffffu, 1, 1, &on, err, sizeof err);
+        CHECK(f, "selftest fragment shader outputs not made finite: %s", err);
+        if (f) {
+            uint32_t var = 0;
+            for (size_t i = 5; i < on; i += f[i] >> 16) if ((f[i] & 0xffff) == 59 && f[i + 3] == 3) var = f[i + 2];   // the only Output variable
+            int rets = 0, ok = 0;
+            for (size_t i = 5, p[5] = {0}; i < on; i += f[i] >> 16) {   // load, bitcast, and, bitcast, store, right before every return of main
+                if ((f[i] & 0xffff) == 253) { rets++; ok += (f[p[0]] & 0xffff) == 61 && f[p[0] + 3] == var && (f[p[1]] & 0xffff) == 124 && f[p[1] + 3] == f[p[0] + 2] && (f[p[2]] & 0xffff) == 199 && f[p[2] + 3] == f[p[1] + 2]
+                                                            && (f[p[3]] & 0xffff) == 124 && f[p[3] + 3] == f[p[2] + 2] && (f[p[4]] & 0xffff) == 62 && f[p[4] + 1] == var && f[p[4] + 2] == f[p[3] + 2]; }
+                for (int k = 0; k < 4; k++) p[k] = p[k + 1];
+                p[4] = i;
+            }
+            CHECK(rets >= 1 && ok == rets, "each of the %d returns has the masked store before it (%d)", rets, ok);
+            CHECK(count_op(f, on, 62) == count_op(SPV_TRI_FRAG, fn, 62) + rets, "the shader's own stores are kept (the alpha test reads the output after them)");
+            CHECK(count_op(f, on, 252) == count_op(SPV_TRI_FRAG, fn, 252), "its discards are kept");
+            if (val) CHECK(validate(f, on, "selftest fragment (finite outputs)"), "valid SPIR-V");
+            free(f);
+        }
+        err[0] = 0; CHECK(!vka_spv_fout_finite(SPV_TRI_FRAG, fn, 2, 0x3fffffffu, 1, 1, &on, err, sizeof err) && err[0], "a location the module does not write is refused");
+        // a shader without an interpolated input cannot be given a wrong one: nothing to do (no error)
+        uint32_t *m = malloc(sizeof SPV_TRI_FRAG); memcpy(m, SPV_TRI_FRAG, sizeof SPV_TRI_FRAG);
+        for (size_t i = 5; i < fn; i += m[i] >> 16) if ((m[i] & 0xffff) == 71 && m[i + 2] == 30 && m[i + 1] == 0x10) { m[i + 2] = 11; m[i + 3] = 15; }   // its input as BuiltIn FragCoord
+        err[0] = 0; CHECK(!vka_spv_fout_finite(m, fn, 1, 0x3fffffffu, 1, 1, &on, err, sizeof err) && !err[0], "no interpolated input: nothing to do (%s)", err);
+        free(m);
+        // its one discard is the alpha test's: with the test off nothing the inputs reach is left of a draw without colour, unless the discard is the shader's own
+        err[0] = 0; CHECK(!vka_spv_fout_finite(SPV_TRI_FRAG, fn, 1, 0x3fffffffu, 1, 0, &on, err, sizeof err) && !err[0], "alpha test off: nothing to do (%s)", err);
+        f = vka_spv_fout_finite(SPV_TRI_FRAG, fn, 1, 0x3fffffffu, 7, 0, &on, err, sizeof err); CHECK(f, "a discard of its own: made finite (%s)", err); free(f);
+    }
     {   // The components a pixel shader's colour outputs write (vka_spv_fout_comps): the selftest's whole vec4 store, and a module that stores only z and w of location 0
         uint8_t m[8]; size_t fn = sizeof SPV_TRI_FRAG / 4;
         CHECK(!vka_spv_fout_comps(SPV_TRI_FRAG, fn, m) && m[0] == 0xf && !m[1], "selftest fragment: location 0 all four components (%x %x)", m[0], m[1]);

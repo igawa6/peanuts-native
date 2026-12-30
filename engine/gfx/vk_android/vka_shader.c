@@ -12,6 +12,7 @@
 #include "../nvn/dmsh_chain_vk.h"
 #include "game_profile.h"
 #include "vka_spvpatch.h"
+#include "vka_zonly.h"   // VKA_ZONLY_FINITE
 #include "vka_dynsrc.h"
 #include "plat/plat.h"
 #include <stdio.h>
@@ -1023,6 +1024,8 @@ VkShaderModule vka_shader_img_module(vka_shader *s, uint64_t umask, uint64_t sma
 // integer texture views bound there (an R16G16_UINT, R32_UINT or RGBA8_UINT view: the hardware hands the shader their integer bits, and a float view of the same size,
 // class_twin, converts them). Made on top of what the pipeline would use: the library variant, the vertex input or pixel output retype, the folded specialization constants.
 // Made once per key; VK_NULL_HANDLE when it cannot be made (logged once per shader): the caller keeps the module without it
+// fout_fin (a pixel shader, with or without retyped textures): its float outputs there made finite last (vka_spv_fout_finite); VK_NULL_HANDLE without a line when its
+// interpolated inputs change nothing a draw without colour leaves behind
 struct vka_texmod { struct vka_texmod *next; vka_texmod_key k; VkShaderModule mod; };
 int vka_shader_tex_range(const vka_shader *s) {
     int st = s->e->stage;
@@ -1030,7 +1033,7 @@ int vka_shader_tex_range(const vka_shader *s) {
 }
 VkShaderModule vka_shader_tex_module(vka_shader *s, const vka_texmod_key *key) {
     vka_texmod_key k; memset(&k, 0, sizeof k); k.variant = key->variant; k.vin_u = key->vin_u; k.vin_s = key->vin_s; k.fout_u = key->fout_u; k.fout_s = key->fout_s;
-    k.frz = key->frz; k.tex_u = key->tex_u; k.tex_s = key->tex_s;
+    k.frz = key->frz; k.tex_u = key->tex_u; k.tex_s = key->tex_s; k.fout_fin = key->fout_fin; k.alpha_on = key->alpha_on;
     pthread_mutex_lock(&g_mu);
     for (struct vka_texmod *v = s->tex; v; v = v->next) if (!memcmp(&v->k, &k, sizeof k)) { VkShaderModule m = v->mod; pthread_mutex_unlock(&g_mu); return m; }
     pthread_mutex_unlock(&g_mu);
@@ -1043,11 +1046,15 @@ VkShaderModule vka_shader_tex_module(vka_shader *s, const vka_texmod_key *key) {
     if (w && (k.vin_u | k.vin_s)) { o = vka_spv_vin_retype(w, nb / 4, k.vin_u, k.vin_s, &on, err, sizeof err); free(w); w = o; nb = on * 4; }
     if (w && (k.fout_u | k.fout_s)) { o = vka_spv_fout_retype(w, nb / 4, k.fout_u, k.fout_s, &on, err, sizeof err); free(w); w = o; nb = on * 4; }
     if (w && k.frz >= 0) { o = vka_spv_spec_freeze(w, nb / 4, DMSH_VK_SPEC_GL_DEPTH, (uint32_t)k.frz, &on); if (o) { free(w); w = o; nb = on * 4; } }
-    o = w ? vka_spv_img_retype(w, nb / 4, (uint32_t)vka_shader_tex_range(s) * DMSH_VK_STAGE_BINDINGS, k.tex_u, k.tex_s, &on, err, sizeof err) : NULL;
+    if (w && (k.tex_u | k.tex_s)) { o = vka_spv_img_retype(w, nb / 4, (uint32_t)vka_shader_tex_range(s) * DMSH_VK_STAGE_BINDINGS, k.tex_u, k.tex_s, &on, err, sizeof err); free(w); w = o; nb = on * 4; }
+    if (w && k.fout_fin) { o = vka_spv_fout_finite(w, nb / 4, k.fout_fin, VKA_ZONLY_FINITE, DMSH_VK_SPEC_ALPHA_FUNC, k.alpha_on, &on, err, sizeof err); free(w); w = o; nb = on * 4; }
+    o = w; w = NULL;
     if (o) { VkShaderModuleCreateInfo ci = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = on * 4, .pCode = o};
              VkResult r = vk.vkCreateShaderModule(V.dev, &ci, NULL, &mod); if (r) { snprintf(err, sizeof err, "vkCreateShaderModule %d", r); mod = VK_NULL_HANDLE; } }
     free(w); free(o);
-    { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 32) {
+    if (k.fout_fin) {
+        static _Atomic int n; if (!mod && err[0] && atomic_fetch_add(&n, 1) < 8) VRED("pixel shader %016llx: outputs %#x not made finite: %s; its draws that write no colour are drawn as asked", (unsigned long long)s->key, k.fout_fin, err);
+    } else { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 32) {
         if (mod) VLOG("%s shader %016llx: textures at bindings %#llx (uint) / %#llx (int) of its range retyped for the integer texture views bound there (variant %d; their bits read as they are)",
                       stage_name(s->e->stage), (unsigned long long)s->key, (unsigned long long)k.tex_u, (unsigned long long)k.tex_s, k.variant);
         else VRED("%s shader %016llx: textures at bindings %#llx (uint) / %#llx (int) not retyped for their integer texture views: %s; read through float views of the same size, which convert them",

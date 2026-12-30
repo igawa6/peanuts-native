@@ -1691,6 +1691,124 @@ uint32_t *vka_spv_pool_fb(const uint32_t *w, size_t nw, uint32_t set, uint32_t t
     return o.w;
 }
 
+// vka_spv_zonly_inputs: whether wrong interpolated inputs could change what a draw that writes no colour leaves behind (vka_zonly.h). 0: the pixel shader reads no input at
+// a location, or it writes no depth, sample mask, stencil or memory and discards nothing, the alpha test's discard under the alpha_spec constant aside when the pipeline
+// has the test off (alpha_on 0), as in vka_spv_pool_fb; such a draw stays as cheap as the game made it. -1: not a pixel shader this could read
+static int vka_spv_zonly_inputs(const uint32_t *w, size_t nw, uint32_t alpha_spec, int alpha_on) {
+    if (nw < 5 || w[0] != 0x07230203) return -1;
+    uint32_t bound = w[3]; int frag = 0, inputs = 0, effects = 0, kill = 0, aspec = 0, r = -1;   // effects: what the shader writes besides its colours
+    uint8_t *loc = calloc(bound ? bound : 1, 1); uint32_t *sc = calloc(bound ? bound : 1, 4);   // loc: decorated with a location; sc: the storage class + 1 of a pointer type, and of each pointer
+    if (!loc || !sc) goto out;
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || i + len > nw) goto out;
+        if (op == OpEntryPoint && len >= 4) { if (w[i + 1] != PF_Fragment || frag) goto out; frag = 1; }
+        else if (op == OpDecorate && len >= 4 && w[i + 2] == DecLocation && w[i + 1] < bound) loc[w[i + 1]] = 1;
+        else if (op == OpDecorate && len >= 4 && w[i + 2] == DecSpecId && w[i + 3] == alpha_spec) aspec = 1;
+        else if (op == OpTypePointer && len >= 4 && w[i + 1] < bound) sc[w[i + 1]] = w[i + 2] + 1;
+        else if (op == OpVariable && len >= 4 && w[i + 2] < bound) {
+            sc[w[i + 2]] = w[i + 3] + 1;
+            if (w[i + 3] == SCInput && loc[w[i + 2]]) inputs = 1;
+            if (w[i + 3] == SCOutput && !loc[w[i + 2]]) effects = 1;   // a built-in: depth, the sample mask or the stencil reference
+        }
+        else if (op == OpKill || op == OpTerminateInvocation || op == PF_Demote) kill++;
+        else if (op == OpImageWrite) effects = 1;
+        else if (pf_mem_write(op) && len >= 2) {
+            uint32_t p = op == OpStore || op == OpCopyMemory || op == OpCopyMemorySized || op == OpAtomicStore ? w[i + 1] : len >= 4 ? w[i + 3] : 0;
+            if (p >= bound || !sc[p] || sc_mem(sc[p] - 1)) effects = 1;   // (a pointer of unknown class: counted as memory)
+        }
+        else if (!no_result(op) && op != OpLabel && len >= 3 && w[i + 1] < bound && w[i + 2] < bound) sc[w[i + 2]] = sc[w[i + 1]];   // a chain, a parameter, a converted address
+        i += len;
+    }
+    if (frag) r = inputs && (effects || kill > (aspec && !alpha_on));
+out:
+    free(loc); free(sc);
+    return r;
+}
+
+// vka_spv_fout_finite: the float colour outputs of a draw that writes no colour, for a driver that gives such a draw's pixel shader wrong inputs unless its targets are
+// written (vka_zonly.h). They are then written through blend ZERO, ONE, and ZERO times a NaN or an infinity would put a NaN into a float target. Before each return of the
+// entry function the Output variables at the locations of mask are loaded, reduced to the bits of `keep` and stored back: the value is finite whatever the shader (or, for a
+// component it does not write, nobody) put there, and the shader's own stores, its alpha test on the output, its discards and its depth stay as they are.
+// NULL with err empty when wrong inputs could change nothing (vka_spv_zonly_inputs), so that the draw stays as cheap as the game made it (a depth pre-pass under a float target)
+uint32_t *vka_spv_fout_finite(const uint32_t *w, size_t nw, uint32_t mask, uint32_t keep, uint32_t alpha_spec, int alpha_on, size_t *out_nw, char *err, size_t errn) {
+#define FAIL(...) do { snprintf(err, errn, __VA_ARGS__); goto fail; } while (0)
+    enum { OpBitwiseAnd = 199 };
+    uint32_t *loc = NULL, *ty = NULL, *ptee = NULL; vec_t o = {0};   // ty: for each float type id its components (1..4), 0 none; ptee: an Output pointer type's pointee
+    if (errn) err[0] = 0;
+    if (nw < 5 || w[0] != 0x07230203) { snprintf(err, errn, "not SPIR-V"); return NULL; }
+    uint32_t bound = w[3], nb = bound, t_f32 = 0, t_u[5] = {0}, main_fn = 0, fn = 0, found = 0;   // t_u[n]: the unsigned type of n components
+    struct { uint32_t id, type, n; } out[8]; int nout = 0;
+    size_t first_fn = nw;
+    if (!(loc = calloc(bound, 4)) || !(ty = calloc(bound, 4)) || !(ptee = calloc(bound, 4))) FAIL("out of memory");
+    for (uint32_t i = 0; i < bound; i++) loc[i] = ~0u;
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || i + len > nw) FAIL("bad instruction at word %zu", i);
+        if (op == OpEntryPoint && len >= 4) { if (w[i + 1] != PF_Fragment || main_fn) FAIL("not one pixel shader"); main_fn = w[i + 2]; }
+        else if (op == OpDecorate && len >= 4 && w[i + 2] == DecLocation && w[i + 1] < bound) loc[w[i + 1]] = w[i + 3];
+        else if (op == OpTypeFloat && len == 3 && w[i + 2] == 32 && w[i + 1] < bound) { t_f32 = w[i + 1]; ty[t_f32] = 1; }
+        else if (op == OpTypeInt && len >= 4 && w[i + 2] == 32 && !w[i + 3]) t_u[1] = w[i + 1];
+        else if (op == OpTypeVector && len >= 4 && w[i + 3] >= 2 && w[i + 3] <= 4 && w[i + 1] < bound) {
+            if (t_f32 && w[i + 2] == t_f32) ty[w[i + 1]] = w[i + 3];
+            if (t_u[1] && w[i + 2] == t_u[1]) t_u[w[i + 3]] = w[i + 1];
+        }
+        else if (op == OpTypePointer && len >= 4 && w[i + 1] < bound && w[i + 2] == SCOutput) ptee[w[i + 1]] = w[i + 3];
+        else if (op == OpVariable && len >= 4 && w[i + 1] < bound && w[i + 2] < bound) {
+            uint32_t id = w[i + 2], l = loc[id], t = ptee[w[i + 1]];
+            if (w[i + 3] == SCOutput && l < 32 && (mask >> l & 1)) {
+                if (t >= bound || !ty[t]) FAIL("output %u is not a float or float vector", l);
+                if (nout == 8) FAIL("too many outputs");
+                out[nout].id = id; out[nout].type = t; out[nout++].n = ty[t]; found |= 1u << l;
+            }
+        }
+        else if (op == OpFunction) { if (first_fn == nw) first_fn = i; }
+        i += len;
+    }
+    if (!main_fn || first_fn == nw) FAIL("no entry function");
+    if (found != mask || !mask) FAIL("outputs %#x are not float Output variables", mask & ~found);
+    int zi = vka_spv_zonly_inputs(w, nw, alpha_spec, alpha_on);
+    if (zi < 0) FAIL("what its inputs reach could not be read");
+    if (!zi) goto fail;   // nothing to do (err is empty)
+    uint32_t mk[5] = {0}, c[5] = {0};   // the types the module lacks; the constant of each component count
+    for (int k = 0; k < nout; k++) {
+        uint32_t n = out[k].n;
+        if (!t_u[1]) t_u[1] = mk[1] = nb++;
+        if (!t_u[n]) t_u[n] = mk[n] = nb++;
+        if (!c[1]) c[1] = nb++;
+        if (!c[n]) c[n] = nb++;
+    }
+    if (!put_n(&o, w, 5)) FAIL("out of memory");
+    for (size_t i = 5; i < nw;) {
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || i + len > nw) FAIL("bad instruction at word %zu", i);
+        if (i == first_fn) {   // the new types and constants go right before the first function
+            if (mk[1]) { uint32_t x[4] = {4u << 16 | OpTypeInt, mk[1], 32, 0}; if (!put_n(&o, x, 4)) FAIL("out of memory"); }
+            { uint32_t x[4] = {4u << 16 | OpConstant, t_u[1], c[1], keep}; if (!put_n(&o, x, 4)) FAIL("out of memory"); }
+            for (uint32_t n = 2; n <= 4; n++) if (c[n]) {
+                if (mk[n]) { uint32_t x[4] = {4u << 16 | OpTypeVector, mk[n], t_u[1], n}; if (!put_n(&o, x, 4)) FAIL("out of memory"); }
+                uint32_t x[7] = {(3 + n) << 16 | OpConstantComposite, t_u[n], c[n], c[1], c[1], c[1], c[1]}; if (!put_n(&o, x, 3 + n)) FAIL("out of memory");
+            }
+        }
+        if (op == OpFunction && len >= 3) fn = w[i + 2];
+        if (op == OpReturn && fn == main_fn) for (int k = 0; k < nout; k++) {
+            uint32_t v = nb++, u = nb++, m = nb++, f = nb++, tu = t_u[out[k].n];
+            uint32_t x[] = {4u << 16 | OpLoad, out[k].type, v, out[k].id, 4u << 16 | OpBitcast, tu, u, v, 5u << 16 | OpBitwiseAnd, tu, m, u, c[out[k].n],
+                            4u << 16 | OpBitcast, out[k].type, f, m, 3u << 16 | OpStore, out[k].id, f};
+            if (!put_n(&o, x, sizeof x / sizeof *x)) FAIL("out of memory");
+        }
+        if (!put_n(&o, w + i, len)) FAIL("out of memory");
+        i += len;
+    }
+    o.w[3] = nb;
+    free(loc); free(ty); free(ptee);
+    *out_nw = o.n; return o.w;
+fail:
+    free(loc); free(ty); free(ptee); free(o.w);
+    return NULL;
+#undef FAIL
+}
+
 // vka_spv_input_remap: a pixel shader drawn behind another stage than the one it was made for. A depth-only prepass whose own mesh modules Qualcomm's driver draws wrong
 // is drawn with its colour pass's mesh module instead (vka_draw.c mesh_cut, profile mesh_prepass_cut): that module writes the values the prepass's pixel shader reads at
 // other locations, and some not at all. So each user Input variable at location L (L < 16) moves to location (map >> 4L) & 0xf, or, where that nibble is 0xf, becomes a
