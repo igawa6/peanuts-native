@@ -1905,7 +1905,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private void releaseGameInput() {
         if (controls != null) controls.releaseTimed();
         if (!input) return;
-        for (Map.Entry<Integer, HashSet<Integer>> d : gameKeys.entrySet()) for (int k : d.getValue()) Native.key(d.getKey(), k, false);
+        // Only devices that still have a player: the host gives any device that sends a key one, so a late release would connect a controller that is gone
+        for (Map.Entry<Integer, HashSet<Integer>> d : gameKeys.entrySet())
+            if (order != null && order.plays(d.getKey())) for (int k : d.getValue()) Native.key(d.getKey(), k, false);
         gameKeys.clear();
         for (Map.Entry<Integer, int[]> d : deviceAxes.entrySet())
             if (order != null && order.plays(d.getKey()) && d.getValue().length > 0) Native.axes(d.getKey(), d.getValue(), new float[d.getValue().length]);
