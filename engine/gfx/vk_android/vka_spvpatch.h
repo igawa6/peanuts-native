@@ -20,6 +20,10 @@ int vka_spv_gs_claim(const uint32_t *w, size_t nw, uint32_t binding, uint32_t **
 // A pixel shader's float colour outputs at the locations of umask / smask as unsigned / signed integers of their bits (each store bit-cast), for integer attachments: malloc'd
 // (*out_nw words), NULL with the reason in err (vka_spvpatch.c)
 uint32_t *vka_spv_fout_retype(const uint32_t *w, size_t nw, uint32_t umask, uint32_t smask, size_t *out_nw, char *err, size_t errn);
+// A pixel shader's float colour outputs at the locations of mask with only the bits of `keep` left in each component when the shader returns (vka_zonly.h: a finite value,
+// whatever it computed): malloc'd (*out_nw words); NULL with err empty when a wrong interpolated input could change nothing (it reads none, or has no discard, depth or
+// memory write; alpha_spec: the SpecId of the alpha test's function, alpha_on: the pipeline has the test on), NULL with the reason in err when it cannot be made (vka_spvpatch.c)
+uint32_t *vka_spv_fout_finite(const uint32_t *w, size_t nw, uint32_t mask, uint32_t keep, uint32_t alpha_spec, int alpha_on, size_t *out_nw, char *err, size_t errn);
 // A compute-like module's specialization constants made plain constants, SpecId spec_id taking value, when it reads a subgroup lane built-in (Qualcomm's driver reads the
 // lane as 0 in such a module that has any specialization constant): malloc'd (*out_nw words), NULL when there is nothing to do or it cannot (vka_spvpatch.c)
 uint32_t *vka_spv_spec_freeze(const uint32_t *w, size_t nw, uint32_t spec_id, uint32_t value, size_t *out_nw);

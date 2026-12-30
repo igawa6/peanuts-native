@@ -492,6 +492,34 @@ static void fout_masks(const vka_shader *fs, const vka_gkey *k, uint32_t *um, ui
         if (c && (fs->e->fout_mask >> i & 1) && (fs->e->fout_types >> (2 * i) & 3) == DMSH_VK_TYPE_FLOAT) { if (c == 1) *um |= 1u << i; else *sm |= 1u << i; }
     }
 }
+// DM_VK_DEPTH_ONLY_BLEND (vka_zonly.h): on Qualcomm's own driver before 512.800 (V.qcom_old) a draw that writes no colour channel gets wrong pixel shader inputs, so
+// targets its pixel shader writes are written through blend ZERO, ONE (unchanged; not with a logic op, which would replace them). Returns those targets (bit per
+// attachment) and in *how what the draw is to the rule: its fixed-point ones, or, when it has none, its float ones (ZO_FINITE), for which the pixel module must have its
+// outputs made finite (pstate_fill). Read at pipeline creation: restart
+enum { ZO_NONE, ZO_AS_IS, ZO_FINITE };   // it writes colour, or the rule is off; the pixel module as it is; with its outputs made finite
+static uint32_t zonly_plan(vka_shader *const sh[VKA_NSTAGE], const vka_gkey *k, int *how) {
+    *how = ZO_NONE;
+    if (!sh[1] || !k->ncolor || k->logic_en || !VKA_ENV("DM_VK_DEPTH_ONLY_BLEND", V.qcom_old)) return 0;
+    uint8_t m[8] = {0};
+    for (int i = 0; i < k->ncolor && i < 8; i++) if ((m[i] = k->att[i].mask)) return 0;
+    *how = ZO_AS_IS;
+    const dmsh_vk_entry *fe = sh[1]->e;   // the outputs it writes, of the float class only (vka_zonly_float_outs: the draw masks the others to 0)
+    uint32_t bl = 0, fo = fe->fout_mask & vka_zonly_float_outs(fe->fout_types, k->fs_variant == DMSH_VK_MOD_UINT_MIXED ? fe->uint_mask : 0, k->fs_variant == DMSH_VK_MOD_UINT);
+    for (int i = 0; i < k->ncolor && i < 8; i++) {   // (the format query only for a pipeline that writes no colour, and only for the targets the rule could take)
+        if (!k->cfmt[i] || !(fo >> i & 1) || !(vka_zonly_fixed(k->cfmt[i]) || vka_zonly_float(k->cfmt[i]))) continue;
+        VkFormatProperties fp = {0}; vk.vkGetPhysicalDeviceFormatProperties(V.pd, (VkFormat)k->cfmt[i], &fp);
+        if (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT) bl |= 1u << i;
+    }
+    uint32_t w = vka_zonly_targets(k->ncolor, k->cfmt, m, fo, bl);
+    if (!w && (w = vka_zonly_float_targets(k->ncolor, k->cfmt, m, fo, bl, k->a2c))) *how = ZO_FINITE;
+    return w;
+}
+static void zonly_log(uint64_t fs, uint32_t w, int how) {
+    static _Atomic int nw, nf, nn;
+    if (w && how == ZO_FINITE) { if (atomic_fetch_add(&nf, 1) < 8) VLOG("depth-only blend: pixel shader %016llx writes no colour: float targets %#x written through blend ZERO, ONE, its outputs there made finite (DM_VK_DEPTH_ONLY_BLEND)", (unsigned long long)fs, w); }
+    else if (w) { if (atomic_fetch_add(&nw, 1) < 4) VLOG("depth-only blend: pixel shader %016llx writes no colour: targets %#x written through blend ZERO, ONE (DM_VK_DEPTH_ONLY_BLEND)", (unsigned long long)fs, w); }
+    else if (atomic_fetch_add(&nn, 1) < 4) VLOG("depth-only blend: pixel shader %016llx writes no colour and has no target the rule takes, or interpolated inputs that change nothing: drawn as asked", (unsigned long long)fs);
+}
 // 0 = a stage's module is missing (logged by vka_shader_module)
 static int pstate_fill(pstate *P, vka_shader *const sh[VKA_NSTAGE], const vka_layout *lay, const vka_gkey *k) {
     memset(P, 0, sizeof *P);
@@ -500,6 +528,7 @@ static int pstate_fill(pstate *P, vka_shader *const sh[VKA_NSTAGE], const vka_la
     // nvnCommandBufferDrawMeshTasks): task (optional), mesh, fragment, the GL depth constant on the mesh stage; it has no vertex input or input assembly state
     static const int ovtx[5] = {0, 3, 4, 2, 1}, omesh[5] = {6, 7, 1, -1, -1};
     const int mesh = sh[7] != NULL, *order = mesh ? omesh : ovtx, nord = mesh ? 3 : 5;
+    int zhow = ZO_NONE; uint32_t zw = zonly_plan(sh, k, &zhow);   // the targets of a draw that writes no colour to write through blend ZERO, ONE
     int last_pre = -1;
     for (int i = 0; i < nord - 1; i++) if (sh[order[i]]) last_pre = order[i];
     P->gl_true = VK_TRUE; P->me = (VkSpecializationMapEntry){DMSH_VK_SPEC_GL_DEPTH, 0, sizeof(VkBool32)}; P->spec = (VkSpecializationInfo){1, &P->me, sizeof P->gl_true, &P->gl_true};
@@ -526,13 +555,20 @@ static int pstate_fill(pstate *P, vka_shader *const sh[VKA_NSTAGE], const vka_la
         VkShaderModule frz = order[i] >= 6 ? vka_shader_spec_module(s, gl) : VK_NULL_HANDLE;
         if (frz) mod = frz;
         // Float textures and images bound to integer texture views (vka_draw.c tex_masks): the module above with them retyped (vka_shader_tex_module); not with the geometry claim
-        int rg = vka_shader_tex_range(s);
-        if (rg >= 0 && rg < 5 && (k->tex_u[rg] | k->tex_s[rg])) {
-            vka_texmod_key tk = {fs ? (k->fs_variant == VKA_FS_RETYPE ? DMSH_VK_MOD_BASE : k->fs_variant) : DMSH_VK_MOD_BASE, order[i] == 0 ? k->vin_u : 0, order[i] == 0 ? k->vin_s : 0,
-                                 fu, fsm, frz ? gl : -1, k->tex_u[rg], k->tex_s[rg]};
+        int rg = vka_shader_tex_range(s), txr = rg >= 0 && rg < 5;
+        vka_texmod_key tk = {fs ? (k->fs_variant == VKA_FS_RETYPE ? DMSH_VK_MOD_BASE : k->fs_variant) : DMSH_VK_MOD_BASE, order[i] == 0 ? k->vin_u : 0, order[i] == 0 ? k->vin_s : 0,
+                             fu, fsm, frz ? gl : -1, txr ? k->tex_u[rg] : 0, txr ? k->tex_s[rg] : 0, 0, 0};
+        if (tk.tex_u | tk.tex_s) {
             VkShaderModule t = order[i] == 2 && k->gs_fx ? VK_NULL_HANDLE : vka_shader_tex_module(s, &tk);
             if (t) mod = t;
             else VRED_ONCE("%016llx: a stage module with its textures retyped was not made: its integer texture views are read as floats", (unsigned long long)s->key);
+        }
+        // The float targets of a draw that writes no colour (zonly_plan): the module above with its outputs there made finite; none (its interpolated
+        // inputs change nothing, or it was refused, logged): the draw as the game asked. Not over the centroid_input module, a Turnip one
+        if (fs && zhow == ZO_FINITE) {
+            tk.fout_fin = zw; tk.alpha_on = k->alpha_func && (s->e->flags & DMSH_VK_F_ALPHA_TEST);
+            VkShaderModule t = variant == VKA_MOD_CENTROID_INPUT ? VK_NULL_HANDLE : vka_shader_tex_module(s, &tk);
+            if (t) mod = t; else zw = 0;
         }
         // A pixel module that reports its pool reads was given early depth tests where they give the late ones' result; alpha to coverage, or its alpha test on, takes the
         // twin without them (vka_shader.c "Texture pool reads")
@@ -568,28 +604,11 @@ static int pstate_fill(pstate *P, vka_shader *const sh[VKA_NSTAGE], const vka_la
     for (int i = 0; i < k->ncolor; i++)
         P->cb[i] = (VkPipelineColorBlendAttachmentState){k->att[i].en, (VkBlendFactor)k->att[i].src, (VkBlendFactor)k->att[i].dst, (VkBlendOp)k->att[i].op,
                                                           (VkBlendFactor)k->att[i].srca, (VkBlendFactor)k->att[i].dsta, (VkBlendOp)k->att[i].opa, k->att[i].mask};
-    // DM_VK_DEPTH_ONLY_BLEND (vka_zonly.h): on Qualcomm's own driver before 512.800 (V.qcom_old) a draw that writes no colour channel gets wrong pixel shader
-    // inputs, so its fixed-point targets the pixel shader writes are written through blend ZERO, ONE (unchanged; not with a logic op, which would replace them). Read at
-    // pipeline creation: restart. The edited P->cb is what gpl_link keys the fragment output library on (fokey), so pipelines that differ only in it do not share one
-    if (sh[1] && k->ncolor && !k->logic_en && VKA_ENV("DM_VK_DEPTH_ONLY_BLEND", V.qcom_old)) {
-        uint8_t m[8]; int written = 0;
-        for (int i = 0; i < k->ncolor && i < 8; i++) { m[i] = k->att[i].mask; written |= m[i]; }
-        if (!written) {   // (the format query only for a pipeline that writes no colour, and only for the targets the rule could take)
-            const dmsh_vk_entry *fe = sh[1]->e;   // the outputs it writes, of the float class only (vka_zonly_float_outs: the draw masks the others to 0)
-            uint32_t bl = 0, fo = fe->fout_mask & vka_zonly_float_outs(fe->fout_types, k->fs_variant == DMSH_VK_MOD_UINT_MIXED ? fe->uint_mask : 0, k->fs_variant == DMSH_VK_MOD_UINT);
-            for (int i = 0; i < k->ncolor && i < 8; i++) {
-                if (!k->cfmt[i] || !(fo >> i & 1) || !vka_zonly_fixed(k->cfmt[i])) continue;
-                VkFormatProperties fp = {0}; vk.vkGetPhysicalDeviceFormatProperties(V.pd, (VkFormat)k->cfmt[i], &fp);
-                if (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT) bl |= 1u << i;
-            }
-            uint32_t w = vka_zonly_targets(k->ncolor, k->cfmt, m, fo, bl);
-            for (int i = 0; i < k->ncolor && i < 8; i++) if (w >> i & 1)
-                P->cb[i] = (VkPipelineColorBlendAttachmentState){VK_TRUE, VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD, 0xf};
-            static _Atomic int nw, nn;
-            if (w && atomic_fetch_add(&nw, 1) < 4) VLOG("depth-only blend: pixel shader %016llx writes no colour: targets %#x written through blend ZERO, ONE (DM_VK_DEPTH_ONLY_BLEND)", (unsigned long long)sh[1]->key, w);
-            else if (!w && atomic_fetch_add(&nn, 1) < 4) VLOG("depth-only blend: pixel shader %016llx writes no colour and has no fixed-point target it writes: drawn as asked", (unsigned long long)sh[1]->key);
-        }
-    }
+    // DM_VK_DEPTH_ONLY_BLEND (zonly_plan above): the edited P->cb is what gpl_link keys the fragment output library on (fokey), so pipelines that differ only in it do
+    // not share one
+    if (zhow != ZO_NONE) zonly_log(sh[1]->key, zw, zhow);
+    for (int i = 0; i < k->ncolor && i < 8; i++) if (zw >> i & 1)
+        P->cb[i] = (VkPipelineColorBlendAttachmentState){VK_TRUE, VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD, 0xf};
     P->bs = (VkPipelineColorBlendStateCreateInfo){VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .logicOpEnable = k->logic_en, .logicOp = (VkLogicOp)k->logic_op, .attachmentCount = k->ncolor, .pAttachments = P->cb};
     static const VkDynamicState base[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE, VK_DYNAMIC_STATE_FRONT_FACE,
         VK_DYNAMIC_STATE_PRIMITIVE_TOPOLOGY, VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE, VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE, VK_DYNAMIC_STATE_DEPTH_COMPARE_OP, VK_DYNAMIC_STATE_DEPTH_BOUNDS_TEST_ENABLE,
