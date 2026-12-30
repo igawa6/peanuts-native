@@ -11,6 +11,7 @@
 #include "../../peanuts/peanuts_memory_probe.h"   // guest-buffer remap probe (#47)
 #include "vka_tlsig.h"
 #include "vka_compwake.h"
+#include "vka_parteff.h"
 #include "vk_android.h"   // vka_guest_enabled
 #include "vka_auto.h"
 _Static_assert(VKA_DRV_QCOM == VK_DRIVER_ID_QUALCOMM_PROPRIETARY && VKA_DRV_TURNIP == VK_DRIVER_ID_MESA_TURNIP, "vka_auto.h driver IDs");
@@ -925,6 +926,7 @@ void vka_device_lost(const char *what) {
 static _Atomic int g_fault_reported;
 static void *hang_exit_main(void *arg) { (void)arg; pthread_setname_np(pthread_self(), "vk-hang"); dm_host_shutdown("GPU hang"); return NULL; }
 void vka_exec_hang_report(uint64_t fence);   // vka_exec.c: what the stuck submission held
+int vka_parts_used(void);                    // vka_exec.c: DM_VK_PART_EFFECTS has started its thread
 void vka_exec_stall_parts(void);             // vka_exec.c: how many parts of each slot's last submission have a GPU result
 static void hang_declare(uint64_t want, uint64_t at, double s, const char *what) {
     if (atomic_exchange(&g_hung, 1)) return;
@@ -989,6 +991,7 @@ static void *completion_main(void *arg) {
                 // comparing it with the previous, freed address cannot diagnose a repeated completion.
                 if (p->run) p->run(p->ops, p->n); else free(p->ops);
             }
+            if (f < v && vka_parts_used()) vka_parteff_publish(&g_fmu, &g_fcv, &g_done, f);   // the next fence's parts wait for this one
         }
         pthread_mutex_lock(&g_fmu);
         for (uint64_t f = done + 1; f <= v; f++) if (g_post[f % POST_RING].fence == f) g_post[f % POST_RING].fence = 0;
