@@ -2080,6 +2080,163 @@ done:
     return out;
 }
 
+// Uniform buffer reads of one float at a time, made whole vec4 reads (vka_spv_ubo_vec; peanuts-docs/reference/shaders.md "A light's record read one float at a time").
+// The translator reads a constant buffer at a computed byte offset as data[offset >> 4][(offset >> 2) & 3]: both the vec4 and the component computed. In a loop over records
+// (Unreal Engine 3's tiled lights, 96 bytes each) the offset is record * 96 + a constant, so the component is always the same, but a driver that does not work that out reads
+// the whole vec4 for each float and then picks one of four. Where the offset without its constant is known to be a multiple of 16, the read becomes a vec4 load and a constant
+// component, and the reads of one vec4 look alike to the driver, which keeps one. The vec4 read, the component and so the value are exactly the ones read before, for every
+// offset (an offset that wraps too: the constant's part below 16 never carries into the vec4's index)
+enum { UV_CopyObject = 83, UV_IAdd = 128, UV_ISub = 130, UV_IMul = 132, UV_Select = 169, UV_ShiftRightLogical = 194, UV_ShiftLeftLogical = 196, UV_BitwiseOr = 197,
+       UV_BitwiseAnd = 199, UV_SNegate = 126, UV_CompositeExtract = 81, UV_TypeArray = 28, UV_DecArrayStride = 6 };
+typedef struct { const uint32_t *w; uint32_t bound; uint32_t *def, *cval; uint8_t *isc; } uv_ctx;   // def: the word its instruction starts at (functions only; 0 none)
+static uint32_t uv_strip(const uv_ctx *c, uint32_t id) {   // through bit casts and copies
+    while (id < c->bound && c->def[id] && ((c->w[c->def[id]] & 0xffff) == OpBitcast || (c->w[c->def[id]] & 0xffff) == UV_CopyObject)) id = c->w[c->def[id] + 3];
+    return id;
+}
+static int uv_const(const uv_ctx *c, uint32_t id, uint32_t *v) { id = uv_strip(c, id); if (id >= c->bound || !c->isc[id]) return 0; *v = c->cval[id]; return 1; }
+static int uv_op(const uv_ctx *c, uint32_t id) { return id < c->bound && c->def[id] ? (int)(c->w[c->def[id]] & 0xffff) : -1; }
+static int uv_zeros(const uv_ctx *c, uint32_t id, int depth) {   // low bits of the value that are always 0, up to 32
+    uint32_t v; id = uv_strip(c, id);
+    if (uv_const(c, id, &v)) return v ? __builtin_ctz(v) : 32;
+    if (depth > 12) return 0;
+    int op = uv_op(c, id); if (op < 0) return 0;
+    const uint32_t *x = c->w + c->def[id]; int a, b;
+    switch (op) {
+    case UV_IMul: a = uv_zeros(c, x[3], depth + 1); b = uv_zeros(c, x[4], depth + 1); return a + b > 32 ? 32 : a + b;
+    case UV_ShiftLeftLogical: if (!uv_const(c, x[4], &v) || v > 31) return 0; a = uv_zeros(c, x[3], depth + 1) + (int)v; return a > 32 ? 32 : a;
+    case UV_BitwiseAnd: a = uv_zeros(c, x[3], depth + 1); b = uv_zeros(c, x[4], depth + 1); return a > b ? a : b;
+    case UV_IAdd: case UV_ISub: case UV_BitwiseOr: a = uv_zeros(c, x[3], depth + 1); b = uv_zeros(c, x[4], depth + 1); return a < b ? a : b;
+    case UV_SNegate: return uv_zeros(c, x[3], depth + 1);
+    case UV_Select: a = uv_zeros(c, x[4], depth + 1); b = uv_zeros(c, x[5], depth + 1); return a < b ? a : b;
+    default: return 0;
+    }
+}
+static uint32_t uv_sum(const uv_ctx *c, uint32_t id, uint32_t *k) {   // id = the returned value + *k (mod 2^32), the constants added on the way
+    *k = 0; id = uv_strip(c, id);
+    for (int n = 0; n < 16 && uv_op(c, id) == UV_IAdd; n++) {
+        const uint32_t *x = c->w + c->def[id]; uint32_t v;
+        if (uv_const(c, x[4], &v)) id = uv_strip(c, x[3]); else if (uv_const(c, x[3], &v)) id = uv_strip(c, x[4]); else break;
+        *k += v;
+    }
+    return id;
+}
+static int uv_shr2(const uv_ctx *c, uint32_t id, uint32_t *of) {   // id = *of >> 2
+    uint32_t v; id = uv_strip(c, id); if (uv_op(c, id) != UV_ShiftRightLogical) return 0;
+    const uint32_t *x = c->w + c->def[id]; if (!uv_const(c, x[4], &v) || v != 2) return 0;
+    *of = x[3]; return 1;
+}
+typedef struct { uint32_t base, add, shift, plus, comp; } uv_read;   // the vec4's index: ((base + add) >> shift) + plus
+static int uv_plan(const uv_ctx *c, uint32_t idx, uint32_t comp, uv_read *r) {
+    uint32_t v, word, word2, j, j2, k;
+    comp = uv_strip(c, comp); if (uv_op(c, comp) != UV_BitwiseAnd) return 0;   // (a constant component has no instruction)
+    const uint32_t *x = c->w + c->def[comp];
+    if (uv_const(c, x[4], &v)) word = x[3]; else if (uv_const(c, x[3], &v)) word = x[4]; else return 0;
+    if (v != 3 || !uv_shr2(c, idx, &word2)) return 0;
+    word = uv_sum(c, word, &j); word2 = uv_sum(c, word2, &j2);
+    if (word != word2 || j != j2) return 0;   // the same word index in both
+    uint32_t bytes;
+    if (uv_shr2(c, word, &bytes)) {   // word = (bytes >> 2) + j
+        bytes = uv_sum(c, bytes, &k);
+        if ((k & 3) || j > 0xffff || uv_zeros(c, bytes, 0) < 4) return 0;
+        uint32_t low = (k & 15) + 4 * j;
+        *r = (uv_read){bytes, k & ~15u, 4, low >> 4, (low >> 2) & 3};
+        return 1;
+    }
+    if (uv_zeros(c, word, 0) < 2) return 0;   // the word index itself: a multiple of 4 and j
+    *r = (uv_read){word, j & ~3u, 2, 0, j & 3};
+    return 1;
+}
+typedef struct { struct { uint32_t type, v, id; } *k; uint32_t n, cap, next; } uv_consts;   // new constants, each once; next: the first free id
+static uint32_t uv_k(uv_consts *c, uint32_t type, uint32_t v) {   // its id, 0 when out of memory
+    for (uint32_t i = 0; i < c->n; i++) if (c->k[i].type == type && c->k[i].v == v) return c->k[i].id;
+    if (c->n == c->cap) { uint32_t n = c->cap ? 2 * c->cap : 32; void *p = realloc(c->k, n * sizeof *c->k); if (!p) return 0; c->k = p; c->cap = n; }
+    c->k[c->n].type = type; c->k[c->n].v = v; c->k[c->n].id = c->next; c->n++;
+    return c->next++;
+}
+uint32_t *vka_spv_ubo_vec(const uint32_t *w, size_t nw, size_t *out_nw, int *sites, char *err, size_t errn) {
+    if (err && errn) err[0] = 0;
+    *sites = 0;
+    if (nw < 5 || w[0] != 0x07230203 || !w[3] || w[3] > 0x3fffff || nw > 0xffffffffu) return NULL;
+    uint32_t bound = w[3], t_f32 = 0, t_v4 = 0, p_v4 = 0, p_f32 = 0;
+    uv_ctx c = {w, bound, calloc(bound, 4), calloc(bound, 4), calloc(bound, 1)};
+    uint32_t *ty = calloc(bound, 4), *decl = calloc(bound, 4), *uses = calloc(bound, 4), *plan = calloc(bound, 4);
+    uint8_t *ubo = calloc(bound, 1), *stride = calloc(bound, 1), *isint = calloc(bound, 1);
+    uv_read *rd = NULL; uint32_t nrd = 0, crd = 0; size_t func0 = 0; vec_t o = {0}; const char *why = NULL;
+    if (!c.def || !c.cval || !c.isc || !ty || !decl || !uses || !plan || !ubo || !stride || !isint) { why = "out of memory"; goto done; }
+    for (size_t i = 5; i < nw;) {   // declarations: the types, 32-bit constants and the uniform buffers that are { vec4 data[] } with a stride of 16
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || len > nw - i) { why = "malformed module"; goto done; }
+        if (op == OpFunction) { func0 = i; break; }
+        if (len >= 2 && (op == OpTypeStruct || op == UV_TypeArray || op == OpTypePointer) && w[i + 1] < bound) decl[w[i + 1]] = (uint32_t)i;
+        if (op == OpDecorate && len == 4 && w[i + 2] == UV_DecArrayStride && w[i + 1] < bound) stride[w[i + 1]] = w[i + 3] == 16;
+        else if (op == OpTypeFloat && w[i + 2] == 32) t_f32 = w[i + 1];
+        else if (op == OpTypeInt && len == 4 && w[i + 2] == 32 && w[i + 1] < bound) isint[w[i + 1]] = 1;
+        else if (op == OpTypeVector && len == 4 && w[i + 2] == t_f32 && t_f32 && w[i + 3] == 4) t_v4 = w[i + 1];
+        else if (op == OpTypePointer && len == 4 && w[i + 2] == SCUniform && w[i + 3] == t_v4 && t_v4) p_v4 = w[i + 1];
+        else if (op == OpTypePointer && len == 4 && w[i + 2] == SCUniform && w[i + 3] == t_f32 && t_f32) p_f32 = w[i + 1];
+        else if (op == OpConstant && len == 4 && w[i + 1] < bound && isint[w[i + 1]] && w[i + 2] < bound) { c.isc[w[i + 2]] = 1; c.cval[w[i + 2]] = w[i + 3]; ty[w[i + 2]] = w[i + 1]; }
+        else if (op == OpVariable && len >= 4 && w[i + 3] == SCUniform && w[i + 1] < bound && w[i + 2] < bound && decl[w[i + 1]]) {
+            uint32_t st = w[decl[w[i + 1]] + 3], a = st < bound && decl[st] && (w[decl[st]] & 0xffff) == OpTypeStruct && (w[decl[st]] >> 16) == 3 ? w[decl[st] + 2] : 0;
+            if (a && a < bound && decl[a] && (w[decl[a]] & 0xffff) == UV_TypeArray && w[decl[a] + 2] == t_v4 && t_v4 && stride[a]) ubo[w[i + 2]] = 1;
+        }
+        i += len;
+    }
+    if (!func0 || !p_f32 || !t_v4) goto done;
+    for (size_t i = func0; i < nw;) {   // where each value the analysis looks through is made, its type, and how often each id's number comes up (literals too: only ever too many)
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+        if (!len || len > nw - i) { why = "malformed module"; goto done; }
+        int two = op == UV_IAdd || op == UV_ISub || op == UV_IMul || op == UV_ShiftRightLogical || op == UV_ShiftLeftLogical || op == UV_BitwiseOr || op == UV_BitwiseAnd;
+        if (((two && len == 5) || ((op == OpBitcast || op == UV_CopyObject || op == UV_SNegate) && len == 4) || (op == UV_Select && len == 6)) && w[i + 1] < bound && isint[w[i + 1]] && w[i + 2] < bound) {
+            c.def[w[i + 2]] = (uint32_t)i; ty[w[i + 2]] = w[i + 1];
+        }
+        for (uint32_t k = 1; k < len; k++) if (w[i + k] < bound) uses[w[i + k]]++;
+        i += len;
+    }
+    for (size_t i = func0; i < nw; i += w[i] >> 16) {   // the reads: an access chain data[0][index][component] whose only uses are plain loads
+        uint32_t op = w[i] & 0xffff, len = w[i] >> 16, v; uv_read r;
+        if ((op != OpAccessChain && op != OpInBoundsAccessChain) || len != 7 || w[i + 1] != p_f32 || w[i + 2] >= bound || w[i + 3] >= bound || !ubo[w[i + 3]]) continue;
+        if (!uv_const(&c, w[i + 4], &v) || v || w[i + 5] >= bound || !isint[ty[w[i + 5]]] || !uv_plan(&c, w[i + 5], w[i + 6], &r)) continue;
+        if (nrd == crd) { crd = crd ? 2 * crd : 64; uv_read *q = realloc(rd, crd * sizeof *q); if (!q) { why = "out of memory"; goto done; } rd = q; }
+        rd[nrd++] = r; plan[w[i + 2]] = nrd;
+    }
+    if (!nrd) goto done;
+    for (size_t i = func0; i < nw; i += w[i] >> 16) if ((w[i] & 0xffff) == OpLoad && (w[i] >> 16) == 4 && w[i + 3] < bound && plan[w[i + 3]] && uses[w[i + 3]]) uses[w[i + 3]]--;
+    uv_consts kc = {.next = bound}; int ok = 1;   // the constants the new indices need
+    for (size_t i = func0; i < nw && ok; i += w[i] >> 16) {   // (first pass: only collects the constants)
+        uint32_t op = w[i] & 0xffff;
+        if ((op != OpAccessChain && op != OpInBoundsAccessChain) || w[i + 2] >= bound || !plan[w[i + 2]] || uses[w[i + 2]] != 1) continue;   // (1: its own result)
+        const uv_read *r = &rd[plan[w[i + 2]] - 1]; uint32_t t = ty[w[i + 5]];
+        ok = (!r->add || uv_k(&kc, t, r->add)) && uv_k(&kc, t, r->shift) && (!r->plus || uv_k(&kc, t, r->plus));
+        (*sites)++;
+    }
+    if (ok && *sites) {
+        uint32_t next = kc.next; int mk_p = !p_v4; if (mk_p) p_v4 = next++;
+        ok = put_n(&o, w, func0);
+        if (mk_p && ok) { uint32_t x[4] = {4u << 16 | OpTypePointer, p_v4, SCUniform, t_v4}; ok = put_n(&o, x, 4); }
+        for (uint32_t k = 0; k < kc.n && ok; k++) { uint32_t x[4] = {4u << 16 | OpConstant, kc.k[k].type, kc.k[k].id, kc.k[k].v}; ok = put_n(&o, x, 4); }
+        for (size_t i = func0; i < nw && ok; i += w[i] >> 16) {
+            uint32_t op = w[i] & 0xffff, len = w[i] >> 16;
+            if ((op == OpAccessChain || op == OpInBoundsAccessChain) && w[i + 2] < bound && plan[w[i + 2]] && uses[w[i + 2]] == 1) {
+                const uv_read *r = &rd[plan[w[i + 2]] - 1]; uint32_t t = ty[w[i + 5]], at = r->base;
+                if (r->add) { uint32_t x[5] = {5u << 16 | UV_IAdd, t, next, at, uv_k(&kc, t, r->add)}; at = next++; ok = put_n(&o, x, 5); }
+                { uint32_t x[5] = {5u << 16 | UV_ShiftRightLogical, t, next, at, uv_k(&kc, t, r->shift)}; at = next++; ok = ok && put_n(&o, x, 5); }
+                if (r->plus) { uint32_t x[5] = {5u << 16 | UV_IAdd, t, next, at, uv_k(&kc, t, r->plus)}; at = next++; ok = ok && put_n(&o, x, 5); }
+                uint32_t x[6] = {6u << 16 | op, p_v4, w[i + 2], w[i + 3], w[i + 4], at}; ok = ok && put_n(&o, x, 6);   // (the chain keeps its id: names and decorations stay valid)
+            } else if (op == OpLoad && len == 4 && w[i + 3] < bound && plan[w[i + 3]] && uses[w[i + 3]] == 1) {
+                uint32_t x[9] = {4u << 16 | OpLoad, t_v4, next, w[i + 3], 5u << 16 | UV_CompositeExtract, w[i + 1], w[i + 2], next, rd[plan[w[i + 3]] - 1].comp}; next++;
+                ok = put_n(&o, x, 9);
+            } else ok = put_n(&o, w + i, len);
+        }
+        if (ok) { o.w[3] = next; *out_nw = o.n; }
+    }
+    free(kc.k);
+    if (!ok) { why = "out of memory"; *sites = 0; }
+done:
+    free(c.def); free(c.cval); free(c.isc); free(ty); free(decl); free(uses); free(plan); free(ubo); free(stride); free(isint); free(rd);
+    if (why) { if (err && errn) snprintf(err, errn, "%s", why); free(o.w); return NULL; }
+    return o.w;
+}
+
 // warp shuffles of a pixel shader inside a quad as quad operations (vka_spv_quad_shfl; peanuts-docs/reference/shaders.md "Warp shuffles inside a quad read ended
 // helper lanes on Turnip"). The translator calls a helper of its own for SHFL (HelperFunctionManager.GenerateShuffleXor / GenerateShuffle: 4 parameters, value / index /
 // mask / valid pointer, one OpGroupNonUniformShuffle of lane ^ index (BFLY) or of (index & ~segment) | (lane & segment) (IDX)). With a constant index and a constant mask

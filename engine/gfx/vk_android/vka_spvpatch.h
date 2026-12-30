@@ -71,6 +71,10 @@ uint32_t *vka_spv_precise_depth(const uint32_t *words, size_t count, size_t *out
 // every source lane in its quad) made quad swaps and broadcasts, which keep helper invocations (vka_spvpatch.c vka_spv_quad_shfl). A malloc'd copy (*out_nw words; *sites
 // the calls replaced); NULL with err empty when there is none, NULL with the reason in err when it cannot be rewritten
 uint32_t *vka_spv_quad_shfl(const uint32_t *w, size_t nw, size_t *out_nw, int *sites, char *err, size_t errn);
+// Uniform buffer reads data[offset >> 4][(offset >> 2) & 3] whose component is the same for every offset (a record's stride and a constant) made vec4 loads with a constant
+// component (vka_spvpatch.c vka_spv_ubo_vec). A malloc'd copy (*out_nw words; *sites the reads rewritten); NULL with err empty when there is none, NULL with the reason in err
+// when the module cannot be read
+uint32_t *vka_spv_ubo_vec(const uint32_t *w, size_t nw, size_t *out_nw, int *sites, char *err, size_t errn);
 // Compute shaders with NOSLOT 32-element storage image arrays (cp_i*_cb0_40000000_) whose index loads a handle from a constant byte offset of a UBO_PTR buffer:
 // each distinct (array binding, UBO slot, byte offset) becomes a scalar storage image variable at a dedicated Set 0 binding (vka_spvpatch.c vka_spv_cs_img_ubo).
 typedef struct {
