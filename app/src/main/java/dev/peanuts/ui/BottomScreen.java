@@ -22,6 +22,7 @@ import java.util.Set;
 
 import dev.peanuts.app.R;
 import dev.peanuts.companion.Companion;
+import dev.peanuts.GameReturn;
 import dev.peanuts.PeanutsPrefs;
 
 /**
@@ -32,7 +33,7 @@ public final class BottomScreen {
     static final String TAG = "peanuts";
     private static final String MAIN = "dev.peanuts.app.MainActivity";
     private static final Handler UI = new Handler(Looper.getMainLooper());
-    private static final long LAUNCH_STUCK_MS = 5000, LAUNCH_DIALOG_MS = 300, HANDOFF_MAX_MS = 8000, COVERED_MS = 150;
+    private static final long LAUNCH_STUCK_MS = 5000, LAUNCH_DIALOG_MS = 300, HANDOFF_MAX_MS = 8000, COVERED_MS = 150, GAME_CHECK_MS = 1000;
 
     /** A cover's card (Library.bottom) */
     static final class Card {
@@ -406,15 +407,25 @@ public final class BottomScreen {
         }
     };
 
+    /** While Home shows and a game has the second display: whether that game still runs */
+    private static final Runnable gameCheck = BottomScreen::show;
+
     // ---- The panel ----
 
     private static void show() {
+        UI.removeCallbacks(gameCheck);
         Activity a = owner;
         if (a == null || !inApp() || a.isFinishing() || a.isDestroyed() || !PeanutsPrefs.bottomScreen(a)) { if (launch == null) hide(); return; }
         UI.removeCallbacks(leaveLater);
         Display d = panel != null && panel.getDisplay() != null && panel.getDisplay().isValid() ? panel.getDisplay() : secondDisplay(a);
         if (d == null) { hide(); return; }
-        if (d.getDisplayId() == activeGameDisplay) { hide(); return; }
+        if (d.getDisplayId() == activeGameDisplay) {
+            // The in-game Stop, a restart and a crash end the game's process at once: no "away" or "stopped" comes. The display is the game's while a game's
+            // process runs (after a restart the new one's, which says itself where it is)
+            if (GameReturn.processAlive(a, ":game", -1)) { hide(); UI.postDelayed(gameCheck, GAME_CHECK_MS); return; }
+            activeGameDisplay = Display.INVALID_DISPLAY;
+            screensChanged();
+        }
         if (panel != null && (panel.getDisplay() == null || panel.getDisplay().getDisplayId() != d.getDisplayId())) { dismiss(); }
         boolean was = showing();
         if (panel == null) {
