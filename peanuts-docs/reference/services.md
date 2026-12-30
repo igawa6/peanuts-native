@@ -1079,6 +1079,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** a code audit (2026-12-19), reproduced over 127.0.0.1: a joined station that stopped reading made the host queue 4,193,137 bytes before closing it, and 16 links from one address held every slot past the 10 s link timeout. Not yet seen on a device.
 - **Check:** `t_coop_links` (`engine/host/tests`, `make coop-links`; `make coop-fuzz SECS=60` fuzzes the host and station parsers).
 
+### Play together started a game after the player had gone back (Android)
+
+- **Symptom:** (Android) on a page of Play together the player taps **Start game**, waits, and goes back with B or Back. Later the game starts by itself, whatever the launcher shows by then. It needs a start that waits: the first one with a large RomFS mod.
+- **Cause:** `PlayTogether.start` reads the mods' files for their hashes on a thread, then arms the start and runs Play on the main thread. `LocalPage.busy` turns the page's buttons off meanwhile, but B and Back still close the page, and the main thread asked only whether the launcher was closing.
+- **Fix:** it also asks whether the page still shows, as `probe` and `Details.pick` do. A page that was closed arms and starts nothing. The first start closes its page, so A pressed twice on a room of a wide screen's list (`busy` does not turn the rows off) starts the game once.
+- **Found on:** reading the code (2026-12-29); not seen on a device. Applies to every game with Play together.
+- **Check:** `tests/test_local_play_together.py` (`StartGame`).
+
 <!-- offline NSD application environment query. -->
 ### NSD application server environment query aborts during startup
 
