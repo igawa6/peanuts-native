@@ -223,12 +223,14 @@ final class OfflinePage {
             w.evaluateJavascript("window.__pn?(__pn.key('B'),1):0", v -> { UI.removeCallbacks(end); if (!"1".equals(v)) end.run(); });
         }
 
-        /** The footer key a key is, null for none: the game's own A and B by the player's map */
+        /** The footer key a key is, null for none: the game's own A, B, X and Y by the player's map */
         private String footer(KeyEvent e) {
             int k = e.getKeyCode(), ab[] = screen == null ? new int[] {KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_A} : InGamePanel.keys(screen, e.getDeviceId());
             if (k == ab[0] || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) return "A";
             if (k == ab[1] || k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_ESCAPE) return "B";
-            return k == KeyEvent.KEYCODE_BUTTON_L1 ? "L" : k == KeyEvent.KEYCODE_BUTTON_R1 ? "R" : null;
+            if (k == KeyEvent.KEYCODE_BUTTON_L1 || k == KeyEvent.KEYCODE_BUTTON_R1) return k == KeyEvent.KEYCODE_BUTTON_L1 ? "L" : "R";
+            int t = screen == null ? PadMap.NONE : InGamePanel.button(screen, e.getDeviceId(), k);
+            return t == 2 ? "X" : t == 3 ? "Y" : null;
         }
 
         @Override public boolean dispatchKeyEvent(KeyEvent e) {

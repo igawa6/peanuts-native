@@ -527,13 +527,21 @@ public final class InGamePanel {
     static int[] keys(Activity a) { return keys(a, -1); }
 
     /** The same for one controller (device id, -1 for none): its own map (the Controllers page) over the game's, as the host lays them */
-    static int[] keys(Activity a, int device) {
+    static int[] keys(Activity a, int device) { return PadPanel.confirmBack(map(a, device), 0); }   // 0, the Xbox button label swap is removed (owner 2026-11-26), as GameActivity's padButtons
+
+    /** The Switch button (PadMap.SWITCH's index) a controller's key is in this game, PadMap.NONE for none */
+    static int button(Activity a, int device, int keyCode) {
+        int s = PadMap.sourceOfKey(keyCode);
+        return s < 0 ? PadMap.NONE : PadMap.parse(map(a, device), 0).target[s];
+    }
+
+    private static String map(Activity a, int device) {
         String id = String.valueOf(a.getIntent().getStringExtra("title_id"));
         String spec = Prefs.padMap(a, id);
         InputDevice d = device < 0 ? null : InputDevice.getDevice(device);
         String own = d == null ? "" : dev.peanuts.controllers.PadPrefs.get(a, d).map;   // a later entry wins in PadMap.parse, as the controller's own does in the host
         if (!own.isEmpty()) spec = spec.isEmpty() ? own : spec + "," + own;
-        return PadPanel.confirmBack(spec, 0);   // 0, the Xbox button label swap is removed (owner 2026-11-26), as GameActivity's padButtons
+        return spec;
     }
 
     // ---- The game menu's rows ----

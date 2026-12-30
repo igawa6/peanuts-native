@@ -91,6 +91,11 @@ class Page(unittest.TestCase):
             with self.subTest(page): self.assertEqual(r.stdout.strip(), answer, r.stderr)
         self.assertIn('if (!"1".equals(v)) end.run()', back)
 
+    def test_x_and_y_reach_the_page(self):   # the footer draws them for a page that gives them a job
+        self.assertIn('InGamePanel.button(screen, e.getDeviceId(), k)', self.PAGE)
+        names = re.search(r'SWITCH = \{([^}]*)}', (JAVA / 'app/PadMap.java').read_text(encoding='utf-8')).group(1).replace('"', '').split(', ')
+        self.assertEqual((names[2], names[3]), ('X', 'Y')); self.assertIn('return t == 2 ? "X" : t == 3 ? "Y" : null;', self.PAGE)
+
     def test_a_game_file_without_pages_is_told(self):
         self.assertIn('if (root == null) UI.post(OfflinePage::noDocument);', self.PAGE)
 
