@@ -197,6 +197,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** check directory and name lookups before accepting a copy. Check exact names when the case probe fails. Keep an unfinished journal and its staged files until recovery can read them and finish the swap.
 - **Found on:** code review of the Android save path. [HostDelta](../../packer/tests/test_android_saves.py) injects read errors during commit and recovery.
 
+### A save restore that meets a folder it cannot read (Android)
+
+- **Symptom:** a restored save, or one whose last commit was finished at a game's start, is the old version or lacks files, and the new version is gone; or a restore left no `-before-restore` backup of the save it replaced. Found by review: no player has reported it.
+- **Cause:** the launcher's side of the save journal (`SaveStore.java`) took a folder it could not list for an empty one (`File.list()` gives null for both), and a file it could not look up for a missing one. No file descriptor left or an I/O error for a moment was enough. Recovery then dropped the marker and the complete copy, stage 2 ended with files still in the copy, stage 1 left files the new version does not have, and a delta copy whose `.dm-keep` could not be looked up emptied the save. The one-time copy of an old save (`SaveMigrate.java`) could replace the app's save in the same way. The host's side already told the two apart ([Save entries missing after a storage read error](#save-entries-missing-after-a-storage-read-error)).
+- **Fix:** every game. Each step of the launcher's journal, the backup before a restore, the backup before a new build's first start and the one-time copy stop with the folder's name and the reason (`cannot read <folder> now (Too many open files)`) and change nothing more. The markers and the copy stay, and the next backup, restore or game start goes on from there.
+- **Check:** `tests/test_save_unreadable.py` takes a folder's permission away for one attempt and gives it back for the next, for both sides of the journal.
+- **Found on:** code review ([issue #4112](https://github.com/igawa6/peanuts-native/issues/4112)).
+
 ### Save-write failures stay with their backing transaction
 
 - **Symptom:** a failed write in one independent save can make another save's next `Commit` fail and discard its successful changes; the damaged save may then commit its truncated working file.

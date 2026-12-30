@@ -10,8 +10,15 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -46,7 +53,8 @@ import java.util.TreeMap;
  *     there, so every copy is complete) and finishes each swap, so the save (both parts) is the old version or the restored one, never a mix.</li>
  * <li><b>Journal rules</b>, the same as plat_swap_recover's: a legacy &lt;b&gt;.old comes back when b is missing and goes when b is there; an empty marker is dropped
  *     and the next looked at; a marker naming anything but b's own b.new / b.re / b.restore is refused, and so is .pend1 whose folder is gone (stage 1 would empty
- *     b): b and the marker are then left as they are.</li>
+ *     b): b and the marker are then left as they are. What cannot be read now (no file descriptor left, an I/O error) is never taken for empty or missing
+ *     ({@link #names}, {@link #look}): the step stops with an IOException, the markers and the copy stay, and the next recovery goes on from there.</li>
  * </ul>
  */
 final class SaveStore {
@@ -463,12 +471,12 @@ final class SaveStore {
             // user's without one and keeps its device save, which that other save was played with too (the device save is the game's, every user's: userOf)
             if (accountOnly(save)) src.parts.remove(DEVICE);
             if (src.parts.isEmpty()) throw new IOException(from + " holds only a device save, which is every user's: nothing of this user's save to restore");
-            if (!src.parts.containsKey(DEVICE) && hasFiles(device(save)) && !fromUser(from, src.manifest))   // fromUser
+            if (!src.parts.containsKey(DEVICE) && holdsFiles(device(save)) && !fromUser(from, src.manifest))   // fromUser
                 throw new IOException(from + " has no device save, but " + device(save) + " has one: restoring only the main save would pair it with another device save, so it is not "
                         + "restored. A backup made by this app holds both");
             Restored r = new Restored();
             boolean any = false;
-            for (File p : parts(save).values()) { String[] c = p.list(); if (c != null && c.length > 0) any = true; }
+            for (File p : parts(save).values()) if (!names(p).isEmpty()) any = true;   // one that cannot be listed stops here: no restore without its backup
             if (any) r.before = backupLocked(save, backups, stamp + BEFORE_RESTORE);
             Map<File, File> pairs = new LinkedHashMap<>();   // target → its copy
             try {
@@ -564,7 +572,7 @@ final class SaveStore {
     static boolean recoverLocked(File save) throws IOException {
         boolean did = false;
         File set = setFile(save);
-        if (set.isFile()) {   // a restore stopped after its set file: every pair it names gets its marker (a copy without one is complete, or the set file would not be there)
+        if (look(set) != null) {   // a restore stopped after its set file: every pair it names gets its marker (a copy without one is complete, or the set file would not be there)
             for (String line : Files.readAllLines(set.toPath(), StandardCharsets.UTF_8)) {
                 String[] c = line.split("\t");
                 if (c.length != 2) continue;
@@ -572,7 +580,7 @@ final class SaveStore {
                 if (!(same(b, save) || same(b, device(save))) || !a.getName().equals(b.getName() + RESTORE_SUFFIX) || !markerOk(a, b))
                     throw new IOException(set + " names " + line.replace('\t', ' ') + ", not this save's parts: the save is left as it is; move that file away to use the save");
                 // no swap has started while the set file is there: a part whose .pend1 is missing, empty or names anything but this pair's copy gets it written again
-                if (a.isDirectory() && !marker(b, 2).exists() && !names(marker(b, 1), a, b)) writeSynced(marker(b, 1), a.getAbsolutePath().getBytes(StandardCharsets.UTF_8));
+                if (isDir(a) && !marker(b, 2).exists() && !markerNames(marker(b, 1), a, b)) writeSynced(marker(b, 1), a.getAbsolutePath().getBytes(StandardCharsets.UTF_8));
             }
             if (!set.delete()) throw new IOException("cannot remove " + set);
             did = true;
@@ -582,7 +590,7 @@ final class SaveStore {
     }
 
     /** Whether marker m names a, a valid marker of b */
-    private static boolean names(File m, File a, File b) {
+    private static boolean markerNames(File m, File a, File b) {
         try {
             if (!m.isFile()) return false;
             File x = new File(new String(Files.readAllBytes(m.toPath()), StandardCharsets.UTF_8).trim());
@@ -592,7 +600,56 @@ final class SaveStore {
         }
     }
 
-    /** Whether a folder holds a file anywhere below it (folders alone do not count: stage 2 leaves a as empty folders) */
+    /**
+     * The names in a folder, none when there is no folder there. File.list() gives null for a folder that cannot be listed too, and leaves out what a read error
+     * cut off: taken as "nothing in it", the journal dropped a complete copy and restored without a backup. So that is an IOException here, as in
+     * plat_android.c (opendir's errno, save_next)
+     */
+    private static List<String> names(File d) throws IOException {
+        List<String> l = new ArrayList<>();
+        try (DirectoryStream<Path> s = Files.newDirectoryStream(d.toPath())) {
+            for (Path p : s) l.add(p.getFileName().toString());
+        } catch (NoSuchFileException | NotDirectoryException e) {
+            return new ArrayList<>();
+        } catch (DirectoryIteratorException e) {
+            throw unreadable(d, e.getCause());
+        } catch (IOException e) {
+            throw unreadable(d, e);
+        }
+        return l;
+    }
+
+    /** What is at f (a link itself, not its target), null when nothing is: File and Files.exists say "nothing" as well when f cannot be looked up, an IOException here */
+    private static BasicFileAttributes look(File f) throws IOException {
+        try {
+            return Files.readAttributes(f.toPath(), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (NoSuchFileException e) {
+            return null;
+        } catch (IOException e) {
+            throw unreadable(f, e);
+        }
+    }
+
+    private static boolean isDir(File f) throws IOException {
+        BasicFileAttributes x = look(f);
+        return x != null && x.isDirectory();
+    }
+
+    private static IOException unreadable(File f, IOException e) {
+        String why = e instanceof FileSystemException ? ((FileSystemException) e).getReason() : e.getMessage();   // its message alone is the path
+        return new IOException("cannot read " + f + " now (" + (why == null ? "no access" : why) + ")", e);
+    }
+
+    /** Whether a folder holds a file anywhere below it (folders alone do not count: stage 2 leaves a as empty folders); an IOException when that cannot be read */
+    static boolean holdsFiles(File d) throws IOException {
+        for (String n : names(d)) {
+            File f = new File(d, n);
+            if (!isDir(f) || holdsFiles(f)) return true;
+        }
+        return false;
+    }
+
+    /** holdsFiles for a page or a choice of folder, where what cannot be read counts as nothing. What deletes or replaces a save asks holdsFiles */
     static boolean hasFiles(File d) {
         String[] l = d.list();
         if (l == null) return false;
@@ -620,14 +677,14 @@ final class SaveStore {
         }
         for (int k = 2; k >= 1; k--) {
             File m = marker(b, k);
-            if (!m.isFile()) continue;
+            if (look(m) == null) continue;
             String a = new String(Files.readAllBytes(m.toPath()), StandardCharsets.UTF_8).trim();
             if (a.isEmpty()) { m.delete(); did = true; continue; }   // written but empty: that stage had not started; the other marker may hold the swap
             File af = new File(a);
             if (!markerOk(af, b)) throw new IOException(m + " names " + a + ", not " + b.getName() + ".new / .re / .restore: the save is left as it is; move that marker away to use the save");
             // stage 1 deletes from b whatever a lacks: with a gone it would empty b, so it is never run then
-            if (k == 1 && !af.isDirectory()) throw new IOException(m + " names " + a + ", which is gone: the save is left as it is; move that marker away to use the save");
-            if (k == 1 && !hasFiles(af) && hasFiles(b)) {   // a .pend1 left by an older recovery after its stage 2 emptied a: the swap was done, b is the new version
+            if (k == 1 && !isDir(af)) throw new IOException(m + " names " + a + ", which is gone: the save is left as it is; move that marker away to use the save");
+            if (k == 1 && !holdsFiles(af) && holdsFiles(b)) {   // a .pend1 left by an older recovery after its stage 2 emptied a: the swap was done, b is the new version
                 if (!m.delete()) throw new IOException("cannot remove " + m);
                 dirSync(b);
                 deleteTree(af);
@@ -646,38 +703,43 @@ final class SaveStore {
 
     private static java.util.Set<String> keep(File a) throws IOException {
         File k = new File(a, KEEP);
-        if (!k.isFile()) return null;
+        if (look(k) == null) return null;   // not "cannot be looked up": without its list a delta copy reads as a whole one, and stage 1 would delete every unchanged file
         java.util.Set<String> s = new java.util.HashSet<>();
         for (String p : new String(Files.readAllBytes(k.toPath()), StandardCharsets.UTF_8).split("\0")) if (!p.isEmpty()) s.add(p);
         return s;
     }
 
     private static void stage1(File a, File b, java.util.Set<String> keep, String rel) throws IOException {   // remove from b what a does not have
-        String[] names = b.list();
-        if (names == null) return;
-        for (String n : names) {
+        for (String n : names(b)) {
             File pa = new File(a, n), pb = new File(b, n);
             String rr = rel.isEmpty() ? n : rel + "/" + n;
-            boolean da = Files.isDirectory(pa.toPath(), LinkOption.NOFOLLOW_LINKS), db = Files.isDirectory(pb.toPath(), LinkOption.NOFOLLOW_LINKS);
+            BasicFileAttributes xb = look(pb), xa = keep != null ? null : look(pa);
+            if (xb == null) continue;
+            boolean db = xb.isDirectory();
             if (keep != null) {
-                if (!db) { if (!keep.contains(rr)) deleteTree(pb); }
+                if (!db) { if (!keep.contains(rr)) remove(pb); }
                 else if (keep.contains(rr + "/")) stage1(pa, pb, keep, rr);
-                else deleteTree(pb);
+                else remove(pb);
             }
-            else if (!Files.exists(pa.toPath(), LinkOption.NOFOLLOW_LINKS) || da != db) deleteTree(pb);
+            else if (xa == null || xa.isDirectory() != db) remove(pb);
             else if (db) stage1(pa, pb, null, rr);
         }
     }
 
+    private static void remove(File f) throws IOException {   // a folder that cannot be listed stays, with what is in it: stage 1 is not done then
+        deleteTree(f);
+        if (look(f) != null) throw new IOException("cannot remove " + f);
+    }
+
     private static void stage2(File a, File b, boolean top) throws IOException {   // move a's files over b's
-        String[] names = a.list();
-        if (names == null) return;
-        for (String n : names) {
+        for (String n : names(a)) {
             if (top && n.equals(KEEP)) continue;
             File pa = new File(a, n), pb = new File(b, n);
-            boolean db = Files.isDirectory(pb.toPath(), LinkOption.NOFOLLOW_LINKS);
-            if (Files.isDirectory(pa.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-                if (!db && Files.exists(pb.toPath(), LinkOption.NOFOLLOW_LINKS)) deleteTree(pb);
+            BasicFileAttributes xa = look(pa), xb = look(pb);
+            if (xa == null) continue;
+            boolean db = xb != null && xb.isDirectory();
+            if (xa.isDirectory()) {
+                if (!db && xb != null) deleteTree(pb);
                 if (!pb.isDirectory() && !pb.mkdir()) throw new IOException("cannot create " + pb);
                 stage2(pa, pb, false);
                 pa.delete();
@@ -724,7 +786,7 @@ final class SaveStore {
             if (Files.isDirectory(f.toPath(), LinkOption.NOFOLLOW_LINKS)) { did |= settleAsideIn(f); continue; }
             if (!n.startsWith(ASIDE) || n.length() == ASIDE.length() || !Files.isRegularFile(f.toPath(), LinkOption.NOFOLLOW_LINKS)) continue;
             File to = new File(d, n.substring(ASIDE.length()));
-            if (!Files.exists(to.toPath(), LinkOption.NOFOLLOW_LINKS)) did |= f.renameTo(to);
+            if (Files.notExists(to.toPath(), LinkOption.NOFOLLOW_LINKS)) did |= f.renameTo(to);   // surely not there: not when it cannot be looked up
             else if (Files.isRegularFile(to.toPath(), LinkOption.NOFOLLOW_LINKS)) did |= f.delete();
         }
         return did;
@@ -810,10 +872,10 @@ final class SaveStore {
         String last = null;
         try { if (stamp.isFile()) last = new String(Files.readAllBytes(stamp.toPath()), StandardCharsets.UTF_8).trim(); } catch (IOException e) { /* backed up again */ }
         if (start.trim().equals(last)) return made;
-        if (hasFiles(save) || hasFiles(device(save))) {
+        if (holdsFiles(save) || holdsFiles(device(save))) {   // one that cannot be read is no empty one: no stamp then
             if (!sameAsNewest(save, backups)) made.add(backupLocked(save, backups, name + BEFORE_UPDATE));
         }
-        for (File o : others) if (hasFiles(o) && !sameAsNewest(o, backups)) made.add(backup(o, backups, name + BEFORE_UPDATE));
+        for (File o : others) if (holdsFiles(o) && !sameAsNewest(o, backups)) made.add(backup(o, backups, name + BEFORE_UPDATE));
         File p = stamp.getParentFile();
         if (p != null && !p.isDirectory() && !p.mkdirs()) throw new IOException("cannot create " + p);
         File tmp = new File(stamp.getPath() + ".tmp");
