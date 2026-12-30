@@ -35,7 +35,7 @@ Home's game menu (tap or long-press its tile) has **Add to home screen**: the la
 
 A frontend needs no change of its own: each one lets you add an emulator by its component. Until a frontend ships Peanuts Native in its bundled emulator list, you add it once, by hand:
 
-- ES-DE: a system in `custom_systems/es_systems.xml` with the same `<name>` as a bundled one (`switch`) replaces that system. Copy the bundled `switch` entry from ES-DE's own `es_systems.xml`, add `.nup` to its `<extension>` and add the Peanuts Native `<command>` lines below. Then Peanuts Native is one of the alternative emulators of the Switch system.
+- ES-DE: a system in `custom_systems/es_systems.xml` with the same `<name>` as a bundled one (`switch`) replaces that system. Copy the bundled `switch` entry from ES-DE's own `es_systems.xml`, add `.nup` and `.nutshell` to its `<extension>` and add the Peanuts Native `<command>` lines below. Then Peanuts Native is one of the alternative emulators of the Switch system.
 - Daijisho and Beacon: add a player to the existing Switch platform with the `am start` arguments below, and add `nup` to its extensions.
 
 ## ES-DE
@@ -53,7 +53,7 @@ ES-DE reads custom emulators from `ES-DE/custom_systems/es_find_rules.xml` and c
 </ruleList>
 ```
 
-Then add a system that lists `.nup` files and uses it. Change `path` to your ROM folder:
+Then add a system that lists `.nup` files and the app's `.nutshell` entries ([LAUNCHERS.md](../../players/LAUNCHERS.md)) and uses it. Change `path` to your ROM folder:
 
 ```xml
 <?xml version="1.0"?>
@@ -62,7 +62,7 @@ Then add a system that lists `.nup` files and uses it. Change `path` to your ROM
         <name>peanuts</name>
         <fullname>Peanuts Native</fullname>
         <path>%ROMPATH%/peanuts</path>
-        <extension>.nup .NUP</extension>
+        <extension>.nup .NUP .nutshell .NUTSHELL</extension>
         <command label="Peanuts Native">%EMULATOR_PEANUTS-NATIVE% %ACTION%=android.intent.action.VIEW %DATA%=%ROMSAF%</command>
         <command label="Peanuts Native (path)">%EMULATOR_PEANUTS-NATIVE% %EXTRA_game%=%ROM%</command>
         <platform>switch</platform>
