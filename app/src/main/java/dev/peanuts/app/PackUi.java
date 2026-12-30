@@ -127,10 +127,10 @@ final class PackUi {
                 throw new IOException("the zip needs " + SaveStore.size(need) + ", and " + dir + " has " + SaveStore.size(dir.getUsableSpace()) + " free");
             return PackZip.export(pack, dir);
         }, (r, err) -> {
-            if (err != null) { a.error("No pack was exported: " + err + "\n\nThe pack in " + pack + " was only read."); return; }
+            if (err != null) { Ui.result(a, null, "No pack was exported: " + err + "\n\nThe pack in " + pack + " was only read.", null); return; }
             File z = (File) r;
-            new dev.peanuts.ui.Sheet(a).setTitle("Pack exported").setMessage(z + "\n\n" + SaveStore.size(z.length()) + ", checked against the pack file by file. Import pack… on another "
-                    + "phone (or after a new install) puts it back.").setPositiveButton("OK", null).show();
+            Ui.result(a, "Pack exported", z + "\n\n" + SaveStore.size(z.length()) + ", checked against the pack file by file. Import pack… on another "
+                    + "phone (or after a new install) puts it back.", null);
         });
     }
 
@@ -201,8 +201,8 @@ final class PackUi {
     private static void importDone(MainActivity a, Game g, File target, String err) {
         if (err != null) {
             int cut = err.indexOf("\n\n");   // a build check's sentence, then the build IDs
-            Ui.explain(a, "Pack not imported", PrepareText.capital(cut > 0 ? err.substring(0, cut) : err) + (err.endsWith(".") ? "" : ".") + " Nothing was changed.",
-                    (cut > 0 ? err.substring(cut + 2) + "\n" : "") + "Pack folder: " + target).setPositiveButton("OK", null).show();
+            Ui.result(a, "Pack not imported", PrepareText.capital(cut > 0 ? err.substring(0, cut) : err) + (err.endsWith(".") ? "" : ".") + " Nothing was changed.",
+                    (cut > 0 ? err.substring(cut + 2) + "\n" : "") + "Pack folder: " + target);
             return;
         }
         String old = Folders.pickedPack(a, g.titleId);
@@ -213,8 +213,7 @@ final class PackUi {
         String shaders = lp == null ? "It has this app's shader library (" + BuildConfig.NX_DMSH_VK_CHAIN + "): ready to play."
                 : Pack.playableLibrary(target, g.titleId) != null || Pack.legacyLibrary(target, g.titleId) != null
                 ? "Its shaders are of an older version: the game plays with them while the app updates them, as after an app update." : lp + " The game's card offers what fixes it.";
-        Ui.explain(a, "Pack imported", shaders, "Pack folder: " + target + (old != null ? "\nThe pack folder picked before (" + old + ") is kept as it was; the game now uses this one." : ""))
-                .setPositiveButton("OK", null).show();
+        Ui.result(a, "Pack imported", shaders, "Pack folder: " + target + (old != null ? "\nThe pack folder picked before (" + old + ") is kept as it was; the game now uses this one." : ""));
     }
 
     interface Work { Object run() throws IOException; }
@@ -231,7 +230,7 @@ final class PackUi {
             Object fr = r;
             a.runOnUiThread(() -> {
                 give(g.titleId);
-                w.dismiss();
+                Ui.closeWait(w);
                 done.done(fr, fe);
             });
         }, "nx-pack-zip").start();

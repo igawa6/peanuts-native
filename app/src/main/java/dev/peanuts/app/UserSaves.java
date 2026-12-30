@@ -373,8 +373,8 @@ public final class UserSaves {   // public: Settings › Users lists a user's sa
             if (!SaveUi.ready(a, g, "copy the save")) return;
             SaveUi.run(a, g, "Copying " + src.said + "'s save to " + dst.name + "…", () -> locked(a, g, target, () -> SaveStore.restore(from, target, bk, st)), (r, err) -> {
                 if (err != null) {
-                    Ui.explain(a, "Not copied", dst.name + "'s save is as it was" + (SaveStore.pending(target) ? ", but for a copy that finishes at the next backup, restore or game start" : "")
-                            + ". " + (src.removed ? "The save copied" : src.name + "'s save") + " was only read.", err + "\nFrom: " + from + "\nTo: " + target).setPositiveButton("OK", null).show();
+                    Ui.result(a, "Not copied", dst.name + "'s save is as it was" + (SaveStore.pending(target) ? ", but for a copy that finishes at the next backup, restore or game start" : "")
+                            + ". " + (src.removed ? "The save copied" : src.name + "'s save") + " was only read.", err + "\nFrom: " + from + "\nTo: " + target);
                     return;
                 }
                 SaveStore.Restored x = (SaveStore.Restored) r;

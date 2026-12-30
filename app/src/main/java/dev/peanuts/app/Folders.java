@@ -285,7 +285,7 @@ final class Folders {
             if (x.titleId.equals(id)) list.set(i, new Game(x.titleId, x.name, x.gameDir, pack.getPath()));
         }
         Game.save(a, list);
-        a.refresh();
+        if (!a.isFinishing() && !a.isDestroyed()) a.refresh();   // an import may end after its screen (PackUi): the library stays the live screen's
     }
 
     /** Pick a pack folder for whichever game it holds (Prepare's "Pick another pack folder"), not for the game the dialog showed last */

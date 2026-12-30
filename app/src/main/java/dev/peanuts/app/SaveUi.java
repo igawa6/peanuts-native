@@ -98,7 +98,7 @@ final class SaveUi {
             Object fr = r;
             a.runOnUiThread(() -> {
                 give(g.titleId);
-                w.dismiss();
+                Ui.closeWait(w);
                 done.done(fr, fe);
                 UserSaves.changed(a, g);   // the Saves tab's user cards again (their sizes)
             });
@@ -127,10 +127,10 @@ final class SaveUi {
         }
         File to = backups(g);
         run(a, g, "Backing up " + UserSaves.saveOf(a, g, "save") + "…", () -> UserSaves.locked(a, g, save, () -> SaveStore.backup(save, to, stamp())), (r, err) -> {   // whose; the game's lock for another user's
-            if (err != null) { Ui.explain(a, "No backup made", "The save could not be backed up. It was only read, never changed.", err + "\nSave: " + save).setPositiveButton("OK", null).show(); return; }
+            if (err != null) { Ui.result(a, "No backup made", "The save could not be backed up. It was only read, never changed.", err + "\nSave: " + save); return; }
             SaveStore.Backup b = (SaveStore.Backup) r;
-            Ui.explain(a, "Saves backed up", b.files + " files, " + SaveStore.size(b.bytes) + (b.device ? ", with the device save" : "") + ", checked file by file. "
-                    + "The app never deletes a backup.", b.dir.getPath()).setPositiveButton("OK", null).show();
+            Ui.result(a, "Saves backed up", b.files + " files, " + SaveStore.size(b.bytes) + (b.device ? ", with the device save" : "") + ", checked file by file. "
+                    + "The app never deletes a backup.", b.dir.getPath());
         });
     }
 
@@ -162,13 +162,13 @@ final class SaveUi {
                         return b;
                     }), (r, err) -> {
                         if (err != null) {
-                            Ui.explain(a, "Save not deleted", r == null && !hasSave(save) ? "The save is gone, but something went wrong at the end." : "Something went wrong. What is left of the save is as it was; "
-                                    + "if a backup was made it is in Restore saves.", err + "\nSave: " + save).setPositiveButton("OK", null).show();
+                            Ui.result(a, "Save not deleted", r == null && !hasSave(save) ? "The save is gone, but something went wrong at the end." : "Something went wrong. What is left of the save is as it was; "
+                                    + "if a backup was made it is in Restore saves.", err + "\nSave: " + save);
                             return;
                         }
                         SaveStore.Backup b = (SaveStore.Backup) r;
-                        Ui.explain(a, "Save data deleted", g.name + " starts from the beginning" + whom + ". The old save (" + b.files + " files, " + SaveStore.size(b.bytes)
-                                + ") is in Restore saves.", b.dir.getPath()).setPositiveButton("OK", null).show();
+                        Ui.result(a, "Save data deleted", g.name + " starts from the beginning" + whom + ". The old save (" + b.files + " files, " + SaveStore.size(b.bytes)
+                                + ") is in Restore saves.", b.dir.getPath());
                     });
                 });
     }
@@ -200,14 +200,12 @@ final class SaveUi {
             return b;
         }, (r, err) -> {
             if (err != null) {
-                Ui.explain(a, "Backup not exported", "The zip could not be written or did not check out. The save was only read, never changed.", err + "\nZip: " + doc)
-                        .setPositiveButton("OK", null).show();
+                Ui.result(a, "Backup not exported", "The zip could not be written or did not check out. The save was only read, never changed.", err + "\nZip: " + doc);
                 return;
             }
             SaveStore.Backup b = (SaveStore.Backup) r;
-            Ui.explain(a, "Saves backed up", b.files + " files, " + SaveStore.size(b.bytes) + (b.device ? ", with the device save" : "") + ", in the zip you picked, checked "
-                    + "file by file. Import save… brings it back. A copy stays in the app (Restore saves lists it).", "Zip: " + doc + "\nIn the app: " + b.dir)
-                    .setPositiveButton("OK", null).show();
+            Ui.result(a, "Saves backed up", b.files + " files, " + SaveStore.size(b.bytes) + (b.device ? ", with the device save" : "") + ", in the zip you picked, checked "
+                    + "file by file. Import save… brings it back. A copy stays in the app (Restore saves lists it).", "Zip: " + doc + "\nIn the app: " + b.dir);
         });
     }
 
@@ -285,7 +283,12 @@ final class SaveUi {
         }, (r, err) -> {
             if (err != null) {
                 SaveStore.deleteTree(st);
-                Ui.explain(a, "Not imported", "That " + (tree ? "folder" : "zip") + " could not be read as a save. Nothing was changed.", err + "\n" + doc).setPositiveButton("OK", null).show();
+                Ui.result(a, "Not imported", "That " + (tree ? "folder" : "zip") + " could not be read as a save. Nothing was changed.", err + "\n" + doc);
+                return;
+            }
+            if (a.isFinishing() || a.isDestroyed()) {   // no screen to ask on (emulator, confirm)
+                SaveStore.deleteTree(st);
+                Ui.result(a, "Not imported", "The screen changed while the save was read, so nothing was changed. Import it again.", null);
                 return;
             }
             emulator(a, g, (File) r, tree ? "the picked folder" : "the picked zip", () -> SaveStore.deleteTree(st));   // this game's save inside an emulator's save folder (#375)
@@ -410,8 +413,8 @@ final class SaveUi {
                     run(a, g, "Restoring " + UserSaves.saveOf(a, g, "save") + "…", () -> UserSaves.locked(a, g, save, () -> SaveStore.restore(from, save, to, st)), (r, err) -> {   // whose; the game's lock for another user's
                         if (after != null) after.run();
                         if (err != null) {
-                            Ui.explain(a, "Not restored", "The save is as it was" + (SaveStore.pending(save) ? ", but for a swap that finishes at the next backup, restore or game start" : "")
-                                    + ".", err + "\nSave: " + save).setPositiveButton("OK", null).show();
+                            Ui.result(a, "Not restored", "The save is as it was" + (SaveStore.pending(save) ? ", but for a swap that finishes at the next backup, restore or game start" : "")
+                                    + ".", err + "\nSave: " + save);
                             return;
                         }
                         SaveStore.Restored x = (SaveStore.Restored) r;

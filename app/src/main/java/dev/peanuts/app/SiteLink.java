@@ -298,14 +298,21 @@ final class SiteLink {
                     byte[] body = SiteRules.json(proof).getBytes(StandardCharsets.UTF_8);
                     SiteApi.Reply at = api.call("POST", "/api/v1/device/attest", null, null, body, "application/json", null);
                     if (at.code != 200) { forget(a, uid); err = SiteRules.selfRefused(proof.containsKey("self"), at.code, at.error()) ? SiteRules.SELF_REFUSED : why(at); }
-                    else { UI.post(() -> { wait.dismiss(); code(a, uid, s, intro, done); }); return; }
+                    else {
+                        UI.post(() -> {
+                            Ui.closeWait(wait);
+                            if (!a.isFinishing() && !a.isDestroyed()) code(a, uid, s, intro, done);
+                            else Ui.result(a, "Link", "The screen changed before the code came. Tap Link to get a new one.", null);
+                        });
+                        return;
+                    }
                 }
             } catch (Exception e) {
                 Log.w(TAG, "link: " + e.getClass().getSimpleName());
                 err = SiteRules.linkFailed(e);
             }
             String msg = err;
-            UI.post(() -> { wait.dismiss(); new dev.peanuts.ui.Sheet(a).setTitle("Link").setMessage(msg).setPositiveButton("OK", null).show(); });
+            UI.post(() -> { Ui.closeWait(wait); Ui.result(a, "Link", msg, null); });
         }, "site-link").start();
     }
 
@@ -373,7 +380,7 @@ final class SiteLink {
                         refresh(a, uid);
                         try { syncDevice(a, uid, true); } catch (IOException e) { Log.w(TAG, "device profile: " + e.getClass().getSimpleName()); }
                         SiteUpload.kick(a);   // reports that waited for a link
-                        UI.post(() -> { d.dismiss(); done.run(); dev.peanuts.ui.Toasts.makeText(a, rowText(a, uid), android.widget.Toast.LENGTH_LONG).show(); });
+                        UI.post(() -> { Ui.closeWait(d); done.run(); dev.peanuts.ui.Toasts.makeText(a, rowText(a, uid), android.widget.Toast.LENGTH_LONG).show(); });
                         return;
                     }
                     err = why(t);
