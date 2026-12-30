@@ -605,6 +605,8 @@ def apply_mod_patches(name, src, patch_dirs, out, changed=None):
         image = patch_ips.apply_patches(mod.image, paths)
     except ips_mod.Error as e:
         raise Error(f'{name}: {e}') from None
+    try: mod = patch_ips.with_padding(mod, image)   # code that a patch put after the text's end is text: for write_nso, and for changed_words below
+    except ips_mod.Error as e: raise Error(f'{name}: {e}') from None
     dest_dir = out / '.mod-src' / name
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / name

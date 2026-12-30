@@ -21,8 +21,9 @@ Usage: patch_ips.py <module NSO/NRO> <patches dir> <output NSO> [<patches dir> .
   <output NSO>    a new, *uncompressed*, hash-check-cleared NSO0 with the patches applied (nso.py's own comment on
                    a module with its hash-check flags cleared: "not checked, as on the Switch" — the documented
                    escape hatch for a modified module); patch_nso.py reads this file exactly as it would the
-                   original, build ID and segment layout unchanged, so every build-ID gate downstream (the game
-                   profile's registered builds, patches.py's CUTS) still sees the same module
+                   original, build ID and segment offsets unchanged (a segment may be longer: with_padding), so every
+                   build-ID gate downstream (the game profile's registered builds, patches.py's CUTS) still sees the
+                   same module
 
 With no patch file found for the module's build ID in any given directory, the output is a byte-identical copy
 of the input (not an error: a mod's exefs/ may ship a module with no accompanying exefs_patches, e.g. a plain
@@ -107,6 +108,28 @@ def apply_patches(image, patch_paths):
     return out
 
 
+def with_padding(mod, image):
+    """mod with its text and ro segments as long as the patches in image (apply_patches) make them. Atmosphère patches a module as it is mapped,
+    in whole pages, so a patch may put code or constants of its own into the zero bytes between a segment's end and the end of its last page (a code
+    cave). A file's segments do not have those bytes, and write_nso stores segments: they would be lost, and the game would jump into zeros.
+    So a segment that a patch wrote behind ends after the last such byte here, on a whole word. No segment moves, and the module takes the same
+    pages. Data has no such bytes: bss follows it. A patch in pages between two segments (few modules have any) is refused: they belong to neither,
+    so the game could not use what is there."""
+    segments = list(mod.segments)
+    for i in (0, 1):
+        (at, size), nxt = segments[i], segments[i + 1][0]
+        end = at + size
+        page = (end + nso.PAGE - 1) & ~(nso.PAGE - 1)
+        gap = bytes(image[page:nxt])
+        if any(gap):
+            first = page + len(gap) - len(gap.lstrip(b'\0'))
+            raise ips.Error(f'a patch writes at {first:#x} of the module, between its {nso.NAMES[i]} segment (whose last page ends at {page:#x}) and its {nso.NAMES[i + 1]} '
+                            f'segment (at {nxt:#x}): the game has no memory there')
+        used = len(bytes(image[end:page]).rstrip(b'\0'))
+        if used: segments[i] = (at, (size + used + 3) & ~3)
+    return mod._replace(segments=tuple(segments))
+
+
 def write_nso(mod, image, path):
     """A new NSO0 file at path: image's bytes (packer/patch_ips.py's own apply_patches() output, or the
     module's own image unmodified) stored uncompressed at mod's original segment layout, build ID and bss
@@ -151,6 +174,8 @@ def main(argv):
         image = apply_patches(mod.image, paths)
     except ips.Error as e:
         sys.exit(f'[RED] {e}')
+    try: mod = with_padding(mod, image)
+    except ips.Error as e: sys.exit(f'[RED] {e}')
     write_nso(mod, image, out)
     print(f'patch_ips: {len(paths)} patch file(s) applied to build {build_id16}: {", ".join(paths)}')
     return 0
