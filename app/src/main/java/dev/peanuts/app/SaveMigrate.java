@@ -76,8 +76,9 @@ final class SaveMigrate {
         if (!hasSave(old)) return new Result(State.NO_OLD_SAVE, null, null);
         File stage = staging(app);
         try (SaveStore.Lock la = SaveStore.lock(app); SaveStore.Lock lo = SaveStore.lock(old)) {
-            // again under the locks: a restore or a game may have written either before they were taken
-            if (SaveStore.hasFiles(app) || SaveStore.pending(app)) return new Result(State.APP_HAS_SAVE, null, null);
+            // again under the locks: a restore or a game may have written either before they were taken. holdsFiles: an app save that cannot be read now is not
+            // an empty one, which the move below deletes
+            if (SaveStore.holdsFiles(app) || SaveStore.pending(app)) return new Result(State.APP_HAS_SAVE, null, null);
             if (!hasSave(old)) return new Result(State.NO_OLD_SAVE, null, null);
             if (oldPending(old)) return new Result(State.FAILED, "the save in " + old + " has an unfinished commit or restore: it is finished at this start, and copied at the next", null);
             Map<String, File> parts = SaveStore.parts(old);
@@ -85,7 +86,7 @@ final class SaveMigrate {
             SaveStore.Manifest want = SaveStore.scanParts(parts);
             want.source = old.getAbsolutePath();
             File appDevice = SaveStore.device(app);
-            if (SaveStore.hasFiles(appDevice)) {   // left by a copy that stopped between its two renames: the old device save's exact copy, made again below
+            if (SaveStore.holdsFiles(appDevice)) {   // left by a copy that stopped between its two renames: the old device save's exact copy, made again below
                 String d = parts.containsKey(SaveStore.DEVICE) ? want.sub(SaveStore.DEVICE).diff(SaveStore.scan(appDevice)) : "the old save has none";
                 if (d != null) return new Result(State.FAILED, appDevice + " holds a device save but " + app + " has no save, and it is not a copy of " + SaveStore.device(old) + " (" + d + ")", null);
             }
