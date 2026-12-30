@@ -152,14 +152,14 @@ static VkResult create(const VkInstanceCreateInfo *in, const VkAllocationCallbac
 //    swapchain and presents that. The real swapchain is made again on a new window; while there is none, acquire and present wait (the game is
 //    in the background, and the launcher has paused it) in 16 ms slices that never hold the window, so surfaceDestroyed is not held up.
 // The guest has exactly the images it asked for (a guest may index its per-frame arrays with the image index) and gets them in turn; the real
-// swapchain has as many where Android allows it, more where it does not (Android 15 and later: at least 4). Each present goes to the real image
+// swapchain keeps the images Android gives, often more (4 for 3 on Android 13). Each present goes to the real image
 // its acquire took; after a window change a present may copy into another real image (acquired by the host itself).
 // The swap extent is in the same pre-transform buffer coordinates as the VI source crop (not the display size).
-enum { GMAX = 8 };
+enum { GMAX = 8, RMAX = 16 };   // the most images of a guest's swapchain, and of the Android one under it
 typedef struct GSurf { struct GSurf *next; VkInstance inst; VkSurfaceKHR real; uint64_t epoch; } GSurf;
 typedef struct GSwap {
-    struct GSwap *next; VkDevice dev; GSurf *surf; VkSwapchainCreateInfoKHR ci; uint32_t asked, want_min;
-    VkSwapchainKHR real; uint64_t epoch; uint32_t nreal; VkImage img[GMAX]; VkSemaphore copied[GMAX], acq[GMAX]; uint32_t acq_at;
+    struct GSwap *next; VkDevice dev; GSurf *surf; VkSwapchainCreateInfoKHR ci;
+    VkSwapchainKHR real; uint64_t epoch; uint32_t nreal; VkImage img[RMAX]; VkSemaphore copied[RMAX], acq[RMAX]; uint32_t acq_at;
     uint32_t n; VkImage proxy[GMAX]; VkDeviceMemory mem[GMAX]; VkFence done[GMAX]; int busy[GMAX];
     uint32_t family; VkQueue cq; VkCommandPool pool; VkCommandBuffer cb[GMAX];
     uint32_t turn, real_of[GMAX];   // the guest's next image; the real image each guest image was acquired from
@@ -209,7 +209,7 @@ static VkResult surface(VkInstance instance, const VkViSurfaceCreateInfoNN *in, 
 // The real swapchain's images, semaphores, the copies' command buffers; under present_mu
 static void swap_drop_real(GSwap *s) {
     for (uint32_t i = 0; i < s->n; i++) if (s->busy[i]) { FP_IN; fpreal_vkWaitForFences(s->dev, 1, &s->done[i], VK_TRUE, UINT64_MAX); FP_OUT; s->busy[i] = 0; }
-    for (uint32_t i = 0; i < GMAX; i++) s->img[i] = VK_NULL_HANDLE;   // the semaphores stay: a failed present still waits on its semaphore, and they serve the next swapchain
+    for (uint32_t i = 0; i < RMAX; i++) s->img[i] = VK_NULL_HANDLE;   // the semaphores stay: a failed present still waits on its semaphore, and they serve the next swapchain
     if (s->real) real_vkDestroySwapchainKHR(s->dev, s->real, NULL);
     s->real = VK_NULL_HANDLE; s->nreal = 0; s->epoch = 0;
 }
@@ -230,7 +230,7 @@ static int surf_window(GSurf *g) {
     g->epoch = e;
     return 1;
 }
-// The real swapchain on the current window, as many images as the guest asked for; under present_mu. 0: no window now
+// The real swapchain on the current window, at least as many images as the guest asked for; under present_mu. 0: no window now
 static int swap_window(GSwap *s) {
     if (!surf_window(s->surf)) return 0;
     if (s->real && s->epoch == s->surf->epoch) return 1;
@@ -238,35 +238,24 @@ static int swap_window(GSwap *s) {
     uint64_t e = s->surf->epoch;
     if (!vka_guest_begin_wsi(e)) return 0;
     VkSwapchainCreateInfoKHR ci = s->ci;
-    ci.surface = s->surf->real; ci.oldSwapchain = VK_NULL_HANDLE; ci.minImageCount = s->want_min;
+    ci.surface = s->surf->real; ci.oldSwapchain = VK_NULL_HANDLE;
     ci.imageUsage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    uint32_t least = 1;   // the fewest images worth asking Android for
     if (last_physical) {   // Android lists IDENTITY / rotations and OPAQUE / INHERIT; a Switch game may ask for a transform or alpha the Android surface lacks
         VkSurfaceCapabilitiesKHR caps;
         if (real_vkGetPhysicalDeviceSurfaceCapabilitiesKHR(last_physical, ci.surface, &caps) == VK_SUCCESS) {
             if (!(caps.supportedTransforms & ci.preTransform)) ci.preTransform = caps.currentTransform;
             if (!(caps.supportedCompositeAlpha & ci.compositeAlpha))
                 ci.compositeAlpha = caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
-            // The surface's minimum is above the guest's ask (Android 15 and later: 4): asking for fewer is outside the spec and gives no fewer images
-            if (caps.minImageCount > s->asked) { least = caps.minImageCount; if (ci.minImageCount < least) ci.minImageCount = least; }
+            if (ci.minImageCount < caps.minImageCount) ci.minImageCount = caps.minImageCount;   // Android 15 and later: at least 4
             if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT)) VRED("guest swapchain: the Android surface lists no transfer destination use (0x%x)", caps.supportedUsageFlags);
             static int told; if (told++ < 4) VLOG("guest surface caps: current %ux%u transform 0x%x (supported 0x%x), alpha 0x%x, images %u..%u", caps.currentExtent.width, caps.currentExtent.height,
                  caps.currentTransform, caps.supportedTransforms, caps.supportedCompositeAlpha, caps.minImageCount, caps.maxImageCount);
         }
     }
     FP_IN; VkResult r = real_vkCreateSwapchainKHR(s->dev, &ci, NULL, &s->real); FP_OUT;
-    // The Switch gives exactly the images asked for. Android's WSI adds the compositor's undequeued buffers: ask for fewer until the count matches (crash with a 4th image, 2026-11-30)
     uint32_t n = 0;
-    for (int tries = 0; r == VK_SUCCESS && tries < 4; tries++) {
-        n = 0; real_vkGetSwapchainImagesKHR(s->dev, s->real, &n, NULL);
-        VLOG("guest swapchain: %u images for minImageCount %u (game asked %u)", n, ci.minImageCount, s->asked);
-        if (n <= s->asked || ci.minImageCount <= least) break;
-        uint32_t want = ci.minImageCount > n - s->asked ? ci.minImageCount - (n - s->asked) : 1;
-        real_vkDestroySwapchainKHR(s->dev, s->real, NULL); s->real = VK_NULL_HANDLE;
-        ci.minImageCount = want;
-        FP_IN; r = real_vkCreateSwapchainKHR(s->dev, &ci, NULL, &s->real); FP_OUT;
-    }
-    if (r == VK_SUCCESS && (!n || n > GMAX)) { real_vkDestroySwapchainKHR(s->dev, s->real, NULL); r = VK_ERROR_INITIALIZATION_FAILED; }
+    if (r == VK_SUCCESS) real_vkGetSwapchainImagesKHR(s->dev, s->real, &n, NULL);
+    if (r == VK_SUCCESS && (!n || n > RMAX)) { VRED("guest swapchain: %u Android images (1 to %u are supported)", n, (unsigned)RMAX); r = VK_ERROR_INITIALIZATION_FAILED; }
     if (r == VK_SUCCESS) { s->nreal = n; real_vkGetSwapchainImagesKHR(s->dev, s->real, &s->nreal, s->img); }
     VkSemaphoreCreateInfo sci = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     for (uint32_t i = 0; r == VK_SUCCESS && i < s->nreal; i++) {
@@ -278,7 +267,7 @@ static int swap_window(GSwap *s) {
     crop_applied = 0;  // WSI may reconfigure the producer, including on a failed replacement
     vka_guest_end_wsi();
     if (r != VK_SUCCESS) { if (s->real) swap_drop_real(s); s->real = VK_NULL_HANDLE; return 0; }
-    s->want_min = ci.minImageCount; s->epoch = e;
+    s->epoch = e;
     if (s->nreal < s->n) VRED("guest swapchain: %u Android images for the guest's %u", s->nreal, s->n);
     else if (s->nreal > s->n) VLOG("guest swapchain: %u Android images for the guest's %u (the guest gets its own in turn)", s->nreal, s->n);
     return 1;
@@ -286,7 +275,7 @@ static int swap_window(GSwap *s) {
 
 static void swap_free(GSwap *s) {   // under present_mu
     swap_drop_real(s);
-    for (uint32_t i = 0; i < GMAX; i++) {
+    for (uint32_t i = 0; i < RMAX; i++) {
         if (s->copied[i]) px_vkDestroySemaphore(s->dev, s->copied[i], NULL);
         if (s->acq[i]) px_vkDestroySemaphore(s->dev, s->acq[i], NULL);
     }
@@ -317,9 +306,9 @@ static VkResult guest_vkCreateSwapchainKHR(VkDevice d, const VkSwapchainCreateIn
     if (!s) { pthread_mutex_unlock(&present_mu); VRED("guest vkCreateSwapchainKHR: unknown surface or %u images", ci->minImageCount); return g ? VK_ERROR_OUT_OF_HOST_MEMORY : VK_ERROR_SURFACE_LOST_KHR; }
     s->dev = d; s->surf = g; s->ci = *ci; s->ci.pNext = NULL; s->ci.oldSwapchain = VK_NULL_HANDLE; s->ci.flags = 0;
     s->ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE; s->ci.queueFamilyIndexCount = 0; s->ci.pQueueFamilyIndices = NULL;
-    s->asked = s->want_min = s->n = ci->minImageCount;
+    s->n = ci->minImageCount;
     GSwap *old = swap_of(ci->oldSwapchain);
-    if (old) { swap_drop_real(old); s->want_min = old->want_min; }   // retired: its images stay the guest's until it destroys it
+    if (old) swap_drop_real(old);   // retired: its images stay the guest's until it destroys it
     // The guest's images: plain device-local images of the swapchain's format, size and use, which a copy reads at the present
     VkImageCreateInfo ii = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = ci->imageFormat,
         .extent = {ci->imageExtent.width, ci->imageExtent.height, 1}, .mipLevels = 1, .arrayLayers = ci->imageArrayLayers ? ci->imageArrayLayers : 1,
@@ -567,7 +556,7 @@ static VkResult guest_vkQueuePresentKHR(VkQueue q, const VkPresentInfoKHR *info)
     ANativeWindow *win = r == VK_SUCCESS ? vka_guest_begin_wsi(s->epoch) : NULL;
     if (r == VK_SUCCESS && !win) {   // the window went since: the host's own acquire semaphore stays signalled, so its slot gets a new one
         r = VK_ERROR_OUT_OF_DATE_KHR;
-        if (own) for (uint32_t k = 0; k < GMAX; k++) if (s->acq[k] == own) {
+        if (own) for (uint32_t k = 0; k < RMAX; k++) if (s->acq[k] == own) {
             VkSemaphoreCreateInfo sci = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
             if (px_vkCreateSemaphore(s->dev, &sci, NULL, &s->acq[k]) != VK_SUCCESS) s->acq[k] = VK_NULL_HANDLE;
         }

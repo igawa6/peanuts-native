@@ -172,6 +172,16 @@ int main(void) {
         self.assertIn('s->real_of[i] = j;', acquire)
         self.assertIn('j = s->real_of[i]', body('static VkResult guest_vkQueuePresentKHR('))
 
+    def test_android_images_beyond_the_guests_are_kept(self):
+        # The Android swapchain is made once, with the images the driver gives: trimmed to the guest's three, every acquire waited for the compositor
+        # and Kingdom Hearts II ran at half speed. Its arrays have a size of their own, as a guest that asks for GMAX images gets more from Android.
+        src = (Path(__file__).resolve().parents[2] / 'engine/gfx/vk_android/vka_guest.c').read_text()
+        body = src[src.index('static int swap_window(GSwap *s) {'):]
+        body = body[:body.index('\n}\n')]
+        self.assertEqual(body.count('real_vkCreateSwapchainKHR('), 1)
+        self.assertIn('n > RMAX', body)
+        self.assertIn('VkImage img[RMAX]; VkSemaphore copied[RMAX], acq[RMAX];', src)
+
     def test_instance_api_version_floor(self):
         # Android 17's libvulkan.so dereferences NULL in vkGetPhysicalDeviceSurfaceFormatsKHR when a Vulkan 1.0 instance runs on Mesa/Turnip.
         src = (Path(__file__).resolve().parents[2] / 'engine/gfx/vk_android/vka_guest.c').read_text()
