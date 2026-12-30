@@ -62,7 +62,7 @@ typedef struct {
     int img_slot;                    // index in g_imgs[], or -1
     int mount_refs;                  // duplicate mount count for non-save mounts
 
-    int ro;
+    int ro;                          // 1: read-only; 2: read-only over a save's committed folder (h_fs_MountSaveRO), which a later Commit changes
     int scratch;                     // owns an empty host directory for a RAM-disk mount
     int txn_root;                    // canonical mount entry for this backing transaction, or -1
     int save;                        // mounted as save data (a transaction, or its read-only fallback): Unmount frees its name (h_fs_Unmount)
@@ -499,8 +499,8 @@ static int guest_name(const char *parent, const char *physical, char *out, size_
     if (errno != PLAT_ENOATTR) return 0;
     strlcpy(out, physical, n); return 1;
 }
-// Name index of the directories of read-only mounts (RomFS, a save that fell back to read-only): guest name → physical name, sorted by guest name. The mount table is resident and a read-only mount does not change for the whole process,
-// so each directory's index is built once at its first lookup and stays valid. The entry-by-entry comparison below calls getxattr on every entry of the parent directory for each path component:
+// Name index of the directories of read-only game files (RomFS, add-on content): guest name → physical name, sorted by guest name. The mount table is resident and game files do not change for the whole process,
+// so each directory's index is built once at its first lookup and stays valid. A save mounted read-only gets no index (host_path_ex): a later Commit changes its folder. The entry-by-entry comparison below calls getxattr on every entry of the parent directory for each path component:
 // Engage's voice bank directories have 38,000 entries, and walking the whole RomFS at boot (9,680 directories) took about 17 s of black screen on the Mac and longer on the phone;
 // in play every audio file Wwise opened also took tens of milliseconds, all while holding the global path lock. Callers all hold PATH_LOCK (like host_path_ex), so the index takes no lock of its own.
 typedef struct { const char *guest, *phys; } name_ent;
@@ -656,7 +656,7 @@ static int host_path_ex(const char *p, char *out, size_t n, int *ro, int create)
             memcpy(part, rest, k); part[k] = 0;
             if (!strcmp(part, "..")) { errno = ENOENT; return 0; }
             const char *next = end; while (*next == '/') next++;
-            if (strcmp(part, ".") && !path_component(out, n, part, create == 1 && !*next, g_mnt[i].ro)) return 0;
+            if (strcmp(part, ".") && !path_component(out, n, part, create == 1 && !*next, g_mnt[i].ro == 1 && !g_mnt[i].save)) return 0;   // no name index for a save's folder
             rest = end;
         }
         return 1;
@@ -1071,7 +1071,7 @@ HLE_FORCE("_ZN2nn2fs21MountSaveDataReadOnlyEPKcNS_13ApplicationIdERKNS_7account3
     char dd[1024]; struct stat st;
     user_save_dir(uid, dd, sizeof dd);
     if (stat(dd, &st) || !S_ISDIR(st.st_mode)) return RES_TARGET_NOT_FOUND;
-    return mount_ex(name, dd, 1, 0, 1);
+    return mount_ex(name, dd, 2, 0, 1);
 }
 HLE_FORCE("_ZN2nn2fs13MountSaveDataEPKcRKNS_7account3UidE", "fsp-srv; save data → the user's host directory (DM_SAVE for the first user)", Result, h_fs_MountSave, const char *name, const void *uid) { dm_thread_service_request();
     dm_thread_save_request();   // #299
