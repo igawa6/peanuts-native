@@ -676,6 +676,31 @@ public final class PnkFeedClientJvmTest {
         check("look|Look|How it looks".equals(c0[44]), "a signed kit's option groups: " + c0[44]);
         check("43=4:3,219=21:9".equals(c0[25]), "Tier 0 packs variant as id=label: " + c0[25]);
 
+        // 8a. A switch a kit that is not signed may offer too (PnkStore.UNSIGNED_OPTIONS), and its recommend row; every other one, and code words for it, stay out.
+        File pnkPages = root.resolve("pnk_pages").toFile();
+        String idPages = "0100ABAB00007000";
+        writeFile(PnkStore.kitDir(pnkPages, idPages), ".installed.json",
+                "{\"title_id\":\"" + idPages + "\",\"id\":\"local/pages\",\"name\":\"Pages\",\"version\":\"1.0.0\","
+                + "\"tier\":\"local_unsigned\",\"tier_level\":2,\"signature_state\":\"unsigned\",\"engine_baseline\":3,"
+                + "\"compat_status\":\"playable\"}");
+        writeFile(PnkStore.kitDir(pnkPages, idPages), "profile/game.tsv",
+                "title_id\t0x" + idPages + "\nname\tPages\nstatus\tplayable\n"
+                + "option\tDM_HTML_PAGES\tThe game's own pages\tShows them.\trestart\n"
+                + "option\tDM_ROMFS\tEvil\tNo.\trestart\noption_group\tevil\tEvil\tNo\n"
+                + "recommend\tany\toption.DM_HTML_PAGES=on\nrecommend\tany\toption.DM_ROMFS=on\n");
+        String[] apkOther = new String[57];
+        Arrays.fill(apkOther, "");
+        apkOther[0] = "0100ABAB00008000";
+        String[] pagesRows = PnkStore.overlayIndex(pnkPages, String.join("\t", apkOther), row -> true).split("\n", -1);
+        check(pagesRows.length == 2, "the unsigned kit adds its game");
+        String[] cp = pagesRows[1].split("\t", -1);
+        check("DM_HTML_PAGES|The game's own pages|Shows them.|restart|||".equals(cp[20]) && cp[44].isEmpty(), "of its switches only the listed one: " + cp[20]);
+        check("any|option.DM_HTML_PAGES=on".equals(cp[24]), "which its recommend row turns on: " + cp[24]);
+        apkOther[0] = idPages;
+        apkOther[20] = "DM_KEEP|Keep|Kept.|restart|||";
+        check("DM_KEEP|Keep|Kept.|restart|||".equals(PnkStore.overlayIndex(pnkPages, String.join("\t", apkOther), row -> true).split("\t", -1)[20]),
+                "a game the app knows keeps its own switches");
+
         // 8b. Tier 2 recommend: allowed safe settings, profile-dependent rejection, and supersede preserve/replace.
         File pnkRec = root.resolve("pnk_rec").toFile();
         String idT2Valid = "0100EEEE00005000";

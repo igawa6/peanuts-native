@@ -89,6 +89,7 @@ void nxhost_fps_decouple_set(int on);
 void nxhost_fps_hold60_set(int on);   // hle_fpslock.c: a steps framework held at one step a frame at the cap of 60, live from the in-game panel   // hle_fpslock.c: sead's controller at the measured rate, live from the in-game panel
 #pragma weak nxhost_text_input_callback
 #pragma weak nxhost_user_select_callback
+#pragma weak nxhost_offline_page_callback
 #pragma weak nxhost_ctrl_callback
 #pragma weak nxhost_ctrl_state
 #pragma weak nxhost_ctrl_button
@@ -287,6 +288,44 @@ static void user_select_setup(JNIEnv *env) {
     nxhost_user_select_callback(user_select, NULL);
 }
 
+// ---- The offline HTML page (nxhost_offline_page_callback): OfflinePage.ask shows the page on the UI thread and blocks until it ends, called as the user selector is ----
+static jclass g_op_class; static jmethodID g_op_ask;
+typedef struct { const char *page; int clear, cap, r; char *url; } page_req;
+static void *offline_page_thread(void *p) {
+    page_req *q = p; JNIEnv *env = NULL; q->r = 1;
+    JavaVMAttachArgs a = {JNI_VERSION_1_6, "nxpage", NULL};
+    if ((*g_vm)->AttachCurrentThread(g_vm, &env, &a) != JNI_OK) { fprintf(stderr, "[RED] [nxlaunch] offline page: cannot attach to the VM: back\n"); return NULL; }
+    jbyteArray g = jbytes(env, q->page);
+    jbyteArray r = (*env)->CallStaticObjectMethod(env, g_op_class, g_op_ask, g, (jboolean)(q->clear != 0));
+    if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionDescribe(env); (*env)->ExceptionClear(env); fprintf(stderr, "[RED] [nxlaunch] offline page: OfflinePage.ask threw: back\n"); r = NULL; }
+    if (r) {   // the exit reason's digit, then the address the page ended on; empty: no page can be shown here (no WebView), and the host answers by itself
+        jsize n = (*env)->GetArrayLength(env, r); jbyte how = '1';
+        if (n) (*env)->GetByteArrayRegion(env, r, 0, 1, &how);
+        if (n - 1 < q->cap) {
+            q->r = n ? how - '0' : -2;
+            if (n > 1) (*env)->GetByteArrayRegion(env, r, 1, n - 1, (jbyte *)q->url);
+            q->url[n > 1 ? n - 1 : 0] = 0;
+        }
+    }
+    (*g_vm)->DetachCurrentThread(g_vm);
+    return NULL;
+}
+static int offline_page(void *ctx, const char *page, int clear, char *url, int cap) {
+    (void)ctx; page_req q = {page, clear, cap, 0, url};
+    pthread_t t; int e = pthread_create(&t, NULL, offline_page_thread, &q);
+    if (e) { fprintf(stderr, "[RED] [nxlaunch] offline page: cannot start its thread: %s: back\n", strerror(e)); return 1; }
+    pthread_join(t, NULL);
+    return q.r;
+}
+static void offline_page_setup(JNIEnv *env) {
+    if (!nxhost_offline_page_callback) return;
+    jclass k = (*env)->FindClass(env, "dev/peanuts/app/OfflinePage");
+    jmethodID m = k ? (*env)->GetStaticMethodID(env, k, "ask", "([BZ)[B") : NULL;
+    if (!m || (!g_vm && (*env)->GetJavaVM(env, &g_vm) != JNI_OK)) { (*env)->ExceptionClear(env); fprintf(stderr, "[RED] [nxlaunch] offline page: no OfflinePage.ask\n"); return; }
+    g_op_class = (*env)->NewGlobalRef(env, k); g_op_ask = m;
+    nxhost_offline_page_callback(offline_page, NULL);
+}
+
 // ---- The controller applet's join screen (nxhost_ctrl_callback): the host says when it opens and ends, from the guest thread that waits on it; CtrlScreen.changed shows or
 // hides the screen on the UI thread and returns at once, on a thread of this shim attached for the call. The screen reads the state (Native.ctrlState) while it shows ----
 static jclass g_cs_class; static jmethodID g_cs_changed;
@@ -420,6 +459,7 @@ JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_start(JNIEnv *env, jclass cls
             nxhost_lifecycle ? "yes" : "not in this build");
     text_input_setup(env);
     user_select_setup(env);
+    offline_page_setup(env);
     ctrl_setup(env);
     exec_program_setup(env);
     pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, HOST_STACK);

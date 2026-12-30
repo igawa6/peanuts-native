@@ -155,9 +155,9 @@ long nx_lz4_decompress(const uint8_t *src, size_t slen, uint8_t *dst, size_t dle
 // ---- titles (CNMT)
 typedef struct NxTitle {
     uint64_t title_id, app_id; int kind /* 0 base 1 update 2 dlc */; uint32_t version;
-    char program[33], control[33], data[33];   // NCA ids (hex, "" none)
-    uint8_t program_sha[32], control_sha[32], data_sha[32];   // their SHA-256 as the CNMT records it (the whole NCA's)
-    uint64_t program_size, control_size, data_size;           // and their sizes
+    char program[33], control[33], data[33], html[33];   // NCA ids (hex, "" none); html: the HtmlDocument, the pages of the offline HTML applet
+    uint8_t program_sha[32], control_sha[32], data_sha[32], html_sha[32];   // their SHA-256 as the CNMT records it (the whole NCA's)
+    uint64_t program_size, control_size, data_size, html_size;           // and their sizes
     uint32_t programs;                                          // a base's or an update's program indices (bit n: a Program record of index n), whichever is read
     const NxContainer *c; const NxEntry *meta;
     char name[256], publisher[256];

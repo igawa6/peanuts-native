@@ -106,6 +106,12 @@ else()
     target_link_libraries(take_test PRIVATE Threads::Threads ZLIB::ZLIB ${CMAKE_DL_LIBS})
     target_compile_options(take_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-misleading-indentation)
     add_test(NAME take_test COMMAND take_test)
+    # a title's HTML document as its package's manual_html (nximport.c, add_html): tests/html_test.c, over the same dumps
+    add_executable(html_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/html_test.c ${NXIMPORT_SOURCES})
+    target_include_directories(html_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(html_test PRIVATE Threads::Threads ZLIB::ZLIB ${CMAKE_DL_LIBS})
+    target_compile_options(html_test PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Wno-misleading-indentation)
+    add_test(NAME html_test COMMAND html_test)
     # a multi-program application's programs, a .nup each (nximport_set_program): tests/program_test.c, a synthetic base of three programs; no game data
     add_executable(program_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/program_test.c ${NXIMPORT_SOURCES})
     target_include_directories(program_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
