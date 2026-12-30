@@ -142,7 +142,7 @@ Most service calls can be found before they crash, before the first boot or the 
 
 - **Symptom:** a long black screen at boot with nothing in the log (Engage: about 17 s on the Mac, 32 s on an iPhone); sampling the process (`sample <pid> 3`) shows `getxattr` under `path_component` at the top of stack.
 - **Cause:** the game is walking RomFS, and every path component scanned its whole parent directory. That scan maps the game's case-sensitive names onto APFS, so it calls `getxattr` on each entry, and Engage has directories of 38,000 files. The rest of the time was the listing itself: `ReadDirectory` called `stat`, `getxattr` and a failing `fopen("<file>.holes")` for every entry.
-- **Fix:** read-only mounts now use a per-directory name index built at the first lookup (`dir_index_get` in `hle_fs.c`), which also speeds up every file Wwise opens during play. In listings, now only `.dm-case-*` names (the only ones that carry the xattr) read it, directories take their type from `d_type`, and files use `fstatat` / `openat` relative to the directory.
+- **Fix:** read-only mounts of game files now use a per-directory name index built at the first lookup (`dir_index_get` in `hle_fs.c`; a save has none, [below](#a-file-saved-after-the-first-read-only-look-was-not-found)), which also speeds up every file Wwise opens during play. In listings, now only `.dm-case-*` names (the only ones that carry the xattr) read it, directories take their type from `d_type`, and files use `fstatat` / `openat` relative to the directory.
 - **Found on:** [Fire Emblem Engage](../../games/0100A6301214E000/README.md): with the name index the first frame came at 5.7 s on the Mac; with the listing fix too it comes at 1.8 s on the Mac (9.9 s → expected about 3 s on an iPhone), and the opening movie starts at 7 s instead of 49 s.
 
 ### ReadFile into write-protected texture pool pages
@@ -286,8 +286,16 @@ Most service calls can be found before they crash, before the first boot or the 
 
 - **Symptom:** every launch repeats first-boot setup (such as the EULA) and character select shows all 30 slots as `?` (neither base nor DLC characters unlock), with `[RED] fs read-only mount of another program's save data save: program 01002c000b552000, the host has none` in the log.
 - **Cause:** `nn::fs::MountSaveDataReadOnly` (`hle_fs.c` `h_fs_MountSaveRO`) returned `ResultTargetNotFound` (`0x7d402`) unconditionally as if every call targeted another title, even when `app` was `0` or the running title's own `DM_GAME_PROGRAM_ID`.
-- **Fix:** when `app` is `0` or `DM_GAME_PROGRAM_ID`, `h_fs_MountSaveRO` mounts `user_save_dir(uid)` read-only via `mount_ex(name, dd, 1, 0, 1)` (`RES_TARGET_NOT_FOUND` if the save folder does not exist yet), and `h_fs_SaveExisting` also maps `app == 0` to `DM_GAME_PROGRAM_ID`. Only other `ApplicationId` values still return `RES_TARGET_NOT_FOUND` with `[RED]`. Test: `engine/host/tests/t_fs.c`.
+- **Fix:** when `app` is `0` or `DM_GAME_PROGRAM_ID`, `h_fs_MountSaveRO` mounts `user_save_dir(uid)` read-only via `mount_ex(name, dd, 2, 0, 1)` (`RES_TARGET_NOT_FOUND` if the save folder does not exist yet), and `h_fs_SaveExisting` also maps `app == 0` to `DM_GAME_PROGRAM_ID`. Only other `ApplicationId` values still return `RES_TARGET_NOT_FOUND` with `[RED]`. Test: `engine/host/tests/t_fs.c`.
 - **Found on:** Taiko no Tatsujin: Drum 'n' Fun! (`01002C000B552000`, Android, Retroid Pocket G2).
+
+### A file saved after the first read-only look was not found
+
+- **Symptom:** a game that reads its save through `MountSaveDataReadOnly` does not find a file it has saved in the same run (`DM_FS=1`: `fs path not found:` with the file's name). After a restart of the game the file is there.
+- **Cause:** the names in a folder of a read-only mount are read once and kept for the whole run ([RomFS lookups on large directories](#romfs-lookups-on-large-directories)). That is right for game files. A save mounted read-only shows the committed save folder, and each `Commit` changes that folder, so every file added after the first look stayed unknown. The same happened to a save that fell back to read-only at its mount (a full storage) while a second mount name saved.
+- **Fix:** every game. A save mounted read-only gets no name index: `h_fs_MountSaveRO` mounts with `ro` 2, and `host_path_ex` (`hle_fs.c`) takes the index only for `ro` 1 on a mount that is no save. Each lookup then reads the folder, as on a writable save mount.
+- **Check:** `tests/test_save_read_only_names.py` compiles `hle_fs.c` whole and looks, saves, commits and looks again through read-only mounts, with one user and two. It also checks that a RomFS folder is still read only once.
+- **Found on:** reading the code; no game run on a phone yet.
 
 ### Device save data on the account save's directory
 
