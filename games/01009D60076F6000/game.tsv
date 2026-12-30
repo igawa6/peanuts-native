@@ -1,0 +1,39 @@
+# Provisional game profile of Enter the Gungeon (Switch update v1048576 / 2.1.93), Unity 2017.4.3f1 IL2CPP, SDK 4.5.0, NVN.
+# Derived from the update survey and shader split, using the base game as an import input; Thor startup retest pending.
+# Format: see games/README.md. README.md beside this file.
+
+# ---- Identity ----
+title_id	01009D60076F6000
+program_id	01009D60076F6000
+
+# ---- App ----
+name	Enter the Gungeon
+ipa	EnterTheGungeon.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v1048576	2.1.93	main=69b592d46012e54982277568bcd980c8	subsdk0=73f98f5f7a34d4c520bda7c1a19cd9bd	sdk=d95547528dcd684e2813ec83d338a472
+package	v1048576
+shader_versions	v1048576
+
+# ---- Files ----
+# every module main imports from
+modules	main subsdk0 sdk
+romfs_marker	Data/StreamingAssets/Audio/GeneratedSoundBanks/Switch/SFX.bnk
+zip_store	.assets:.bnk:.dat:.png
+
+# ---- Memory ----
+# Thor logged a 3.25 GB heap region with the 64 GB alias and 256 MB stack partitions.
+mem_reserve	0x100000000
+# The runtime expands this 256 MB profile alias to 64 GB for address_space 39.
+mem_alias	0x10000000
+# Loaded modules are 84 MiB; the default 64 MiB used-memory report makes SetHeapSize exceed the app pool.
+mem_used	0x5400000
+# the NPDM declares 0 MB of system resource: IsVirtualAddressMemoryEnabled is false, as on Horizon (Big Brain Academy: Brain vs. Brain sets a heap only then)
+sys_resource	0x0
+# the NPDM declares a 39-bit address space: the Switch's 64 GB alias region, reserved without commit
+address_space	39
+
+# ---- Shader split ----
+shader_groups	/Data/=data
+shader_note	Enter the Gungeon Unity 2017.4.3f1 shaders (provisional profile)
