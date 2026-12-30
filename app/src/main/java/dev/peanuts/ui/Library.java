@@ -621,6 +621,11 @@ public final class Library {
             for (LibraryScanner.Title x : t) {
                 if (x.status != LibraryScanner.Status.READY || x.launch == null || x.packDir == null || listedIn(list, x)) continue;
                 if (!listed.add(x.launch.getPath())) continue;
+                for (String staleDir : staleMovedDirs(list, x.titleId, x.launch.getPath(),
+                        p -> !new File(p).exists() && !pickedNupStandIn(a, p))) {
+                    missingSince.remove(staleDir);
+                    removeEntry(a, staleDir);
+                }
                 Upstream.addToList(a, x.launch, x.packDir, x.titleId, x.name);
             }
             // the games show as soon as the folders are read; the companion catalog (network: a slow or failing GitHub held the whole library empty for a minute)
@@ -709,6 +714,25 @@ public final class Library {
     private static boolean listedIn(List<Upstream.Entry> list, LibraryScanner.Title t) {
         for (Upstream.Entry e : list) if (samePath(e.gameDir, t.launch.getPath()) && !Upstream.otherProgram(e.titleId, t.titleId, e.gameDir)) return true;
         return false;
+    }
+
+    /**
+     * When a scan finds a READY build for {@code titleId} at {@code newGameDir}, any existing persisted entry for the same
+     * {@code titleId} at a different path that is confirmed stale by {@code isStale} (file no longer exists and not a
+     * PickedNup stand-in) is a moved copy whose old list entry should be removed instead of leaving a duplicate card
+     * (issue #3980).
+     */
+    static List<String> staleMovedDirs(List<Upstream.Entry> list, String titleId, String newGameDir, Predicate<String> isStale) {
+        if (list == null || titleId == null || titleId.isEmpty() || newGameDir == null || newGameDir.isEmpty()) return Collections.emptyList();
+        List<String> stale = new ArrayList<>();
+        for (Upstream.Entry e : list) {
+            if (e == null || e.gameDir == null || e.gameDir.isEmpty()) continue;
+            if (!titleId.equalsIgnoreCase(e.titleId)) continue;
+            if (samePath(e.gameDir, newGameDir)) continue;
+            if (Upstream.otherProgram(e.titleId, titleId, e.gameDir)) continue;
+            if (isStale.test(e.gameDir)) stale.add(e.gameDir);
+        }
+        return stale;
     }
 
     /**
@@ -1120,14 +1144,15 @@ public final class Library {
     /**
      * Upstream's own Prepare (Ondevice.prepare: Home's Prepare, Storage › Prepare again, a picked dump) while a build runs or waits: the packer runs one job,
      * so it goes into the build queue as a build of that .nup or dump folder (Prepare there does what upstream's card does: what fits is kept, the rest made
-     * again). Returns false when nothing builds: upstream's Prepare goes on as it was. dump: the game file the card names
+     * again). Returns false when nothing builds: upstream's Prepare goes on as it was. dump: the game file the card names; titleId: the card's title
      */
-    public static boolean queuePrepare(Activity a, File dump) {
+    public static boolean queuePrepare(Activity a, File dump, String titleId) {
         if (dump == null || !BuildPipeline.busy()) return false;
         String id = Upstream.titleIdOf(dump);
+        if (!Upstream.hasProfile(id) && Upstream.hasProfile(titleId) && Upstream.otherProgram(titleId, id, dump.getPath())) id = titleId;   // a collection's game: the .nup's own title is its menu's (#3791)
         String name = null;
-        for (Upstream.Entry e : Upstream.games(a)) if (samePath(e.gameDir, dump.getPath())) { if (id == null || id.isEmpty()) id = e.titleId; name = e.name; break; }
-        for (LibraryScanner.Title t : lastTitles) if (t.launch != null && samePath(t.launch.getPath(), dump.getPath())) { if (id == null || id.isEmpty()) id = t.titleId; if (name == null) name = t.name; break; }
+        for (Upstream.Entry e : Upstream.games(a)) if (samePath(e.gameDir, dump.getPath()) && !Upstream.otherProgram(id, e.titleId, e.gameDir)) { if (id == null || id.isEmpty()) id = e.titleId; name = e.name; break; }
+        for (LibraryScanner.Title t : lastTitles) if (t.launch != null && samePath(t.launch.getPath(), dump.getPath()) && !Upstream.otherProgram(id, t.titleId, dump.getPath())) { if (id == null || id.isEmpty()) id = t.titleId; if (name == null) name = t.name; break; }
         if (id == null || id.isEmpty()) return false;   // upstream's own check says what is wrong with the dump
         BuildRequest r = new BuildRequest(id.toUpperCase(Locale.ROOT), name != null ? name : dump.getName(), dump, null, null, null, null);
         r.plainNsp = dev.peanuts.app.DumpLayout.plainNsp(dump);
@@ -3183,6 +3208,7 @@ public final class Library {
         clear.setOnKeyListener(shoulders);
         focusRing(clear, PUi.col(a, R.color.pn_tint));
         track(clear, "find_clear", null);
+        if (KitsUi.feed() == null) KitsUi.refreshSummaryAsync(a, () -> { if (!find.isEmpty()) render(); });   // once: the kits' list of games is read now
         int supported = AboutPage.matches(a, find);   // games this app builds that the player has not added: Settings › About › Games finds them
         if (supported == 0) PUi.add(c, clear, 12, PUi.wrap());
         else {
@@ -3296,6 +3322,17 @@ public final class Library {
         }
     }
 
+    /** An installed kit changes the scan's profiles and status. Scan Home even when the kit page is a separate activity */
+    static void kitsChanged(Runnable after) {
+        KitsUi.updateSyncButtons();
+        Library l = current;
+        if (l == null || l.a == null || l.a.isFinishing() || l.a.isDestroyed()) {
+            if (after != null) after.run();
+            return;
+        }
+        rescan(l.a, after);
+    }
+
     /** What an Import again would add to a built game (GameSheet.found) */
     private UpdateFound.Found found(Row r) { return GameSheet.found(a, r.title); }
 
@@ -3327,7 +3364,7 @@ public final class Library {
         if (remote) {
             SmallerApp.offer(a, ids, packs);   // the first start after an update from an app that carried the tables
             dev.peanuts.build.KitsAhead.library(a, ids, packs);   // a new game's kit comes now, the others with the daily check; the manifest once a start
-        }
+        } else dev.peanuts.build.KitsAhead.library(a, ids);
         dev.peanuts.build.KitsAhead.schedule(a);
         dev.peanuts.build.KitsAhead.syncFeedOnce(a, () -> {
             if (current == this && !a.isFinishing() && !a.isDestroyed()) kits();
@@ -3370,9 +3407,9 @@ public final class Library {
      * allowed downloads the yes itself, and Use a kit file…. Both go on with the build (resume). Retry alone stopped again while downloads were off (#1377)
      */
     static View[] kitButtons(Activity a, Runnable resume, String titleId) {
-        View left = dev.peanuts.build.Kits.allowed(a) ? PUi.button(a, "Try again", PUi.Kind.TONAL, v -> resume.run())
+        View left = dev.peanuts.build.Kits.allowed(a) || dev.peanuts.build.PnkFeedClient.feedAllowed(a) ? PUi.button(a, "Try again", PUi.Kind.TONAL, v -> resume.run())
                 : PUi.button(a, "Allow build kit downloads", PUi.Kind.TONAL, v -> {   // the player's yes to downloads of build kits (Kits.allowed): then the build goes on
-                    if (dev.peanuts.build.Kits.allow(a, true)) dev.peanuts.build.KitsAhead.schedule(a);
+                    dev.peanuts.build.KitsAhead.allow(a, true);
                     resume.run();
                 });
         return new View[] {left, PUi.button(a, "Use a kit file…", PUi.Kind.SOFT, Haptics.on(Haptics.Word.CLICK, v -> kitFile(a, titleId, resume)))};
@@ -3436,16 +3473,18 @@ public final class Library {
         return true;
     }
 
-    /** Sheet for a compatible .pnk feed update on a ready game: Update kit stages and opens capability review, Play now runs as built. */
+    /** A newer kit for a built game: what it changes, and the choice to take it and build, to play as it is, or to hear no more of this version */
     private void askPnkUpdate(Row r, dev.peanuts.build.PnkFeedClient.FeedEntry fe) {
-        AlertDialog.Builder d = new Sheet(a)
-                .setTitle("Kit update for " + r.name())
-                .setMessage(KitsUi.pnkImpactDetail(fe));
-        if (KitsUi.pnkCanDownload(fe)) {
-            d.setPositiveButton("Update kit", (x, w) -> KitsUi.downloadPnkUpdate(a, fe, this::kits));
-        }
-        d.setNegativeButton("Play now", (x, w) -> { if (r.game != null) play(r); else render(); });
-        d.show();
+        dev.peanuts.build.PnkFeedClient.KitVersion v = fe.newest();
+        if (fe.fromFile || v == null) { KitsUi.downloadPnkUpdate(a, fe, this::kits); return; }   // a file's kit is asked about first (KitAsk.signed)
+        new KitAsk(a, "kit", "New kit for " + r.name(), "Version " + v.version + " takes the place of " + fe.installedVersion)
+                .say("The game is built again with it, which keeps what did not change. You can go back at any time.").changes(fe, fe.installedVersion)
+                .show("Update", () -> KitsUi.downloadPnkUpdate(a, fe, () -> { kits(); if (r.title != null) resumeBuild(r.title); }),
+                        "Skip this version", () -> new Thread(() -> {
+                            dev.peanuts.build.PnkFeedClient.hold(a.getApplicationContext(), fe.titleId, v.version);
+                            UI.post(KitsUi::feedChanged);
+                        }, "kit-skip").start(),
+                        "Play now", () -> { if (r.game != null) play(r); else render(); });
     }
 
     /** Sheet for a compatible .pnk kit available in the feed for a game without a local profile yet. */
@@ -3490,8 +3529,7 @@ public final class Library {
     private void play(Row r) {
         if (dev.peanuts.build.Kits.MARK_OFF.equals(dev.peanuts.build.Kits.mark(a, r.id(), markPack(r)))) {   // built with an unsigned kit, now off
             AlertDialog.Builder d = new Sheet(a).setTitle(r.name() + " needs a signed kit")
-                    .setMessage("It was built with an unsigned build kit, and Allow unsigned build kits is off. Rebuild it with its signed kit, or turn unsigned kits on again "
-                            + "in Settings › App › Build kits. Nothing was deleted.")
+                    .setMessage("It was built with an unsigned build kit, which the app no longer uses. Rebuild it with its signed kit. Nothing was deleted.")
                     .setNegativeButton("Cancel", null);
             if (r.title != null) d.setPositiveButton("Rebuild", (x, w) -> resumeBuild(r.title));
             d.show();

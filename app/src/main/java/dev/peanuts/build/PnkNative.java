@@ -29,6 +29,12 @@ public final class PnkNative {
     /** The library's version (the workspace's, crates/Cargo.toml) */
     public static native String nativeVersion();
 
+    /**
+     * A GPU's name as Android gives it and its driver, a VkDriverId (0: not known) and a text that names it, sorted as the kits' test reports are:
+     * {"ok":true,"gpu":"Adreno 740","group":"adreno-7xx","driver":"turnip"}
+     */
+    public static native String nativeGpu(String name, int driverId, String driver);
+
     /** The library's version; throws as load() does */
     public static String version() {
         load();
@@ -44,6 +50,8 @@ public final class PnkNative {
     public static native String nativeCompileProfile(String runtimeTomlPath, String outProfileBinPath);
     /** What installing the kit over the one in currentPackDir changes: play only, the shaders or the code to rebuild */
     public static native String nativeDiffKitImpact(String pnkPath, String currentPackDir);
+    /** Writes the unsigned .pnk of an older build kit unpacked in dir to out (OldKit): its title_id, name and version */
+    public static native String nativePnkFromFolder(String dir, String out);
     /**
      * Loads the app's `.pnk` trust (bundled `root_keys.toml`, optional root-signed `delegations.toml` / `revocations.toml`)
      * for every later kit and feed call in this process. A document below the minimum serial is refused (JSON).
@@ -64,6 +72,10 @@ public final class PnkNative {
             String pubkeyHex,
             String installedJson);
 
+    public static String gpu(String name, int driverId, String driver) {
+        try { load(); return nativeGpu(name, driverId, driver); } catch (UnsatisfiedLinkError e) { return unavailable(e); }
+    }
+
     public static String probeKit(String pnkPath) {
         try { load(); return nativeProbeKit(pnkPath); } catch (UnsatisfiedLinkError e) { return unavailable(e); }
     }
@@ -78,6 +90,10 @@ public final class PnkNative {
 
     public static String diffKitImpact(String pnkPath, String currentPackDir) {
         try { load(); return nativeDiffKitImpact(pnkPath, currentPackDir); } catch (UnsatisfiedLinkError e) { return unavailable(e); }
+    }
+
+    public static String pnkFromFolder(String dir, String out) {
+        try { load(); return nativePnkFromFolder(dir, out); } catch (UnsatisfiedLinkError e) { return unavailable(e); }
     }
 
     public static String setTrust(
