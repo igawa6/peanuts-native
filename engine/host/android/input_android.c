@@ -387,11 +387,14 @@ static void input_hold(int on) {
     touch_release_all();
     pthread_mutex_unlock(&g_mu);
 }
+__attribute__((weak)) void dm_thread_native_wait(int entering);   // hle_thread.c; absent in the unit tests of this file, which have no game threads
 int android_text_input(const char *title, const char *sub, const char *guide, const char *initial, int max_chars, int min_chars, char *out, int out_cap) {
     nxhost_text_input_fn fn = atomic_load(&g_ti_fn);
     if (!fn) return -1;
     input_hold(1);
+    if (dm_thread_native_wait) dm_thread_native_wait(1);   // a native wait, as in android_user_select below: a pause, a stop of all threads or a same-core waker does not wait the box out
     int r = fn(atomic_load(&g_ti_ctx), title ? title : "", sub ? sub : "", guide ? guide : "", initial ? initial : "", max_chars, min_chars, out, out_cap);
+    if (dm_thread_native_wait) dm_thread_native_wait(0);
     input_hold(0);
     if (r > 0 && out_cap > 0) out[out_cap - 1] = 0;
     return r > 0 ? 1 : 0;
@@ -402,7 +405,6 @@ void nxhost_user_select_callback(nxhost_user_select_fn fn, void *ctx) {
     atomic_store(&g_us_ctx, ctx); atomic_store(&g_us_fn, fn);
     LOG("input: the user selector goes to the launcher's picker%s", fn ? "" : " (none: the preselected user)");
 }
-__attribute__((weak)) void dm_thread_native_wait(int entering);   // hle_thread.c; absent in the unit tests of this file, which have no game threads
 int android_user_select(const char *const *names, const int *offered, int n, int def) {
     nxhost_user_select_fn fn = atomic_load(&g_us_fn);
     if (!fn) return -2;
