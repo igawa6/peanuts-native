@@ -2765,7 +2765,8 @@ static kmap g_cs = {.klen = sizeof(ckey)};
 // the compute lane (DM_VK_CS_LANE, default 2 threads). A dispatch's compute pipeline made in the background goes to a queue of its own, built by one thread outside the
 // graphics gate, so one compute and the gate's graphics builds run at once. On Turnip the gate has one slot (vka_psogate.h): Hyrule Warriors: Age of Calamity's
 // retyped compute variants (1.5-2.4 s each, asynchronous since DM_VK_CS_ASYNC_RETYPE) held it while the draws' graphics pipelines queued behind them, 88,553 draws skipped
-// and one waiting 16.6 s in its first battle without a seed (2026-11-21). The lane waits while the phone has less than DM_VK_CS_LANE mem=<MiB> (default 1024) available
+// and one waiting 16.6 s in its first battle without a seed (2026-11-21). While the phone has less than DM_VK_CS_LANE mem=<MiB> (default 1024) available there is no room
+// for a compile beside the gate's: the lane's builds then take their turn at the gate, as with DM_VK_CS_LANE=0. The gate always lets one compile go on (vkpg_slots)
 static as_job *g_cq_head; static pthread_mutex_t g_cq_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_cq_cv = PTHREAD_COND_INITIALIZER;
 static void *cq_main(void *a) {
     (void)a; pthread_setname_np(pthread_self(), "vk-cslane"); vka_fp_host("vk-cslane");
@@ -2778,10 +2779,13 @@ static void *cq_main(void *a) {
         as_job **pp = &g_cq_head; for (as_job **q = &g_cq_head; *q; q = &(*q)->next) if ((*q)->cost < (*pp)->cost) pp = q;   // the cheapest first
         as_job *j = *pp; *pp = j->next;
         pthread_mutex_unlock(&g_cq_mu);
-        uint64_t av; while (mem_mb && (av = mem_avail_mb()) && av < mem_mb) { usleep(100000); pause_point(); }
+        // No wait for more memory with a job in hand: a phone can stay under the mark for the whole run, and the job's dispatches are skipped, or the replay waits, until it is made
+        uint64_t av = mem_mb ? mem_avail_mb() : 0; int tok = -1;   // -1: beside the gate
+        if (av && av < mem_mb) { tok = gate_enter(1, gate_heavy(j->sh[5], NULL)); gate_hold(tok, j->sh[5]->key); }
         pthread_mutex_lock(&g_mu); j->g->tid = gettid(); pthread_mutex_unlock(&g_mu);
         uint64_t t0 = now_ns();
         cs_build(j->g, j->sh[5], &j->lay, j->um | j->sm | j->fm ? vka_shader_img_module(j->sh[5], j->um, j->sm, j->fm, j->h4, j->h2) : vka_shader_cs_module(j->sh[5]), j->um, j->sm, j->fm, j->h4, j->h2, 0, 1);   // fmask / h4mask / h2mask (vka_spv_img_floatize)
+        gate_leave(tok);
         setpriority(PRIO_PROCESS, 0, 10);
         uint64_t t1 = now_ns(), lat = t1 - j->t0, cur = atomic_load(&g_as_lat_max_ns);
         while (lat > cur && !atomic_compare_exchange_weak(&g_as_lat_max_ns, &cur, lat)) {}
