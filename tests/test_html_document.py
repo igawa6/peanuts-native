@@ -80,6 +80,20 @@ class Page(unittest.TestCase):
         self.assertIn('finish(r, BACK)', gone); self.assertIn('return true;', gone)
         self.assertLess(gone.index('r.web = null'), gone.index('finish('))   # close() must not touch a WebView whose process is gone
 
+    def test_back_ends_a_page_without_our_script(self):   # an empty 404, a picture, a script that hangs: the game waits in ask() until the page ends
+        back = re.search(r'private void back\(\) {.*?\n        }\n', self.PAGE, re.S).group(0)
+        self.assertIn('finish(r, BACK)', back); self.assertIn('UI.postDelayed(end, 2000)', back)
+        self.assertIn('if ("B".equals(b)) back();', self.PAGE)
+        script = json.loads(re.search(r'evaluateJavascript\(("[^"]*")', back).group(1))
+        if not shutil.which('node'): self.skipTest('no Node')
+        for page, answer in (('undefined', '0'), ("{key: k => { if (k !== 'B') throw k; }}", '1')):   # what WebView gives the callback
+            r = subprocess.run(['node', '-e', f'globalThis.window = globalThis; window.__pn = {page}; console.log(JSON.stringify(eval({json.dumps(script)})))'], capture_output=True, text=True)
+            with self.subTest(page): self.assertEqual(r.stdout.strip(), answer, r.stderr)
+        self.assertIn('if (!"1".equals(v)) end.run()', back)
+
+    def test_a_game_file_without_pages_is_told(self):
+        self.assertIn('if (root == null) UI.post(OfflinePage::noDocument);', self.PAGE)
+
     def test_the_page_can_ask_nothing_outside_the_document(self):
         policy = re.search(r'POLICY = "([^"]*)"', self.PAGE).group(1).split()
         self.assertEqual(policy[:2], ['default-src', "'self'"])

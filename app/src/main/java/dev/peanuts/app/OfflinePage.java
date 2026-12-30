@@ -50,6 +50,7 @@ final class OfflinePage {
     static volatile java.util.function.Supplier<File> document = () -> null;
     private static String shim;      // UI thread: the asset, read once
     private static boolean suffix;   // UI thread: WebView's data folder is named once per process
+    private static boolean told;     // UI thread: noDocument
 
     private static final class Request {
         final File root; final String page; final boolean clear;
@@ -65,6 +66,7 @@ final class OfflinePage {
     static byte[] ask(byte[] pageName, boolean clear) {
         String page = new String(pageName, StandardCharsets.UTF_8);
         File root = document.get();
+        if (root == null) UI.post(OfflinePage::noDocument);
         if (root == null || !new File(root, page.split("[?#]", 2)[0]).isFile()) return new byte[0];
         Request r = new Request(root, page, clear);
         synchronized (OfflinePage.class) { pending = r; }
@@ -76,6 +78,13 @@ final class OfflinePage {
         }
         synchronized (OfflinePage.class) { if (pending == r) pending = null; }
         return (r.result == null ? BACK : r.result).getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** The switch is on, and the game file has no pages: made before they were kept, or an NSP or XCI played directly. Said once: a game can ask again and again */
+    private static void noDocument() {   // UI thread
+        if (told || screen == null) return;
+        told = true;
+        android.widget.Toast.makeText(screen, "This game shows a page of its own here, and this game file was made without its pages. Import the game again, then start it.", android.widget.Toast.LENGTH_LONG).show();
     }
 
     private static void finish(Request r, String how) {   // UI thread
@@ -206,6 +215,13 @@ final class OfflinePage {
 
         private void js(String s) { if (r.web != null) r.web.evaluateJavascript("window.__pn&&__pn." + s, null); }
         private void move(int d) { js("move(" + d + ")"); }
+        /** B, the way out: also where the page is none of ours (a missing file, a picture) or its scripts hang. The page answers that it took the key; if it does not, it ends here */
+        private void back() {
+            WebView w = r.web; if (w == null) return;
+            Runnable end = () -> { if (r.web == w) { Native.note("[RED] offline page: no answer to Back: the game gets back"); finish(r, BACK); } };
+            UI.postDelayed(end, 2000);
+            w.evaluateJavascript("window.__pn?(__pn.key('B'),1):0", v -> { UI.removeCallbacks(end); if (!"1".equals(v)) end.run(); });
+        }
 
         /** The footer key a key is, null for none: the game's own A and B by the player's map */
         private String footer(KeyEvent e) {
@@ -219,7 +235,7 @@ final class OfflinePage {
             String b = footer(e);
             int k = e.getKeyCode(), d = k == KeyEvent.KEYCODE_DPAD_UP ? -1 : k == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : 0;
             if (b == null && d == 0) return (e.getSource() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD || super.dispatchKeyEvent(e);   // nothing else of a controller reaches the page or the game
-            if (e.getAction() == KeyEvent.ACTION_DOWN) { if (d != 0) move(d); else if (e.getRepeatCount() == 0) js("key('" + b + "')"); }
+            if (e.getAction() == KeyEvent.ACTION_DOWN) { if (d != 0) move(d); else if (e.getRepeatCount() == 0) { if ("B".equals(b)) back(); else js("key('" + b + "')"); } }
             return true;
         }
 
