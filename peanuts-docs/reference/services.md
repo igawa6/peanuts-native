@@ -518,6 +518,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** general: `hle_hid.c` `DisconnectNpad` leaves the Handheld npad connected (one log line the first time); every other npad's controller is let go as before, and comes back on a press. Test: `t_hid` `t_assign` (Handheld again and again, No2 in handheld mode, No1 docked). Not run on a phone.
 - **Found on:** [The Legend of Zelda: Echoes of Wisdom](../../games/01008CF01BAAC000/README.md#found-on-this-game) (issue #872, a Retroid Pocket Duo's built-in controller, 1.1.0); applies to every game that disconnects the Handheld npad.
 
+### Android: a controller unplugged with a button held was connected again
+
+- **Symptom:** a controller goes while one of its buttons is held, and later an in-game menu opens. The game then has a controller nobody holds: the log has `input: device <n> (unnamed) is player 1` for a device that was removed just before. When the controller is plugged in again it is player 1 and the one that is gone player 2, so in a two-player game a friend's controller is player 3 and does nothing.
+- **Cause:** `GameActivity.gameKeys` holds the buttons the game has down, per device, and kept those of a device that had gone: a controller that is unplugged sends no release. When a menu opens, `releaseGameInput` releases every button in it, and the host gives any device that sends a key a player (`input_android.c` `take`). The same happened to a handheld's own controls that let their player go at a TV (`PadOrder.Host.release`) with a button held.
+- **Fix:** `releaseGameInput` releases the buttons of devices that have a player (`PadOrder.plays`), as it already did for the sticks. The host lets go of a device's buttons itself when the device goes. Test: `tests/test_pad_gone_button_held.py` (the launcher's and the host's own code together). Not run on a phone.
+- **Found on:** no game, by reading the code. It applies to every game.
+
 ### The controller applet as a join screen
 
 - **Symptom:** a game's controller screen (`nn::hid::ShowControllerSupport`, the "press L + R" screen before local multiplayer) never shows: the host answered at once with the controllers already connected, so the players could not choose who plays, a controller on a player the game does not read stayed unused, and with too few connected the game got a cancel at every try (`hid controller applet: 2 to 2 players wanted, 1 connected: too few, closed as the player would (canceled)`).
