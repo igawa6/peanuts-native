@@ -49,8 +49,10 @@ void dm_touch_script(const dm_touch *t, int n) { touch_apply(t, n); }
 static int32_t clampi(float v, int hi) { int32_t r = (int32_t)(v * (float)(hi + 1)); return r < 0 ? 0 : r > hi ? hi : r; }
 // Fill one TouchScreenState<max> (out is 0x10 + 0x28 · max bytes; max 1–16); now_ns is used for delta_time. Returns the number of touch points written.
 // Fingers beyond max are left for a later read (their Start / End is not used up)
+// max 0 (hle_hid.c touch_read in console mode): no touch point, only the header, numbered in one row with the reads in handheld mode. With the controllers' sampling numbers, which
+// start at 65,536, a change to handheld mode took the numbers back, and a game that takes only newer states (Brotato, touch_history below) got no touch for many minutes
 int touch_fill_n(void *out, int max, uint64_t now_ns) {
-    if (max < 1) max = 1; else if (max > 16) max = 16;
+    if (max < 0) max = 0; else if (max > 16) max = 16;
     uint8_t *o = out; memset(o, 0, 0x10 + 0x28 * (size_t)max);
     pthread_mutex_lock(&g_tl);
     int64_t samp = ++g_tsamp; int64_t dt = g_tlast_ns ? (int64_t)(now_ns - g_tlast_ns) : 0; g_tlast_ns = now_ns;
@@ -169,6 +171,18 @@ static void gesture_sample(uint64_t now) {
     g_glast = g; g_gupd_ns = now; g_gr[g_gw++ % 16] = s;
     static int lg = -1, nl; if (lg < 0) lg = getenv("DM_TOUCH_LOG") != NULL;   // DM_TOUCH_LOG=1 also logs each gesture entry (up to 500 lines)
     if (lg && nl < 500) { LOG("gesture #%lld context %lld type %d (%d,%d) delta (%d,%d) points %d attributes %#x direction %d", (long long)s.samp, (long long)s.ctx, s.type, s.x, s.y, s.dx, s.dy, s.npt, s.attr, s.dir); nl++; }
+}
+// The operation mode is about to change (hle_oe.c oe_state_set). What waits here for the game's next read is dropped: in console mode that read does not come, so a tap on the picture
+// while docked was the first touch, and the first Tap, that the game got back in handheld mode. A finger still down is a new touch in the new mode, and a gesture under way ends
+// without a Tap
+void touch_opmode_changing(void) {
+    pthread_mutex_lock(&g_tl);
+    for (int id = 0; id < 16; id++) {
+        g_f[id].st = g_gf[id].down ? F_DOWN : F_EMPTY; g_f[id].x = g_gf[id].x; g_f[id].y = g_gf[id].y;
+        g_f[id].reported = g_f[id].again = g_gf[id].pend = 0;
+    }
+    g_gtap_ok = 0;
+    pthread_mutex_unlock(&g_tl);
 }
 // Fill up to n GestureStates, newest first; returns how many
 int gesture_fill(void *out, int n, uint64_t now_ns) {
