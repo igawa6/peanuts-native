@@ -80,6 +80,18 @@ public final class PortInstallJvmTest {
         throw new AssertionError("not refused");
     }
 
+    interface Step { void run() throws IOException; }
+
+    /** Whether a change ends, now or when the mods are read again (ModRuntime.mods); what happened goes to out */
+    static boolean ends(StringBuilder out, String what, Step change, File mod) {
+        String said = "done";
+        try { change.run(); } catch (IOException e) { said = e.getClass().getSimpleName(); }
+        for (int i = 0; i < 3; i++) PortInstall.settle(mod);
+        boolean pending = PortInstall.pending(mod);
+        out.append("\n  ").append(what).append(": ").append(said).append(", version ").append(version(mod)).append(pending ? ", still pending after 3 more tries" : "");
+        return !pending && version(mod).equals("2.0.0");
+    }
+
     public static void main(String[] a) throws IOException {
         work = new File(a[0]);
         download = new File(work, "mod");
@@ -140,6 +152,24 @@ public final class PortInstallJvmTest {
             check(seen(s).equals(one), "back after a stop at step " + stop);
             ModStore.deleteQuietly(s);
         }
+        // a file of the mod that somebody deleted does not keep a change pending for good (the mod is then left out of the game). One the conversion had made, which the new
+        // version does not have:
+        StringBuilder ends = new StringBuilder();
+        File gone = install("gone", "1.0.0");
+        check(new File(gone, "romfs/Audio/only1.bfstm").delete(), "a file the version before made");
+        boolean whole = ends(ends, "a made file deleted before the update", () -> PortInstall.update(gone, port("2.0.0"), files, null), gone) && seen(gone).equals(two);
+        // and one that moves, deleted after the decision: the new version without it, and the next change names it
+        File late = new File(work, "late");
+        copy(ready, late);
+        String[] moved = null;
+        for (String[] o : ops) if (o[0].equals("1") && moved == null) for (String[] q : ops) if (q[0].equals("2") && q[1].equals(o[2]) && q[2].startsWith("romfs/")) { moved = new String[] {o[1], q[2]}; break; }
+        check(new File(late, moved[0]).delete(), "a file that moves: " + moved[0]);
+        TreeMap<String, String> without = new TreeMap<>(two);
+        without.remove(moved[1]);
+        boolean rest = ends(ends, "a file that moves deleted after the decision", () -> PortInstall.finish(late), late) && seen(late).equals(without);
+        check(whole && rest, "a change ends though a file is gone:" + ends);
+        check(refused(late, port("1.0.0"), files).equals("A file of the mod is missing (" + moved[1] + "). Add it once more."), "the next change names the file");
+
         // a journal that was cut while it was written decided nothing
         File cut = new File(work, "cut");
         copy(ready, cut);
