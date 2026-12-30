@@ -325,7 +325,14 @@ static void style_changed(uint32_t id) { int k = style_ev_slot(id); void *ev = k
 static _Atomic uint64_t g_mode_change_ns; static _Atomic int g_mode_changed;
 #define MODE_APPLET_NS 5000000000ull
 
-void dm_hid_opmode_changed(void) { atomic_store(&g_mode_change_ns, now_ns()); atomic_store(&g_mode_changed, 1); /* for ctrl_support */ style_changed(NPAD_NO1); style_changed(NPAD_HANDHELD); }
+void dm_hid_opmode_changed(void) {
+    atomic_store(&g_mode_change_ns, now_ns()); atomic_store(&g_mode_changed, 1);   // for ctrl_support
+    // player 1's rumble stops here, on every controller it goes to (vib_targets): the game's own stop goes to the npad that went away and reaches no motor any more, so a rumble
+    // under way went on. Before the style events, so that a rumble the game sends to the new npad because of them stays
+    uint32_t pads = 1u | merged_players();
+    for (int p = 0; p < DM_PLAYERS; p++) if (pads >> p & 1) dm_haptics_clear(p);
+    style_changed(NPAD_NO1); style_changed(NPAD_HANDHELD);
+}
 // the controllers appear (styles_set above): the style events bound before fire, as on a connect. why: what lifted it, for the log
 static void styles_now(const char *why) {
     if (styles_set() || atomic_exchange(&g_styles_set, 1) == 1) return;   // once, whichever thread comes first
