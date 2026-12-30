@@ -15,8 +15,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Add game › Copy into the app: the dump folder (a Storage Access Framework tree) the user picks, or a .nup the app cannot use where it is (a provider that only
@@ -33,9 +35,28 @@ final class GameCopy {
 
     static final int PICK_TREE = 50;
     private static volatile boolean running;
+    private static WeakReference<MainActivity> screen = new WeakReference<>(null);   // the launcher's newest screen (the main thread only, as end)
+    private static Consumer<MainActivity> end;   // how a copy ended, until a screen has taken it
 
     /** Whether a copy is being written (Settings › Storage waits for it) */
     static boolean running() { return running; }
+
+    /**
+     * MainActivity.onResume. Android makes the launcher's screen again while a copy runs (dark mode, a fold, a controller), so the end of a copy goes to the
+     * screen that is there then, not to the one that started it; with none there, to the next one
+     */
+    static void resume(MainActivity a) {
+        screen = new WeakReference<>(a);
+        tell();
+    }
+
+    private static void tell() {
+        MainActivity a = screen.get();
+        if (end == null || a == null || a.isFinishing() || a.isDestroyed()) return;
+        Consumer<MainActivity> e = end;
+        end = null;
+        e.accept(a);
+    }
 
     static void pickTree(MainActivity a) {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
@@ -119,10 +140,12 @@ final class GameCopy {
             File game = done; String why = err;
             a.runOnUiThread(() -> {
                 a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                if (a.isDestroyed()) return;
-                d.dismiss();
-                if (game != null) a.copied(game);
-                else a.error("Not copied: " + why + ". Nothing of the copy is kept.");
+                if (!a.isDestroyed()) d.dismiss();   // else Android took it away with its screen
+                end = s -> {
+                    if (game != null) s.copied(game);
+                    else s.error("Not copied: " + why + ". Nothing of the copy is kept.");
+                };
+                tell();
             });
         }, "game-copy").start();
     }
