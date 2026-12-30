@@ -1012,6 +1012,7 @@ pn-net-coop: $(B)/t_pn_net_coop
 run: net-eventfd
 ifneq ($(wildcard $(COOP_DIR)/coop.h),)
 run: net-coop
+run: coop-node-updates   # GetNetworkInfo with NodeLatestUpdate (t_coop_node_updates.c)
 run: coop-sec-hash   # Peanuts Co-op's SecurityConfig hash (t_coop_sec_hash.c)
 run: peanuts-local   # Peanuts Local's room lines and kick (t_peanuts_local.c; a host and a station on 127.0.0.1)
 ifeq ($(shell uname -s),Linux)   # pn_net.c is Android's host code (accept4, MSG_NOSIGNAL, SOCK_CLOEXEC): a Linux host builds it, the Mac does not
@@ -1032,6 +1033,12 @@ $(B)/t_coop_sec_hash: t_coop_sec_hash.c $(COOP_TEST_SRC) | $(B)
 .PHONY: coop-sec-hash
 coop-sec-hash: $(B)/t_coop_sec_hash
 	$(B)/t_coop_sec_hash
+# GetNetworkInfo with NodeLatestUpdate, a host and two stations on 127.0.0.1
+$(B)/t_coop_node_updates: t_coop_node_updates.c $(COOP_TEST_SRC) $(COOP_DIR)/coop_int.h | $(B)
+	$(CLANG) -O1 -g -Wall -Wno-unused-function -D_GNU_SOURCE -I$(COOP_DIR) -o $@ t_coop_node_updates.c $(COOP_TEST_SRC) -lpthread $(COOP_TEST_LIBS)
+.PHONY: coop-node-updates
+coop-node-updates: $(B)/t_coop_node_updates
+	$(B)/t_coop_node_updates
 # The transport's links under stress and bad input (t_coop_links.c builds coop_mpnet.c in, to call its parsers directly), with the address and
 # undefined-behaviour sanitizers; Linux only (SIOCOUTQNSD). coop-links runs the checks and a 3 s fuzz; coop-fuzz SECS=60 a longer one
 COOP_SAN = -fsanitize=address,undefined -fno-sanitize-recover=undefined

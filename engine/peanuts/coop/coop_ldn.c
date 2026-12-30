@@ -273,8 +273,24 @@ static void node_info(coop_node *n, uint8_t *nd, int node, const uint8_t *uid, c
     nd[0x2D] = platform;                           // Platform (Switch 2 era)
     put16(nd + 0x2E, lcv);                         // LocalCommunicationVersion
 }
+void cldn_seats(coop_node *n, cldn_seat s[LDN_NODES]) {
+    if (!n->have_info) memset(n->node_change, 0, sizeof n->node_change);   // the last network's changes are not this one's
+    for (int k = 0; k < LDN_NODES; k++) {
+        const uint8_t *nd = n->info + 0x68 + 0x40 * k;
+        s[k].on = n->have_info && nd[0xB]; memcpy(s[k].mac, nd + 4, 6);
+    }
+}
+void cldn_seats_changed(coop_node *n, const cldn_seat s[LDN_NODES]) {
+    for (int k = 0; k < LDN_NODES; k++) {
+        const uint8_t *nd = n->info + 0x68 + 0x40 * k; int on = nd[0xB] != 0;
+        int other = on && s[k].on && memcmp(s[k].mac, nd + 4, 6);   // a leave and a join that came as one update
+        if (s[k].on && (!on || other)) n->node_change[k] |= COOP_NODE_DISCONNECT;
+        if (on && (!s[k].on || other)) n->node_change[k] |= COOP_NODE_CONNECT;
+    }
+}
 void cldn_host_rebuild(coop_node *n) {
     uint8_t *p = n->info, *l = p + 0x50;
+    cldn_seat was[LDN_NODES]; cldn_seats(n, was);
     memset(p, 0, LDN_NETINFO);
     memcpy(p, n->netcfg, 0x10);                    // NetworkId.IntentId
     memcpy(p + 0x10, n->session, 16);              // NetworkId.SessionId
@@ -300,6 +316,7 @@ void cldn_host_rebuild(coop_node *n) {
     put16(l + 0x21A, n->advn); memcpy(l + 0x21C, n->adv, n->advn);   // AdvertiseDataSize, AdvertiseData
     put64(l + 0x428, n->challenge);                // Challenge
     n->have_info = 1; n->info_gen++;
+    cldn_seats_changed(n, was);
 }
 // A NetworkInfo a host sent: the game parses it as the system's own, so only one inside nn::ldn's limits is handed on. Node slots that are not
 // connected and advertise bytes past the size are zeroed
@@ -593,8 +610,7 @@ uint32_t coop_ldn_disconnect(coop_node *n) {
     if (n->ls == COOP_LS_STATION_CONNECTED) { cmp_station_leave(n); n->have_info = 0; n->subnet = 0; n->reason = COOP_DR_BY_USER; }
     return move(n, S(STATION_CONNECTED), COOP_LS_STATION);
 }
-uint32_t coop_ldn_network_info(coop_node *n, void *out) {
-    cnode_lock(n);
+static uint32_t info_read(coop_node *n, void *out) {   // with the lock held
     uint32_t r = COOP_LDN_INVALID_STATE;
     if ((n->ls == COOP_LS_AP_CREATED || n->ls == COOP_LS_STATION_CONNECTED) && n->have_info) {
         memcpy(out, n->info, LDN_NETINFO); r = 0;
@@ -603,6 +619,21 @@ uint32_t coop_ldn_network_info(coop_node *n, void *out) {
             n->seen_count = n->info[0x67]; n->info_seen = n->info_gen;
             if (n->ls == COOP_LS_AP_CREATED) cmp_host_accepts(n);
         }
+    }
+    return r;
+}
+uint32_t coop_ldn_network_info(coop_node *n, void *out) {
+    cnode_lock(n); uint32_t r = info_read(n, out); cnode_unlock(n);
+    return r;
+}
+uint32_t coop_ldn_network_info_updates(coop_node *n, void *out, void *updates, int count) {
+    if (!out || !updates || count != LDN_NODES) return COOP_LDN_INVALID_ARGUMENT;
+    cnode_lock(n);
+    uint32_t r = info_read(n, out);
+    if (!r) {   // each change is told once
+        uint8_t *u = updates; memset(u, 0, 8 * LDN_NODES);
+        for (int k = 0; k < LDN_NODES; k++) u[8 * k] = n->node_change[k];
+        memset(n->node_change, 0, sizeof n->node_change);
     }
     cnode_unlock(n);
     return r;

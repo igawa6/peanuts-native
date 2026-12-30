@@ -145,6 +145,9 @@ uint32_t coop_ldn_connect(coop_node *n, const void *info, const void *sec, const
 uint32_t coop_ldn_connect_private(coop_node *n, const void *netcfg, const void *sec, const void *secparam, const void *user, int version, int option);
 uint32_t coop_ldn_disconnect(coop_node *n);
 uint32_t coop_ldn_network_info(coop_node *n, void *out);
+// GetNetworkInfo with the nodes' changes since the last such call: count must be 8, each entry is 8 bytes, its first COOP_NODE_* bits (0: no change)
+enum { COOP_NODE_CONNECT = 1, COOP_NODE_DISCONNECT = 2 };   // both: the slot was left and taken again
+uint32_t coop_ldn_network_info_updates(coop_node *n, void *out, void *updates, int count);
 uint32_t coop_ldn_ipv4(coop_node *n, uint32_t *ip, uint32_t *mask);
 uint32_t coop_ldn_network_config(coop_node *n, void *out);
 uint32_t coop_ldn_security_parameter(coop_node *n, void *out);

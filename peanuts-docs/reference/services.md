@@ -1055,6 +1055,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Found on:** [Super Smash Bros. Ultimate](../../games/01006A800016E000/README.md), local play between an AYN Thor (host) and a Galaxy S26 Ultra (station), 0.1.11 with this hook (2026-12-10).
 - **Check:** `t_net_coop` (`engine/host/tests`); `h_ldn_WlCtl -> 0` in each device's log.
 
+### Local wireless crashes in GetNetworkInfo with NodeLatestUpdate
+
+- **Symptom:** It Takes Two 1.0.2 crashes when it hosts local wireless: a null read at `sdk+0x2fa2c4`, called from `main+0x346ee80`, right after the log's `h_ldn_OpenSta -> 0`, a `Scan` and `h_ldn_State -> 0x4`.
+- **Cause:** the game calls the `nn::ldn::GetNetworkInfo` that also fills 8 `NodeLatestUpdate` entries. Only the one with a `NetworkInfo` alone was hooked, so this one ran the SDK's own code, which loads a service object that only the SDK's own `Initialize` makes (as [SetWirelessControllerRestriction](#local-wireless-crashes-in-setwirelesscontrollerrestriction)).
+- **Fix:** hooked (`hle_offline.c`, `coop_ldn_network_info_updates`): the module's NetworkInfo, and for each node whether it joined (1), left (2) or both since the last such call, told once. `InvalidState` without a network, as the other `GetNetworkInfo` answers.
+- **Found on:** It Takes Two (`010092A0172E4000`) 1.0.2, local play between an Odin 3 and a Retroid Pocket Duo, 0.2.3 (2026-12-29); each hosted and each joined with the change.
+- **Check:** `t_net_coop` and `t_coop_node_updates` (`engine/host/tests`); `h_ldn_NetInfoUpd` in each device's log.
+
 ### Local play drops a player in the middle of a race on devices with different panels
 
 - **Symptom:** in Mario Kart 8 Deluxe's local play between two Android devices, the lobby and the race start work, then one player leaves the room in the middle of the race (station: `Close`, then `ldn: state 5 -> 4`, the game's own disconnect reason 1; host: `node 1 left`). Every datagram arrived; nothing in the network failed.
