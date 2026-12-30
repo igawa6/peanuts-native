@@ -258,7 +258,7 @@
     <string name="home_preparing_shaders">Preparando sombreadores</string>
     <string name="home_for_the_systems_graphics_driver">Para el controlador de gráficos del sistema</string>
     <string name="home_for_the_graphics_driver">Para el controlador de gráficos %1$s</string>
-    <string name="home_this_happens_once_for_each_graphics">Esto sucede una vez para cada controlador de gráficos. Después de eso, el juego comienza de inmediato.</string>
+    <string name="home_this_happens_once_for_each_graphics">La primera vez con un controlador gráfico es la que más tarda. Después, este paso es breve.</string>
     <string name="home_play_anyway">Juega de todos modos</string>
     <string name="home_play_anyway_start_the_game_now">Juega de todos modos: comienza el juego ahora y prepara el resto la próxima vez.</string>
     <string name="home_finishing_the_shader_in_progress_then">Terminando el sombreador en progreso, luego comienza el juego</string>

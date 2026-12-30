@@ -72,6 +72,7 @@ final class GameSettings {
         if (shown == null || !shown) return;
         LinearLayout card = Ui.add(content, Ui.card(a), 12);
         card.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
+        card.setId(R.id.game_shader_card);
         card.addView(Ui.text(a, "Shader update available", 15, R.color.pn_text, 700));
         TextView t = Ui.add(card, Ui.small(a, "Optional: the game plays as it does now. This version of " + a.getString(R.string.app_name) + " makes shaders with an updated translator. "   // the app's own name (upstream: "Banana Native")
                 + "Updating makes this game's shaders again on the phone, which can take a long time for a big game: keep the phone charging."), 6);
@@ -145,6 +146,7 @@ final class GameSettings {
             // the card shows on Performance; on Game it is built off the page, so the rows it tags (Full vegetation) keep their Recommended / Changed tags
             LinearLayout card = Ui.add(perf ? content : new LinearLayout(a), Ui.card(a), 12);
             card.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
+            card.setId(R.id.game_recommend_card);
             card.addView(Ui.text(a, "Recommended for this phone", 15, R.color.pn_text, 700));
             Ui.Segmented[] seg = new Ui.Segmented[1];
             seg[0] = Ui.add(card, new Ui.Segmented(a, new String[] {"Recommended", "Custom"}, 0, k -> {

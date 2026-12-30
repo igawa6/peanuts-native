@@ -258,7 +258,7 @@
     <string name="home_preparing_shaders">シェーダーを準備中</string>
     <string name="home_for_the_systems_graphics_driver">システムのグラフィックドライバー用</string>
     <string name="home_for_the_graphics_driver">グラフィックドライバー %1$s 用</string>
-    <string name="home_this_happens_once_for_each_graphics">準備はグラフィックドライバーごとに一度だけ必要です。次回からは直接ゲームが起動します。</string>
+    <string name="home_this_happens_once_for_each_graphics">グラフィックドライバーの初回使用時が最も時間がかかります。その後はこの手順が短くなります。</string>
     <string name="home_play_anyway">このままプレイ</string>
     <string name="home_play_anyway_start_the_game_now">今すぐゲームを起動して、次回準備を続ける</string>
     <string name="home_finishing_the_shader_in_progress_then">現在のシェーダーの処理が終わるとゲームが起動します</string>

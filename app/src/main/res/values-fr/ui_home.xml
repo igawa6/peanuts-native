@@ -258,7 +258,7 @@
     <string name="home_preparing_shaders">Préparation des shaders</string>
     <string name="home_for_the_systems_graphics_driver">Pour le pilote graphique du système</string>
     <string name="home_for_the_graphics_driver">Pour le pilote graphique %1$s</string>
-    <string name="home_this_happens_once_for_each_graphics">Cela se produit une fois pour chaque pilote graphique. Après cela, le jeu démarre immédiatement.</string>
+    <string name="home_this_happens_once_for_each_graphics">La première utilisation d’un pilote graphique prend le plus de temps. Ensuite, cette étape est rapide.</string>
     <string name="home_play_anyway">Jouez quand même</string>
     <string name="home_play_anyway_start_the_game_now">Jouez quand même : démarrez le jeu maintenant et préparez le reste la prochaine fois</string>
     <string name="home_finishing_the_shader_in_progress_then">Fin du shader en cours, puis le jeu démarre</string>

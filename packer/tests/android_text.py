@@ -1,5 +1,6 @@
 """Read Android source with the default display text for checks of English copy and its call site."""
 from functools import lru_cache
+import json
 from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
@@ -41,18 +42,30 @@ def android_stubs(folder):
     app = Path(__file__).resolve().parents[2] / "app/src/main/res/values"
     ids = [i.get("name") for path in app.glob("*.xml")
            for i in ET.parse(path).findall("item") if i.get("type") == "id"]
+    strings = default_strings()
+    string_ids = {name: index for index, name in enumerate(strings, 1)}
+    view_ids = {name: index for index, name in enumerate(ids, 1)}
     r = src / "R.java"
     r.write_text("package dev.peanuts.app;\npublic final class R {\n"
-                 "  public static class string { public static int " + ", ".join(default_strings()) + "; }\n"
-                 "  public static class id { public static int " + ", ".join(ids) + "; }\n"
+                 "  public static class string { public static final int "
+                 + ", ".join(f"{name} = {index}" for name, index in string_ids.items()) + "; }\n"
+                 "  public static class id { public static final int "
+                 + ", ".join(f"{name} = {index}" for name, index in view_ids.items()) + "; }\n"
                  "}\n", encoding="utf-8")
     ui = src / "AppText.java"
+    cases = "\n".join(f"            case {string_ids[name]}: text = {json.dumps(value, ensure_ascii=True)}; break;"
+                      for name, value in strings.items())
     ui.write_text("""package dev.peanuts.ui;
 public final class AppText {
     public static String ui(android.content.Context c, int id, Object... args) {
-        return c.getString(id, args);
+        String text;
+        switch (id) {
+CASES
+            default: return "";
+        }
+        return args.length == 0 ? text : String.format(java.util.Locale.ROOT, text, args);
     }
     public static String display(android.content.Context c, String english) { return english; }
 }
-""", encoding="utf-8")
+""".replace("CASES", cases), encoding="utf-8")
     return [str(r), str(ui)]

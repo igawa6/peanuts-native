@@ -258,7 +258,7 @@
     <string name="home_preparing_shaders">Preparando sombreadores</string>
     <string name="home_for_the_systems_graphics_driver">Para o driver gráfico do sistema</string>
     <string name="home_for_the_graphics_driver">Para o driver gráfico %1$s</string>
-    <string name="home_this_happens_once_for_each_graphics">Isso acontece uma vez para cada driver gráfico. Depois disso, o jogo começa imediatamente.</string>
+    <string name="home_this_happens_once_for_each_graphics">A primeira vez com um driver gráfico leva mais tempo. Depois, esta etapa é rápida.</string>
     <string name="home_play_anyway">Jogue mesmo assim</string>
     <string name="home_play_anyway_start_the_game_now">Jogue mesmo assim: comece o jogo agora e prepare o resto da próxima vez</string>
     <string name="home_finishing_the_shader_in_progress_then">Finalizando o shader em andamento, então o jogo começa</string>

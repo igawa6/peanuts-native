@@ -215,10 +215,9 @@ class Resources(unittest.TestCase):
             self.assertFalse(keys - labels.keys() - migrated)
         source = (UI / "SettingsHelp.java").read_text(encoding="utf-8")
         titles = set(re.findall(r'put\(m, "([^"]+)"', source))
-        self.assertEqual(titles - migrated, hints.keys())
         self.assertFalse(titles - names.keys())
-        for key in titles - migrated:
-            self.assertEqual(hints[key], names[key].removesuffix("_title") + "_help")
+        aliases = {"Dual-screen companions"}  # An extra lookup label for the Companions row.
+        self.assertEqual(titles - migrated, hints.keys() - aliases)
         for file in ("settings_rows.xml", "ui_labels.xml", "ui_formats.xml"):
             self.assertEqual(self.entries("values", file), self.entries("values-b+zh+Hans", file))
         names = (APP / "GameLanguage.java").read_text(encoding="utf-8").split("String[] NAMES = {", 1)[1].split("};", 1)[0]

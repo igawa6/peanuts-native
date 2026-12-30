@@ -621,6 +621,11 @@ public final class Library {
             for (LibraryScanner.Title x : t) {
                 if (x.status != LibraryScanner.Status.READY || x.launch == null || x.packDir == null || listedIn(list, x)) continue;
                 if (!listed.add(x.launch.getPath())) continue;
+                for (String staleDir : staleMovedDirs(list, x.titleId, x.launch.getPath(),
+                        p -> !new File(p).exists() && !pickedNupStandIn(a, p))) {
+                    missingSince.remove(staleDir);
+                    removeEntry(a, staleDir);
+                }
                 Upstream.addToList(a, x.launch, x.packDir, x.titleId, x.name);
             }
             // the games show as soon as the folders are read; the companion catalog (network: a slow or failing GitHub held the whole library empty for a minute)
@@ -709,6 +714,25 @@ public final class Library {
     private static boolean listedIn(List<Upstream.Entry> list, LibraryScanner.Title t) {
         for (Upstream.Entry e : list) if (samePath(e.gameDir, t.launch.getPath()) && !Upstream.otherProgram(e.titleId, t.titleId, e.gameDir)) return true;
         return false;
+    }
+
+    /**
+     * When a scan finds a READY build for {@code titleId} at {@code newGameDir}, any existing persisted entry for the same
+     * {@code titleId} at a different path that is confirmed stale by {@code isStale} (file no longer exists and not a
+     * PickedNup stand-in) is a moved copy whose old list entry should be removed instead of leaving a duplicate card
+     * (issue #3980).
+     */
+    static List<String> staleMovedDirs(List<Upstream.Entry> list, String titleId, String newGameDir, Predicate<String> isStale) {
+        if (list == null || titleId == null || titleId.isEmpty() || newGameDir == null || newGameDir.isEmpty()) return Collections.emptyList();
+        List<String> stale = new ArrayList<>();
+        for (Upstream.Entry e : list) {
+            if (e == null || e.gameDir == null || e.gameDir.isEmpty()) continue;
+            if (!titleId.equalsIgnoreCase(e.titleId)) continue;
+            if (samePath(e.gameDir, newGameDir)) continue;
+            if (Upstream.otherProgram(e.titleId, titleId, e.gameDir)) continue;
+            if (isStale.test(e.gameDir)) stale.add(e.gameDir);
+        }
+        return stale;
     }
 
     /**
@@ -2322,7 +2346,7 @@ public final class Library {
             if (building) return "Open Builds";
             if (st == READY) return askFound ? "Update…" : kitFix ? "Rebuild…" : r.game != null ? "Play" : "Open";
             if (st == BUILD) return "Build…";
-            if (feedFresh) return "Get kit";
+            if (feedFresh) return AppText.display(a, "Get kit");
             return r.game != null ? null : "Details";
         }
 
@@ -3298,6 +3322,17 @@ public final class Library {
         }
     }
 
+    /** An installed kit changes the scan's profiles and status. Scan Home even when the kit page is a separate activity */
+    static void kitsChanged(Runnable after) {
+        KitsUi.updateSyncButtons();
+        Library l = current;
+        if (l == null || l.a == null || l.a.isFinishing() || l.a.isDestroyed()) {
+            if (after != null) after.run();
+            return;
+        }
+        rescan(l.a, after);
+    }
+
     /** What an Import again would add to a built game (GameSheet.found) */
     private UpdateFound.Found found(Row r) { return GameSheet.found(a, r.title); }
 
@@ -3447,7 +3482,7 @@ public final class Library {
                 .show("Update", () -> KitsUi.downloadPnkUpdate(a, fe, () -> { kits(); if (r.title != null) resumeBuild(r.title); }),
                         "Skip this version", () -> new Thread(() -> {
                             dev.peanuts.build.PnkFeedClient.hold(a.getApplicationContext(), fe.titleId, v.version);
-                            UI.post(KitsUi::kitChanged);
+                            UI.post(KitsUi::feedChanged);
                         }, "kit-skip").start(),
                         "Play now", () -> { if (r.game != null) play(r); else render(); });
     }
@@ -3455,9 +3490,9 @@ public final class Library {
     /** Sheet for a compatible .pnk kit available in the feed for a game without a local profile yet. */
     private void askPnkInstall(Row r, dev.peanuts.build.PnkFeedClient.FeedEntry fe) {
         new Sheet(a)
-                .setTitle("Kit available for " + r.name())
+                .setTitle(ui(a, R.string.pnk_kit_available_for, r.name()))
                 .setMessage(KitsUi.pnkImpactDetail(fe))
-                .setPositiveButton("Get kit", (x, w) -> KitsUi.downloadPnkUpdate(a, fe, this::kits))
+                .setPositiveButton(AppText.display(a, "Get kit"), (x, w) -> KitsUi.downloadPnkUpdate(a, fe, this::kits))
                 .setNegativeButton("Details", (x, w) -> { if (r.game != null) toPage(r, null); else sheet(r.title); })
                 .show();
     }
@@ -3629,7 +3664,7 @@ public final class Library {
                 k.kind = BottomScreen.Card.K_BUILD;
                 k.state = "Kit available";
                 k.primary = tap;
-                k.primaryLabel = "Get kit";
+                k.primaryLabel = AppText.display(a, "Get kit");
                 k.primaryIcon = R.drawable.ic_build;
             } else if (fe != null && !fe.compatible) {
                 k.kind = BottomScreen.Card.K_NO_PROFILE;

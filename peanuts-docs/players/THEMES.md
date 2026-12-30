@@ -4,6 +4,9 @@ Settings › App › Look › **Theme** changes the app's background, its colour
 the overlay, the in-game menus and the touch controls keep their own look in every theme. The code is in `dev.peanuts.ui` (`Themes`, `ThemeParts`,
 `Backdrop`, `ThemePage`); the screens themselves carry no theme code.
 
+Settings › App › Look › **App language** changes the launcher text. **System default** follows the device; English, 简体中文, 繁體中文, 日本語, 한국어,
+Español, Français, Deutsch and Português (Brasil) are available. The game's language stays independent.
+
 ## What a theme sets
 
 | What | Where it lives | How the screens get it |

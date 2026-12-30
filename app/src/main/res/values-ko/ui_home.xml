@@ -258,7 +258,7 @@
     <string name="home_preparing_shaders">셰이더 준비 중</string>
     <string name="home_for_the_systems_graphics_driver">시스템의 그래픽 드라이버용</string>
     <string name="home_for_the_graphics_driver">그래픽 드라이버 %1$s의 경우</string>
-    <string name="home_this_happens_once_for_each_graphics">이는 각 그래픽 드라이버마다 한 번씩 발생합니다. 그 후 바로 게임이 시작됩니다.</string>
+    <string name="home_this_happens_once_for_each_graphics">그래픽 드라이버를 처음 사용할 때 가장 오래 걸립니다. 이후에는 이 단계가 짧습니다.</string>
     <string name="home_play_anyway">무시하고 플레이하세요</string>
     <string name="home_play_anyway_start_the_game_now">어쨌든 플레이하세요. 지금 게임을 시작하고 다음에 나머지를 준비하세요.</string>
     <string name="home_finishing_the_shader_in_progress_then">진행 중인 셰이더를 완료한 후 게임이 시작됩니다.</string>

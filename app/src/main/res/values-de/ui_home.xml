@@ -258,7 +258,7 @@
     <string name="home_preparing_shaders">Shader werden vorbereitet</string>
     <string name="home_for_the_systems_graphics_driver">Für den Grafiktreiber des Systems</string>
     <string name="home_for_the_graphics_driver">Für den Grafiktreiber %1$s</string>
-    <string name="home_this_happens_once_for_each_graphics">Dies geschieht einmal für jeden Grafiktreiber. Danach beginnt das Spiel direkt.</string>
+    <string name="home_this_happens_once_for_each_graphics">Beim ersten Start mit einem Grafiktreiber dauert es am längsten. Danach ist dieser Schritt kurz.</string>
     <string name="home_play_anyway">Trotzdem spielen</string>
     <string name="home_play_anyway_start_the_game_now">Trotzdem spielen: Starten Sie das Spiel jetzt und bereiten Sie den Rest beim nächsten Mal vor</string>
     <string name="home_finishing_the_shader_in_progress_then">Der Shader wird gerade fertiggestellt, dann beginnt das Spiel</string>

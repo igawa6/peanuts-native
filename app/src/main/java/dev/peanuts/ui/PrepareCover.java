@@ -28,7 +28,9 @@ import java.util.Locale;
 /**
  * The screen over the game while its shaders are prepared before it starts (GameActivity.prewarmTick: the startup prewarm's pipelines, then the shader
  * parts of the game's programs, vka_pso.c pp_prepare; minutes for a large game, once per GPU driver). The home screen's drifting background, the game's
- * cover with a peanut that cracks open as the count goes up, the game's name, the app's progress strip with the count, and a line saying it happens once.
+ * cover with a peanut that cracks open as the count goes up, the game's name, the app's progress strip with the count, and a line saying the first time is
+ * the long one. It must not say that this happens once: with Learn shaders while playing on (the default) every later start makes the pipelines the runs
+ * before used behind this screen too, from the driver's cache (vka_pso.c sw_wait_hot).
  */
 public final class PrepareCover extends FrameLayout {
     private final Peanut peanut;
@@ -98,11 +100,11 @@ public final class PrepareCover extends FrameLayout {
         LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-2, -2);
         dp.topMargin = PUi.dp(a, 6);
         col.addView(drv, dp);
-        TextView once = PUi.small(a, ui(a, R.string.home_this_happens_once_for_each_graphics));
-        once.setGravity(Gravity.CENTER);
+        TextView first = PUi.small(a, ui(a, R.string.home_this_happens_once_for_each_graphics));
+        first.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-2, -2);
         op.topMargin = PUi.dp(a, 14);
-        col.addView(once, op);
+        col.addView(first, op);
 
         addView(col, new LayoutParams(-2, -2, Gravity.CENTER));
 

@@ -258,7 +258,7 @@
     <string name="home_preparing_shaders">Preparing shaders</string>
     <string name="home_for_the_systems_graphics_driver">For the system\'s graphics driver</string>
     <string name="home_for_the_graphics_driver">For the graphics driver %1$s</string>
-    <string name="home_this_happens_once_for_each_graphics">This happens once for each graphics driver. After that the game starts right away.</string>
+    <string name="home_this_happens_once_for_each_graphics">The first time with a graphics driver takes the longest. After that, this step is short.</string>
     <string name="home_play_anyway">Play anyway</string>
     <string name="home_play_anyway_start_the_game_now">Play anyway: start the game now and prepare the rest next time</string>
     <string name="home_finishing_the_shader_in_progress_then">Finishing the shader in progress, then the game starts</string>

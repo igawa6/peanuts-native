@@ -258,7 +258,7 @@
     <string name="home_preparing_shaders">正在准备着色器</string>
     <string name="home_for_the_systems_graphics_driver">用于系统图形驱动</string>
     <string name="home_for_the_graphics_driver">用于图形驱动 %1$s</string>
-    <string name="home_this_happens_once_for_each_graphics">每个图形驱动只需准备一次。之后游戏会直接启动。</string>
+    <string name="home_this_happens_once_for_each_graphics">首次使用图形驱动时耗时最长。之后这一步会很快。</string>
     <string name="home_play_anyway">仍要游玩</string>
     <string name="home_play_anyway_start_the_game_now">仍要游玩，立即启动游戏，下次继续准备</string>
     <string name="home_finishing_the_shader_in_progress_then">当前着色器处理完成后将启动游戏</string>
