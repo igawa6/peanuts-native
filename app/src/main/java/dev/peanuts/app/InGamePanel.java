@@ -444,7 +444,8 @@ public final class InGamePanel {
         if (pad) p.padToggle(); else p.open();
     }
 
-    // The keys a menu took a press of: their release is the menu's too, also after it closed
+    // The keys a menu took a press of: their repeats (Android sends a held key's DOWN again and again) and their release are the menu's too, also after it closed.
+    // A new press starts over: the last one's release may have gone elsewhere (to PadPanel.Combo when minus and plus closed the menu)
     private static final HashSet<Integer> taken = new HashSet<>();
     private static int heldDir = PadPanel.NONE, stickDir = PadPanel.NONE, repeats;
     private static Runnable repeat;
@@ -454,6 +455,7 @@ public final class InGamePanel {
         if (gamepad && dev.peanuts.amiibo.AmiiboWatch.key(e)) return true;   // the amiibo card or show has the controller while it is up (#582)
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN, up = e.getAction() == KeyEvent.ACTION_UP;
+        if (gamepad && down && e.getRepeatCount() == 0) taken.remove(k);
         SidePanel shown = shownPanel(a);
         if (shown != null && gamepad && down && e.getRepeatCount() == 0 && k == keys(a, e.getDeviceId())[0]) dev.peanuts.ui.MenuFeel.select(shown.findFocus());   // A in the quick menu
         SidePanel o = one();
@@ -471,6 +473,7 @@ public final class InGamePanel {
             return true;
         }
         if (gamepad && up && taken.remove(k)) { if (PadPanel.ofKey(k) == heldDir) release(); return true; }
+        if (gamepad && down && e.getRepeatCount() > 0 && taken.contains(k)) return true;   // the button that closed the menu, still held: no press for the game
         if (menu == null || !menu.isOpen() || !gamepad || k == KeyEvent.KEYCODE_BACK) return false;
         if (down) taken.add(k);
         if (!down || e.getRepeatCount() > 0) return true;

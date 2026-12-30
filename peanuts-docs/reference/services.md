@@ -570,6 +570,14 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** `BackAsMinus` reads the Back of a controller without a Select button (`InputDevice.hasKeys`) as Select, for every game and in the set-up, **Test every button** and the **Buttons** list. The player's own button map then applies to it as to any Select. Back stays Back while an in-game menu, the amiibo card, the pause screen, a preparation or the controller applet has it, on the rest of the Controllers page, and on every controller that has a Select button. Home, or − and + held, opens the menus on such a controller. A Back that Android sends to the companion's own window on a second screen with only the keyboard's source still opens the menu (`ScreenKeys`). Test: `tests/test_back_as_minus.py`.
 - **Found on:** a Logitech F310 (its switch on XInput) on a Xiaomi POCO F6 Pro with Android 15, as its owner reports it. Not yet run on a device with the fix.
 
+<!-- a held button and the in-game menus -->
+### A button held while a menu closed stayed pressed in the game
+
+- **Symptom:** (Android) a controller button that closes the game menu (B, or A on **Back to the game**) and is held for half a second or longer stays pressed in the game after the player lets go, until it is pressed again. The same after the quick menu when one menu is set for both, and after the amiibo card; and a button already held in the game stays pressed when the amiibo card or its show comes up before it is let go.
+- **Cause:** Android sends the DOWN of a held key again and again (`KeyEvent.getRepeatCount` above 0). `InGamePanel.menuKey` and `AmiiboWatch.key` remember the keys they took and keep their release from the game, but the repeats went by what was open at that moment: with the menu closed a repeat reached the game as a press whose release the menu then took, and the amiibo card took the repeats of a key the game had, and with them its release. A key could also stay remembered when its release went elsewhere (minus and plus held close a menu, and `PadPanel.Combo` takes both releases); the game then never got the release of that button's next press.
+- **Fix:** a key's first DOWN decides who has it until it comes up, and its repeats and its release follow; a new first DOWN forgets what was remembered of the last. Test: `tests/test_held_key_menu.py`.
+- **Found on:** reading the code, for every game. Not yet run on a device with the fix.
+
 <!-- a controller AYN's mapping service sends on has no rumble -->
 ### A controller sent on by AYN's mapping service did not rumble
 
