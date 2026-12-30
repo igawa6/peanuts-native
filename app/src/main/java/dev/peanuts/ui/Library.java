@@ -104,6 +104,18 @@ public final class Library {
     static boolean scannedOnce() { return everScanned; }
     /** Home asks for All files access (MainActivity.onResumeViews: none, and a game outside the app's storage or no game yet): accessRow over the tabs */
     private static boolean accessNeeded;
+    /** Whether the app had All files access when it last came to the front: a scan without it sees no game in the player's folders */
+    private static boolean hadAccess = true;
+
+    /** LibrarySettings.resume: back with the access that was not there before (Android's page), the folders are read again, once */
+    static void resumed(Activity a) {
+        boolean access = android.os.Environment.isExternalStorageManager();
+        if (access && !hadAccess) {
+            if (of(a) == null) return;   // not this window's library: on a later return
+            if (PeanutsPrefs.gameDir(a) != null) rescan(a);   // as fill: nothing to read before the setup has a folder
+        }
+        hadAccess = access;
+    }
 
     /** MainActivity.onResumeViews, while Home shows: whether Home asks for All files access; a change draws Home again */
     public static void accessNeeded(Activity a, boolean need) {

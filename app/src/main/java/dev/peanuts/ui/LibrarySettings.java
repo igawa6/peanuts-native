@@ -375,6 +375,7 @@ public final class LibrarySettings {
         firmwareAfterAccess(a);
         LibraryFolders.resumed(a);
         SetupPage.resumed(a);   // the setup on Home: upstream's file access card stays aside (its own games step asks for the access)
+        Library.resumed(a);   // folders added before the access was given are read now
         refreshRows();
     }
 
