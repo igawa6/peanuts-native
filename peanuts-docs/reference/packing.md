@@ -606,6 +606,14 @@
 - **Check:** `tests/test_frontend_folder.py` (`test_an_untested_build_is_built`). Not run on a device.
 - **Found on:** [Captain Toad: Treasure Tracker](../../games/01009BF0072D4000/README.md) 1.3.0 on an AYN Odin 3 (GitHub issue #2530). Applies to every game with a build of an untested version.
 
+### The build card says "previous build kit" after a build with the newest one (Android)
+
+- **Symptom:** once a game was built while its newer build kit could not be downloaded, every later build of it ends with "Built with the previous build kit. The newer one could not be downloaded.", also when that build took the newer kit or a `.pnk` kit. It stops when the app starts again.
+- **Cause:** `Kits` keeps the games whose last fetch took the previous kit (`FELL_BACK`). `Kits.fetch` took a game off that list only before a download, so a build whose kit was in the cache already left it on. A build with a `.pnk` kit does not call `Kits.fetch` at all.
+- **Fix:** `Kits.fetch` takes the game off the list first, whichever kit it then takes, and `Kits.builtWith` does not use the list for a game with a `.pnk` kit.
+- **Check:** `tests/test_kits.py` (`KitsJvmTest`): a build with the previous kit, then one with the newer kit, and one with a `.pnk` kit.
+- **Found on:** no game; by reading the code.
+
 ### A shader map is too large for a build kit (Android)
 
 - **Symptom:** `kitctl check` rejects `shader_map.tsv` above 64 MiB. The kit repository also limits individual files to 32 MiB.

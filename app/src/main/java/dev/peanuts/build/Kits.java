@@ -512,6 +512,7 @@ public final class Kits {
      */
     public static File fetch(Context c, String titleId, String name, Progress p, Log log) throws IOException {
         if (!remote()) return null;
+        FELL_BACK.remove(titleId);   // whichever kit this build takes: the note of an earlier one goes
         if (isUnsigned(c, titleId)) {
             // checked again before every build: a kit accepted under older rules (an app before its patches.tsv rule) is not used, and nothing is deleted
             try { unsignedInfo(c, unsigned(c, titleId), "", BuildConfig.NX_PROFILES); }
@@ -533,7 +534,6 @@ public final class Kits {
         File f = cached(c, k);
         if (f.isFile() && matches(f, k.sha256)) { log.line("build kit: " + k.file + " (" + k.version + ") in the cache, checked"); pin(c, k); return f; }
         if (f.isFile()) { log.line("build kit: " + k.file + " in the cache does not match its SHA-256: downloading it again"); f.delete(); }
-        FELL_BACK.remove(titleId);
         Kit before = pinned(c, titleId);   // the kit the game's last build took: when a newer one (a fix) cannot be downloaded now, the build takes that one
         boolean beforeHere = before != null && !before.sha256.equals(k.sha256) && cached(c, before).isFile() && matches(cached(c, before), before.sha256);
         if (!reached) {   // say so now, not after a download's own timeout
@@ -579,10 +579,13 @@ public final class Kits {
     /** Whether the game's last fetch took its previous kit (the newer one could not be downloaded) */
     public static boolean fellBack(String titleId) { return FELL_BACK.contains(titleId); }
 
-    /** What the build card adds about the kit a build took: a kit file that is not checked, or the previous kit because the newer one was not downloaded */
+    /**
+     * What the build card adds about the kit a build took: a kit file that is not checked, or the previous kit because the newer one was not downloaded. A game with
+     * a .pnk kit builds with that one and fetches none (BuildService.signedKit): a fetch before it says nothing about this build
+     */
     public static String builtWith(Context c, String titleId) {
         return (isUnsigned(c, titleId) ? " Built with an unsigned build kit." : isUnchecked(c, titleId) ? " Built with a build kit that is not checked." : "")
-                + (fellBack(titleId) ? " Built with the previous build kit. The newer one could not be downloaded." : "");
+                + (fellBack(titleId) && PnkStore.installedMeta(c, titleId) == null ? " Built with the previous build kit. The newer one could not be downloaded." : "");
     }
 
     /** After an app update: the kits no manifest of this version names go (packs keep what they play with, and a rebuild takes this version's kit) */

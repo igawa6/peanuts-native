@@ -24,6 +24,19 @@ public final class KitsJvmTest {
 
     static final String ID = "0100000000010000", OTHER = "0100000011D90000";
 
+    /** The game's next build after a newer kit came out that is not on the phone and cannot be downloaded; the file that kit will have */
+    static File previousKitBuild(Context c, byte[] fixed) throws IOException {
+        File fetched = new File(Kits.dir(c), Kits.FETCHED);
+        fetched.delete();
+        Kits.pin(c, Kits.manifest(c).get(ID));   // the kit of the build before, the APK's
+        File before = Kits.kit(c, ID);
+        Files.write(fetched.toPath(), manifest("0.1.10", row(ID, 7, fixed)).getBytes(StandardCharsets.UTF_8));
+        File newer = Kits.cached(c, Kits.manifest(c).get(ID));
+        newer.delete();
+        check(before != null && Kits.fetch(c, ID, "Game", null, l -> {}).equals(before) && Kits.builtWith(c, ID).contains("previous build kit"), "the previous kit, and the build says so");
+        return newer;
+    }
+
     static byte[] zip(String... nameThenText) throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         try (ZipOutputStream z = new ZipOutputStream(b)) {
@@ -528,6 +541,22 @@ public final class KitsJvmTest {
         check(Kits.pinned(c, OTHER) == null, "another app version's pin counts for nothing");
         Kits.prune(c);
         check(!oldPin.exists(), "and goes at the next prune");
+        new File(Kits.dir(c), Kits.FETCHED).delete();
+        new File(Kits.dir(c), "pin-" + ID + ".tsv").delete();
+
+        // a build that could not have the newer kit takes the previous one and says so; the note goes with the next build that takes another: the newer kit once it is
+        // on the phone, or a .pnk kit (BuildService then fetches none)
+        File newer = previousKitBuild(c, fixed);
+        check(Kits.importFile(c, new ByteArrayInputStream(fixed)).titleId.equals(ID) && Kits.fetch(c, ID, "Game", null, l -> {}).equals(newer), "the newer kit, now on the phone");
+        String newerNote = Kits.builtWith(c, ID);
+        previousKitBuild(c, fixed);
+        File pnk = new File(PnkStore.kitDir(c, ID), ".installed.json");
+        pnk.getParentFile().mkdirs();
+        Files.write(pnk.toPath(), ("{\"title_id\": \"" + ID + "\", \"id\": \"game\", \"version\": \"1.0.0\", \"tier\": \"playable\"}").getBytes(StandardCharsets.UTF_8));
+        check(PnkStore.installedMeta(c, ID) != null, "the .pnk kit is installed");
+        String pnkNote = Kits.builtWith(c, ID);
+        check(newerNote.isEmpty() && pnkNote.isEmpty(), "no note once another kit builds the game: with the newer kit [" + newerNote + "], with a .pnk kit [" + pnkNote + "]");
+        check(pnk.delete(), "the .pnk kit is gone again");
         new File(Kits.dir(c), Kits.FETCHED).delete();
         new File(Kits.dir(c), "pin-" + ID + ".tsv").delete();
 
