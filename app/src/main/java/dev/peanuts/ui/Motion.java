@@ -66,6 +66,19 @@ final class Motion {
     private static final ArrayList<Animator> running = new ArrayList<>();   // the pop, the shake and the cover crossfades in flight (cancelled when the grid is rebuilt)
     private static int sheetStyle = -1, sheetStyleReduced = -1, fadeOut = -1, hold = -1;
 
+    private static boolean checkHighRefresh(Context c) {
+        if (c == null) c = Themes.app;
+        android.view.Display d = null;
+        if (c != null) {
+            try { d = c.getDisplay(); } catch (UnsupportedOperationException ignored) {}
+            if (d == null) {
+                android.hardware.display.DisplayManager dm = c.getSystemService(android.hardware.display.DisplayManager.class);
+                if (dm != null) d = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY);
+            }
+        }
+        return d == null || d.getMode() == null || d.getMode().getRefreshRate() >= 75f;
+    }
+
     /** The settings read again (the system's animator scale, the app's row, battery saver, heat, a screen reader): at every Home refresh and resume */
     static void refresh(Context c) {
         enabled = ValueAnimator.areAnimatorsEnabled();
@@ -89,11 +102,11 @@ final class Motion {
     /** A token's duration for that easing: the spring takes longer to settle */
     private static int time(int ms) { fresh(); return spring ? Math.round(ms * ThemeParts.SPRING_TIME) : ms; }
 
-    /** Whether the decorative motion runs (scales, stagger, pop, shake): animators are enabled and motion is not reduced */
-    static boolean on() { return enabled && !reduced; }
+    /** Whether the decorative motion runs (scales, stagger, pop, shake): animators are enabled, motion is not reduced, and live refresh rate >= 75Hz */
+    static boolean on() { return enabled && !reduced && checkHighRefresh(null); }
 
-    /** Whether anything animates at all: the fades stay under reduced motion, only the system's animator scale 0 takes them */
-    static boolean fades() { return enabled; }
+    /** Whether anything animates at all: disabled live below 75Hz (60Hz) to prevent flicker, active at 90/120Hz */
+    static boolean fades() { return enabled && checkHighRefresh(null); }
 
     // ---- Focus and press (a cover's tile) ----
 
@@ -194,7 +207,7 @@ final class Motion {
      * layer is smaller than the window; at most twelve pieces, and what is under the fold just shows. Never called for a page built again after a choice.
      */
     static void enterPage(ViewGroup column, int first) {
-        if (!enabled || first >= column.getChildCount()) return;
+        if (!enabled || !checkHighRefresh(column.getContext()) || first >= column.getChildCount()) return;
         column.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override public boolean onPreDraw() {
                 ViewTreeObserver o = column.getViewTreeObserver();
@@ -245,7 +258,7 @@ final class Motion {
 
     /** A line of text that was not there before (the scan's "Looking in...", the empty library's sentence): it fades in (ENTER) */
     static void fadeIn(View v) {
-        if (!enabled) return;
+        if (!enabled || !checkHighRefresh(v.getContext())) return;
         v.setAlpha(0f);
         v.addOnAttachStateChangeListener(CANCEL_ON_DETACH);
         v.animate().alpha(1f).setStartDelay(0).setDuration(ENTER).setInterpolator(OUT);
@@ -346,6 +359,7 @@ final class Motion {
     static void sheet(Dialog d) {
         if (d == null || d.getWindow() == null) return;
         Context c = d.getContext();
+        if (!checkHighRefresh(c)) { d.getWindow().setWindowAnimations(0); return; }
         if (sheetStyle < 0) { sheetStyle = id(c, "PeanutsSheet", "style"); sheetStyleReduced = id(c, "PeanutsSheetReduced", "style"); }
         int s = reduced ? sheetStyleReduced : sheetStyle;
         if (s != 0) d.getWindow().setWindowAnimations(s);
@@ -358,6 +372,7 @@ final class Motion {
     static void drawer(Dialog d) {
         if (d == null || d.getWindow() == null) return;
         Context c = d.getContext();
+        if (!checkHighRefresh(c)) { d.getWindow().setWindowAnimations(0); return; }
         if (drawerStyle < 0) { drawerStyle = id(c, "PeanutsDrawer", "style"); drawerStyleReduced = id(c, "PeanutsDrawerReduced", "style"); }
         int s = reduced || !enabled ? drawerStyleReduced : drawerStyle;
         if (s != 0) d.getWindow().setWindowAnimations(s);

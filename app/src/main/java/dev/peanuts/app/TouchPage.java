@@ -169,12 +169,96 @@ public final class TouchPage extends Activity {
         feel.addView(feelRow.view);
         feel.addView(slider("haptics", "Vibration strength", PressFeel.STRENGTH, PressFeel.STRENGTH_DEFAULT, 10, 100));
         feel.addView(toggle("beside", "Touch beside the buttons", "Goes to the game's touch screen", "beside", ControllerSettings.BESIDE).view);
+        java.io.File globalTgyro = new java.io.File(getFilesDir(), "touch_gyro.on");
+        java.io.File gameTgyro = titleId == null ? null : new java.io.File(getFilesDir(), "touch_gyro_" + titleId + ".on");
+        java.io.File gameTgyroOff = titleId == null ? null : new java.io.File(getFilesDir(), "touch_gyro_" + titleId + ".off");
+        boolean initialTgyro = titleId == null ? globalTgyro.exists()
+                : gameTgyro.exists() ? true : gameTgyroOff.exists() ? false : globalTgyro.exists();
+        if (initialTgyro) {
+            if (titleId == null) TouchControls.stickMode(this, true, "fixed");
+            else prefs().edit().putString(k("stick_r"), "fixed").commit();
+        }
+        View rightStickView = stickRow(true);
         feel.addView(stickRow(false));
-        feel.addView(stickRow(true));
+        feel.addView(rightStickView);
         feel.addView(toggle("controller", "Invert right stick up / down", "Up looks down in games", "invert_y", ControllerSettings.INVERT).view);
         feel.addView(toggle("controller", "Invert right stick left / right", "Left looks right in games", "invert_x", ControllerSettings.INVERT).view);
         feel.addView(slider("motion", "Swipe sensitivity", "swipe", ControllerSettings.SWIPE, 25, 300));
 
+        LinearLayout fpsFeatures = card(content, "Shooter");
+        PUi.Setting autoRunRow = toggle("controller", "Floating auto-run button", "Sliding your thumb up to the sprint arrow above the left stick triggers sprint while held", "left_autorun", false);
+        fpsFeatures.addView(autoRunRow.view);
+
+        PUi.Setting tgyroRow = toggle("motion", "1:1 Touch swipe to gyro aim", "Turns right-side swipes into 1:1 Switch gyroscope camera rotation (in games with gyro aim)", "touch_gyro", initialTgyro);
+        PUi.Setting gyroBtnsRow = row("buttons", "Swipe-to-aim buttons", TouchControls.gyroButtonsLabel(prefs().getString(r("touch_gyro_btns"), TouchControls.DEFAULT_GYRO_BTNS)), null).chevron(this);
+        gyroBtnsRow.view.setOnClickListener(v -> {
+            String[] ids = TouchControls.GYRO_BTN_IDS;
+            String[] names = TouchControls.GYRO_BTN_NAMES;
+            java.util.Set<String> cur = TouchControls.parseGyroButtons(prefs().getString(r("touch_gyro_btns"), TouchControls.DEFAULT_GYRO_BTNS));
+            boolean[] checked = new boolean[ids.length];
+            for (int i = 0; i < ids.length; i++) checked[i] = cur.contains(ids[i]);
+            new dev.peanuts.ui.Sheet(this).setTitle("Swipe-to-aim buttons")
+                    .setMultiChoiceItems(names, checked, (d, which, isChecked) -> checked[which] = isChecked)
+                    .setPositiveButton("OK", (d, w) -> {
+                        List<String> picked = new ArrayList<>();
+                        for (int i = 0; i < ids.length; i++) if (checked[i]) picked.add(ids[i]);
+                        String joined = String.join(",", picked);
+                        prefs().edit().putString(k("touch_gyro_btns"), joined).commit();
+                        gyroBtnsRow.value(TouchControls.gyroButtonsLabel(joined));
+                        preview.reload();
+                    })
+                    .setNegativeButton("Cancel", null).show();
+        });
+        Runnable syncRightStickState = () -> {
+            boolean on = tgyroRow.toggle.isChecked();
+            if (on) {
+                if (titleId == null) TouchControls.stickMode(this, true, "fixed");
+                else prefs().edit().putString(k("stick_r"), "fixed").commit();
+                if (rightStickView instanceof ViewGroup && ((ViewGroup) rightStickView).getChildCount() > 1) {
+                    View col = ((ViewGroup) rightStickView).getChildAt(1);
+                    if (col instanceof ViewGroup && ((ViewGroup) col).getChildCount() > 1 && ((ViewGroup) col).getChildAt(1) instanceof TextView)
+                        ((TextView) ((ViewGroup) col).getChildAt(1)).setText("Fixed: where it is drawn (locked while 1:1 touch-to-gyro is on)");
+                }
+            }
+            rightStickView.setEnabled(!on);
+            rightStickView.setClickable(!on);
+            rightStickView.setAlpha(on ? 0.4f : 1.0f);
+            gyroBtnsRow.view.setEnabled(on);
+            gyroBtnsRow.view.setClickable(on);
+            gyroBtnsRow.view.setAlpha(on ? 1.0f : 0.4f);
+        };
+        tgyroRow.toggle.setOnCheckedChangeListener((b, on) -> {
+            prefs().edit().putBoolean(k("touch_gyro"), on).commit();
+            try {
+                if (titleId == null) {
+                    if (on) globalTgyro.createNewFile(); else globalTgyro.delete();
+                } else {
+                    if (on) { gameTgyro.createNewFile(); gameTgyroOff.delete(); }
+                    else { gameTgyroOff.createNewFile(); gameTgyro.delete(); }
+                }
+            } catch (java.io.IOException ignored) {}
+            syncRightStickState.run();
+            preview.reload();
+        });
+        syncRightStickState.run();
+        fpsFeatures.addView(tgyroRow.view);
+        fpsFeatures.addView(gyroBtnsRow.view);
+
+        PUi.Setting autoAdsRow = toggle("controller", "Auto-ADS on ZR", "Pressing ZR automatically aims down sights (ZL) before firing; fires instantly if ZL is already held", "auto_ads_zr", false);
+        View autoAdsDelayView = slider("motion", "Auto-ADS fire delay", "auto_ads_ms", 2.2f, 50, 500, " ms");
+        Runnable syncAutoAdsUi = () -> {
+            boolean adsOn = autoAdsRow.toggle.isChecked();
+            autoAdsDelayView.setEnabled(adsOn);
+            autoAdsDelayView.setAlpha(adsOn ? 1.0f : 0.4f);
+        };
+        autoAdsRow.toggle.setOnCheckedChangeListener((b, on) -> {
+            prefs().edit().putBoolean(k("auto_ads_zr"), on).commit();
+            syncAutoAdsUi.run();
+            preview.reload();
+        });
+        syncAutoAdsUi.run();
+        fpsFeatures.addView(autoAdsRow.view);
+        fpsFeatures.addView(autoAdsDelayView);
         if (titleId != null) {   // a game's page: its own settings go, every game's stay
             LinearLayout reset = card(content, "This game");
             reset.addView(row("undo", "Use the settings for all games", "Removes what is set here for this game; its own layout stays", v -> PUi.confirmDanger(this, "Use the settings for all games?",
@@ -182,6 +266,8 @@ public final class TouchPage extends Activity {
                         SharedPreferences.Editor e = prefs().edit();
                         for (String own : ControllerSettings.owned(prefs().getAll().keySet(), titleId)) e.remove(own);
                         e.commit();
+                        if (gameTgyro != null) gameTgyro.delete();
+                        if (gameTgyroOff != null) gameTgyroOff.delete();
                         recreate();
                     })).chevron(this).view);
             PadFocus.watch(getWindow());
@@ -345,7 +431,8 @@ public final class TouchPage extends Activity {
     }
 
     /** A row with a slider under it, lo to hi % in steps of 5, kept in the float pref key at once (a fraction) */
-    private View slider(String icon, String title, String key, float dflt, int lo, int hi) {
+    private View slider(String icon, String title, String key, float dflt, int lo, int hi) { return slider(icon, title, key, dflt, lo, hi, " %"); }
+    private View slider(String icon, String title, String key, float dflt, int lo, int hi, String unit) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         PUi.Setting s = row(icon, title, null, null);
@@ -355,7 +442,7 @@ public final class TouchPage extends Activity {
         sb.setMax((hi - lo) / SLIDER_STEP);
         sb.setProgress(Math.round((prefs().getFloat(r(key), dflt) * 100 - lo) / SLIDER_STEP));
         sb.setContentDescription(title);
-        Runnable value = () -> s.value((lo + sb.getProgress() * SLIDER_STEP) + " %");
+        Runnable value = () -> s.value((lo + sb.getProgress() * SLIDER_STEP) + unit);
         value.run();
         sliders.add(() -> sb.setProgress(Math.round((prefs().getFloat(r(key), dflt) * 100 - lo) / SLIDER_STEP)));
         sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {

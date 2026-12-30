@@ -4,6 +4,7 @@
 #define _GNU_SOURCE   // cpu_set_t and sched_setaffinity (thread placement)
 #include <android/log.h>
 #include <dirent.h>
+#include <dlfcn.h>
 #include <sched.h>
 #include <android/native_window_jni.h>
 #include <errno.h>
@@ -830,3 +831,37 @@ JNIEXPORT jstring JNICALL Java_dev_peanuts_app_Native_skipStatus(JNIEnv *env, jc
 #pragma weak nxhost_warm_status
 int nxhost_warm_status(void);   // vka_exec.c
 JNIEXPORT jint JNICALL Java_dev_peanuts_app_Native_warmStatus(JNIEnv *env, jclass cls) { (void)env; (void)cls; return nxhost_warm_status ? nxhost_warm_status() : -1; }
+#pragma weak dm_touch_gyro_add
+void dm_touch_gyro_add(float vx, float vy);
+#pragma weak dm_touch_gyro_set_active
+void dm_touch_gyro_set_active(int on);
+
+static void (*p_dm_touch_gyro_add)(float, float);
+static void (*p_dm_touch_gyro_set_active)(int);
+static void resolve_touch_gyro(void) {
+    if (p_dm_touch_gyro_add && p_dm_touch_gyro_set_active) return;
+    if (dm_touch_gyro_add) p_dm_touch_gyro_add = dm_touch_gyro_add;
+    if (dm_touch_gyro_set_active) p_dm_touch_gyro_set_active = dm_touch_gyro_set_active;
+    if (!p_dm_touch_gyro_add || !p_dm_touch_gyro_set_active) {
+        void *h = dlopen("libnxhost.so", RTLD_NOLOAD | RTLD_LAZY);
+        if (!h) h = RTLD_DEFAULT;
+        if (!p_dm_touch_gyro_add) p_dm_touch_gyro_add = (void (*)(float, float))dlsym(h, "dm_touch_gyro_add");
+        if (!p_dm_touch_gyro_set_active) p_dm_touch_gyro_set_active = (void (*)(int))dlsym(h, "dm_touch_gyro_set_active");
+    }
+}
+
+JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_touchGyro(JNIEnv *e, jclass c, jfloat vx, jfloat vy) {
+    (void)e; (void)c;
+    resolve_touch_gyro();
+    if (p_dm_touch_gyro_add) {
+        static int first_swipe;
+        if (!first_swipe) { first_swipe = 1; fprintf(stderr, "[nxlaunch] touchGyro first swipe vx=%.2f vy=%.2f\n", vx, vy); }
+        p_dm_touch_gyro_add(vx, vy);
+    }
+}
+JNIEXPORT void JNICALL Java_dev_peanuts_app_Native_touchGyroActive(JNIEnv *e, jclass c, jboolean on) {
+    (void)e; (void)c;
+    resolve_touch_gyro();
+    fprintf(stderr, "[nxlaunch] touchGyroActive(%d) ptr=%p\n", on ? 1 : 0, (void *)p_dm_touch_gyro_set_active);
+    if (p_dm_touch_gyro_set_active) p_dm_touch_gyro_set_active(on ? 1 : 0);
+}

@@ -300,4 +300,43 @@ final class ControlsPainter {
         c.drawRoundRect(rect, r * 0.28f, r * 0.28f, bar);
         if (!on) c.drawLine(x - r * 0.6f, y + r * 0.6f, x + r * 0.6f, y - r * 0.6f, bar);
     }
+
+    /** CODM-style stacked golden double-chevron sprint indicator (shown only when auto-run triggers) */
+    void autoRunBadge(Canvas c, float x, float y, float r, boolean locked, boolean hovered) {
+        if (!locked && !hovered) return;
+        float aw = r * 0.34f;
+        float peakH = r * 0.20f;
+        float thick = r * 0.12f;
+        float gap = r * 0.22f;
+
+        fill.setShader(null);
+        // Top chevron (bright yellow with golden glow)
+        android.graphics.Path top = new android.graphics.Path();
+        float yTop = y - gap * 0.5f;
+        top.moveTo(x, yTop - peakH);
+        top.lineTo(x + aw, yTop);
+        top.lineTo(x + aw, yTop + thick);
+        top.lineTo(x, yTop - peakH + thick);
+        top.lineTo(x - aw, yTop + thick);
+        top.lineTo(x - aw, yTop);
+        top.close();
+        fill.setShadowLayer(4f * dp, 0, 0, argb(0.85f * clear(), 0xFFB800));
+        fill.setColor(argb(0.98f * clear(), 0xFFEA00));
+        c.drawPath(top, fill);
+
+        // Bottom chevron (warm amber-gold)
+        android.graphics.Path bot = new android.graphics.Path();
+        float yBot = y + gap * 0.55f;
+        bot.moveTo(x, yBot - peakH);
+        bot.lineTo(x + aw, yBot);
+        bot.lineTo(x + aw, yBot + thick);
+        bot.lineTo(x, yBot - peakH + thick);
+        bot.lineTo(x - aw, yBot + thick);
+        bot.lineTo(x - aw, yBot);
+        bot.close();
+        fill.setShadowLayer(3f * dp, 0, 0, argb(0.75f * clear(), 0xE68A00));
+        fill.setColor(argb(0.94f * clear(), 0xF5A623));
+        c.drawPath(bot, fill);
+        fill.clearShadowLayer();
+    }
 }

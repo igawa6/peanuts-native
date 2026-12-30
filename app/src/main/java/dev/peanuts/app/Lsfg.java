@@ -49,18 +49,31 @@ final class Lsfg {
     }
     private static SharedPreferences prefs(Context c) { migrate(c); return Prefs.of(c); }
 
+    private static File fgFlag(Context c, String titleId) {
+        return new File(c.getFilesDir(), titleId == null ? "zerofg_global.on" : "zerofg_" + titleId + ".on");
+    }
     /** The generator chosen in Settings (FrameGenChoice: OFF, ZEROFG, LSFG) */
-    static int choice(Context c) { return FrameGenChoice.valid(prefs(c).getInt(FrameGenChoice.KEY, FrameGenChoice.OFF), BuildConfig.NX_ZEROFG); }
+    static int choice(Context c) {
+        int v = FrameGenChoice.valid(prefs(c).getInt(FrameGenChoice.KEY, FrameGenChoice.OFF), BuildConfig.NX_ZEROFG);
+        if (v == FrameGenChoice.OFF && BuildConfig.NX_ZEROFG && fgFlag(c, null).exists()) return FrameGenChoice.ZEROFG;
+        return v;
+    }
     /** For one game: its own (the game's page, the in-game panel), else Settings'. Only the choice is per game; multiplier, target and flow are for every game */
     static int choice(Context c, String titleId) {
         if (titleId == null) return choice(c);
+        if (BuildConfig.NX_ZEROFG && fgFlag(c, titleId).exists()) return FrameGenChoice.ZEROFG;
         return FrameGenChoice.valid(prefs(c).getInt(Prefs.gameKey(FrameGenChoice.KEY, titleId), choice(c)), BuildConfig.NX_ZEROFG);
     }
-    static boolean ownChoice(Context c, String titleId) { return titleId != null && prefs(c).contains(Prefs.gameKey(FrameGenChoice.KEY, titleId)); }
+    static boolean ownChoice(Context c, String titleId) { return titleId != null && (prefs(c).contains(Prefs.gameKey(FrameGenChoice.KEY, titleId)) || fgFlag(c, titleId).exists()); }
     /** Sets the choice: Settings' (titleId null) or a game's own; null removes the game's own (it follows Settings again) */
     static void choice(Context c, String titleId, Integer v) {
         String k = titleId == null ? FrameGenChoice.KEY : Prefs.gameKey(FrameGenChoice.KEY, titleId);
         if (v == null) prefs(c).edit().remove(k).commit(); else prefs(c).edit().putInt(k, v).commit();
+        File flag = fgFlag(c, titleId);
+        try {
+            if (v != null && v == FrameGenChoice.ZEROFG) flag.createNewFile();
+            else flag.delete();
+        } catch (IOException ignored) {}
     }
     static boolean on(Context c) { return choice(c) != FrameGenChoice.OFF; }
     static boolean on(Context c, String titleId) { return choice(c, titleId) != FrameGenChoice.OFF; }
@@ -74,7 +87,7 @@ final class Lsfg {
         return FrameGenChoice.name(v) + " \u00B7 " + (target(c) > 0 ? target(c) + " fps" : multiplier(c) + "x");
     }
     static int multiplier(Context c) { return prefs(c).getInt("lsfg_mult", 2); }
-    static int target(Context c) { return prefs(c).getInt("lsfg_target", 0); }
+    static int target(Context c) { return prefs(c).getInt("lsfg_target", 60); }
     /** The options count for every game (the in-game menu's rows and rows()) */
     static void multiplier(Context c, int v) { prefs(c).edit().putInt("lsfg_mult", v).commit(); }
     static void target(Context c, int v) { prefs(c).edit().putInt("lsfg_target", v).commit(); }
@@ -189,8 +202,21 @@ final class Lsfg {
         if (withChoice) {   // a list as the Upscaler's in Settings, applied at once
             int[] o = FrameGenChoice.offered(BuildConfig.NX_ZEROFG);
             RadioGroup g = new RadioGroup(c);
-            for (int i = 0; i < o.length; i++) { RadioButton b = new RadioButton(c); b.setText(FrameGenChoice.label(o[i])); b.setId(3400 + i); g.addView(b); if (o[i] == choice(c, titleId)) b.setChecked(true); }
-            g.setOnCheckedChangeListener((gr, id) -> { choice(c, titleId, o[id - 3400]); vis.run(); apply.run(); });
+            for (int i = 0; i < o.length; i++) {
+                final int pickVal = o[i];
+                final int btnId = 3400 + i;
+                RadioButton b = new RadioButton(c);
+                b.setText(FrameGenChoice.label(pickVal));
+                b.setId(btnId);
+                g.addView(b);
+                if (pickVal == choice(c, titleId)) b.setChecked(true);
+                b.setOnClickListener(v -> {
+                    g.check(btnId);
+                    choice(c, titleId, pickVal);
+                    vis.run();
+                    apply.run();
+                });
+            }
             box.addView(g);
             if (titleId != null) { TextView own = new TextView(c); own.setText("The generator is kept for this game. The other choices count for every game."); own.setTextSize(12); box.addView(own); }
         }
@@ -223,7 +249,8 @@ final class Lsfg {
     static void push(Context c, String titleId) {
         boolean enabled = on(c, titleId);
         String b = backendOf(c, titleId);
-        if (enabled && !b.equals(sentBackend)) { Native.frameGenBackendSet(b); sentBackend = b; }
+        Native.frameGenBackendSet(b);
+        sentBackend = enabled ? b : null;
         dev.peanuts.display.RunningDisplayMode.beforeFrameGeneration(c, enabled);   // release the window request before enabling FG
         Native.frameGenSet(enabled, multiplier(c), target(c), flow(c));
     }

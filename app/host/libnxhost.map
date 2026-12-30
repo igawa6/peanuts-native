@@ -8,6 +8,8 @@
     nxhost_vk_selftest;
     Java_*;
     peanuts_ovl_block;   /* engine/peanuts/peanuts_graph.c, which libnxlaunch calls (nxlaunch.c overlaySet) */
+    dm_touch_gyro_add;
+    dm_touch_gyro_set_active;
   local:
     *;
 };

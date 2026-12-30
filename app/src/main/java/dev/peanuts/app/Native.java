@@ -72,6 +72,10 @@ final class Native {
     /** The on-screen right stick's inverted axes (1 left / right, 2 up / down), at once. An older host leaves the stick as it is. */
     static native void touchInvert(int bits);
 
+    static native void touchGyro(float vx, float vy);
+
+    static native void touchGyroActive(boolean on);
+
     /** The view's size in pixels and the game picture's rectangle in it, normalized. */
     static native void touchLayout(float viewW, float viewH, float picX, float picY, float picW, float picH);
 

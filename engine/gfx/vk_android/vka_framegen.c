@@ -319,6 +319,8 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     }
     if (!on) {
         if (F.built) { teardown(); VLOG("frame generation off"); }
+        memset(&F.pacer, 0, sizeof(F.pacer));
+        F.warm_streak = 0; F.prev_ng = 0;
         // Off forgets a failure (LSFG without its DLL, say): the overlay and the panel say off, and the next on tries the choice again
         if (F.state < 0) { F.state = vka_fg_state_when_off(F.state); F.be = NULL; atomic_store(&g_backend, -1); }
         atomic_store(&g_state, 0); reason("%s", "off");
@@ -364,8 +366,8 @@ int vka_fg_frame(uint64_t serial, const int *crop, double period, uint64_t fence
     }
     F.pacer.decoupled = &nxhost_fps_decoupled && nxhost_fps_decoupled();   // the game's speed follows its measured rate (hle_fpslock.c sead_rate), not only held by the limiter
     F.pacer.min_base = (float)VKA_ENV("DM_LSFG_MIN_FPS", 30);   // its floor (live)
-    // DM_VK_FG_REFRESH_CAP=0: no cap (a driver whose display timing reports a refresh the panel does not run at)
-    uint64_t rns = VKA_ENV("DM_VK_FG_REFRESH_CAP", 1) ? vka_refresh_ns() : 0;
+    // DM_VK_FG_REFRESH_CAP=0: no cap (HyperOS LTPO panels dynamically switch 60Hz <-> 120Hz)
+    uint64_t rns = VKA_ENV("DM_VK_FG_REFRESH_CAP", 0) ? vka_refresh_ns() : 0;
     uint64_t count = F.count;
     // break FIFO/display_timing slowdown feedback loop in vka_fg_pace_step
     vka_fg_pace_out po = vka_fg_pace_step(&F.pacer, &F.count, &F.warm_streak, LSFG_MAX_GENERATIONS, mult, target, period, rns, mono_s(), F.prev_ng, acq_s, game_wait_s);

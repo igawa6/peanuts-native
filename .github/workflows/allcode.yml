@@ -1,0 +1,47 @@
+name: allcode
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Generate and split codebase bundle (~350 KB per part)
+        run: |
+          mkdir -p bundle
+          find \
+            app/src/main/java \
+            app/src/main/cpp \
+            app/host \
+            engine/host \
+            engine/peanuts \
+            scripts \
+            packer \
+            -type f \
+            \( -name "*.c" -o -name "*.cc" -o -name "*.cpp" -o -name "*.h" -o -name "*.hpp" \
+               -o -name "*.java" -o -name "*.kt" -o -name "*.py" -o -name "*.map" -o -name "CMakeLists.txt" \) \
+            | sort | while read f; do
+            echo "===== FILE: $f ====="
+            cat "$f"
+            echo ""
+          done > bundle/all_main_code.txt
+
+          split -b 350k -d --additional-suffix=.txt bundle/all_main_code.txt bundle/code_part_
+          rm -f bundle/all_main_code.txt
+          ls -lh bundle/
+
+      - name: Upload split code parts artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: split_code_parts
+          path: bundle/code_part_*.txt
