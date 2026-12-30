@@ -255,9 +255,11 @@ final class ExitWatch {
         poll = null;
     }
 
-    /** One check; true: look again later (a game runs, or its end is not known to Android yet) */
+    /** One check; true: look again later (a game runs, its end is not known to Android yet, or a notice is being made: when the screen it is for is gone by then, this one
+     *  tells the end) */
     private static boolean check(MainActivity a) {
-        if (showing != null && showing.isShowing() || digesting) return false;
+        if (digesting) return true;
+        if (showing != null && showing.isShowing() && showing.getWindow().getDecorView().isAttachedToWindow()) return false;   // (not one of a screen Android made again)
         Map<String, String> rec = read(a);
         if (!ExitNotice.pending(rec)) return false;
         int pid = (int) num(rec.get("pid"));
@@ -272,7 +274,7 @@ final class ExitWatch {
     }
 
     /** The notice, once the log's digest is made on a thread of its own (the end of a log of many MB is read): its likely cause and doc link when a rule matched.
-     *  Marked shown only when it shows (a launcher gone meanwhile tells it at its next resume) */
+     *  Marked shown only when it shows (a launcher gone meanwhile tells it at its next check) */
     private static void show(MainActivity a, Map<String, String> rec, End end) {
         File log = logOf(a, rec);
         digesting = true;
