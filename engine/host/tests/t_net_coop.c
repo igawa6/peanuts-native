@@ -59,6 +59,7 @@ int main(int argc, char **argv) {
         CHECK(h_sk_Socket(2, 2, 17) == -1 && t_skerr == SK_ENETDOWN_OFF, "C++ socket stays offline (ENETDOWN 50, as before)");   // SK_ENETDOWN_OFF without a node
         CHECK(h_nsk_Socket(2, 2, 17) == -1 && t_skerr == SK_ENETDOWN_OFF, "C socket stays offline (ENETDOWN 50, as before)");   // SK_ENETDOWN_OFF without a node
         CHECK(plain_h_ldn_WlCtl(0) == RES_FAIL, "no node: SetWirelessControllerRestriction fails, as the other nn::ldn calls");
+        { static uint8_t ni[0x480], up[64]; CHECK(plain_h_ldn_NetInfoUpd(ni, up, 8) == RES_FAIL, "no node: GetNetworkInfo with updates fails, as the other nn::ldn calls"); }
         CHECK(plain_h_sk_Errno() == 50, "GetLastErrno without a node: 50, as before");   // hle_offline.c SK_ENETDOWN_OFF
         int fd = h_sk_EventFd(1, 4); sk_pollfd p = {fd, SK_POLLIN, 0};
         CHECK(fd >= EFD_BASE && dm_sk_poll(&p, 1, 0) == 1 && p.revents == SK_POLLIN, "eventfd still works offline");
@@ -73,6 +74,12 @@ int main(int argc, char **argv) {
         if (!n) return 1;
         CHECK(coop_ldn_initialize(n) == 0, "LDN initializes without a host connection");
         CHECK(plain_h_ldn_WlCtl(0) == RES_OK && plain_h_ldn_WlCtl(1) == RES_OK, "a node: SetWirelessControllerRestriction succeeds");
+        {   // It Takes Two: OpenStation, a Scan, then this call with no network joined
+            static uint8_t ni[0x480], up[64];
+            CHECK(plain_h_ldn_NetInfoUpd(ni, up, 8) == COOP_LDN_INVALID_STATE, "a node, initialized only: GetNetworkInfo with updates answers InvalidState");
+            CHECK(plain_h_ldn_OpenSta() == RES_OK && plain_h_ldn_State() == COOP_LS_STATION && plain_h_ldn_NetInfoUpd(ni, up, 8) == COOP_LDN_INVALID_STATE, "a station that joined nothing: InvalidState");
+            CHECK(plain_h_ldn_CloseSta() == RES_OK, "the station closes");
+        }
         CHECK(h_nifm_Available() == 0, "a node outside local network mode: no network");   // nifm in local network mode
         plain_h_nifm_LocalMode(1); CHECK(h_nifm_Available() == 1, "a node in local network mode: the request is available");
         plain_h_nifm_LocalMode(0); CHECK(h_nifm_Available() == 0, "local network mode off again: no network");
