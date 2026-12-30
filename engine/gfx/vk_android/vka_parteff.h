@@ -72,6 +72,13 @@ static inline void vka_parteff_finish(vka_parteff_ring *q, uint64_t seq) {
     __atomic_store_n(&q->done, seq, __ATOMIC_RELEASE);
     pthread_cond_broadcast(&q->cv); pthread_mutex_unlock(&q->mu);
 }
+// The completion thread, when one step covers several fences (after a hang or a lost device, DM_VK_DONE_LAST): fence f's effects have run, so it is published before those of
+// the next one. Their parts wait for it (rec.after): published only at the step's end, the two threads would wait for each other for ever
+static inline void vka_parteff_publish(pthread_mutex_t *mu, pthread_cond_t *cv, uint64_t *done, uint64_t f) {
+    pthread_mutex_lock(mu);
+    if (f > *done) __atomic_store_n(done, f, __ATOMIC_RELEASE);
+    pthread_cond_broadcast(cv); pthread_mutex_unlock(mu);
+}
 // The completion thread, before the submission's own effects: those of its parts up to seq have run
 static inline void vka_parteff_wait(vka_parteff_ring *q, uint64_t seq) {
     if (__atomic_load_n(&q->done, __ATOMIC_ACQUIRE) >= seq) return;

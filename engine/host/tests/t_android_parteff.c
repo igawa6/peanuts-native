@@ -43,6 +43,30 @@ static void *parts(void *arg) {
         if (e.seq % 11 == 0) for (volatile int k = 0; k < 500; k++) {}
     }
 }
+// Submissions with one part each, whose effects wait for the submission before (after): the completion thread's step covers batch of them, as after a hang
+static vka_parteff_ring Q2 = VKA_PE_RING_INIT;
+static uint64_t f_done; static pthread_mutex_t f_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t f_cv = PTHREAD_COND_INITIALIZER;
+enum { SUBS = 600 };
+static void *parts2(void *arg) {
+    (void)arg;
+    for (;;) {
+        vka_parteff_rec e = vka_parteff_next(&Q2);
+        pthread_mutex_lock(&f_mu); while (f_done < e.after) pthread_cond_wait(&f_cv, &f_mu); pthread_mutex_unlock(&f_mu);
+        vka_parteff_finish(&Q2, e.seq);
+        if (e.after == SUBS - 1) return NULL;
+    }
+}
+static void steps(uint64_t batch) {   // completion_main's order (vka_dev.c): each fence's effects, then it is published
+    pthread_t t; uint64_t seq[SUBS + 1], sent = 0; f_done = 0;
+    assert(!pthread_create(&t, NULL, parts2, NULL));
+    for (uint64_t done = 0; done < SUBS;) {
+        uint64_t v = done + batch < SUBS ? done + batch : SUBS;
+        while (sent < v) { uint64_t s = vka_parteff_number(&Q2); assert(s); vka_parteff_push(&Q2, (vka_parteff_rec){s, sent, NULL, NULL, 0}); seq[++sent] = s; }
+        for (uint64_t f = done + 1; f <= v; f++) { vka_parteff_wait(&Q2, seq[f]); if (f < v) vka_parteff_publish(&f_mu, &f_cv, &f_done, f); }
+        vka_parteff_publish(&f_mu, &f_cv, &f_done, v); done = v;
+    }
+    pthread_join(t, NULL); assert(f_done == SUBS);
+}
 static void too_long(int sig) { (void)sig; static const char m[] = "t_android_parteff: a thread did not wake up\n"; (void)!write(2, m, sizeof m - 1); _exit(1); }
 
 int main(void) {
@@ -76,7 +100,8 @@ int main(void) {
         vka_parteff_push(&Q, (vka_parteff_rec){s, s / 3, NULL, NULL, (int)(s % 1000)});
         if (i % 7 == 0) { vka_parteff_wait(&Q, s); assert(ran >= s); waits++; }
     }
-    vka_parteff_wait(&Q, N); pthread_join(t, NULL); alarm(0);
+    vka_parteff_wait(&Q, N); pthread_join(t, NULL);
+    steps(1); steps(2); steps(7); steps(200); alarm(0);
     assert(ran == N && Q.done == N);
     printf("t_android_parteff: the selection, and %d parts in order (%ld waits, queue full %ld times): all passed\n", N, waits, full);
     return 0;
