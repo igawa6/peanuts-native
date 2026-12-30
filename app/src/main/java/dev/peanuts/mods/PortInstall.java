@@ -317,10 +317,11 @@ public final class PortInstall {
             if (j1.isFile()) {
                 List<String[]> all = read(j1);
                 if (all == null) { Files.deleteIfExists(j1.toPath()); return; }   // cut while it was written: nothing was decided
-                // out of the way; done again after a stop: a file that is in hold already stays there (its old place is still empty in this step)
+                // out of the way; done again after a stop: a file that is in hold already stays there (its old place is still empty in this step). One that is in neither
+                // place was deleted by somebody else: nothing to move, and the change must not wait for it for good (the mod is no mod while it is pending)
                 for (String[] m : all) if (m[0].equals("1")) {
                     File from = new File(mod, m[1]), to = new File(mod, m[2]);
-                    if (to.isFile()) continue;
+                    if (to.isFile() || !from.isFile()) continue;
                     move(from, to);
                 }
                 Files.move(j1.toPath(), j2.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
