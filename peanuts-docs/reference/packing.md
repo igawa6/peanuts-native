@@ -630,6 +630,14 @@
 - **Check:** `tests/test_mod_importer.py` (`test_an_npdm_of_another_program_*`).
 - **Found on:** Jubbsticks' Additions 1.0.11 for Animal Crossing: New Horizons (`01006F8002326000`), whose npdm names `01006A800016E000` (GitHub issue igawa6/peanuts-native #1940).
 
+### A mod's patch that adds code of its own builds, then the game closes with `crash-cpu` (Android)
+
+- **Symptom:** a game with a code mod (`.ips`, `.ips32` or `.pchtxt`) says Built, then closes where the mod's code would run: "The game uses a processor instruction this phone does not have" (`crash-cpu`). The log has `CRASH sig=4 addr=main+0x120dc00 pc=main+0x120dc00`, the address of the mod's first added instruction. Without the mod the game runs.
+- **Cause:** the mod puts a few instructions (a code cave) into the zero bytes between the end of the module's code and the end of its last 4 KB page, and a branch to them into the game's code. Atmosphère patches the module as it is mapped, in whole pages, so this works on a console. `patch_ips.py` applied the row too, but `write_nso` stored each segment at the length in the module's header: what lay behind that was dropped without a word, and the branch led to zeros. The same happened to constants after the read-only segment.
+- **Fix:** `patch_ips.with_padding` makes such a segment longer, up to the last byte a patch wrote there. No segment moves and the module takes the same pages. The rewriter and the search for branches between modules (`cross_module`) then see the added code as part of the text. A row in whole pages between two segments, which belong to neither, now stops the build with the row's address. A game built with such a mod before has to be built again.
+- **Check:** `packer/tests/test_patch_in_padding.py`: code after the text, constants after the read-only segment, rows over a segment's end, and the rewritten module. Not run on a device.
+- **Found on:** [Bayonetta 2](../../games/01007960049A0000/README.md) 1.2.0 with a `.pchtxt` mod, from a player's log (#4056). The log does not have the size of the game's code, so that the mod's code lies in this padding is likely, not proven. Applies to every game.
+
 ### A mod port does not install on a game played from its NSP or XCI files (Android)
 
 - **Symptom:** with Settings' "Load NSP / XCI directly" on, installing a mod that a profile's mod port lays out (CTGP Deluxe on Mario Kart 8 Deluxe) stops with `Could not import the mod: nsp:<base>.nsp|<update>.nsp is not a file`, every time. With the option off (the game built as a `.nup`) the same mod installs.
