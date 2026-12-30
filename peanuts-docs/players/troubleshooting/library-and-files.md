@@ -15,7 +15,7 @@ Home found no game in your game folders. The full line reads "No games found in 
 The app may not read your folders. It needs Android's All files access to read dump folders and the games in your folders where they are; a `.nup` picked with the file picker does not need it.
 
 1. Tap **Allow file access** on Home. Android's settings open at the app.
-2. Allow access to all files, then come back to the app. If a game is still missing, tap Settings › Library › **Rescan**.
+2. Allow access to all files, then come back to the app. It reads your folders again by itself. If a game is still missing, tap Settings › Library › **Rescan**.
 
 Settings › Help › **Readiness check** shows the same under **All files access**, with an **Allow file access** button. A message such as "… cannot be read. Check that All files access is on." means the same.
 
