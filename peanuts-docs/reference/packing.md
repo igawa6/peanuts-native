@@ -606,6 +606,14 @@
 - **Check:** `tests/test_frontend_folder.py` (`test_an_untested_build_is_built`). Not run on a device.
 - **Found on:** [Captain Toad: Treasure Tracker](../../games/01009BF0072D4000/README.md) 1.3.0 on an AYN Odin 3 (GitHub issue #2530). Applies to every game with a build of an untested version.
 
+### A game copied into the app is not on the list, and copying it again is refused (Android)
+
+- **Symptom:** **Add game** > **A dump folder (copied into the app)** copies for minutes. Dark mode comes on, a foldable is folded or a controller is connected meanwhile. The progress goes away, and when the copy is done nothing is said and the game is not on the list. Copying the folder again says `Not copied: a copy named <name> is already in the app`. A copy that fails says nothing either.
+- **Cause:** Android makes `MainActivity` again for these changes. `GameCopy` told the end of a copy only to the screen that had started it, and dropped it when that one was destroyed.
+- **Fix:** general. The end of a copy goes to the launcher's screen that is there at that moment, else to the next one that comes up (`GameCopy.resume`, from `MainActivity.onResume`). The progress and its **Stop** are still not shown on the new screen: the copy runs to its end. When Android ends the app after the copy and before a screen is there again, the copy stays unlisted; **Settings > Storage** shows it under **Game copies not in your list**.
+- **Check:** `packer/tests/test_android_copyplan.py` (`CopyEnd`): the real `GameCopy` and the screen's own methods on the JVM, with stand-ins for Android. Not run on a device.
+- **Found on:** reading the code; no player's report. Applies to every game copied into the app.
+
 ### A shader map is too large for a build kit (Android)
 
 - **Symptom:** `kitctl check` rejects `shader_map.tsv` above 64 MiB. The kit repository also limits individual files to 32 MiB.
