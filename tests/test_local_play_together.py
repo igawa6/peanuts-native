@@ -215,5 +215,214 @@ class Jvm(unittest.TestCase):
             self.assertEqual(r.stdout.strip(), 'ok')
 
 
+# What the cut code calls, each as Android's own does where it matters: a dialog that is cancelled or dismissed no longer shows from that moment on
+STAND_INS = {
+    'android/util/Log.java': 'package android.util; public class Log { public static int w(String t, String s) { return 0; } }',
+    'android/util/SparseArray.java': 'package android.util; public class SparseArray<E> extends java.util.HashMap<Integer, E> { private static final long serialVersionUID = 1; }',
+    'android/app/Activity.java': 'package android.app; public class Activity { public boolean finishing; public boolean isFinishing() { return finishing; } }',
+    'android/app/AlertDialog.java': 'package android.app; public class AlertDialog extends Dialog { }',
+    'android/app/Dialog.java': '''package android.app;
+public class Dialog {
+    public interface OnKey { boolean onKey(Dialog d, int code, android.view.KeyEvent e); }
+    private boolean showing;
+    private OnKey key;
+    private java.util.function.Consumer<Dialog> cancelled;
+    public void setOnKeyListener(OnKey k) { key = k; }
+    public void setOnCancelListener(java.util.function.Consumer<Dialog> c) { cancelled = c; }
+    public void show() { showing = true; }
+    public boolean isShowing() { return showing; }
+    public void dismiss() { showing = false; }
+    public void cancel() { dismiss(); if (cancelled != null) cancelled.accept(this); }
+    public void press(int code) { for (int action = 0; action < 2; action++) key.onKey(this, code, new android.view.KeyEvent(action)); }
+}''',
+    'android/view/KeyEvent.java': '''package android.view;
+public class KeyEvent {
+    public static final int ACTION_DOWN = 0, ACTION_UP = 1, KEYCODE_BUTTON_B = 97;
+    private final int action;
+    public KeyEvent(int action) { this.action = action; }
+    public int getAction() { return action; }
+    public int getRepeatCount() { return 0; }
+    public boolean isCanceled() { return false; }
+}''',
+    'android/view/View.java': '''package android.view;
+public class View {
+    public static final int VISIBLE = 0, GONE = 8;
+    private boolean enabled = true;
+    public Runnable click;
+    public void setVisibility(int v) { }
+    public boolean isShown() { return true; }
+    public void setEnabled(boolean on) { enabled = on; }
+    public boolean isEnabled() { return enabled; }
+    public boolean performClick() { if (enabled) click.run(); return true; }
+}''',
+    'dev/peanuts/ui/Sheet.java': '''package dev.peanuts.ui;
+public class Sheet {
+    public Sheet(android.app.Activity a) { }
+    public Sheet setTitle(String s) { return this; }
+    public Sheet setMessage(String s) { return this; }
+    public Sheet setNegativeButton(String s, Runnable r) { return this; }
+    public android.app.AlertDialog create() { return new android.app.AlertDialog(); }
+}''',
+    'dev/peanuts/local/LocalPage.java': '''package dev.peanuts.local;
+import android.app.*;
+import android.util.SparseArray;
+import android.view.*;
+final class LocalPage {
+    final Dialog d = new Dialog();
+    final View start = new View();   // the page's Start game
+    private final SparseArray<View> faces = new SparseArray<>();
+    private final java.util.List<View> buttons = java.util.List.of(start);
+    private final View wait = new View();
+    private Runnable back;
+    LocalPage() {
+        @LISTENERS@
+    }
+    static void keys(AlertDialog d) { }
+@LOCAL_PAGE@
+}''',
+    'dev/peanuts/local/LocalStart.java': '''package dev.peanuts.local;
+import java.util.concurrent.*;
+final class LocalStart {
+    static final String TAG = "local", NOT_ARMED = "The game was not started. Try again.";
+    static void modsForecast(android.app.Activity a, String titleId, String gameDir, String packDir) {   // the mods' hashes: until the test ends them
+        CountDownLatch end = new CountDownLatch(1);
+        StartGame.HASHING.add(end);
+        try { end.await(120, TimeUnit.SECONDS); } catch (InterruptedException e) { throw new IllegalStateException(e); }
+    }
+    static boolean arm(android.app.Activity a, String titleId, RoomCode.Endpoint join) { StartGame.did.add(join == null ? "armed as host" : "armed to join"); return true; }
+}''',
+    'dev/peanuts/local/StartGame.java': '''package dev.peanuts.local;
+import android.app.*;
+import java.io.File;
+import java.util.*;
+import java.util.concurrent.*;
+public final class StartGame {
+    static final BlockingQueue<CountDownLatch> HASHING = new LinkedBlockingQueue<>();
+    static final BlockingQueue<Runnable> POSTED = new LinkedBlockingQueue<>();   // for the main thread, which is main() here
+    static List<String> did = new ArrayList<>();
+    static final class Handler { void post(Runnable r) { POSTED.add(r); } }
+    static final Handler UI = new Handler();
+    static final class Game {
+        final String titleId = "0100000000010000";
+        final File gameDir = new File("game"), packDir = new File("pack");
+        final Runnable play = () -> did.add("played");
+    }
+@START@
+
+    static final Game GAME = new Game();
+    static final RoomCode.Endpoint ROOM = new RoomCode.Endpoint(0x0A000002, 11452);
+
+    static LocalPage page(Activity a, RoomCode.Endpoint join) {
+        LocalPage p = new LocalPage().onBack(() -> did.add("went back"));
+        p.start.click = () -> start(a, p, GAME, join, p::close);
+        p.d.show();
+        return p;
+    }
+
+    /** What the tap began: the hashes, running until ended */
+    static CountDownLatch hashing() throws InterruptedException { return Objects.requireNonNull(HASHING.poll(60, TimeUnit.SECONDS), "no hash run began"); }
+
+    static void end(CountDownLatch hash) throws InterruptedException {
+        hash.countDown();
+        Objects.requireNonNull(POSTED.poll(60, TimeUnit.SECONDS), "nothing came back to the main thread").run();
+    }
+
+    static void say(String what) { System.out.println(what + ": " + String.join(", ", did)); did = new ArrayList<>(); }
+
+    public static void main(String[] args) throws Exception {
+        Activity a = new Activity();
+        LocalPage p = page(a, null);
+        p.start.performClick();
+        p.start.performClick();   // off while the page works
+        end(hashing());
+        say("waited on the page");
+
+        p = page(a, null);
+        p.start.performClick();
+        p.d.press(android.view.KeyEvent.KEYCODE_BUTTON_B);
+        end(hashing());
+        say("B");
+
+        p = page(a, null);
+        p.start.performClick();
+        p.d.cancel();
+        end(hashing());
+        say("the system back");
+
+        for (boolean firstEndsFirst : new boolean[]{true, false}) {
+            p = page(a, null);
+            p.start.performClick();
+            CountDownLatch first = hashing();
+            p.d.cancel();
+            p = page(a, ROOM);
+            p.start.performClick();
+            CountDownLatch second = hashing();
+            end(firstEndsFirst ? first : second);
+            end(firstEndsFirst ? second : first);
+            say("back, then a room, the " + (firstEndsFirst ? "first" : "second") + " start ready first");
+        }
+
+        p = page(a, ROOM);   // A on a room of a wide page's list: a row is not one of the buttons busy() turns off
+        p.start.click.run();
+        p.start.click.run();
+        CountDownLatch one = hashing(), two = hashing();
+        end(one);
+        end(two);
+        say("A twice on a room");
+
+        p = page(a, null);
+        p.start.performClick();
+        a.finishing = true;
+        end(hashing());
+        say("the launcher closed");
+    }
+}''',
+}
+
+
+@unittest.skipUnless(shutil.which('javac') and shutil.which('java'), 'no JDK')
+class StartGame(unittest.TestCase):
+    """Start game hashes the mods first, on a thread; the page can be closed meanwhile (LocalPage.busy leaves B and back on). PlayTogether.start and the
+    page's keys, busy and close are the app's own, cut out of the sources; the test ends each hash run itself."""
+
+    @classmethod
+    def setUpClass(cls):
+        page = src('LocalPage.java')
+        listeners = [body(page, head, '\n').strip() for head in ('        d.setOnKeyListener(', '        d.setOnCancelListener(')]
+        methods = [body(page, head, '\n') for head in ('    public LocalPage onBack(', '    public void close()')]
+        methods += [body(page, head, '\n    }\n') + '\n    }' for head in ('    private boolean key(', '    public void busy(')]
+        start = body(src('PlayTogether.java'), '    private static void start(', '\n    }\n') + '\n    }'
+        with tempfile.TemporaryDirectory() as t:
+            files = [LOCAL / 'RoomCode.java']
+            for name, text in STAND_INS.items():
+                files.append(Path(t, 'src', name))
+                files[-1].parent.mkdir(parents=True, exist_ok=True)
+                files[-1].write_text(text.replace('@LISTENERS@', '\n        '.join(listeners)).replace('@LOCAL_PAGE@', '\n'.join(methods)).replace('@START@', start), encoding='utf-8')
+            r = subprocess.run(['javac', '-encoding', 'UTF-8', '-d', t, *map(str, files)], capture_output=True, text=True)
+            if r.returncode:
+                raise AssertionError(r.stdout + r.stderr)
+            r = subprocess.run(['java', '-cp', t, 'dev.peanuts.local.StartGame'], capture_output=True, text=True, timeout=300)
+            if r.returncode:
+                raise AssertionError(r.stdout + r.stderr)
+        cls.did = dict(line.split(': ', 1) for line in r.stdout.splitlines())
+
+    def test_a_page_that_stays_starts_the_game_once(self):
+        self.assertEqual(self.did['waited on the page'], 'armed as host, played')
+
+    def test_a_page_the_player_left_starts_nothing(self):
+        for way in ('B', 'the system back'):
+            with self.subTest(way):
+                self.assertEqual(self.did[way], 'went back')
+        self.assertEqual(self.did['the launcher closed'], '')
+
+    def test_only_the_open_page_starts(self):
+        for first in ('first', 'second'):
+            with self.subTest(ready_first=first):
+                self.assertEqual(self.did['back, then a room, the %s start ready first' % first], 'went back, armed to join, played')
+
+    def test_one_start_of_a_page(self):
+        self.assertEqual(self.did['A twice on a room'], 'armed to join, played')
+
+
 if __name__ == '__main__':
     unittest.main()

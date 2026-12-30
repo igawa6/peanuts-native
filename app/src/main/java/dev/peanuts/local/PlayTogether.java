@@ -461,7 +461,7 @@ public final class PlayTogether {
         new Thread(() -> {
             try { LocalStart.modsForecast(a, g.titleId, g.gameDir.getPath(), g.packDir.getPath()); } catch (RuntimeException e) { android.util.Log.w(LocalStart.TAG, "mods: " + e); }
             UI.post(() -> {
-                if (a.isFinishing()) return;
+                if (a.isFinishing() || !p.d.isShowing()) return;   // the player went back while the mods were read: nothing starts
                 p.busy(false);
                 if (!LocalStart.arm(a, g.titleId, join)) {
                     AlertDialog d = new dev.peanuts.ui.Sheet(a).setTitle("The game was not started")
