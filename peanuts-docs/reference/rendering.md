@@ -2093,6 +2093,15 @@ On the Retroid Pocket Flip 2, PurpleVK T30 (`git-62ac221a33`) reports a 33.11 ns
 - **Open:** not run on a phone yet; whether Qualcomm's driver answers the cache-only try without compiling; whether a skipped first dispatch of an effect leaves visible garbage in Ocarina of Time.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../games/0400486024DEC000/README.md#found-on-this-game) (Adreno 840, Qualcomm 891.14, `DM_VK_PSO_ASYNC=2`, 2026-11-15).
 
+### Compute pipelines are never made on a phone with little free memory (Android)
+
+- **Symptom:** (Android, Vulkan, `DM_VK_PSO_ASYNC`) on a phone with under 1 GiB of `MemAvailable`, effects drawn by compute shaders stay missing for the whole session, the "Preparing graphics" notice stays up while they are asked for, or the picture freezes for good. In the pipelines line `asynchronous: … queued, … made` the second number stays behind the first.
+- **Cause:** each of the compute lane's two threads (`vka_pso.c` `cq_main`, `DM_VK_CS_LANE`) took a job off its queue and then waited, with no way out, until the phone had 1,024 MiB available. On a phone that stays under that, no compute pipeline was made. The dispatches of those shaders were skipped in every frame, a later dispatch of one of them that may not be skipped ([single invocations that write storage buffers](#a-skipped-compute-dispatch-leaves-invalid-counters-for-the-cpu-android)) waited for ever, and the count of pipelines still waiting (`g_as_depth`) never came down, which also held back the optimizer, the prewarm and the prefetch.
+- **Fix:** general (`vka_pso.c`). Under the mark a build of the lane takes its turn at the graphics gate, as every compute build does with `DM_VK_CS_LANE=0`. The gate runs one compile at a time under 2 GiB and always lets one go on (`vka_psogate.h` `vkpg_slots`), so the pipelines are made and the lane adds no second compile while memory is short. Above the mark nothing changes. `tests/test_compute_lane_low_memory.py` runs the file's own threads at 1,500 and 996 MiB.
+- **Limits:** under the mark a long compute build holds back the draws' pipelines again, as it did before the lane. A build begun above the mark is not stopped when memory falls.
+- **Open:** not run on a phone. No player's report is known to come from this.
+- **Found on:** every game; found by reading the code. Phones do play under the mark: [Mario Kart World](../../games/0400C3F00006E000/README.md) had 661 to 992 MB available while it ran ([Cleared images the GPU never writes hold memory of their own](memory.md#cleared-images-the-gpu-never-writes-hold-memory-of-their-own-android)).
+
 ### A skipped compute dispatch leaves stale indirect arguments (Android)
 
 - **Symptom:** Turnip loses the device during the opening scene with an empty pipeline cache. The first unfinished submission contains an indirect dispatch.
