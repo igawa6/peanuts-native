@@ -754,7 +754,7 @@ public final class PackService extends Service {
                 for (int k = Job.REWRITE; k < Job.STEPS.length; k++) j.stepState(Job.STEPS[k], "pending");
                 save(j, true);
             }
-            if (!"none".equals(kitNow) || j.pack().isDirectory()) dev.peanuts.build.PnkStore.recordBuilt(j.pack(), dev.peanuts.build.PnkStore.pending(kitNow));
+            dev.peanuts.build.PnkStore.recordBuilt(j.pack(), dev.peanuts.build.PnkStore.pending(kitNow));   // also a first build without a kit, whose pack has no folder yet: its Retry may have one
             int i;
             while ((i = nextStep(j)) >= 0) {   // nextStep (the rewrite beside)
                 if (!waitWhileAuto(j)) break;
