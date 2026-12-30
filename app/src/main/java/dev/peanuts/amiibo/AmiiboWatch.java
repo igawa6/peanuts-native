@@ -239,20 +239,24 @@ public final class AmiiboWatch {
     /** The card or the show is up and has the controller */
     public static boolean up() { return show != null || card != null && !card.leaving(); }
 
-    /** InGamePanel.backKey and menuKey: the card's A, B, left and right, and any button that skips the show; true when taken (the release with its press) */
+    /**
+     * InGamePanel.backKey and menuKey: the card's A, B, left and right, and any button that skips the show; true when taken. A held key's repeats (Android sends
+     * its DOWN again and again) and its release go with its press: the card's also after it closed, and the game's stay the game's when the card comes
+     */
     public static boolean key(KeyEvent e) {
         int k = e.getKeyCode();
-        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN, again = down && e.getRepeatCount() > 0;
         if (!down) return taken.remove(k);
-        if (show != null) { taken.add(k); if (e.getRepeatCount() == 0) show.skip(); return true; }
+        if (!again) taken.remove(k); else if (!taken.contains(k)) return false;
+        if (show != null) { taken.add(k); if (!again) show.skip(); return true; }
         AmiiboCard c = card;
-        if (c == null || c.leaving() || host == null) return false;
+        if (c == null || c.leaving() || host == null) return again;
         int[] ab = host.keys(e.getDeviceId());
         int what = k == ab[0] || k == KeyEvent.KEYCODE_DPAD_CENTER ? K_A : k == ab[1] || k == KeyEvent.KEYCODE_BACK ? K_B
                 : k == KeyEvent.KEYCODE_DPAD_LEFT ? K_LEFT : k == KeyEvent.KEYCODE_DPAD_RIGHT ? K_RIGHT : 0;
         if (what == 0 && !KeyEvent.isGamepadButton(k) && k != KeyEvent.KEYCODE_DPAD_UP && k != KeyEvent.KEYCODE_DPAD_DOWN) return false;   // volume and the like
         taken.add(k);   // the card takes the controller while it shows: no button reaches the game
-        if (what != 0 && (e.getRepeatCount() == 0 || what == K_LEFT || what == K_RIGHT)) c.key(what);
+        if (what != 0 && (!again || what == K_LEFT || what == K_RIGHT)) c.key(what);
         return true;
     }
 
