@@ -16,6 +16,31 @@
 #define VKG_CONTEXT_PROFILE_MASK 0x30FD
 #define VKG_FORWARD_COMPATIBLE_BIT 0x0002
 
+// A window needs a real pbuffer for eglMakeCurrent. EGL's default surface mask is WINDOW_BIT.
+#define VKG_SURFACE_TYPE 0x3033
+#define VKG_WINDOW_BIT 4
+#define VKG_PBUFFER_BIT 1
+static inline int vkg_window_config(int32_t *a, int n, int cap) {
+    for (int i = 0; i < 2 * n; i += 2) if (a[i] == VKG_SURFACE_TYPE) {
+        if (a[i + 1] & VKG_WINDOW_BIT) a[i + 1] |= VKG_PBUFFER_BIT;
+        return n;
+    }
+    if (2 * n + 2 >= cap) return n;
+    a[2 * n] = VKG_SURFACE_TYPE; a[2 * n + 1] = VKG_WINDOW_BIT | VKG_PBUFFER_BIT; a[2 * n + 2] = VKG_NONE;
+    return n + 1;
+}
+
+// An unsized vi layer starts at 720p. Docked display resolution does not size the guest buffer.
+static inline void vkg_window_size(int *w, int *h) {
+    if (*w <= 0 || *h <= 0) { *w = 1280; *h = 720; }
+}
+
+// GL_FRAMEBUFFER_BINDING aliases GL_DRAW_FRAMEBUFFER_BINDING. A game FBO stays bound across a swap.
+static inline uint32_t vkg_binding(uint32_t bound, uint32_t from, uint32_t to) { return bound == from ? to : bound; }
+
+// Switch swap intervals count 60 Hz refreshes. The window supports immediate through one frame every four ticks.
+static inline int vkg_interval(int n) { return n < 0 ? 0 : n > 4 ? 4 : n; }
+
 static inline uint32_t vkg_api(uint32_t api) { return api == VKG_OPENGL_API ? VKG_OPENGL_ES_API : api; }
 
 // The game's config attributes (NULL: none) into out (cap ints, at least 1), with the renderable type's and conformance's desktop GL bit replaced by the ES 3 bit; the pairs that do

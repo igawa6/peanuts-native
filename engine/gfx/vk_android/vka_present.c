@@ -214,6 +214,8 @@ int vka_swap_rb(void) {
 // turned by g_pre: the preTransform is the turn applied to the content before presentation, so ROTATE_90 draws the picture a quarter turn clockwise, and the display's
 // (u, v) lands on the image's (s, t) = (1 - v, u); ROTATE_180 on (1 - u, 1 - v), ROTATE_270 on (v, 1 - u). The vertex shader maps the viewport's own (0..1) position to
 // texture coordinates with m and t
+static int window_lower_left(const vka_img *im) { return (im && im->gl_ahb == VKA_GL_WINDOW) || vka_present_origin_ll(); }
+
 static void rot_copy(VkCommandBuffer cb, unsigned k, uint32_t idx, vka_img *im, int ok, int cx, int cy, int cw, int ch, int dx, int dy, int dw, int dh, int linear) {
     if (!rot_ready(g_swap_fmt)) return;
     vka_img_barrier(cb, g_simg[idx], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
@@ -244,7 +246,7 @@ static void rot_copy(VkCommandBuffer cb, unsigned k, uint32_t idx, vka_img *im, 
         }
         // texture (u, v) = (cx + ul cw, cy + vl ch) / size, vl turned over for a lower-left origin (stored bottom-up)
         float tw = (float)im->w, th = (float)im->h, su = cw / tw, sv = ch / th, ou = cx / tw, ov = cy / th;
-        if (vka_present_origin_ll()) { sv = -sv; ov = (cy + ch) / th; }   // the window's origin
+        if (window_lower_left(im)) { sv = -sv; ov = (cy + ch) / th; }   // the window's origin
         float pc[6] = {su * a, su * b, sv * c, sv * d, ou + su * e, ov + sv * f};
         VkRect2D sc = {{0, 0}, g_ext};
         rk.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, g_rot.pipe);
@@ -365,7 +367,7 @@ static int fsr_copy(VkCommandBuffer cb, unsigned k, uint32_t idx, vka_img *im, i
     vk.vkUpdateDescriptorSets(V.dev, 2, w, 0, NULL);
     float sx = (float)cw / dw, sy = (float)ch / dh, rw = 1.0f / im->w, rh = 1.0f / im->h;
     float easu[16] = {sx, sy, 0.5f * sx - 0.5f + cx, 0.5f * sy - 0.5f + cy, rw, rh, rw, -rh, -rw, 2 * rh, rw, 2 * rh, 0, 4 * rh, 0, 0};
-    if (vka_present_origin_ll()) { easu[1] = -sy; easu[3] = cy + ch - 0.5f * sy - 0.5f; }   // the window's origin
+    if (window_lower_left(im)) { easu[1] = -sy; easu[3] = cy + ch - 0.5f * sy - 0.5f; }   // the window's origin
     uint32_t pc[16];
     for (int i = 0; i < 16; i++) pc[i] = fsr_bits(easu[i]);
     // Sharpening off (DM_VK_FSR_SHARP below 0) and no turn: EASU draws straight into the letterbox of the swapchain image, no intermediate image and no RCAS pass. Its fragment
@@ -517,7 +519,7 @@ static int crt_copy(VkCommandBuffer cb, unsigned k, uint32_t idx, vka_img *im, i
     if (lines < 1) lines = 1;
     float mask_pitch = dw >= 2400 || dh >= 1400 ? 4.0f : 3.0f;   // one red, green and blue stripe over 3 pixels, 4 on a dense screen
     float tw = (float)im->w, th = (float)im->h, uv[4] = {cx / tw, cy / th, cw / tw, ch / th};
-    if (vka_present_origin_ll()) { uv[1] = (cy + ch) / th; uv[3] = -uv[3]; }   // lower-left origin: the window texture is stored bottom-up (the window's origin, vka_present_origin_ll)
+    if (window_lower_left(im)) { uv[1] = (cy + ch) / th; uv[3] = -uv[3]; }   // lower-left origin: the window texture is stored bottom-up (the window's origin, vka_present_origin_ll)
     uint32_t pc[20];
     memcpy(&pc[0], m, sizeof m);
     float f[14] = {(float)dw, (float)dh, uv[0], uv[1], uv[2], uv[3], lines, L[1], L[2], L[3], L[4], L[5], mask_pitch, L[6]};
@@ -572,7 +574,7 @@ static int sgsr_copy(VkCommandBuffer cb, unsigned k, uint32_t idx, vka_img *im, 
     vk.vkUpdateDescriptorSets(V.dev, 1, &w, 0, NULL);
     int m[6]; VkViewport v; letterbox_turn(dx, dy, dw, dh, &v, m);
     float tw = (float)im->w, th = (float)im->h, uv[4] = {cx / tw, cy / th, cw / tw, ch / th};
-    if (vka_present_origin_ll()) { uv[1] = (cy + ch) / th; uv[3] = -uv[3]; }   // lower-left origin: the window texture is stored bottom-up (vka_present_origin_ll)
+    if (window_lower_left(im)) { uv[1] = (cy + ch) / th; uv[3] = -uv[3]; }   // lower-left origin: the window texture is stored bottom-up (vka_present_origin_ll)
     uint32_t pc[20];
     memcpy(&pc[0], m, sizeof m);
     float f[14] = {(float)dw, (float)dh, uv[0], uv[1], uv[2], uv[3], 1.0f / tw, 1.0f / th, tw, th, 0, 0, 0, 0};
@@ -925,11 +927,23 @@ static VkFormat present_fmt(const pq_item *it, const vka_img *im) {
                                       (unsigned long long)it->t.serial, it->t.d.format, wf.vk, im->f.vk);
     return w;
 }
+// EGL has finished writing before enqueue. Acquire its foreign image without discarding its pixels, then
+// return it in GENERAL after the last read (including a screenshot). Only EGL window images take this path.
+static void window_transfer(VkCommandBuffer cb, vka_img *im, int acquire) {
+    VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+        .srcAccessMask = acquire ? 0 : VK_ACCESS_MEMORY_READ_BIT, .dstAccessMask = acquire ? VK_ACCESS_MEMORY_READ_BIT : 0,
+        .oldLayout = VK_IMAGE_LAYOUT_GENERAL, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+        .srcQueueFamilyIndex = acquire ? VK_QUEUE_FAMILY_FOREIGN_EXT : V.qf, .dstQueueFamilyIndex = acquire ? V.qf : VK_QUEUE_FAMILY_FOREIGN_EXT,
+        .image = im->img, .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+    vk.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, NULL, 0, NULL, 1, &b);
+}
+
 static int present_one(const pq_item *it) {
     if (!g_surf || vka_hung()) return 0;
     { static int rw = -1; int w = rot_wanted(); if (rw >= 0 && w != rw) { VLOG("DM_VK_PRETRANSFORM=%d: new swapchain", w); g_recreate = 1; } rw = w; }
     if (!g_swap || g_recreate) { if (g_swap) { swap_destroy(0); } if (!swap_create()) return 0; }
-    vka_img *im = it->src ? vka_tex_ref(it->src) : vka_tex_acquire(it->t.serial);
+    int window = it->pin && it->pin->gl_ahb == VKA_GL_WINDOW;
+    vka_img *im = window ? vka_tex_ref(it->pin) : it->src ? vka_tex_ref(it->src) : vka_tex_acquire(it->t.serial);
     if (!im && !it->src && it->pin) im = vka_tex_ref(it->pin);   // it->pin (DM_VK_PRESENT_BY_STORAGE) only when the serial has no image here either
     g_pfmt = present_fmt(it, im); int ownfmt = im && g_pfmt != raw_unorm_twin(im->f.vk);   // a view in the window texture's format: sampled, never blitted (a blit reads the image's format)
     unsigned k = g_fi++ % NFRAME;
@@ -969,6 +983,7 @@ static int present_one(const pq_item *it) {
     VkCommandBuffer cb = g_fr[k].cb; vk.vkResetCommandBuffer(cb, 0);
     VkCommandBufferBeginInfo bi = {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     vk.vkBeginCommandBuffer(cb, &bi);
+    if (window) window_transfer(cb, im, 1);
     // DM_RES_SCALE (vka_tex.c vka_resscale.inc): from here to the command buffer's end the window texture's size, scale and handle are read under vka_rs_mu,
     // which a change of its scale on the recording thread only tries to take (the present holds the texture across frames, so its holds cannot stand for "in use now")
     int rs_lock = vka_rs_on(); if (rs_lock) pthread_mutex_lock(&vka_rs_mu);
@@ -1032,7 +1047,7 @@ static int present_one(const pq_item *it) {
     }
     if (blit > 0) {
         vka_barrier(cb);   // the replay's writes to the window texture (earlier submissions, in submission order)
-        int y0 = cy, y1 = cy + ch; if (vka_present_origin_ll()) { y0 = cy + ch; y1 = cy; }   // lower-left origin: the window texture is stored bottom-up (the window's origin, vka_present_origin_ll)
+        int y0 = cy, y1 = cy + ch; if (window_lower_left(im)) { y0 = cy + ch; y1 = cy; }   // lower-left origin: the window texture is stored bottom-up (the window's origin, vka_present_origin_ll)
         VkImageBlit b = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{cx, y0, 0}, {cx + cw, y1, 1}}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{dx, dy, 0}, {dx + dw, dy + dh, 1}}};
         vk.vkCmdBlitImage(cb, im->img, VK_IMAGE_LAYOUT_GENERAL, g_simg[idx], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b,
                           (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) && !VKA_ENV("DM_VK_PRESENT_NEAREST", 0) ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
@@ -1041,6 +1056,7 @@ static int present_one(const pq_item *it) {
     ovl_draw(cb, k, idx);   // the launcher's overlay over the picture (generated frames too)
     if (!it->src) vka_ctl_shot_record(cb, im, g_pfmt, cx, cy, cw, ch);   // the game's own frames only
     if (rb) vka_rb_record(cb);   // texture readback: a companion's queued copies ride in this command buffer (above)
+    if (window) window_transfer(cb, im, 0);
     vk.vkEndCommandBuffer(cb);
     if (rs_lock) pthread_mutex_unlock(&vka_rs_mu);   // (above)
     VkSemaphore ws[2] = {g_fr[k].acq, V.tl}; uint64_t wv[2] = {0, it->fence}; VkPipelineStageFlags st[2] = {VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT};   // the image's first barrier is ALL_COMMANDS
@@ -1161,6 +1177,8 @@ static int present_one(const pq_item *it) {
         vk.vkDestroySemaphore(V.dev, g_fr[k].acq, NULL); vk.vkCreateSemaphore(V.dev, &sci, NULL, &g_fr[k].acq);
         return 0;
     }
+    // NVN reuses a slot on this same queue. GL writes from another driver, so its ticket must cover GPU completion.
+    if (window && !vka_window_copy_done(g_fr[k].fence)) return 0;
     if (pr == VK_ERROR_OUT_OF_DATE_KHR) g_recreate = 1;
     else if (pr == VK_SUBOPTIMAL_KHR) suboptimal();
     else if (pr) { static _Atomic int n; if (atomic_fetch_add(&n, 1) < 8) VRED("vkQueuePresentKHR %d", pr); }
@@ -1168,7 +1186,7 @@ static int present_one(const pq_item *it) {
     return 1;
 }
 
-void vka_perf_thread(int nice); void vka_perf_frame(double period_s);   // vka_perf.c
+void vka_perf_thread(int nice); void vka_perf_frame(double period_s, int egl_window);   // vka_perf.c
 static void *present_main(void *arg) {
     (void)arg; pthread_setname_np(pthread_self(), "vk-present"); vka_fp_host("vk-present"); vka_perf_thread(-8);
     pthread_mutex_lock(&g_pmu);
@@ -1182,7 +1200,7 @@ static void *present_main(void *arg) {
         pthread_mutex_unlock(&g_pmu);
         vka_img *gen[VKA_FG_MAX]; double hold = 0, out_period = 0; uint64_t fg_wait_ns = 0;   // frame generation: the images shown before this frame, each for hold seconds
         if (vka_rs_on()) pthread_mutex_lock(&vka_rs_mu);   // DM_RES_SCALE: frame generation reads the window texture's size and handle too (present_one)
-        int ng = g_surf ? vka_fg_frame(it.t.serial, it.has_crop ? it.crop : NULL, it.period, it.fence, (int)it.t.d.format,
+        int ng = g_surf && !(it.pin && it.pin->gl_ahb == VKA_GL_WINDOW) ? vka_fg_frame(it.t.serial, it.has_crop ? it.crop : NULL, it.period, it.fence, (int)it.t.d.format,
                                        (double)prev_acq_ns / 1e9, (double)(pq_wait_ns + prev_gpu_ns) / 1e9, gen, &hold, &out_period, &fg_wait_ns) : 0;
         if (vka_rs_on()) pthread_mutex_unlock(&vka_rs_mu);
         double game_period = it.period;
@@ -1232,7 +1250,7 @@ uint64_t vka_present_reserve(void) {
     return tk;
 }
 void vka_present_fill(uint64_t tk, const tex_t *t, double period_s, const int crop[4], vka_img *pin) {   // pin, taken on the game's thread before it can finalize the texture
-    vka_perf_frame(period_s);
+    vka_perf_frame(period_s, pin && pin->gl_ahb == VKA_GL_WINDOW);
     pthread_mutex_lock(&g_pmu);
     if (!g_thread_up || tk <= g_pq_fill) { pthread_mutex_unlock(&g_pmu); vka_tex_drop(pin); return; }   // vka_tex_drop(pin)
     pq_item *it = &g_pq[(tk - 1) % PQ];

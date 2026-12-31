@@ -442,3 +442,13 @@ uint64_t gpb_present(const tex_t *t, double period_s, const int crop[4]) {
     push(&j);
     return j.ticket;
 }
+
+// Keep EGL presents in reservation order with any NVN work. The image is held directly, outside the NVN texture map.
+uint64_t vka_window_present(vka_img *im, double period) {
+    job_t j = {J_PRESENT};
+    int worker = up();
+    j.ticket = vka_present_reserve(); j.period = period; j.t.d = im->d; j.pin = vka_tex_ref(im);
+    if (worker) push(&j);
+    else vka_present_fill(j.ticket, &j.t, period, NULL, j.pin);
+    return j.ticket;
+}

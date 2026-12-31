@@ -230,9 +230,10 @@ static struct { PFN_vkWaitForFences vkWaitForFences; PFN_vkDestroySemaphore vkDe
 #define VRED(...) ((void)0)
 #define vka_ctl_shot_done(f) ((void)0)
 #define vka_rb_submitted(f, ok) ((void)0)
+#define vka_window_copy_done(f) 1
 #define vka_device_lost(what) (lost = 1)
 static int present(VkResult submit) {
-    unsigned k = 0; int rb = 0; void *im = 0;
+    unsigned k = 0; int rb = 0, window = 0; void *im = 0;
 ''' + wait + r'''
     (void)rb_fw;
     signalled = 0;   // vkResetFences

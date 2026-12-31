@@ -1563,13 +1563,11 @@ vka_img *vka_tex_get_src(const tex_t *t, VkCommandBuffer cb) {   // vka_tex_get 
 // replay samples what GL drew, and no release back before GL draws again. Ordering comes from the CPU waits on the fences (nvnQueueWaitSync, glWaitSync); the buffer is linear
 // (CPU_READ_RARELY), which Adreno's GL and Vulkan drivers (Turnip, Qualcomm's) read alike without one. A driver that keeps metadata or caches per queue family would need the barriers
 #include <android/hardware_buffer.h>
-static vka_img *img_create_gl(const tex_t *t, const vka_fmt *f) {
-    if (t->mem || !V.gl_ahb) return NULL;
-    AHardwareBuffer *ahb = vka_gl_ahb(t->serial);
+static vka_img *import_gl(const tex_t *t, const vka_fmt *f, AHardwareBuffer *ahb) {
     if (!ahb) return NULL;
-    static PFN_vkGetAndroidHardwareBufferPropertiesANDROID gp;
-    if (!gp) gp = (PFN_vkGetAndroidHardwareBufferPropertiesANDROID)vk.vkGetDeviceProcAddr(V.dev, "vkGetAndroidHardwareBufferPropertiesANDROID");
+    PFN_vkGetAndroidHardwareBufferPropertiesANDROID gp = (PFN_vkGetAndroidHardwareBufferPropertiesANDROID)vk.vkGetDeviceProcAddr(V.dev, "vkGetAndroidHardwareBufferPropertiesANDROID");
     vka_img *im = calloc(1, sizeof *im);
+    if (!im) return NULL;
     im->serial = t->serial; im->d = t->d; im->L = t->L; im->f = *f; im->refs = 1; im->last_frame = vka_frame(); im->last_fence = vka_fence_last();
     im->w = t->d.width ? t->d.width : 1; im->h = t->d.height ? t->d.height : 1; im->depth = im->layers = im->levels = im->samples = 1; im->aspect = aspect_of(f->kind);
     im->usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
@@ -1586,15 +1584,32 @@ static vka_img *img_create_gl(const tex_t *t, const vka_fmt *f) {
     VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &di, hp.allocationSize, mt};
     if (!r) r = vk.vkAllocateMemory(V.dev, &ai, NULL, &im->m.dm);   // (m.size 0, no block: vka_imem_free frees it uncounted; the import holds its own reference to the buffer)
     if (!r) r = vk.vkBindImageMemory(V.dev, im->img, im->m.dm, 0);
-    AHardwareBuffer_release(ahb);
     if (r) {
         VRED("GL texture's image, serial %llu %ux%u VkFormat %d: AHardwareBuffer import %d: NVN shows nothing of it", (unsigned long long)t->serial, im->w, im->h, f->vk, r);
         if (im->img) vk.vkDestroyImage(V.dev, im->img, NULL);
         if (im->m.dm) vk.vkFreeMemory(V.dev, im->m.dm, NULL);
         free(im); return NULL;
     }
-    im->gl_ahb = 1; im->gpu_owned = 1;
+    im->gl_ahb = VKA_GL_SHARED; im->gpu_owned = 1;
     VLOG("GL texture's image: serial %llu %ux%u VkFormat %d imported from its AHardwareBuffer (%llu bytes, memory type %u)", (unsigned long long)t->serial, im->w, im->h, f->vk, (unsigned long long)hp.allocationSize, mt);
+    return im;
+}
+
+static vka_img *img_create_gl(const tex_t *t, const vka_fmt *f) {
+    if (t->mem || !V.gl_ahb) return NULL;
+    AHardwareBuffer *ahb = vka_gl_ahb(t->serial);
+    vka_img *im = import_gl(t, f, ahb);
+    if (ahb) AHardwareBuffer_release(ahb);
+    return im;
+}
+
+// No guest storage or NVN serial. The surface owns the first reference, each present takes its own.
+vka_img *vka_window_import(AHardwareBuffer *ahb, int w, int h) {
+    tex_t t = {.d = {.target = NVN_TEXTURE_TARGET_2D, .format = NVN_FORMAT_RGBA8, .width = w, .height = h, .depth = 1, .levels = 1}};
+    vka_fmt f;
+    if (!V.gl_ahb || !vka_fmt_of(t.d.format, &f)) return NULL;
+    vka_img *im = import_gl(&t, &f, ahb);
+    if (im) { im->gl_ahb = VKA_GL_WINDOW; im->inited = im->holds = 1; }
     return im;
 }
 

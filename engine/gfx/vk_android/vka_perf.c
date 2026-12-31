@@ -116,8 +116,9 @@ static int span_pct(void) { int vka_floor_adpf(void); int p = VKA_ENV("DM_VK_ADP
 static int64_t span_target(double period_s, int pct) { (void)period_s; int64_t vka_floor_period_ns(void); return vka_floor_period_ns() * pct / 100; }
 uint64_t vka_floor_span_of(uint64_t f); uint64_t vka_frame_start_ns(uint64_t f); uint64_t now_ns(void);
 static void pace_tick(double period_s);
-void vka_perf_frame(double period_s) {
-    pace_tick(period_s);
+void vka_perf_frame(double period_s, int egl_window) {
+    // The pace report counts NVN replay submissions. Standalone EGL has its own swap counter.
+    if (!egl_window) pace_tick(period_s);
     if (period_s > 0.004 && period_s < 0.2) {   // the shortest period the game asked for (vka_dev.c vka_floor_period_ns)
         // a period counts once 60 presents in a row asked for it (within 2 %): a single present at one vsync of a 120 Hz tick (8.3 ms) during a menu or a load
         // had set the GPU floor's period for the rest of the session, so DM_VK_GPU_FLOOR_AUTO aimed at 8.3 ms in a game presenting every 16.7 ms (Super Mario Bros.
