@@ -61,6 +61,7 @@ SCALAR = {
     'DEPTH_MODE': ('depth_mode', 'int'),   # vka_pso.c pcl_open (game.tsv depth_mode: 0 not set, 1 gl, 2 zero)
     'MEM_FILEBACK': ('mem_fileback', 'int'),   # vka_mem.c fb_kinds (game.tsv mem_fileback)
     'POOL_GIVEBACK_ASYNC': ('pool_giveback_async', 'int'),   # vka_mem.c giveback_async (game.tsv pool_giveback)
+    'PART_EFFECTS': ('part_effects', 'int'),   # vka_exec.c "Part effects" (game.tsv part_effects)
     'NCENTROID_INPUT': ('ncentroid_input', 'int'),   # vka_shader.c centroid_input (game.tsv centroid_input: two words a row)
     'ND16_PASS_END': ('nd16_pass_end', 'int'),   # vka_draw.c d16_pass_end (game.tsv d16_pass_end)
 }
@@ -108,6 +109,7 @@ LAYOUT = [
     ('depth_mode', 'u32'),
     ('mem_fileback', 'u32'),
     ('pool_giveback_async', 'u32'),
+    ('part_effects', 'u32'),
     ('ncentroid_input', 'u32'), ('centroid_input', 'u64[16]'),
     ('nd16_pass_end', 'u32'), ('d16_pass_end', 'u64[8]'),
 ]
@@ -439,6 +441,7 @@ FIELD_NOTES = {
     'depth_mode': 'game.tsv depth_mode: 0 not set, 1 gl (near = -w), 2 zero (near = 0) (vka_pso.c pcl_open, the first launch\'s shader parts)',
     'mem_fileback': 'game.tsv mem_fileback on (vka_mem.c fb_kinds)',
     'pool_giveback_async': 'game.tsv pool_giveback async (vka_mem.c giveback_async)',
+    'part_effects': 'game.tsv part_effects: 0 off, 1 on, 2 events (vka_exec.c "Part effects", DM_VK_PART_EFFECTS)',
     'ncentroid_input': 'game.tsv centroid_input rows times two: the words of centroid_input (vka_shader.c vka_shader_centroid_loc)',
     'nd16_pass_end': 'game.tsv d16_pass_end rows (vka_draw.c d16_pass_end)',
     'centroid_input': 'game.tsv centroid_input: pixel shader key, input location, two words a row (vka_shader.c centroid_input)',

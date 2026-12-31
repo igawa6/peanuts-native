@@ -226,6 +226,7 @@ int vka_tex_b2t_mirror(VkCommandBuffer cb, const vka_img *im, const tex_t *t, un
                                    im->d.format, level, layer, (void *)t->mem, (unsigned long long)base, (unsigned long long)bytes);
     return 1;
 }
+int vka_tex_wb_pending(void) { pthread_mutex_lock(&g_tmu); int n = g_nwb; pthread_mutex_unlock(&g_tmu); return n; }
 void vka_tex_writeback(VkCommandBuffer cb) {
     pthread_mutex_lock(&g_tmu);
     int any = 0;
