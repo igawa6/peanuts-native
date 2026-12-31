@@ -1,0 +1,36 @@
+# Don't Starve (0100751007ADA000), provisional Android profile.
+# Generated from the v655360 (1.0.10) update; device bring-up is still open.
+
+# ---- Identity ----
+title_id	0100751007ADA000
+program_id	0100751007ADA000
+
+# ---- App ----
+name	Don't Starve
+ipa	0100751007ada000.ipa
+app_category	public.app-category.games
+
+# ---- Versions ----
+build	v655360	1.0.10	main=5649325afa6f4f47abf8da03ff7ba678	subsdk0=73f98f5f7a34d4c520bda7c1a19cd9bd	sdk=d95547528dcd684e2813ec83d338a472
+package	v655360
+shader_versions	v655360
+
+# ---- Files ----
+# Every module main imports from.
+modules	main subsdk0 sdk
+romfs_marker	DLC0002/sound/dontstarve_DLC002_amb_stream_SW.bank
+zip_store	.bank:.fsb:.mp4:.ogg:.po:.pot:.raw:.zip:.metallib
+
+# ---- Memory ----
+# main sets a heap from the application pool; the Android-rewritten module images fit the 64 MiB default mem_used.
+mem_reserve	0x100000000
+# 256 MiB alias region.
+mem_alias	0x10000000
+# The NPDM declares no system resource; virtual address memory is disabled.
+sys_resource	0x0
+# The NPDM declares a 39-bit address space.
+address_space	39
+
+# ---- Shader split ----
+shader_groups	/DLC0002/=dlc0002 /DLC0003/=dlc0003 /scripts/=scripts /DLC0001/=dlc0001 /anim/=anim /levels/=levels /images/=images /sound/=sound /shaders/=shaders /bigportraits/=bigportraits /fx/=fx /fonts/=fonts /scriptlibs/=scriptlibs /models/=models /minimap/=minimap /movies/=movies
+shader_note	0100751007ADA000 shaders (provisional profile)
