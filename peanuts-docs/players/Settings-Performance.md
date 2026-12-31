@@ -123,11 +123,11 @@ Folded on a phone; tap **Show**. These are for testers; the defaults are the tes
 
 ## Overlay
 
-- **What it does:** a text block over the game: top left the build tag, top right the frame rate and frame time, a **throttle dot** (green, yellow or red), GPU load, clock and time per frame, CPU clock caps, battery temperature and level, and memory. A master switch and one switch per item (Frame rate and frame time, Throttle dot, GPU load, clock and time a frame, CPU clock caps, Battery temperature and level, Build tag, Memory).
+- **What it does:** shows the frame rate and other values over the game. The switch on **Settings** › **Graphics** › **Overlay** turns it on and off; tap the row for its **Style** (**Table**, **Pill** or **Classic**), **Preset**, **Position** and **Size**. **Minimal** shows the least, **Full** the most, and **Custom** has a switch for each item, among them the frame rate, the 1% low, GPU load and clock, CPU clock, temperature, power, battery, memory, GPU driver and build tag. What each style shows: [Can I change how the overlay looks?](faq/playing.md#can-i-change-how-the-overlay-looks)
 - **When to toggle:** leave it on while you tune; turn it off for recordings or if it distracts. The text is drawn by the game's own present step rather than by Android views, to keep its cost low (what it costs is not measured here).
-- **Default:** on, every item on.
+- **Default:** on, **Table** style, **Full** preset.
 
-The dot is red when the system reports thermal status moderate or worse, or severe headroom, or the main CPU cluster is capped below 65 % of its top clock; yellow for light status or a cap below 85 %; green otherwise; grey when nothing could be read. More in [Heat and battery](troubleshooting/performance-and-audio.md#the-phone-gets-hot-and-the-frame-rate-drops-after-a-while).
+The **Classic** style has a **throttle dot**. It is red when the system reports thermal status moderate or worse, or severe headroom, or the main CPU cluster is capped below 65 % of its top clock; yellow for light status or a cap below 85 %; green otherwise; grey when nothing could be read. More in [Heat and battery](troubleshooting/performance-and-audio.md#the-phone-gets-hot-and-the-frame-rate-drops-after-a-while).
 
 ## Resolution and the 3D scene (profiles with presets)
 
