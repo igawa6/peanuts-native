@@ -3365,13 +3365,17 @@ def ue_inline_shaders(d, label, out, oodle_inline=False):   # PEANUTS: oodle_inl
     first literals, which are the record's LSLG: the token (and its literal length bytes) right in front, the length before them, and a block that decodes to exactly the raw size after it.
     The engine combines vertex and pixel shaders per draw (separable_pairs)"""
     import zlib, lz4.block
-    def take(s, at):
+    seen_ctl = set()
+    def take(s, at, raw_at=None):
         rec = uepak.lslg(s)
         if not rec: red(f'{label}: the shader record at {at:#x} is not an LSLG record of the known layout')
         tag, ctl, code = rec; st = UE_TAG.get(tag)
         if not st: red(f'{label}: the shader record at {at:#x} has stage tag {tag}')
         why = check(label, st, ctl, code)
         if why: red(f'{label}: shader at {at:#x} ({st}): {why}')
+        if raw_at is not None:
+            k = s.find(CTL_MAGIC)
+            if k >= 0: seen_ctl.add(raw_at + k)
         out.append((f'{label}#UE{at:x}', st, ctl, code))
     for m in ZLIB_HEAD.finditer(d):
         i = m.start(); n = int.from_bytes(d[i - 4:i], 'little') if i >= 4 else 0
@@ -3382,7 +3386,7 @@ def ue_inline_shaders(d, label, out, oodle_inline=False):   # PEANUTS: oodle_inl
         if z.eof and not z.unused_data and s[:4] == b'LSLG': take(s, i)
     for m in re.finditer(b'LSLG', d):
         i = m.start(); n = int.from_bytes(d[i - 4:i], 'little') if i >= 4 else 0
-        if 2 <= n <= len(d) - i and uepak.lslg(d[i:i + n]): take(d[i:i + n], i); continue
+        if 2 <= n <= len(d) - i and uepak.lslg(d[i:i + n]): take(d[i:i + n], i, i); continue
         for j in range(i - 1, max(i - 6, 4) - 1, -1):   # an LZ4 block whose first literals start here: token at j, then (literal length 15 and up) its length bytes
             t, ext = d[j] >> 4, d[j + 1:i]
             if (t < 15 and ext) or (t == 15 and not (ext and ext[-1] < 0xff and all(x == 0xff for x in ext[:-1]))): continue
@@ -3430,6 +3434,68 @@ def ue_inline_shaders(d, label, out, oodle_inline=False):   # PEANUTS: oodle_inl
         if s is not None and s[:4] == b'LSLG' and uepak.lslg(s):
             try: take(s, i)
             except SystemExit: continue   # PEANUTS: a blind hit that is no valid shader is skipped, it does not cost the package
+    # Bare NVN1 records with no LSLG front (Unreal Engine 5.x, e.g. Moadra 01004B60238B6000:
+    # Engine/GlobalShaderCache-SP_GLSL_SWITCH_MOBILE.bin and IoStore export bundles):
+    # u32 code length, code area (GFX_MAGIC or CS_MAGIC), u32 control length,
+    # control section (CTL_MAGIC, version 1, code length at +0x704).
+    for m in re.finditer(CTL_MAGIC, d):
+        k = m.start()
+        if k < 8 or k + 0x708 > len(d) or k in seen_ctl: continue
+        if nvn2_ctl(d[k:k + NVN2_KEY_CTL]): continue   # NVN2 (handled by sage_record)
+        nctl, ncode = struct.unpack_from('<I', d, k - 4)[0], struct.unpack_from('<I', d, k + 0x704)[0]
+        c = k - 4 - ncode
+        if c < 4 or not (0x760 <= nctl <= 0x1000) or not (0x34 <= ncode <= 1 << 24): continue
+        if k + nctl > len(d) or struct.unpack_from('<I', d, c - 4)[0] != ncode: continue
+        code, ctl = d[c:c + ncode], d[k:k + nctl]
+        st = 'cs' if code[:4] == CS_MAGIC else sph_stage(code) if code[:4] == GFX_MAGIC else None
+        if not st or check(label, st, ctl, code): continue
+        seen_ctl.add(k)
+        out.append((f'{label}#UE{c:x}', st, bytes(ctl), bytes(code)))
+    # Inline Oodle-compressed UE 5.x shader records (e.g. Moadra 01004B60238B6000:
+    # Engine/GlobalShaderCache-SP_GLSL_SWITCH_MOBILE.bin and IoStore export bundles):
+    # u64(12), u32(raw + 4), u32(raw), u32(freq 0..5), u64(comp), Oodle stream (comp bytes)
+    # decoding to an LSLG, bare NVN1 (uepak.nvn_record), or NVN2 (uepak.sage_record) record.
+    prefer_raw4, warned_decode = True, False
+    for m in uepak.OODLE_BLOCK.finditer(d):
+        i = m.start()
+        if i < 28 or i in taken_at or i + 6 > len(d): continue
+        hdr, raw4, raw, fr, comp = struct.unpack_from('<QIIIQ', d, i - 28)
+        if hdr != 12 or raw4 != raw + 4 or fr > 5: continue
+        if not (16 <= comp < raw <= (1 << 24) and raw >= 0x890 and i + comp <= len(d)): continue
+        blob = bytes(d[i:i + comp])
+        sizes = (raw4, raw) if prefer_raw4 else (raw, raw4)
+        s = None
+        for idx, want in enumerate(sizes):
+            s = oodle_supposed(blob, want)
+            if s is not None:
+                if idx == 1: prefer_raw4 = not prefer_raw4
+                break
+        if s is None:
+            if not warned_decode:
+                print(f'[RED] {label}: UE5 inline Oodle entry at {i:#x} (comp={comp}, raw={raw}, raw4={raw4}, freq={fr}) failed to decode', flush=True)
+                warned_decode = True
+            continue
+        if s[:4] == b'LSLG' and uepak.lslg(s):
+            try: take(s, i)
+            except SystemExit: continue
+            continue
+        bare = uepak.nvn_record(s)
+        if bare:
+            ctl, code = bare
+            st = 'cs' if code[:4] == CS_MAGIC else sph_stage(code) if code[:4] == GFX_MAGIC else None
+            if st and not check(label, st, ctl, code):
+                out.append((f'{label}#UE{i:x}', st, bytes(ctl), bytes(code)))
+                continue
+        sage = uepak.sage_record(s)
+        if sage:
+            _, ctl, code = sage
+            st = nvn2_stage(ctl, code)
+            if st and not check(label, st, ctl, code):
+                out.append((f'{label}#UE{i:x}', st, bytes(ctl), bytes(code)))
+                continue
+        if not warned_decode:
+            print(f'[RED] {label}: UE5 inline Oodle entry at {i:#x} decoded {len(s)} bytes (head={s[:8].hex()}) but matched no shader record', flush=True)
+            warned_decode = True
 
 # PEANUTS begin: nxnative ARH2 / mixed Maxwell-NVN2 HCPS reader for Xenoblade X DE.
 def arh_entries(d):
