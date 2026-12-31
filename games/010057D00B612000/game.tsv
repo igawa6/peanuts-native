@@ -1,0 +1,31 @@
+# Into the Breach (010057D00B612000), update v589824 (1.2.88)
+# Profile generated from the update survey and shader scan; device bring-up is pending.
+
+# ---- Identity ----
+title_id	010057D00B612000
+program_id	010057D00B612000
+
+# ---- App ----
+name	Into the Breach
+
+# ---- Versions ----
+build	v589824	1.2.88	main=ffd0078f805bf3dc13c281319095f8e7	sdk=3644a6760469451cabc99f00c540acc2
+package	v589824
+shader_versions	v589824
+
+# ---- Files ----
+# Every module main imports from.
+modules	main sdk
+romfs_marker	resources/resource.dat
+
+# ---- Memory ----
+mem_reserve	0x100000000
+mem_alias	0x10000000
+sys_resource	0x0
+address_space	39
+# Rewritten images: main 0xFD4000 + sdk 0xE44000 = 0x1E18000; rounded to 2 MiB, 0x2000000.
+mem_used	0x4000000
+
+# ---- Shader split ----
+shader_groups	/maps/=maps /scripts/=scripts /resources/=resources /shaders/=shaders
+shader_note	5 NVN shaders (3 pixel, 2 vertex), split from v589824
