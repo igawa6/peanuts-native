@@ -570,6 +570,13 @@ Most service calls can be found before they crash, before the first boot or the 
 - **Fix:** `BackAsMinus` reads the Back of a controller without a Select button (`InputDevice.hasKeys`) as Select, for every game and in the set-up, **Test every button** and the **Buttons** list. The player's own button map then applies to it as to any Select. Back stays Back while an in-game menu, the amiibo card, the pause screen, a preparation or the controller applet has it, on the rest of the Controllers page, and on every controller that has a Select button. Home, or − and + held, opens the menus on such a controller. A Back that Android sends to the companion's own window on a second screen with only the keyboard's source still opens the menu (`ScreenKeys`). Test: `tests/test_back_as_minus.py`.
 - **Found on:** a Logitech F310 (its switch on XInput) on a Xiaomi POCO F6 Pro with Android 15, as its owner reports it. Not yet run on a device with the fix.
 
+### Numbered buttons from a Microntek 0079:0006 USB joystick were not accepted
+
+- **Symptom:** (Android) a Microntek USB Joystick's numbered buttons do not advance controller setup or reach a game; Android reports `KEYCODE_BUTTON_1` through `KEYCODE_BUTTON_12` (188 to 199), while its sticks still move.
+- **Cause:** Android exposes this external joystick's buttons as numbered key codes with keyboard and joystick sources. Peanuts' setup and game input routing expect semantic gamepad buttons such as `KEYCODE_BUTTON_A` and `KEYCODE_BUTTON_B`.
+- **Fix:** `MicrontekEvents.normalize` maps the numbered keys to semantic gamepad codes only for non-virtual external joystick devices with VID/PID `0079:0006`, before controller setup and game input routing. It preserves the device ID and key event action and timing, and leaves other devices unchanged. `tests/test_microntek_buttons.py` covers the mapping and routing order.
+- **Found on:** two Microntek USB Joysticks (`0079:0006`) connected to a Motorola Signature. Both were assigned independent players and completed a local Mario Kart 8 Deluxe race in a test build based on Peanuts Native 0.2.2.1-1, using Turnip T31v2. The current `dev` branch has not yet been built or run on the device; FPS and memory were not measured.
+
 <!-- a controller AYN's mapping service sends on has no rumble -->
 ### A controller sent on by AYN's mapping service did not rumble
 
