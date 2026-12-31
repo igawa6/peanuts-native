@@ -23,6 +23,13 @@ AYN Thor T30 — user-reported stable 60 FPS through a fresh-save run from the t
 - The split found 2,633 shaders: 12 compute, 1,129 pixel and 1,492 vertex. It read 2,629 shaders from RomFS data and 4 GLSLC outputs from `main`, with no reader errors.
 - Unity 2017.4.3f1 shader objects and the 12 compute kernels were read by the existing UnityFS reader. `shader_files.tsv` records the 18 RomFS files containing shaders among the update's 52 files.
 
+## Frame rate
+
+- Experimental Android presentation-only caps (FPS-METHODS.md method B): 30, 60, 90 and 120; Game owned remains the default. Higher choices require a compatible high-refresh display.
+- The user reports a stable 60 FPS on the AYN Thor T30. No frame-time log was provided; 30, 90 and 120 FPS, their frame times, and game speed at those caps are unverified. These choices are exploratory, not a claim that the game runs at each target.
+- No Unity `Application.targetFrameRate` or `QualitySettings.vSyncCount` override is added: the title's build-specific limiter behavior has not been verified. Test timed movement and frame-time logs at each cap before treating them as supported.
+
 ## Open
 
 - Record the GPU driver and full device log for independent confirmation of the route's conservative frame/time thresholds. Audio and further gameplay remain unverified.
+- Verify frame times and game speed at 30, 90 and 120 FPS; record the panel refresh rate and GPU driver.
