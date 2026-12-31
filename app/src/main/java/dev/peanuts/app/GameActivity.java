@@ -2121,6 +2121,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     @Override public void onInputDeviceChanged(int id) { deviceAxes.remove(id); }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        e = dev.peanuts.controllers.MicrontekEvents.normalize(e);
         if (dev.peanuts.build.ShaderCapture.active(this) && gamepad(e.getSource())) return true;   // no gameplay input during preparation
         if (prewarmCover != null && gamepad(e.getSource())) return super.dispatchKeyEvent(e);   // Preparing shaders: the pad moves over its buttons; nothing goes to the game or the panel under it
         if (dev.peanuts.ui.StartCover.takesPad() && gamepad(e.getSource())) return super.dispatchKeyEvent(e);   // the start screen's failure card: the pad moves over Share log and Close

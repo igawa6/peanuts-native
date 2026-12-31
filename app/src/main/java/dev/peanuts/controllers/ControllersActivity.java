@@ -1270,6 +1270,7 @@ public final class ControllersActivity extends Activity implements InputManager.
     // ---- Input: the shown controller lights its drawing; during the set-up every press is an answer ----
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        e = MicrontekEvents.normalize(e);
         InputDevice d = active();
         boolean mine = d != null && e.getDeviceId() == d.getId();
         KeyEvent pad = mine ? minus.key(e, true) : e;   // a controller without a Select button has its − on Back (#2983)
