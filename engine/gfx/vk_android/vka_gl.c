@@ -8,6 +8,7 @@
 //   GL: one wrapper per function the game calls, run on the thread's big host stack (hle_bigstack.c: glTexImage2D has nine arguments) with the host's FPCR (the driver's shader
 //     compiler runs inside these calls: vka_fpenv.h); every other name the system has goes to its function as it is, through a stub on the big host stack
 //     with the host's FPCR too (one with more than ten integer arguments gets a null pointer instead: fwd_wide, unless it has a wrapper of its own: WIDE)   // WIDE
+//   EGL windows: the system EGL surface is a pbuffer. Framebuffer zero draws into an AHardwareBuffer, which the Vulkan presenter reads after a GL fence.
 //   the shared image (nvn_gl_tex_desc): the GL texture an NVN texture names is given an AHardwareBuffer: a GL texture over it (an EGLImage) takes the game's texture name in the
 //     calls that take one (glBindTexture, glFramebufferTexture2D, glDeleteTextures), with the game's current content copied in once, and the replay imports the same buffer as
 //     the NVN texture's image (vka_tex.c img_create_gl). No copy per frame
@@ -24,6 +25,7 @@
 #include <android/hardware_buffer.h>
 #include <dlfcn.h>
 #include <string.h>
+#include <stdlib.h>
 
 _Static_assert(VKG_RENDERABLE_TYPE == EGL_RENDERABLE_TYPE && VKG_CONFORMANT == EGL_CONFORMANT && VKG_OPENGL_BIT == EGL_OPENGL_BIT && VKG_OPENGL_ES3_BIT == EGL_OPENGL_ES3_BIT && VKG_OPENGL_API == EGL_OPENGL_API &&
                VKG_OPENGL_ES_API == EGL_OPENGL_ES_API && VKG_CONTEXT_FLAGS == EGL_CONTEXT_FLAGS_KHR && VKG_CONTEXT_PROFILE_MASK == EGL_CONTEXT_OPENGL_PROFILE_MASK &&
@@ -111,8 +113,6 @@ HOOK(eglInitialize, EGLBoolean, EGLDisplay d, EGLint *major, EGLint *minor) {
     return ok;
 }
 static _Atomic unsigned g_egl_gen;   // eglTerminate's count: a thread's 1x1 pbuffer (eglMakeCurrent) made before the last one is gone with the display's other surfaces
-HOOK(eglTerminate, EGLBoolean, EGLDisplay d) { REAL(eglTerminate); if (!r_) return EGL_FALSE; FP_IN; EGLBoolean ok = r_(d); FP_OUT; if (ok) atomic_fetch_add(&g_egl_gen, 1); return ok; }
-HOOK(eglReleaseThread, EGLBoolean, void) { REAL(eglReleaseThread); if (!r_) return EGL_FALSE; FP_IN; EGLBoolean ok = r_(); FP_OUT; return ok; }
 HOOK(eglGetError, EGLint, void) { REAL(eglGetError); return r_ ? r_() : EGL_NOT_INITIALIZED; }
 // NVIDIA's driver takes the desktop GL API with ES shaders; the system's takes ES
 HOOK(eglBindAPI, EGLBoolean, uint32_t api) {
@@ -123,6 +123,7 @@ HOOK(eglBindAPI, EGLBoolean, uint32_t api) {
 HOOK(eglChooseConfig, EGLBoolean, EGLDisplay d, const EGLint *attr, EGLConfig *cfg, EGLint n, EGLint *num) {
     REAL(eglChooseConfig); if (!r_) return EGL_FALSE;
     EGLint a[64]; int k = vkg_config_attrs(attr, a, 64);
+    if (dm_game_imports("eglCreateWindowSurface")) k = vkg_window_config(a, k, 64);
     FP_IN; EGLBoolean ok = r_(d, a, cfg, n, num); FP_OUT;
     if (!ok || (num && !*num)) GRED("eglChooseConfig: the system has no configuration for the game's attributes (%d of them)", k);
     return ok;
@@ -142,42 +143,6 @@ HOOK(eglDestroyContext, EGLBoolean, EGLDisplay d, EGLContext c) {
     if (ok) fba_forget(c);   // its framebuffers go with it: a later context of the same handle must not find them
     return ok;
 }
-// A context made current with no surface (the game's way: it draws only into framebuffer objects) gets a 1x1 pbuffer of its configuration on this thread. Qualcomm's OpenGL ES takes
-// surfaceless contexts but faults reading the default framebuffer's state without one: Scaleform's glGetIntegerv(GL_RED_BITS) (main+0xd87ad4) read address 0x38 in
-// libGLESv2_adreno.so (Adreno 740, V@0676.32). With the pbuffer the query answers the configuration's sizes, as the console's driver does for its surfaceless contexts
-HOOK(eglMakeCurrent, EGLBoolean, EGLDisplay d, EGLSurface dr, EGLSurface rd, EGLContext c) {
-    REAL(eglMakeCurrent); if (!r_) return EGL_FALSE;
-    FP_IN;
-    if (c != EGL_NO_CONTEXT && dr == EGL_NO_SURFACE && rd == EGL_NO_SURFACE) {
-        static _Thread_local EGLSurface pb = EGL_NO_SURFACE; static _Thread_local EGLint pb_id = -1; static _Thread_local unsigned pb_gen;
-        if (pb != EGL_NO_SURFACE && pb_gen != atomic_load(&g_egl_gen)) { pb = EGL_NO_SURFACE; pb_id = -1; }   // (eglTerminate destroyed it)
-        __typeof__(&eglQueryContext) qc = (__typeof__(&eglQueryContext))sym("eglQueryContext");
-        __typeof__(&eglChooseConfig) choose = (__typeof__(&eglChooseConfig))sym("eglChooseConfig");
-        __typeof__(&eglCreatePbufferSurface) mk = (__typeof__(&eglCreatePbufferSurface))sym("eglCreatePbufferSurface");
-        EGLint id = -1, n = 0; EGLConfig cfg = NULL;
-        if (qc && choose && mk && qc(d, c, EGL_CONFIG_ID, &id) && (pb == EGL_NO_SURFACE || id != pb_id)) {   // (one pbuffer a thread: the contexts of one configuration share it)
-            const EGLint q[] = {EGL_CONFIG_ID, id, EGL_NONE}, one[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
-            unsigned gen = atomic_load(&g_egl_gen);   // (read before the pbuffer is made: an eglTerminate in between leaves it stamped stale)
-            EGLSurface s = choose(d, q, &cfg, 1, &n) && n ? mk(d, cfg, one) : EGL_NO_SURFACE;
-            if (s != EGL_NO_SURFACE) {   // the previous configuration's pbuffer goes (EGL keeps it until it is no longer current on this thread)
-                __typeof__(&eglDestroySurface) ds = (__typeof__(&eglDestroySurface))sym("eglDestroySurface");
-                if (pb != EGL_NO_SURFACE && ds) ds(d, pb);
-                pb = s; pb_id = id; pb_gen = gen;
-            }
-            else GRED("no 1x1 pbuffer for configuration %d (%#x): the context is made current without a surface", id, h_eglGetError());
-        }
-        if (pb != EGL_NO_SURFACE && id == pb_id) dr = rd = pb;
-    }
-    EGLBoolean ok = r_(d, dr, rd, c);
-    if (ok && c != EGL_NO_CONTEXT) {
-        static _Atomic int told;
-        __typeof__(&glGetString) gs = (__typeof__(&glGetString))sym("glGetString");
-        if (gs && !atomic_exchange(&told, 1)) GLOG("context current: %s, %s (a 1x1 pbuffer stands for the game's missing surface)", (const char *)gs(GL_VERSION), (const char *)gs(GL_RENDERER));
-    }
-    FP_OUT;
-    return ok;
-}
-
 // ---------- The shared image ----------
 // A GL texture an NVN texture names (nvn_gl_tex_desc), and the textures of NVN that show it (nvn_gl_tex_bind)
 typedef struct { GLuint game, ours; AHardwareBuffer *ahb; EGLImageKHR img; uint32_t w, h; } share_t;
@@ -214,6 +179,17 @@ typedef struct {
     PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC NativeClientBuffer; PFNEGLCREATEIMAGEKHRPROC CreateImage; PFNEGLDESTROYIMAGEKHRPROC DestroyImage;
     PFNEGLCREATESYNCKHRPROC CreateSync; PFNEGLCLIENTWAITSYNCKHRPROC ClientWaitSync; PFNEGLDESTROYSYNCKHRPROC DestroySync;
     __typeof__(&eglGetCurrentContext) CurrentContext;
+    PFNGLEGLIMAGETARGETRENDERBUFFERSTORAGEOESPROC ImageRenderbuffer;
+    __typeof__(&glGenFramebuffers) GenFramebuffers;
+    __typeof__(&glDeleteFramebuffers) DeleteFramebuffers;
+    __typeof__(&glGenRenderbuffers) GenRenderbuffers;
+    __typeof__(&glDeleteRenderbuffers) DeleteRenderbuffers;
+    __typeof__(&glBindRenderbuffer) BindRenderbuffer;
+    __typeof__(&glRenderbufferStorage) RenderbufferStorage;
+    __typeof__(&glFramebufferRenderbuffer) FramebufferRenderbuffer;
+    __typeof__(&glCheckFramebufferStatus) CheckFramebufferStatus;
+    __typeof__(&glViewport) Viewport;
+    __typeof__(&glScissor) Scissor;
 } glfn_t;
 static glfn_t G;
 static pthread_once_t g_fn_once = PTHREAD_ONCE_INIT;
@@ -225,7 +201,244 @@ static void fn_load(void) {
     L(ImageTexStorage, "glEGLImageTargetTexStorageEXT"); L(ImageTexture2D, "glEGLImageTargetTexture2DOES");
     L(NativeClientBuffer, "eglGetNativeClientBufferANDROID"); L(CreateImage, "eglCreateImageKHR"); L(DestroyImage, "eglDestroyImageKHR");
     L(CreateSync, "eglCreateSyncKHR"); L(ClientWaitSync, "eglClientWaitSyncKHR"); L(DestroySync, "eglDestroySyncKHR"); L(CurrentContext, "eglGetCurrentContext");
+    L(ImageRenderbuffer, "glEGLImageTargetRenderbufferStorageOES");
+    L(GenFramebuffers, "glGenFramebuffers");
+    L(DeleteFramebuffers, "glDeleteFramebuffers");
+    L(GenRenderbuffers, "glGenRenderbuffers");
+    L(DeleteRenderbuffers, "glDeleteRenderbuffers");
+    L(BindRenderbuffer, "glBindRenderbuffer");
+    L(RenderbufferStorage, "glRenderbufferStorage");
+    L(FramebufferRenderbuffer, "glFramebufferRenderbuffer");
+    L(CheckFramebufferStatus, "glCheckFramebufferStatus");
+    L(Viewport, "glViewport");
+    L(Scissor, "glScissor");
 #undef L
+}
+
+// The guest's native window is a vi handle, never an ANativeWindow. Keep EGL's own surface handles and
+// current-thread checks with a pbuffer. Only the thread with that surface current owns its GL objects.
+typedef struct window {
+    EGLDisplay d;
+    EGLSurface s;
+    int w, h, interval;
+    struct window *next;
+} window_t;
+static window_t *windows;
+static pthread_mutex_t window_mu = PTHREAD_MUTEX_INITIALIZER;
+typedef struct { GLuint fbo, color; vka_img *im; uint64_t ticket; } back_t;
+static _Thread_local struct {
+    window_t win;
+    EGLContext ctx;
+    GLuint depth;
+    back_t back[2];
+    unsigned index;
+} current;
+
+static window_t window_find(EGLDisplay d, EGLSurface s, int remove) {
+    window_t result = {0};
+    pthread_mutex_lock(&window_mu);
+    for (window_t **p = &windows; *p; p = &(*p)->next) {
+        window_t *w = *p;
+        if (w->d != d || (s && s != w->s)) continue;
+        result = *w;
+        if (remove) { *p = w->next; free(w); }
+        break;
+    }
+    pthread_mutex_unlock(&window_mu);
+    return result;
+}
+
+void dm_vi_layer_size(int *w, int *h);
+HOOK(eglCreateWindowSurface, EGLSurface, EGLDisplay d, EGLConfig cfg, void *native, const EGLint *attrs) {
+    (void)native; (void)attrs;
+    REAL(eglCreatePbufferSurface);
+    if (!r_ || !g_native_buffer || !vka_init() || !V.gl_ahb) { GRED("EGL window needs Android hardware buffer sharing"); return EGL_NO_SURFACE; }
+    window_t *w = calloc(1, sizeof *w);
+    if (!w) return EGL_NO_SURFACE;
+    w->d = d; w->interval = 1;
+    dm_vi_layer_size(&w->w, &w->h);
+    vkg_window_size(&w->w, &w->h);
+    const EGLint one[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
+    FP_IN; EGLSurface s = r_(d, cfg, one); FP_OUT;
+    if (!s) { free(w); GRED("EGL window pbuffer creation failed"); return EGL_NO_SURFACE; }
+    w->s = s;
+    GLOG("EGL window %dx%d, double buffered through Vulkan", w->w, w->h);
+    pthread_mutex_lock(&window_mu); w->next = windows; windows = w; pthread_mutex_unlock(&window_mu);
+    return s;
+}
+HOOK(eglDestroySurface, EGLBoolean, EGLDisplay d, EGLSurface s) {
+    REAL(eglDestroySurface); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(d, s); FP_OUT;
+    if (ok && s) window_find(d, s, 1);   // EGL defers destruction while current. The binding owns its own copy.
+    return ok;
+}
+HOOK(eglQuerySurface, EGLBoolean, EGLDisplay d, EGLSurface s, EGLint key, EGLint *value) {
+    REAL(eglQuerySurface); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(d, s, key, value); FP_OUT;
+    if (ok && value && (key == EGL_WIDTH || key == EGL_HEIGHT)) {
+        window_t w = window_find(d, s, 0);
+        if (w.s) *value = key == EGL_WIDTH ? w.w : w.h;
+    }
+    return ok;
+}
+HOOK(eglSwapInterval, EGLBoolean, EGLDisplay d, EGLint interval) {
+    if (current.win.s && current.win.d == d) {
+        current.win.interval = vkg_interval(interval);
+        pthread_mutex_lock(&window_mu);
+        for (window_t *w = windows; w; w = w->next) if (w->s == current.win.s && w->d == d) w->interval = current.win.interval;
+        pthread_mutex_unlock(&window_mu);
+        return EGL_TRUE;
+    }
+    REAL(eglSwapInterval); if (!r_) return EGL_FALSE;
+    FP_IN; EGLBoolean ok = r_(d, interval); FP_OUT; return ok;
+}
+
+static GLuint window_default(void) { return current.back[current.index].fbo; }
+// Preserve independent read and draw bindings, including a game's offscreen FBO left bound across swap.
+static void window_rebind(GLuint from, GLuint to) {
+    GLint draw = 0, read = 0;
+    G.GetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw); G.GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+    GLuint d = vkg_binding(draw, from, to), r = vkg_binding(read, from, to);
+    if (d != (GLuint)draw) G.BindFramebuffer(GL_DRAW_FRAMEBUFFER, d);
+    if (r != (GLuint)read) G.BindFramebuffer(GL_READ_FRAMEBUFFER, r);
+}
+static void window_leave(void) {
+    if (!current.win.s) return;
+    for (int i = 0; i < 2; i++) {
+        back_t *b = &current.back[i];
+        if (b->fbo) G.DeleteFramebuffers(1, &b->fbo);
+        if (b->color) G.DeleteRenderbuffers(1, &b->color);
+        vka_tex_drop(b->im);   // the queue holds a separate reference until its copy finishes
+    }
+    if (current.depth) G.DeleteRenderbuffers(1, &current.depth);
+    memset(&current, 0, sizeof current);
+}
+static int window_back(back_t *b, window_t w) {
+    AHardwareBuffer_Desc desc = {.width = w.w, .height = w.h, .layers = 1, .format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM,
+        .usage = AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_CPU_READ_RARELY};
+    AHardwareBuffer *buf = NULL;
+    if (AHardwareBuffer_allocate(&desc, &buf)) return 0;
+    EGLImageKHR image = G.CreateImage(w.d, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, G.NativeClientBuffer(buf), NULL);
+    if (image) {
+        G.GenRenderbuffers(1, &b->color);
+        G.BindRenderbuffer(GL_RENDERBUFFER, b->color);
+        G.ImageRenderbuffer(GL_RENDERBUFFER, image);
+        G.DestroyImage(w.d, image);   // the renderbuffer now holds the sibling
+        G.GenFramebuffers(1, &b->fbo);
+        G.BindFramebuffer(GL_FRAMEBUFFER, b->fbo);
+        G.FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, b->color);
+        G.FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, current.depth);
+        if (b->fbo && b->color && current.depth && G.CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
+            b->im = vka_window_import(buf, w.w, w.h);
+    }
+    AHardwareBuffer_release(buf);
+    return b->im != NULL;
+}
+static int window_enter(window_t w, EGLContext c) {
+    pthread_once(&g_fn_once, fn_load);
+    if (!G.NativeClientBuffer || !G.CreateImage || !G.DestroyImage || !G.ImageRenderbuffer || !G.GenFramebuffers || !G.DeleteFramebuffers ||
+        !G.BindFramebuffer || !G.CheckFramebufferStatus || !G.FramebufferRenderbuffer || !G.GenRenderbuffers || !G.DeleteRenderbuffers ||
+        !G.BindRenderbuffer || !G.RenderbufferStorage || !G.GetIntegerv || !G.Viewport || !G.Scissor || !G.Finish) return 0;
+    GLint draw, read, rb, viewport[4];
+    G.GetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw); G.GetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+    G.GetIntegerv(GL_RENDERBUFFER_BINDING, &rb); G.GetIntegerv(GL_VIEWPORT, viewport);
+    current.win = w; current.ctx = c;
+    G.GenRenderbuffers(1, &current.depth);
+    G.BindRenderbuffer(GL_RENDERBUFFER, current.depth);
+    G.RenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w.w, w.h);
+    int ok = window_back(&current.back[0], w) && window_back(&current.back[1], w);
+    G.BindRenderbuffer(GL_RENDERBUFFER, rb);
+    G.BindFramebuffer(GL_DRAW_FRAMEBUFFER, draw); G.BindFramebuffer(GL_READ_FRAMEBUFFER, read);
+    if (!ok) { window_leave(); return 0; }
+    window_rebind(0, window_default());
+    if (viewport[2] == 1 && viewport[3] == 1) { G.Viewport(0, 0, w.w, w.h); G.Scissor(0, 0, w.w, w.h); }
+    return 1;
+}
+
+HOOK(eglSwapBuffers, EGLBoolean, EGLDisplay d, EGLSurface s) {
+    if (!s || s != current.win.s || d != current.win.d) {
+        if (s && window_find(d, s, 0).s) return EGL_FALSE;
+        REAL(eglSwapBuffers); if (!r_) return EGL_FALSE;
+        FP_IN; EGLBoolean ok = r_(d, s); FP_OUT; return ok;
+    }
+    FP_IN;
+    if (vka_hung()) { FP_OUT; return EGL_FALSE; }
+    EGLSyncKHR sync = g_fence_sync && G.CreateSync && G.ClientWaitSync && G.DestroySync ? G.CreateSync(d, EGL_SYNC_FENCE_KHR, NULL) : EGL_NO_SYNC_KHR;
+    if (sync) {
+        EGLint status = G.ClientWaitSync(d, sync, EGL_SYNC_FLUSH_COMMANDS_BIT_KHR, vka_hang_ns());
+        G.DestroySync(d, sync);
+        if (status != EGL_CONDITION_SATISFIED_KHR) { FP_OUT; GRED("EGL window write fence: %#x", status); return EGL_FALSE; }
+    } else G.Finish();
+    back_t *b = &current.back[current.index], *next = &current.back[current.index ^ 1];
+    b->ticket = vka_window_present(b->im, current.win.interval / 60.0);
+    dm_guest_frame_tick();
+    static _Atomic unsigned frames;
+    unsigned frame = atomic_fetch_add(&frames, 1) + 1;
+    if (frame == 1 || frame % 300 == 0) GLOG("EGL window frame %u queued, interval %d", frame, current.win.interval);
+    if (next->ticket) gpb_present_wait(next->ticket);
+    if (vka_hung()) { window_leave(); FP_OUT; return EGL_FALSE; }
+    window_rebind(b->fbo, next->fbo);
+    current.index ^= 1;
+    FP_OUT; return EGL_TRUE;
+}
+HOOK(glBindFramebuffer, void, GLenum target, GLuint id) {
+    REAL(glBindFramebuffer); if (!r_) return;
+    FP_IN; r_(target, vkg_binding(id, 0, window_default())); FP_OUT;
+}
+HOOK(glGetIntegerv, void, GLenum key, GLint *value) {
+    REAL(glGetIntegerv); if (!r_) return;
+    FP_IN; r_(key, value); FP_OUT;
+    if (value && current.win.s && (key == GL_DRAW_FRAMEBUFFER_BINDING || key == GL_READ_FRAMEBUFFER_BINDING)) *value = vkg_binding(*value, window_default(), 0);
+}
+
+HOOK(eglTerminate, EGLBoolean, EGLDisplay d) { REAL(eglTerminate); if (!r_) return EGL_FALSE; FP_IN; EGLBoolean ok = r_(d); FP_OUT; if (ok) { atomic_fetch_add(&g_egl_gen, 1); while (window_find(d, NULL, 1).s) {} } return ok; }
+HOOK(eglReleaseThread, EGLBoolean, void) { REAL(eglReleaseThread); if (!r_) return EGL_FALSE; FP_IN; window_leave(); EGLBoolean ok = r_(); FP_OUT; return ok; }
+// A context made current with no surface (the game's way: it draws only into framebuffer objects) gets a 1x1 pbuffer of its configuration on this thread. Qualcomm's OpenGL ES takes
+// surfaceless contexts but faults reading the default framebuffer's state without one: Scaleform's glGetIntegerv(GL_RED_BITS) (main+0xd87ad4) read address 0x38 in
+// libGLESv2_adreno.so (Adreno 740, V@0676.32). With the pbuffer the query answers the configuration's sizes, as the console's driver does for its surfaceless contexts
+HOOK(eglMakeCurrent, EGLBoolean, EGLDisplay d, EGLSurface dr, EGLSurface rd, EGLContext c) {
+    REAL(eglMakeCurrent); if (!r_) return EGL_FALSE;
+    FP_IN;
+    if (c != EGL_NO_CONTEXT && dr == EGL_NO_SURFACE && rd == EGL_NO_SURFACE) {
+        static _Thread_local EGLSurface pb = EGL_NO_SURFACE; static _Thread_local EGLint pb_id = -1; static _Thread_local unsigned pb_gen;
+        if (pb != EGL_NO_SURFACE && pb_gen != atomic_load(&g_egl_gen)) { pb = EGL_NO_SURFACE; pb_id = -1; }   // (eglTerminate destroyed it)
+        __typeof__(&eglQueryContext) qc = (__typeof__(&eglQueryContext))sym("eglQueryContext");
+        __typeof__(&eglChooseConfig) choose = (__typeof__(&eglChooseConfig))sym("eglChooseConfig");
+        __typeof__(&eglCreatePbufferSurface) mk = (__typeof__(&eglCreatePbufferSurface))sym("eglCreatePbufferSurface");
+        EGLint id = -1, n = 0; EGLConfig cfg = NULL;
+        if (qc && choose && mk && qc(d, c, EGL_CONFIG_ID, &id) && (pb == EGL_NO_SURFACE || id != pb_id)) {   // (one pbuffer a thread: the contexts of one configuration share it)
+            const EGLint q[] = {EGL_CONFIG_ID, id, EGL_NONE}, one[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
+            unsigned gen = atomic_load(&g_egl_gen);   // (read before the pbuffer is made: an eglTerminate in between leaves it stamped stale)
+            EGLSurface s = choose(d, q, &cfg, 1, &n) && n ? mk(d, cfg, one) : EGL_NO_SURFACE;
+            if (s != EGL_NO_SURFACE) {   // the previous configuration's pbuffer goes (EGL keeps it until it is no longer current on this thread)
+                __typeof__(&eglDestroySurface) ds = (__typeof__(&eglDestroySurface))sym("eglDestroySurface");
+                if (pb != EGL_NO_SURFACE && ds) ds(d, pb);
+                pb = s; pb_id = id; pb_gen = gen;
+            }
+            else GRED("no 1x1 pbuffer for configuration %d (%#x): the context is made current without a surface", id, h_eglGetError());
+        }
+        if (pb != EGL_NO_SURFACE && id == pb_id) dr = rd = pb;
+    }
+    window_t w = dr ? window_find(d, dr, 0) : (window_t){0};
+    if (dr != rd && (w.s || (rd && window_find(d, rd, 0).s))) { FP_OUT; GRED("separate EGL window read and draw surfaces"); return EGL_FALSE; }
+    window_t old = current.win; EGLContext prev = current.ctx;
+    int change = old.s && (old.s != dr || prev != c);
+    if (change) window_leave();
+    EGLBoolean ok = r_(d, dr, rd, c);
+    if (!ok && change && !window_enter(old, prev)) GRED("could not restore the previous EGL window");
+    if (ok && w.s && !current.win.s && !window_enter(w, c)) {
+        GRED("could not make EGL window back buffers for %dx%d", w.w, w.h);
+        if (!(change && r_(old.d, old.s, old.s, prev) && window_enter(old, prev)))
+            r_(d, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        ok = EGL_FALSE;
+    }
+    if (ok && c != EGL_NO_CONTEXT) {
+        static _Atomic int told;
+        __typeof__(&glGetString) gs = (__typeof__(&glGetString))sym("glGetString");
+        if (gs && !atomic_exchange(&told, 1)) GLOG("context current: %s, %s", (const char *)gs(GL_VERSION), (const char *)gs(GL_RENDERER));
+    }
+    FP_OUT;
+    return ok;
 }
 
 static void share_free(share_t *s) {   // caller holds g_mu, with a context current (GL objects); the NVN textures' imports keep their own references to the buffer
@@ -401,7 +614,7 @@ HOOK(glDeleteFramebuffers, void, GLsizei n, const GLuint *fbs) {
     pthread_mutex_lock(&g_mu);
     for (GLsizei k = 0; k < n && fbs; k++) for (int i = 0; i < g_nfba; i++) if (g_fba[i].ctx == ctx && g_fba[i].fbo == fbs[k]) g_fba[i--] = g_fba[--g_nfba];
     pthread_mutex_unlock(&g_mu);
-    FP_IN; r_(n, fbs); FP_OUT;
+    FP_IN; r_(n, fbs); if (current.win.s) window_rebind(0, window_default()); FP_OUT;
 }
 // The game's texture goes, and with it a shared one over it (the NVN texture's image keeps its own reference to the buffer until the game finalizes it)
 HOOK(glDeleteTextures, void, GLsizei n, const GLuint *names) {
@@ -473,7 +686,6 @@ FWDV(glActiveTexture, (GLenum t), (t))
 FWDV(glAttachShader, (GLuint p, GLuint s), (p, s))
 FWDV(glBindAttribLocation, (GLuint p, GLuint i, const GLchar *n), (p, i, n))
 FWDV(glBindBuffer, (GLenum t, GLuint b), (t, b))
-FWDV(glBindFramebuffer, (GLenum t, GLuint f), (t, f))
 FWDV(glBindRenderbuffer, (GLenum t, GLuint r), (t, r))
 FWDV(glBlendEquation, (GLenum m), (m))
 FWDV(glBlendEquationSeparate, (GLenum a, GLenum b), (a, b))
@@ -512,7 +724,6 @@ FWDV(glGenerateMipmap, (GLenum t), (t))
 FWDV(glGetActiveUniform, (GLuint p, GLuint i, GLsizei n, GLsizei *len, GLint *sz, GLenum *ty, GLchar *name), (p, i, n, len, sz, ty, name))
 FWDV(glGetFloatv, (GLenum p, GLfloat *v), (p, v))
 FWDV(glGetFramebufferAttachmentParameteriv, (GLenum t, GLenum a, GLenum p, GLint *v), (t, a, p, v))
-FWDV(glGetIntegerv, (GLenum p, GLint *v), (p, v))
 FWDV(glGetProgramInfoLog, (GLuint p, GLsizei n, GLsizei *len, GLchar *log), (p, n, len, log))
 FWDV(glGetProgramiv, (GLuint p, GLenum q, GLint *v), (p, q, v))
 FWDV(glGetRenderbufferParameteriv, (GLenum t, GLenum p, GLint *v), (t, p, v))
@@ -596,7 +807,7 @@ HOOK(eglGetProcAddress, void *, const char *name) {
     static const hle_ent *sec; static unsigned long sz; static int asked, wrapped, plain, missing;
     if (!sec) sec = (const hle_ent *)plat_table("swhle", &sz);
     void *fn = NULL; int gl = name && name[0] == 'g' && name[1] == 'l';
-    if (gl) for (unsigned long i = 0; sec && i < sz / sizeof *sec && !fn; i++) if (!strcmp(sec[i].name, name)) fn = sec[i].fn;
+    if (gl || (name && !strncmp(name, "egl", 3))) for (unsigned long i = 0; sec && i < sz / sizeof *sec && !fn; i++) if (!strcmp(sec[i].name, name)) fn = sec[i].fn;
     pthread_mutex_lock(&g_mu);
     asked++;
     if (fn && vkg_wide_is_wrapped(name)) { FP_IN; if (!sym(name)) fn = NULL; FP_OUT; }   // a wide wrapper serves only a name the system has (an extension's null pointer says it is absent)

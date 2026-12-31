@@ -1718,6 +1718,13 @@ Digimon Story Cyber Sleuth: Complete Edition (Media.Vision's MVGL engine, SDK 6.
 - **Check:** Odin 2 (Adreno 740, V@0676.32), system driver, the Tailed Beast Bomb Rasen Shuriken in a training fight: the half-size depth has 0 one-value 16x16 blocks of 1400 (743 with `DM_VK_DEPTH_ONLY_BLEND=0`), and 98 % of its texels equal one of the four scene depth texels under them (0.5 % with it off); the effects show no cells. 30.0 fps either way, GPU busy p50 7.2 ms either way. Turnip 27.0.0-R2: the rule is off, the half-size depth stays exact.
 - **Found on:** [NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS](../../games/01005A20190A6000/README.md) (1.70: `nuccLayerReduction`, pixel shader `24ca999571ac8f93`).
 
+### An EGL window without an NVN present (Android)
+
+- **Symptom:** a game imports `eglCreateWindowSurface` and `eglSwapBuffers` and draws its frame with GL. The Android host has no window surface for it.
+- **Cause:** the native window from vi is a guest handle. The Vulkan presenter already owns the launcher's Android window.
+- **Fix:** `vka_gl.c` uses an EGL pbuffer for the binding and redirects framebuffer zero to two Android hardware buffers at the vi layer size (1280x720 for an unsized layer, independent of docked output). Each swap waits for GL, queues the image to the Vulkan presenter and waits for the previous copy before reusing its buffer. The presenter takes and returns foreign queue ownership and reads the window bottom up. Surfaceless contexts keep their existing pbuffer path.
+- **Found on:** Chicory: A Colorful Tale 1.0.4 on AYN Thor (Turnip T31v2).
+
 ### An NVN game whose UI draws with OpenGL through EGL (Android)
 
 - **Symptom:** `UNIMPL eglGetDisplay` and the other EGL imports, then `UNIMPL nvnTextureBuilderSetGLTextureName`, `nvnSyncInitializeFromFencedGLSync` and `nvnSyncCreateGLSync`. With the EGL and GL calls answered but the UI copied to NVN through the CPU, the 3D frame is black wherever the UI covers the screen (title, menus, a fight under its HUD) and the UI leaves ghost copies of earlier frames; an opening movie shows as flat white.

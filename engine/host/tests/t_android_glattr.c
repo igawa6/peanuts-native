@@ -20,6 +20,29 @@ int main(void) {
     CHECK(vkg_config_attrs(NULL, out, 64) == 0 && out[0] == VKG_NONE, "no list: an empty one");
     CHECK(vkg_config_attrs(cfg, out, 5) == 2 && out[4] == VKG_NONE, "a small output keeps whole pairs and its end");
 
+    int width = 0, h = 0;
+    vkg_window_size(&width, &h);
+    CHECK(width == 1280 && h == 720, "unsized window uses a 720p buffer even on a docked display");
+    width = 1920; h = 1080;
+    vkg_window_size(&width, &h);
+    CHECK(width == 1920 && h == 1080, "a later sized layer supplies its own dimensions");
+    width = 960; h = 540;
+    vkg_window_size(&width, &h);
+    CHECK(width == 960 && h == 540, "custom layer dimensions are preserved");
+
+    int32_t window[] = {VKG_SURFACE_TYPE, VKG_WINDOW_BIT, VKG_NONE};
+    CHECK(vkg_window_config(window, 1, 3) == 1 && window[1] == 5 && window[2] == VKG_NONE, "window configuration supports its pbuffer");
+    CHECK(vkg_window_config(window, 1, 3) == 1 && window[1] == 5, "a window and pbuffer mask is unchanged");
+    window[1] = 2;
+    CHECK(vkg_window_config(window, 1, 3) == 1 && window[1] == 2, "pixmap-only config stays separate");
+    CHECK(vkg_window_config(out, 0, 64) == 1 && out[0] == VKG_SURFACE_TYPE && out[1] == 5 && out[2] == VKG_NONE, "implicit window mask");
+    out[0] = VKG_NONE;
+    CHECK(vkg_window_config(out, 0, 2) == 0 && out[0] == VKG_NONE, "no partial surface pair");
+    CHECK(vkg_interval(-1) == 0 && vkg_interval(0) == 0 && vkg_interval(2) == 2 && vkg_interval(8) == 4, "window refresh interval bounds");
+    CHECK(vkg_binding(0, 0, 11) == 11 && vkg_binding(11, 11, 0) == 0, "guest framebuffer zero round trip");
+    CHECK(vkg_binding(11, 11, 12) == 12 && vkg_binding(7, 11, 12) == 7, "swap redirects default draw but preserves game read FBO");
+    CHECK(vkg_binding(0, 0, 0) == 0 && vkg_binding(7, 0, 0) == 7, "no window leaves NVN interop bindings alone");
+
     // the game's context list (client version 3), with the desktop attributes a GL 4 game could add
     const int32_t ctx[] = {0x3098, 3, VKG_CONTEXT_PROFILE_MASK, 0x1, VKG_CONTEXT_FLAGS, VKG_FORWARD_COMPATIBLE_BIT | 0x1, VKG_NONE};
     n = vkg_context_attrs(ctx, out, 64);

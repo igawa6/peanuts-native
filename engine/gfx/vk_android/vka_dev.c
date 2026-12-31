@@ -922,6 +922,20 @@ void vka_device_lost(const char *what) {
     char w[96]; snprintf(w, sizeof w, "%s returned -4 (the device is lost)", what);
     uint64_t d = vka_done(); hang_declare(d + 1, d, 0, w);
 }
+// A standalone EGL game can submit only present copies. They have no replay timeline value for
+// the completion thread to watch, and GL cannot reuse the buffer without proof the copy finished.
+int vka_window_copy_done(VkFence fence) {
+    uint64_t timeout = vka_hang_ns();
+    VkResult r = vk.vkWaitForFences(V.dev, 1, &fence, VK_TRUE, timeout);
+    if (r == VK_SUCCESS) return 1;
+    if (r == VK_ERROR_DEVICE_LOST) vka_device_lost("EGL window copy fence");
+    else {
+        uint64_t d = vka_done();
+        VRED("EGL window copy fence wait returned %d", r);
+        hang_declare(d + 1, d, r == VK_TIMEOUT ? timeout / 1e9 : 0, "EGL window copy did not finish");
+    }
+    return 0;
+}
 static _Atomic int g_fault_reported;
 static void *hang_exit_main(void *arg) { (void)arg; pthread_setname_np(pthread_self(), "vk-hang"); dm_host_shutdown("GPU hang"); return NULL; }
 void vka_exec_hang_report(uint64_t fence);   // vka_exec.c: what the stuck submission held
