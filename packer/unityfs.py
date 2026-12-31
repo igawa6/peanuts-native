@@ -302,6 +302,9 @@ Shader: string m_Name; SerializedShader m_ParsedForm; vector<data:unsigned int> 
 # and all 214 stripped Shader objects read to their exact ends. Keep the older layout intact: its pass headers still contain those two arrays.
 SHADER_6000_0 = SHADER_2022_3.replace('vector<data:Hash128> m_EditorDataHash; vector<data:UInt8> m_Platforms; ', '').replace(
     'bool! m_ShaderIsBaked\n', 'bool! m_ShaderIsBaked; GUID m_AssetGUID\n') + 'GUID: unsigned int data[0]; unsigned int data[1]; unsigned int data[2]; unsigned int data[3]\n'
+# Unity 6000.3 (Beholder: Conductor, 01009A0027DB4000, 6000.3.0f1): 6000.0's layout with m_AssetLocalIdentifierInFile after the GUID, as nxnative reads it (2670e6ad).
+# All 2,306 nodes match AssetRipper's 6000.3.0f1 release tree, and the game's 73 stripped Shader objects read to their last byte.
+SHADER_6000_3 = SHADER_6000_0.replace('GUID m_AssetGUID\n', 'GUID m_AssetGUID; SInt64 m_AssetLocalIdentifierInFile\n')
 # The Unity 2020.3 Shader (Patrick's Parabox, Unity 2020.3.30f1: only Data/*.assets, its shaders the built-in ones in Data/Resources) matches the type tree in Fire Emblem Engage's bundles
 # (Unity 2020.3.18f1), whose hash is the same: global and local keyword indices per subprogram, every subprogram in m_SubPrograms, no parameter blobs, keyword names or stage counts
 SHADER_2020_3 = _SHADER_COMMON + '''SerializedSubProgram: unsigned int m_BlobIndex; ParserBindChannels m_Channels; vector<data:UInt16> m_GlobalKeywordIndices; vector<data:UInt16> m_LocalKeywordIndices; SInt8 m_ShaderHardwareTier; SInt8! m_GpuProgramType; SerializedProgramParameters m_Parameters; int m_ShaderRequirements
@@ -481,6 +484,7 @@ KNOWN_TREES = {(CLASS_SHADER, bytes.fromhex('a70f7abc6586fb35b3a0641aa81e9375'))
                (CLASS_SHADER, bytes.fromhex('d8236c9bd87d85edb203acf352348124')): ('Shader', SHADER_2021_2),
                (CLASS_SHADER, bytes.fromhex('f0c184272a05e54447e36366ec4876a6')): ('Shader', SHADER_2021_3),   # PEANUTS(upstream-candidate): Unity 2021.3.26f1 (above)
                (CLASS_SHADER, bytes.fromhex('2ec7223dce3af4232b14ae1441bd7999')): ('Shader', SHADER_6000_0),
+               (CLASS_SHADER, bytes.fromhex('57f0dd2d4ef24437b4655529a673a936')): ('Shader', SHADER_6000_3),
                (CLASS_SHADER, bytes.fromhex('a30e3dcf6c6d25153d6f64e5e41caf4e')): ('Shader', SHADER_2020_3),
                (CLASS_SHADER, bytes.fromhex('31c1d774d30883c78dfe966a3fc76e7e')): ('Shader', SHADER_2020_1),
                (CLASS_SHADER, bytes.fromhex('ed2a06ce7fb8203f6efb5ab5e0ce20d5')): ('Shader', SHADER_2019_4),

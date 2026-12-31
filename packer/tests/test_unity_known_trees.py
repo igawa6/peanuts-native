@@ -12,7 +12,7 @@ SHADER_HASHES = {'5.6': 'a70f7abc6586fb35b3a0641aa81e9375', '2017.4': '266d53113
                  '2019.2': 'ba38e7fa8c2561e09fad219bd4b98f3b', '2019.4': 'ed2a06ce7fb8203f6efb5ab5e0ce20d5', '2020.1': '31c1d774d30883c78dfe966a3fc76e7e',
                  '2020.3': 'a30e3dcf6c6d25153d6f64e5e41caf4e',
                  '2021.2': 'd8236c9bd87d85edb203acf352348124', '2022.3': 'ea424a5fc1e48db62144df956f9e1005',
-                 '6000.0': '2ec7223dce3af4232b14ae1441bd7999'}
+                 '6000.0': '2ec7223dce3af4232b14ae1441bd7999', '6000.3': '57f0dd2d4ef24437b4655529a673a936'}
 COMPUTE_HASHES = {'2017.4': '20291e020d10074c35d8286f5191593f', '2019.4': '1a95529ac2eb1a97cd9d2a4356bd722f',
                   '2020.1': '3560e48193e55f4b8f8a36657cb38b7f',
                   '2021.3': 'abd9135b8ce83d043fef4e9ec7f53366', '2022.3': 'bfdf63ab0ce84d5a2c765ee560d90fe7',
@@ -30,6 +30,12 @@ class KnownTreeTests(unittest.TestCase):
         for (cid, h), (root, _) in unityfs.KNOWN_TREES.items():
             with self.subTest(cid=cid, hash=h.hex()):
                 self.assertEqual(unityfs.known_tree(cid, h).type, root)
+
+    def test_shader_6000_3_appends_the_local_identifier_to_6000_0(self):
+        old = unityfs.known_tree(unityfs.CLASS_SHADER, bytes.fromhex(SHADER_HASHES['6000.0']))
+        new = unityfs.known_tree(unityfs.CLASS_SHADER, bytes.fromhex(SHADER_HASHES['6000.3']))
+        self.assertEqual([k.name for k in new.kids], [k.name for k in old.kids] + ['m_AssetLocalIdentifierInFile'])
+        self.assertEqual((new.kids[-1].type, new.kids[-1].flags), ('SInt64', 0))
 
 
 if __name__ == '__main__':
