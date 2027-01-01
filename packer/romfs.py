@@ -7,6 +7,7 @@ peanuts-docs/development/android/NUP.md). Ordinary paths retain their normal beh
 generated outputs.
 """
 import builtins
+import contextlib
 import errno
 import fnmatch
 import functools
@@ -383,6 +384,25 @@ class _Mmap:
         the shader split mapped its whole archive, so each of Super Smash Bros. Ultimate's 128 data.arc jobs copied 17.6 GB, four workers at a time"""
         if getattr(getattr(f, 'raw', f), 'copies_on_fileno', False): return _Reads(f)
         return mmap.mmap(f.fileno(), 0, access=_mmap.ACCESS_READ)
+    @staticmethod
+    @contextlib.contextmanager
+    def region(f, offset, length):
+        """Map one nonempty archive entry, even at an unaligned offset. For direct NSP/XCI only spool that entry."""
+        if offset < 0 or length <= 0: raise ValueError('invalid archive range')
+        if getattr(getattr(f, 'raw', f), 'copies_on_fileno', False):
+            import tempfile
+            data = _Reads(f)
+            if offset + length > len(data): raise ValueError('mapping exceeds RomFS file')
+            with tempfile.TemporaryFile() as tmp:
+                for pos in range(offset, offset + length, 1 << 20):
+                    tmp.write(data[pos:min(pos + (1 << 20), offset + length)])
+                tmp.flush()
+                with _Map(tmp.fileno(), 0, length) as region: yield region
+        else:
+            fd = f.fileno()
+            start, size = _fd_ranges[fd] if fd in _fd_ranges else (0, _os.fstat(fd).st_size)
+            if offset + length > size: raise ValueError('mapping exceeds RomFS file')
+            with _Map(fd, start + offset, length) as region: yield region
     @staticmethod
     def mmap(fd, length, *args, **kwargs):
         if fd not in _fd_ranges: return _mmap.mmap(fd, length, *args, **kwargs)
