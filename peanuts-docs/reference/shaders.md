@@ -327,6 +327,12 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Reader:** `ssr_nmpl.py` (`#NMPL@`, a single-stage tag). It takes `FAFULLFS` archives by their magic and `.nro` files by name (an NRO's magic lies past the 16 bytes the readers see); a file without a record goes on to the whole-file scan. `test_split_nmpl.py` covers it.
 - **Found on:** Village in the Shade (`0100254027E50000`): 140 records in `data/shader_1_00.dat`, 54 in `data/fairy_1_00.dat` and 1,149 in `NmplDLL.nro`, 1,112 unique keys. Without the reader, the split found nothing in the archives, and Big Ant's reader paired 18 of the NRO's control sections wrongly.
 
+### Effect files in Bethesda archives
+
+- **How it is stored:** `.bsa` archives, `BSA\0`, version 105 (the Special Edition layout), with folder and file names. One member, `shadersfx/shaders011.fxp` in `Data/Skyrim - Shaders.bsa`, holds the shaders, uncompressed: groups `{u32 vertex count, u32 pixel count}` or `{u32 compute count}`, each followed by its records `{u32 0x11223344, u32 blob length, the stage's parameter block, {0x10, control length, code offset, code length, control section, code area}}`. The parameter block is 0x20 bytes for a vertex, 0x48 for a pixel and 0x28 for a compute shader.
+- **Reader:** `ssr_bsa.py` (`#FXP@`, a single-stage tag: the technique tables that combine the stages are not read). It reads the archive's file table and parses only its `.fxp` members; each shader's stage is checked against its place in its group. `test_split_bsa.py` covers it.
+- **Found on:** The Elder Scrolls V: Skyrim (`01000A10041EA000`): 23,082 records, 23,080 unique keys.
+
 ### SDF definitions in RE Engine PAKs
 
 - **How it is stored:** shader definitions (`SDF\0`, 2,685 files in the PAK view, [01](../agents/01-extract.md)): u16 version 1, u16 entry count, u64, then 0x108-byte entries from +0x10. Entry +0x10 holds six u64 offsets (vertex, hull, domain, geometry, pixel, compute; 0 = none), each to `{u32 control length, u32 code length}` followed by the control section (0x880 bytes) and the code area; compute code has no header. An entry's stages are one program, so its vertex / pixel stages are a pair. Empty definitions are 16 bytes of version 0.
