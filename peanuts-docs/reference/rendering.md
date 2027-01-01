@@ -586,6 +586,14 @@ The replay on Metal (`engine/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layer
 - **Fix:** the host opens an attachment-less pass at the viewport's size (`bare_dims` in `nvn_mtl.m`, from PR #11).
 - **Found on:** [The Legend of Zelda: Tears of the Kingdom](../../games/0100F2C0115B6000/README.md): an agl fragment shader draws one triangle into a 1×1 viewport (it samples a 64×64 cube map, and the game reads the result back from the buffer). Compared at the same frames of the new-game route, the cave's rock and stone blocks now get ambient light they lacked, and Zelda's bloom halo in the descent cutscene is gone.
 
+### A point on a pixel boundary fills the pixel before it (Android)
+
+- **Symptom:** (Android) no ambient light: what the sun does not reach is nearly black (walls, the dark half of round objects), while sunlit surfaces look right; no red line. Uniform values for the ambient light are right for the first frames of a scene and zero afterwards.
+- **Cause:** the game sums a cube map into spherical harmonics on the GPU: one-pixel points with additive blending, all at the centre of seven 8×8 linear RGBA32F targets, then reads texel (4, 4) of each from their storage. The centre is x = 4.0, a pixel boundary. Maxwell fills the pixel that holds the point (4); Vulkan's point is a square whose left and top edges belong to it, so it covers pixel 3. The sums were right, in texel (3, 3), and the game read zeros.
+- **Fix:** general: a point-list draw's viewport is moved by 1.5 of the device's subpixel steps (`vka_point.h` `vka_point_nudge`, `vka_draw.c` `draw_dyn`), so a centre on a boundary falls into the pixel Maxwell fills; any other centre keeps its pixel unless it is that close to the next one. Points made by a geometry or mesh shader are not moved.
+- **Check:** `t_android_point.c`. `DM_VK_RT_LOG=8x8` shows the draw (98,304 instances of one point) and `DM_VK_IMG_DUMP=8x8,109` with a `screenshot` which texel holds the sum.
+- **Found on:** Splatoon 2 (`0100F8F0000A2000`), AYN Thor with Turnip: the tutorial's alley. The Metal renderer was not checked.
+
 ### Layered passes for vertex shaders that write the layer
 
 - **Symptom:** a black world: everything rendered through a 3D LUT built by layered draws comes out black (every plane went to plane 0); `DM_NVN_PASSDUMP` shows no `L` line.

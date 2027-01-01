@@ -91,6 +91,7 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_android_imgstore_dc
 	$(B)/t_android_cmdhandle
 	$(B)/t_android_wbfollow
+	$(B)/t_android_point
 	$(B)/t_android_acqwait
 	$(B)/t_android_retire
 # shader images viewed as raw R32 (profile image_raw32)
@@ -651,6 +652,10 @@ run: $(B)/t_nvn_levelof
 $(B)/t_android_wbfollow: t_android_wbfollow.c $(VKA)/vka_wbfollow.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_wbfollow.c
 run: $(B)/t_android_wbfollow
+# A one-pixel point on a pixel boundary fills the pixel Maxwell fills (vka_point.h; vka_draw.c draw_dyn)
+$(B)/t_android_point: t_android_point.c $(VKA)/vka_point.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_point.c -lm
+run: $(B)/t_android_point
 # Swapchain acquires that time out one after another make a new swapchain (vka_acqwait.h; vka_present.c present_one)
 $(B)/t_android_acqwait: t_android_acqwait.c $(VKA)/vka_acqwait.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_android_acqwait.c

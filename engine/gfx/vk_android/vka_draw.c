@@ -23,6 +23,7 @@ static void fbl_pass_begin(void);   // feedback loops (below, beside DY)
 #include "vka_tbuf.h"   // how a texel buffer is read: in place, through the CPU's copy or through a copy the GPU makes (tbuf_view)
 #include "../nvn/nvn_dirty.h"   // static texel buffers (tbuf_static): the CPU's writes as the dirty tracker sees them
 #include "vka_wbfollow.h"
+#include "vka_point.h"
 #include "vka_csalias.h"   // cross-format compute storage image aliasing
 #include "vka_dloop.h"   // depth feedback loop keep-pass decision
 #include "vka_oqsys.h"   // DM_VK_OQ_SYSMEM
@@ -3385,6 +3386,7 @@ DRAW_STEP int draw_dyn(draw_st *c) {
     float n0 = d->dr[0] < 0 ? 0 : d->dr[0] > 1 ? 1 : d->dr[0], n1 = d->dr[1] < 0 ? 0 : d->dr[1] > 1 ? 1 : d->dr[1];
     if (!vw) vw = 1; if (!vh) vh = 1;
     VkViewport vp = {vx, vy + vh, vw, -vh, n0, n1};
+    if (!mesh && !c->sh[2] && !c->memu_e && topo == VK_PRIMITIVE_TOPOLOGY_POINT_LIST) { float e = vka_point_nudge(V.props.limits.subPixelPrecisionBits); vp.x += e; vp.y += e; }   // a point on a pixel boundary fills the pixel Maxwell fills (vka_point.h)
     DY_SET(vp, vp, vk.vkCmdSetViewport(g_cb, 0, 1, &vp));
     VkRect2D scr = R.area;
     if (has_sc && !d->rast_discard) {
