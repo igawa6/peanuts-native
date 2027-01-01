@@ -1,0 +1,10 @@
+# kind: evidence  Cave Story+ built-in runtime GLSLC shaders (GLSLC in RomFS + main) → control section + code area keys (packer/shader_split.py)
+# column 5 records where each key first appears; no PC shader pairing supplied
+package	index	stage	dm_ctl_sha16	source
+ps_runtime.bin	0	pixel	f0de78685f90cebf	/glslc_capture/3d0545da778c5843.glslc#GLSLC@0x0
+ps_runtime.bin	1	pixel	ee3d1e318a73820e	/glslc_capture/72d513b1b5fea0a8.glslc#GLSLC@0x0
+ps_runtime.bin	2	pixel	af545f5c203ce03b	/glslc_capture/7fd9f819ad929ca2.glslc#GLSLC@0x0
+vs_runtime.bin	0	vertex	c08e82b72263171e	/glslc_capture/a79eecd1670f7f0c.glslc#GLSLC@0x0
+ps_runtime.bin	3	pixel	20a682353e2d4f16	/glslc_capture/ad1bd25c2fd1f6ee.glslc#GLSLC@0x0
+vs_runtime.bin	1	vertex	041845709a6ad0c6	/glslc_capture/b3fcfbe29e6f6df8.glslc#GLSLC@0x0
+vs_runtime.bin	2	vertex	881b8af929c458e1	/glslc_capture/b7df039931fb73c1.glslc#GLSLC@0x0
