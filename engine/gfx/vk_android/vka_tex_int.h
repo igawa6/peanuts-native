@@ -136,6 +136,7 @@ extern int g_gml_init;
 extern uint64_t g_gml_none;
 extern uint64_t g_gml_pages;
 int img_by_mem(const void *a, const void *b);
+vka_img *live_first(const uint8_t *mem, int *k); vka_img *live_next(const vka_img *im, const uint8_t *mem, int *k);   // vka_tex.c (under g_tmu)
 void gml_poll(void);
 void watch_scan(VkCommandBuffer cb);
 uint8_t *gw_content(const uint8_t *mem, uint64_t n, uint64_t *seen);

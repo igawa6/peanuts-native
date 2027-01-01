@@ -1,6 +1,7 @@
 // Guest storage and images both ways: CPU region writes, linear and block-linear write-back, mirrored mips, CPU-written and flushed textures, texture readback, ReadTexels
 #include "vka_tex_int.h"
 #include "vka_block_linear_spv.h"   // the block-linear write-back shader (block_linear.comp)
+#include "vka_stencil_plane_spv.h"   // the stencil a shader stored into a depth-stencil texture's storage (stencil_plane.comp)
 
 // Linear textures the GPU wrote in this submission. Metal makes a linear texture on the pool buffer, so what the GPU renders there is in guest memory for the CPU to read
 // (agl reads small linear render targets back on the CPU, such as a 1x1 R16F one in Donkey Kong Bananza's level); here the image is copied back into the storage
@@ -224,6 +225,67 @@ int vka_tex_b2t_mirror(VkCommandBuffer cb, const vka_img *im, const tex_t *t, un
     static _Atomic unsigned logs; unsigned n = atomic_fetch_add(&logs, 1);
     if (n < 8 || !(n & 1023)) VLOG("buffer -> texture copy #%u into serial %llu %ux%u format %#x level %u layer %u: mirrored into its block-linear storage %p+%#llx (%#llx bytes)", n + 1, (unsigned long long)im->serial, im->w, im->h,
                                    im->d.format, level, layer, (void *)t->mem, (unsigned long long)base, (unsigned long long)bytes);
+    return 1;
+}
+// A game clears or fills the stencil of a depth-stencil texture with a compute shader that stores into the texture's storage through a storage buffer (Skyrim: a 4x4 pattern of
+// 0..30 in the stencil's low five bits, its clear of the scene's stencil each frame). On the Switch the texture is its storage; here it is an image the GPU drew, which kept the
+// stencil from before. The storage of a compressible D24S8 texture holds the stencil of 8x8 texels apart from their depth (stencil_plane.comp), so after the dispatch the stencil
+// bytes are unpacked and copied into the image's stencil. Its depth stays the image's: the host never writes the depth into such storage, so what is there is not a game's.
+// Only a storage buffer that starts at the texture and covers all of it, and a texture of one level, layer and sample. DM_VK_STENCIL_STORE=0 (live): the store is left out of the image
+static VkPipeline g_sp_pipe; static VkPipelineLayout g_sp_lay;
+static int stencil_plane_pipeline(void) {
+    static int tried; if (tried) return g_sp_pipe != VK_NULL_HANDLE;
+    tried = 1;
+    VkDescriptorSetLayoutBinding b[2] = {{0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL}, {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL}};
+    VkDescriptorSetLayoutCreateInfo di = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR, .bindingCount = 2, .pBindings = b};
+    VkPushConstantRange pc = {VK_SHADER_STAGE_COMPUTE_BIT, 0, 8 * sizeof(uint32_t)}; VkDescriptorSetLayout set = VK_NULL_HANDLE; VkShaderModule m = VK_NULL_HANDLE;
+    VkPipelineLayoutCreateInfo li = {VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &set, .pushConstantRangeCount = 1, .pPushConstantRanges = &pc};
+    VkShaderModuleCreateInfo si = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = sizeof SPV_STENCIL_PLANE, .pCode = SPV_STENCIL_PLANE};
+    VkResult r = vk.vkCreateDescriptorSetLayout(V.dev, &di, NULL, &set);
+    if (!r) { r = vk.vkCreatePipelineLayout(V.dev, &li, NULL, &g_sp_lay); vk.vkDestroyDescriptorSetLayout(V.dev, set, NULL); }
+    if (!r) r = vk.vkCreateShaderModule(V.dev, &si, NULL, &m);
+    if (!r) {
+        VkComputePipelineCreateInfo ci = {VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, .layout = g_sp_lay,
+            .stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = m, .pName = "main"}};
+        r = vk.vkCreateComputePipelines(V.dev, VK_NULL_HANDLE, 1, &ci, NULL, &g_sp_pipe); vk.vkDestroyShaderModule(V.dev, m, NULL);
+    }
+    if (r) { VRED("stencil stored through a storage buffer: pipeline %d, such stores stay out of the images", r); g_sp_pipe = VK_NULL_HANDLE; }
+    return !r;
+}
+// addr, size: the storage buffer a dispatch just recorded into cb may store into. 1 = an image's stencil was written. No render pass is open
+int vka_tex_stencil_stored(VkCommandBuffer cb, uint64_t addr, uint64_t size) {
+    const uint8_t *mem = (const uint8_t *)(uintptr_t)addr; vka_img *im = NULL; int k;
+    pthread_mutex_lock(&g_tmu);
+    for (vka_img *o = live_first(mem, &k); o; o = live_next(o, mem, &k))
+        if (o->mem == mem && o->d.format == NVN_FORMAT_DEPTH24_STENCIL8 && (o->d.flags & NVN_TEXTURE_FLAGS_COMPRESSIBLE) && o->gpu_owned && o->inited && size >= o->L.size
+            && (!im || o->last_frame > im->last_frame)) im = o;
+    pthread_mutex_unlock(&g_tmu);
+    if (!im || !VKA_ENV("DM_VK_STENCIL_STORE", 1)) return 0;
+    uint32_t row, rows, slices, bpb; uint64_t base; unsigned th, td;
+    VkDeviceSize align = V.props.limits.minStorageBufferOffsetAlignment, off; VkBuffer buf; vka_span out;
+    if (!V.push_desc || nvn_gob_switch2 || !(im->aspect & VK_IMAGE_ASPECT_STENCIL_BIT) || !(im->usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT) || im->par || im->samples > 1 || im->layers != 1 || im->levels != 1
+        || im->d.target != NVN_TEXTURE_TARGET_2D || nvn_deswizzle_geom(&im->d, 0, 0, &row, &rows, &slices, &base, &th, &td, &bpb) || td || slices != 1 || bpb != 4 || base
+        || !vka_addr(addr, im->L.size, &buf, &off, NULL) || off % 4 || !stencil_plane_pipeline()) {
+        VRED_ONCE("a shader stores into the storage of depth-stencil texture serial %llu (%ux%u, %u layers, %u samples): not carried into its image", (unsigned long long)im->serial, im->w, im->h, im->layers, im->samples);
+        return 0;
+    }
+    uint32_t pitch = (im->w + 3) / 4; VkDeviceSize n = (VkDeviceSize)pitch * 4 * im->h, so = off / align * align, sn = off - so + im->L.size;
+    if (sn > V.props.limits.maxStorageBufferRange || !vka_scratch(n, align > 16 ? align : 16, &out)) return 0;
+    vka_barrier(cb);   // the dispatch's stores
+    VkDescriptorBufferInfo bi[2] = {{buf, so, sn}, {out.buf, out.off, n}}; VkWriteDescriptorSet w[2];
+    for (uint32_t i = 0; i < 2; i++) w[i] = (VkWriteDescriptorSet){VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = i, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &bi[i]};
+    uint32_t g[8] = {(uint32_t)((off - so) / 4), (uint32_t)im->d.width, (uint32_t)im->d.height, nvn_tex_level_gobs(&im->d, 0), th, im->w, im->h, pitch};
+    vk.vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_sp_pipe);
+    vk.vkCmdPushDescriptorSetKHR(cb, VK_PIPELINE_BIND_POINT_COMPUTE, g_sp_lay, 0, 2, w);
+    vk.vkCmdPushConstants(cb, g_sp_lay, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof g, g);
+    vk.vkCmdDispatch(cb, (pitch + 63) / 64, im->h, 1);
+    vka_dyn_invalidate();   // (another layout's push: the next dispatch pushes again, as in vka_tex_b2t_mirror)
+    vka_barrier(cb);
+    VkBufferImageCopy c = {out.off, pitch * 4, 0, {VK_IMAGE_ASPECT_STENCIL_BIT, 0, 0, 1}, {0, 0, 0}, {im->w, im->h, 1}};
+    vk.vkCmdCopyBufferToImage(cb, out.buf, im->img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+    vka_barrier(cb);
+    vka_img_written(im);
+    static int logs; if (logs < 4) { logs++; VLOG("stencil stored through a storage buffer: carried into texture serial %llu (%ux%u)", (unsigned long long)im->serial, im->w, im->h); }
     return 1;
 }
 void vka_tex_writeback(VkCommandBuffer cb) {

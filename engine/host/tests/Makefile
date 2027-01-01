@@ -152,6 +152,7 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_android_placediag
 	$(B)/t_android_psosync
 	$(B)/t_android_resscale
+	$(B)/t_android_stencil
 	$(B)/t_android_tbuf
 	$(B)/t_android_tf
 	$(B)/t_android_warmnote
@@ -819,6 +820,14 @@ $(B)/t_android_fgbackend: t_android_fgbackend.c $(VKA)/vka_fg_backend.h | $(B)
 .PHONY: android-fgbackend
 android-fgbackend: $(B)/t_android_fgbackend
 	$(B)/t_android_fgbackend
+# the stencil a shader stored into a depth-stencil texture's storage (vka_stencil_plane.h, stencil_plane.comp): where each texel's byte is, against the deswizzler, and the
+# pattern Skyrim clears its stencil to. Built with run; android-stencil builds and runs it
+run: $(B)/t_android_stencil
+$(B)/t_android_stencil: t_android_stencil.c $(VKA)/vka_stencil_plane.h ../../gfx/nvn/nvn_tex.c ../../gfx/nvn/nvn_tex.h ../../gfx/tex/nvn_deswizzle.c ../../gfx/tex/nvn_deswizzle.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_android_stencil.c ../../gfx/nvn/nvn_tex.c ../../gfx/tex/nvn_deswizzle.c
+.PHONY: android-stencil
+android-stencil: $(B)/t_android_stencil
+	$(B)/t_android_stencil
 # how a texel buffer is read (vka_tbuf.h; vka_draw.c tbuf_view, DM_VK_TBUF_GW): in place, the CPU's copy or a copy the GPU makes, for every combination
 # of its inputs, and which GPU writes count as pending. Built with run; android-tbuf builds and runs it
 run: $(B)/t_android_tbuf

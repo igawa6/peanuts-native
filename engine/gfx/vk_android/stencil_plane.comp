@@ -1,0 +1,25 @@
+// The stencil a game's shader stored into the storage of a compressible D24S8 texture, as one byte a texel in rows (vka_tex_sync.c vka_tex_stencil_stored).
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "vka_stencil_plane.h"   // where a texel's stencil byte is
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) readonly buffer Tiled { uint words[]; } src;
+layout(set = 0, binding = 1, std430) writeonly buffer Linear { uint words[]; } dst;
+layout(push_constant) uniform Geometry {
+    uint srcWord, texW, texH, gobsX, tileH, outW, outH, pitchWords;
+} g;
+uint stencil(uint x, uint y) {
+    uint at = vka_stencil_plane_at(x, y, g.gobsX, g.tileH);
+    return (src.words[g.srcWord + (at >> 2)] >> ((at & 3u) << 3)) & 255u;
+}
+void main() {
+    uint word = gl_GlobalInvocationID.x, row = gl_GlobalInvocationID.y;
+    if (word >= g.pitchWords || row >= g.outH) return;
+    uint v = 0u;
+    // out*: the image's size, the texture's own unless the resolution scale made the image larger or smaller
+    for (uint i = 0u; i < 4u; i++) {
+        uint x = min(word * 4u + i, g.outW - 1u);
+        v |= stencil(x * g.texW / g.outW, row * g.texH / g.outH) << (i << 3);
+    }
+    dst.words[row * g.pitchWords + word] = v;
+}

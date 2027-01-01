@@ -887,6 +887,15 @@ The replay on Metal (`engine/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layer
 - **Fix:** the builder's mode now goes to the texture (`tex_t.stencil`), whose sampling view is the `X32_Stencil8` one a stencil-mode texture view already got.
 - **Found on:** [DRAGON QUEST VII Reimagined](../../games/0100A9D01C446000/README.md) (the character occlusion mask, `edbfc7a088be545e`).
 
+### Stencil written through the depth buffer's storage (Android)
+
+- **Symptom:** the light flickers, its brightness jumping on most frames while nothing moves; every surface a shadowed light reaches is affected.
+- **Cause:** the game clears the stencil with a compute shader that stores into the depth-stencil texture's storage through a storage buffer. On the Switch the texture is its storage; here it is an image of its own that the GPU drew, and the store never reached it, so the stencil kept what the frame before left there (255, from the menus' mask clear). Skyrim's shadow mask shader (`f8375e5ca87c959b`) takes the top three bits of the stencil as the number of a character's own shadow map, 0 for none; with 7 it read shadow matrices the game had not written, leftover memory that differs each frame.
+- **Fix:** after a dispatch whose storage buffer starts at a compressible D24S8 texture the GPU drew and covers all of it, the stencil is unpacked and copied into the image (`vka_tex_sync.c` `vka_tex_stencil_stored`, `stencil_plane.comp`). Such storage keeps the stencil of each 8x8 texels apart from their depth: 64 stencil bytes, then 192 depth bytes. The image's depth is left alone. `DM_VK_STENCIL_STORE=0` leaves the store out again.
+- **Check:** on a Retroid Pocket G2 in Helgen Keep, 4 s recorded without input: 147 of 238 frames jumped in brightness with the switch at 0, none with 1, in the same run; 60 fps either way.
+- **Limits:** dispatches only, and textures of one level, layer and sample; another texture under such a store logs a red line once. The order of the four 4x4 blocks within the 64 bytes is not known: the one pattern seen repeats in every block.
+- **Found on:** Skyrim (`a76fe13a8630d619` writes a 4x4 pattern of 0 to 30 in the stencil's low five bits).
+
 ### Conservative rasterization remains unimplemented
 
 - **Symptom:** `[nvn] SetConservativeRasterEnable on: ignored by host for now`, followed by `[RED] NVN unimplemented function called: nvnCommandBufferSetConservativeRasterDilate`.
