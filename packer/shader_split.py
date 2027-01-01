@@ -4348,7 +4348,7 @@ def ea_main_image():
     if not _EA_IMG:
         for p in filter(None, os.environ.get('DM_SPLIT_MAINS', '').split('\n')):
             _EA_IMG.append(nso_image(p)); break
-        if not _EA_IMG: red('an EASF file needs main for its key, and DM_SPLIT_MAINS names none')
+        if not _EA_IMG: red('an encrypted file needs main for its key, and DM_SPLIT_MAINS names none')
     return _EA_IMG[0]
 
 def ea_blob(d, label, found, depth=0):
@@ -4722,6 +4722,19 @@ def scan_whole(path, rel, head, found, trees):   # scan_file_in for a file no ar
         if not found and d[:4] != b'MSHD' and b'\x91\x68\x86\x19' in d: found += glslc_shaders(d, '/' + rel, need=False)
     return rel, uniq_keys(found), var_pairs(found), trees
 
+def nisasyst_plain(d, rel):
+    """The plain bytes of a file Splatoon 2 keeps encrypted (nisasyst.py; its key comes from main and the file's own RomFS path), or d itself with a line in the log when it cannot be
+    read: its shaders are left out. rel is that path, or has the scan's tag before it: aoc/<index>/ for an add-on's file, a later version's folder name"""
+    import nisasyst
+    paths = [rel.split('/', 2)[-1]] if rel.startswith('aoc/') else list(dict.fromkeys((rel, rel.split('/', 1)[-1])))
+    try:
+        if not os.environ.get('DM_SPLIT_MAINS'): raise nisasyst.Error('its key is in main, and DM_SPLIT_MAINS names none')
+        return nisasyst.decrypt(d, paths, ea_main_image())
+    except ImportError as e: why = f'AES needs the {e.name} module (engine/peanuts/pack_worker/nxaes.c; scripts/peanuts_build.py builds it on Linux)'
+    except (OSError, nisasyst.Error) as e: why = str(e)
+    print(f'note: /{rel}: an encrypted file, not read (any shaders in it are left out): {why}', flush=True)
+    return d
+
 def plain_blob(path, rel, head):
     """A file of no archive reader's, read as scan_file_in's last branch reads it: zstd by its magic (Paper Mario: The Thousand-Year Door names its zstd files .zst: 8,726, its shaders
     among them), standard gzip (Skyward Sword HD's Shaders.arc.gz wraps paired GLSLC outputs; the later probes see the decoded bytes, not the gzip timestamp), Gust's chunked zlib (gust_gz),
@@ -4731,6 +4744,7 @@ def plain_blob(path, rel, head):
     if head[:4] == ZSTD_MAGIC: d = unzs(path)
     else:
         with open(path, 'rb') as f: d = f.read()
+    if d[-8:] == b'nisasyst': d = nisasyst_plain(d, rel); head = d[:16]   # Splatoon 2's encrypted files
     if d[:4] == b'SHN!': return d, 'shn'   # PEANUTS: upstream's shader archive of its own reader (shn_shaders), asked before the gzip probe as upstream's scan_whole asked
     if d[:3] == b'\x1f\x8b\x08': d = ungzip(d, '/' + rel); head = d[:16]
     if head[4:5] == b'\x78' and path.endswith('.gz') and (z := gust_gz(d)) is not None: d = z

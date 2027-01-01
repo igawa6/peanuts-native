@@ -681,8 +681,11 @@ def main():
         pc['DM_UE_DECODE'] = str(ue)
         if not args.dry_run: ue.parent.mkdir(parents=True, exist_ok=True)
     pymod, why = build_nxyaz0()   # shader_split.py's Yaz0 in C, in the folder an Unreal game's _nxaes is in too
+    aes, aes_why = build_nxaes()   # the AES of a file the game keeps encrypted (packer/nisasyst.py)
+    if not aes and LINUX: say(f'note: {aes_why}; a file the game keeps encrypted cannot be read, and its shaders are left out')
+    if not pymod and LINUX: say(f'note: {why}; the split decodes Yaz0 in Python, which is many times slower')
+    pymod = pymod or aes
     if pymod and 'PYTHONPATH' not in pc: pc['PYTHONPATH'] = str(pymod) + (os.pathsep + os.environ['PYTHONPATH'] if os.environ.get('PYTHONPATH') else '')
-    elif not pymod and LINUX: say(f'note: {why}; the split decodes Yaz0 in Python, which is many times slower')
     for k, v in pc.items():
         ENV[k] = v
         say(f'  {k}={v}')
