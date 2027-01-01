@@ -311,8 +311,11 @@ public final class GamePictures {
     }
 
     private static void changed(Context c, String id, Bitmap b) {
-        Library.coverChanged(id.toUpperCase(Locale.ROOT), b);
+        String tid = id.toUpperCase(Locale.ROOT);
+        Library.coverChanged(tid, b);
         GameArt.pictureChanged(id);
+        if (b != null) dev.peanuts.launch.GameShortcuts.updatePinned(c, tid, null, b);
+        dev.peanuts.launch.RecentGames.refresh(c);
     }
 
     /** A picture read whole (at most MAX_BYTES), decoded at no less than max px on its short side (a cover's square cut), or on its long side (longSide:

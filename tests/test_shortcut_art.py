@@ -30,5 +30,14 @@ class Wiring(unittest.TestCase):
         self.assertNotIn('new Rect(0, 0, size, size)', src, 'no cover drawn over the whole 108 dp, where a launcher shows only the middle')
 
 
+    def test_classic_shortcuts_and_pictures_use_cover_art(self):
+        sc = (APP / 'main/java/dev/peanuts/app/Shortcuts.java').read_text(encoding='utf-8')
+        self.assertIn('GameShortcuts.pin(', sc, 'MainActivity shortcut path should delegate to GameShortcuts with cover art')
+        self.assertIn('PeanutsPrefs.iconsDir(', sc)
+        gp = (APP / 'main/java/dev/peanuts/ui/GamePictures.java').read_text(encoding='utf-8')
+        self.assertIn('GameShortcuts.updatePinned(', gp, 'Changing a game cover should refresh an already-pinned shortcut')
+        self.assertIn('RecentGames.refresh(', gp)
+
+
 if __name__ == '__main__':
     unittest.main()

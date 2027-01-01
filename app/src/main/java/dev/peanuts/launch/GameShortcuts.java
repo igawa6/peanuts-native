@@ -64,6 +64,25 @@ public final class GameShortcuts {
         }
     }
 
+    /** Updates an already-pinned shortcut for this title when its cover changes or finishes loading; does nothing if not pinned */
+    public static void updatePinned(Context c, String titleId, String name, Bitmap cover) {
+        if (c == null || titleId == null || titleId.isEmpty() || cover == null) return;
+        ShortcutManager sm = c.getSystemService(ShortcutManager.class);
+        if (sm == null) return;
+        String sid = id(titleId);
+        try {
+            for (ShortcutInfo existing : sm.getPinnedShortcuts()) {
+                if (!sid.equals(existing.getId())) continue;
+                CharSequence prev = existing.getLongLabel() != null ? existing.getLongLabel() : existing.getShortLabel();
+                String label = (name != null && !name.isEmpty()) ? name : (prev != null ? prev.toString() : titleId);
+                sm.updateShortcuts(Collections.singletonList(build(c, titleId, label, cover)));
+                return;
+            }
+        } catch (RuntimeException e) {
+            android.util.Log.w("peanuts", "GameShortcuts: updatePinned " + titleId + " failed: " + e);
+        }
+    }
+
     /** The {@link ShortcutInfo} for one title, shared by a pinned shortcut ({@link #pin}) and a dynamic one ({@link RecentGames}) */
     static ShortcutInfo build(Context c, String titleId, String name, Bitmap cover) {
         String label = name == null || name.isEmpty() ? titleId : name;

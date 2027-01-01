@@ -2,7 +2,6 @@ package dev.peanuts.app;
 
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -12,7 +11,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Icon;
 import android.widget.Toast;
 
-import java.util.Collections;
 import java.util.Locale;
 
 /**
@@ -37,26 +35,22 @@ final class Shortcuts {
         return sm != null && sm.isRequestPinShortcutSupported();
     }
 
-    /** Asks the launcher to pin the game's shortcut (the launcher shows its own confirmation); a shortcut already pinned is updated in place */
+    /** Asks the launcher to pin the game's shortcut with its cached cover art when available (falling back to the letter tile); updates in place if already pinned */
     static void pin(Context c, Game g) {
         ShortcutManager sm = c.getSystemService(ShortcutManager.class);
         if (sm == null || !sm.isRequestPinShortcutSupported()) {
             dev.peanuts.ui.Toasts.makeText(c, "This launcher cannot pin shortcuts.", Toast.LENGTH_LONG).show();
             return;
         }
-        ShortcutInfo info = new ShortcutInfo.Builder(c, id(g))
-                .setShortLabel(g.name.length() > 25 ? g.name.substring(0, 24) + "…" : g.name)
-                .setLongLabel(g.name)
-                .setIcon(icon(c, g.name))
-                .setIntent(intent(c, g))
-                .build();
-        try {
-            if (!sm.requestPinShortcut(info, null)) dev.peanuts.ui.Toasts.makeText(c, "The launcher did not accept the shortcut.", Toast.LENGTH_LONG).show();
-            else sm.updateShortcuts(Collections.singletonList(info));   // already pinned: a renamed game's label follows
-        } catch (RuntimeException e) {
-            android.util.Log.w("nxnative", "Shortcuts: pin " + g.titleId + " failed: " + e);
-            dev.peanuts.ui.Toasts.makeText(c, "Could not add the shortcut: " + e.getMessage(), Toast.LENGTH_LONG).show();
-        }
+        String tid = g.titleId.toUpperCase(Locale.ROOT);
+        String name = g.name;
+        Context app = c.getApplicationContext();
+        android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+        new Thread(() -> {
+            java.io.File f = new java.io.File(dev.peanuts.PeanutsPrefs.iconsDir(app), tid + ".png");
+            Bitmap cover = f.isFile() && f.length() > 0 ? android.graphics.BitmapFactory.decodeFile(f.getPath()) : null;
+            ui.post(() -> dev.peanuts.launch.GameShortcuts.pin(c, tid, name, cover));
+        }, "peanuts-shortcut").start();
     }
 
     /** The card's tile as an adaptive icon: the letter inside the 66 dp circle every launcher shape keeps, on a full-bleed 108 dp yellow square */
