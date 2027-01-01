@@ -147,6 +147,7 @@ run: $(B)/t_motion $(B)/t_hid $(B)/t_touch $(B)/t_gesture $(B)/t_sf $(B)/t_vorbi
 	$(B)/t_android_glattr
 	$(B)/t_android_holes
 	$(B)/t_android_imglife
+	$(B)/t_android_latency
 	$(B)/t_android_panel
 	$(B)/t_android_pend_race
 	$(B)/t_android_placediag
@@ -811,6 +812,14 @@ $(B)/t_android_panel: t_android_panel.c $(VKA)/vka_panel.h | $(B)
 .PHONY: android-panel
 android-panel: $(B)/t_android_panel
 	$(B)/t_android_panel
+# starting frames later when they wait for the display (vka_latency.h, DM_VK_LATE_START), against a model of a game and a panel. Built with run; android-latency builds
+# and runs it
+run: $(B)/t_android_latency
+$(B)/t_android_latency: t_android_latency.c $(VKA)/vka_latency.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_android_latency.c
+.PHONY: android-latency
+android-latency: $(B)/t_android_latency
+	$(B)/t_android_latency
 # frame generation backend choice (vka_fg_backend.h): DM_FG_BACKEND and the order backends are tried in, and ZeroFG's frame contexts, phases, ring and
 # sequences. Built with run; android-fgbackend builds and runs it
 run: $(B)/t_android_fgbackend

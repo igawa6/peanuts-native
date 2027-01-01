@@ -63,6 +63,7 @@ SCALAR = {
     'POOL_GIVEBACK_ASYNC': ('pool_giveback_async', 'int'),   # vka_mem.c giveback_async (game.tsv pool_giveback)
     'NCENTROID_INPUT': ('ncentroid_input', 'int'),   # vka_shader.c centroid_input (game.tsv centroid_input: two words a row)
     'ND16_PASS_END': ('nd16_pass_end', 'int'),   # vka_draw.c d16_pass_end (game.tsv d16_pass_end)
+    'LATE_START': ('late_start', 'int'),   # vka_present.c vka_late_start_on (game.tsv late_start)
 }
 # PRESENCE: macros header() emits only when the game.tsv key is set (optional; absent means "the host decides some other way", e.g. by SDK version).
 PRESENCE = {}   # none today: the NVN API version (once device_api) follows the game's SDK for every game (nvn_device.c nvn_api)
@@ -110,6 +111,7 @@ LAYOUT = [
     ('pool_giveback_async', 'u32'),
     ('ncentroid_input', 'u32'), ('centroid_input', 'u64[16]'),
     ('nd16_pass_end', 'u32'), ('d16_pass_end', 'u64[8]'),
+    ('late_start', 'u32'),
 ]
 
 
@@ -441,6 +443,7 @@ FIELD_NOTES = {
     'pool_giveback_async': 'game.tsv pool_giveback async (vka_mem.c giveback_async)',
     'ncentroid_input': 'game.tsv centroid_input rows times two: the words of centroid_input (vka_shader.c vka_shader_centroid_loc)',
     'nd16_pass_end': 'game.tsv d16_pass_end rows (vka_draw.c d16_pass_end)',
+    'late_start': 'game.tsv late_start on (vka_present.c vka_late_start_on)',
     'centroid_input': 'game.tsv centroid_input: pixel shader key, input location, two words a row (vka_shader.c centroid_input)',
     'd16_pass_end': 'game.tsv d16_pass_end: pixel shader keys (vka_draw.c d16_pass_end)',
 }

@@ -665,6 +665,8 @@ static void fps_limit_wait(void) {
     uint32_t gen = atomic_load(&g_fps_limit_gen);
     if (gen != last_gen) { last_gen = gen; next = 0; }
     if (!lim || dm_fps_limit_step()) { next = 0; return; }   // none, or the frame step holds it (dm_fps_limit_step)
+    // DM_VK_LATE_START: the window's acquire holds the limit at the frame's start (nvn_present.c), so the frame is not finished first and then kept back here with its input
+    { int vka_late_start_on(void) __attribute__((weak)); if (!fixed && &vka_late_start_on && vka_late_start_on()) { next = 0; return; } }
     uint64_t now = plat_abs_time(), period = 1000000000ull / (uint64_t)lim;   // the platform's monotonic clock and sleep (plat.h): clock_nanosleep is Linux only
     // DM_VK_PACE_PANEL: a limit that is the panel's rate or a whole division of it ticks in the panel's measured refreshes (60 on a 59.83 Hz panel: 16.71 ms)
     { uint64_t vka_panel_tick(uint64_t) __attribute__((weak)); if (!fixed && &vka_panel_tick) period = vka_panel_tick(period); }

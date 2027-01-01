@@ -22,6 +22,7 @@
 #include "vka_acqwait.h"
 #include "vka_ovl.h"
 #include "vka_panel.h"   // the panel's measured refresh grid (DM_VK_PACE_PANEL, DM_VK_PRESENT_GRID)
+#include "vka_latency.h"   // frames that would wait for the display start later (DM_VK_LATE_START)
 #include <android/native_window.h>
 #include <dlfcn.h>
 #include <math.h>
@@ -843,12 +844,31 @@ static uint64_t g_pq_in, g_pq_read, g_pq_done, g_pq_fill;   // tickets: reserved
 static vkpanel g_panel; static vkgrid g_grid;
 static _Atomic uint64_t g_panel_ns, g_panel_seed;
 static _Atomic uint32_t g_grid_timed, g_grid_late, g_grid_presents;
+#ifndef DM_GAME_LATE_START   // a unit test's or a hand-written profile without the key
+#define DM_GAME_LATE_START 0
+#endif
+// DM_VK_LATE_START (vka_latency.h; default the profile's late_start, off without the key): the present thread notes each frame's slack, the game's thread takes the change for its next frame
+static int g_fg_on;
+static vklat g_lat; static pthread_mutex_t g_lat_mu = PTHREAD_MUTEX_INITIALIZER; static struct { uint32_t id; int64_t slack; } g_lat_q[32];
+int vka_late_start_on(void) { return VKA_ENV("DM_VK_LATE_START", DM_GAME_LATE_START) != 0; }
+static void lat_note(uint32_t id, uint64_t margin) {
+    if (!vka_late_start_on() || !id || g_fg_on || g_lat_q[id % 32].id != id) return;   // a generated frame, or one without a time on the grid
+    int64_t slack = g_lat_q[id % 32].slack; if ((int64_t)margin < slack) slack = (int64_t)margin;
+    g_lat_q[id % 32].id = 0;
+    pthread_mutex_lock(&g_lat_mu); int64_t was = g_lat.total; int ch = vklat_note(&g_lat, slack); int64_t left = g_lat.left; pthread_mutex_unlock(&g_lat_mu);
+    if (ch) { static unsigned n; if (n++ < 40 || !(n % 50)) VLOG("frames start %.1f ms later (%.1f ms so far): the shortest wait for the display was %.1f ms", left / 1e6, (was + left) / 1e6, (left + VKLAT_KEEP_NS) / 1e6); }
+}
+int64_t vka_late_start(uint64_t period_ns) {
+    if (!vka_late_start_on()) return 0;
+    pthread_mutex_lock(&g_lat_mu); int64_t d = vklat_take(&g_lat, period_ns); pthread_mutex_unlock(&g_lat_mu);
+    return d;
+}
 static void pres_note(uint64_t n, double t) { if (!n) return; g_pres[n % PRING].n = n; g_pres[n % PRING].t = t; }
 static void timing_poll(void) {
     if (!V.display_timing || !g_swap || !vk.vkGetPastPresentationTimingGOOGLE) return;
     VkPastPresentationTimingGOOGLE pt[16]; uint32_t n = 16;
     if (vk.vkGetPastPresentationTimingGOOGLE(V.dev, g_swap, &n, pt) < 0) return;
-    for (uint32_t i = 0; i < n; i++) pres_note(pt[i].presentID, pt[i].actualPresentTime / 1e9);
+    for (uint32_t i = 0; i < n; i++) { pres_note(pt[i].presentID, pt[i].actualPresentTime / 1e9); lat_note(pt[i].presentID, pt[i].presentMargin); }
     // raw driver feedback, correlated by present ID with the request below and SurfaceFlinger frame history. Disabled outside diagnosis.
     if (VKA_ENV("DM_VK_PRESENT_TRACE", 0)) for (uint32_t i = 0; i < n; i++)
         VLOG("present trace shown id=%u desired=%llu actual=%llu earliest=%llu margin=%llu poll=%llu",
@@ -1121,6 +1141,7 @@ static int present_one(const pq_item *it) {
             // honor the compositor queue deadline, not merely a future desired-present timestamp.
             uint64_t lead = VKA_ENV("DM_VK_PRESENT_DEADLINE", 1) ? atomic_load_explicit(&g_presentation_deadline, memory_order_relaxed) : 0;
             grid = vkgrid_next_deadline(&g_grid, g_panel.last, g_panel.period, per, now_ns(), lead, &late);
+            if (grid) { uint64_t due = grid - lead, at = now_ns(); g_lat_q[it->ticket % 32].id = (uint32_t)it->ticket; g_lat_q[it->ticket % 32].slack = late || at > due ? 0 : (int64_t)(due - at); }
             if (grid) { want = grid - g_panel.period / 2; g_last_desired = 0; atomic_fetch_add_explicit(&g_grid_timed, 1, memory_order_relaxed); if (late) atomic_fetch_add_explicit(&g_grid_late, 1, memory_order_relaxed); }
         } else g_grid.last = 0;
         if (it->ticket) atomic_fetch_add_explicit(&g_grid_presents, 1, memory_order_relaxed);
