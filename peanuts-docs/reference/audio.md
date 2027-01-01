@@ -25,6 +25,14 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Open:** effects / splitters / the performance buffer are ignored (this game uses none); a renderer rate other than 48000 is resampled only linearly per block (logged `[RED]`); the mixes' buffer offsets (the running sum of the buffer counts: no field in the input) and the ADPCM context use (taken at a loop restart or a mid-stream start sample, otherwise the history carries over) are inferred.
 - **Found on:** [LEGO CITY UNDERCOVER](../../games/010085500130A000/README.md) (SDK 1.3.1). A first stopgap answered the SDK's public renderer calls with nothing: past the abort, the game reached its title screen once its textures were fixed ([its note](../../games/010085500130A000/README.md#resolved)).
 
+### The size of a PCM16 wave buffer does not bound its data
+
+- **Symptom:** streamed stereo music plays about twice as fast and jumps all the time, while the picture, the input and the other sounds are right; the output has no underruns. Only in a game whose renderer the host serves itself (the log has `OpenAudioRenderer served by the host`).
+- **Cause:** the host's mixer ended a PCM16 wave buffer at size / (2 x channels) frames. The audio renderer service asks only that the start and the end sample x 2 bytes are within the size and leaves the channel count out (`VoiceInfo::UpdateWaveBuffer`), and the DSP reads (end - start) x channels samples and never the size (`DecodePcm16`); both were read in the renderer that SDK 19.3.13 carries; that the service of the SDK 1 era did the same is inferred from the game. Disgaea 5 Complete (`01005700031AE000`) gives its stereo music 2 bytes a frame, which the service takes. The host played the first half of each buffer and handed it back: 320 of every 640 ms, and 20 of every 40 ms once the game plays the loop from its decoded copy.
+- **Fix:** the end sample decides (`engine/host/hle_audren_svc.c` `pcm16_fits`, `wb_len`). A PCM16 buffer whose end is past its size by the service's check is refused, as the service refuses it, and given back at once (`[RED] audren: voice ...: a PCM16 wave buffer of ... ends past its size`); before, its data was played up to the size. ADPCM is as before.
+- **Check:** `t_peanuts_audren_svc` (`make -C engine/host/tests GAME=<id> peanuts-audren-svc`) plays a numbered stereo stream through the game's voice setup: 1.992 and 1.998 times the speed with 31 and 499 jumps in 10 s before, 1.000 and none after.
+- **Found on:** Disgaea 5 Complete (`01005700031AE000`, 1.0.4, SDK 1.7.1; its profile is meant for a kit in peanuts-kits), on an AYN Thor: captures of the host's output follow the game's music at 1.000000 times the speed with no jump (244 s in the hub, 86 s at the title). Games that run the SDK's own renderer are not affected.
+
 ### SDK 8's longer `AudioRendererParameter`
 
 - **Symptom:** abort with Result 0x499 in `audio::GetAudioRendererWorkBufferSize`.
