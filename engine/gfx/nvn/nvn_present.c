@@ -660,9 +660,13 @@ NVN(nvnQueuePresentTexture, void, NVNqueue *q, NVNwindow *w, int idx) {
     g_hold_ring[o->presents % 16] = (uint8_t)present_itv(o);
     // DM_VK_PACE_PANEL: the slots are whole refreshes of the panel as measured, not sixtieths of a second on the host's clock (an AYN Thor's panel runs at
     // 59.83 Hz: the game outran it and waited about 24 ms in an acquire every few seconds). Only when the game may go on changes: the period it is told stays
+    // DM_VK_LATE_START: the host's frame limit is held here, at the next frame's start, not before its present (hle_fpslock.c fps_limit_wait)
+    { int vka_late_start_on(void) __attribute__((weak)); int lim = &nxhost_fps_limit_get && &vka_late_start_on && vka_late_start_on() ? nxhost_fps_limit_get() : 0;
+      if (lim > 0 && period && period < 1000000000ull / (uint64_t)lim) period = 1000000000ull / (uint64_t)lim; }
     g_pace_nominal = period; if (!dm_detclock_enabled()) period = vka_panel_tick(period); g_pace_tick = period;
     nvn_pacer pc = {o->pace};
     uint64_t slot = now + nvn_pace(&pc, now, period);
+    { int64_t vka_late_start(uint64_t) __attribute__((weak)); if (&vka_late_start && period && !dm_detclock_enabled()) { int64_t d = vka_late_start(period); pc.target += (uint64_t)d; slot += (uint64_t)d; } }   // DM_VK_LATE_START: frames that would wait for the display start later
     o->pace = pc.target;
     if (idx >= 0 && idx < 4) o->avail[idx] = period ? slot + period : 0;
     static uint64_t prev_slot; if (prev_slot && period) trow(f, "@display_ms", (slot - prev_slot) / 1e6); prev_slot = slot;   // display interval between two adjacent frames on screen (this is the one to look at for dropped frames)

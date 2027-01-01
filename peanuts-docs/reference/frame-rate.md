@@ -425,6 +425,14 @@ Frame pacing: the host's frame step, engine frame limiters, present intervals an
 - **Fix:** the window gets the highest rate the game used within `DM_VK_FRAME_RATE_HOLD` ms (default 5000, live; 0 = every change as before): up at once, down only after the lower rate held that long; a 30 fps stretch inside it is held on screen for two refreshes by display timing. A refresh reading within 1 % of the last keeps the chain and logs nothing.
 - **Found on:** [Donkey Kong Bananza](../../games/040074A01BF12000/README.md) on the Honor PNM-N49: 52-80 window rate changes and 29-46 switches of the panel to 30 Hz in 3-minute level runs (stutter-agent base1 / base2), 89-149 `display refresh` lines a run. Not yet checked on the phone.
 
+### A game ahead of the panel draws from old input (Android)
+
+- **Symptom:** strong input lag at a steady frame rate with no dropped frames. In Skyrim about 0.29 s pass from moving the stick to the camera turning on screen at 30 fps. `DM_VK_PRESENT_TRACE=1` shows a `margin` of about 50 ms on every frame, and the replay worker line says that the game waits for it.
+- **Cause:** a game that once got ahead of the panel stays ahead. The worker's queue and the swapchain fill, and then only their being full holds the game back, so every frame starts as early as it can and waits at the end. The host's frame limit adds to it: it waits before the present, when the frame is already drawn from its input.
+- **Fix:** the profile key `late_start on` (off by default; `DM_VK_LATE_START` overrides). The present thread notes how long before its deadline each frame was ready; the smallest slack of 24 frames, less 5 ms, is how much later the next frames start, moved through the acquire pacer by at most 1/64 of a period a frame (`vka_latency.h`). A window with too little slack takes some of it back. The frame limit is then held by the same pacer at the frame's start. A game that misses its rate has no slack and is not moved; generated frames are not counted.
+- **Found on:** The Elder Scrolls V: Skyrim on a Retroid Pocket G2 (Turnip, 60 Hz panel). Stick to picture in a screen recording, 14 to 16 turns a run, medians: 292 to 165 ms at 30 fps, 151 to 123 ms at 60 from one save, 166 to 143 ms at 60 from another.
+- **Check:** `make -C engine/host/tests android-latency`.
+
 ### Frame generation on a panel kept at 60 Hz
 
 - **Symptom:** (Android) with frame generation on, a 60 fps game runs at 30 fps where it would not generate (menus, title), and loads take longer in wall time: Donkey Kong Bananza reached its level 18 s later (mark 51.5 s against 33.4 s with frame generation off) at the same frame count. The level's own load time is unchanged. The log shows the swapchain refresh at 60.00 Hz although the window asked for 120.
