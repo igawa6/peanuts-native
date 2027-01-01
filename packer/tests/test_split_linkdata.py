@@ -1,6 +1,7 @@
 # new file (LINKDATA with its index inside, DEAD OR ALIVE Xtreme 3 Scarlet's .lnk archives)
 """shader_split: LINKDATA archives. Three Houses' DATA1.bin is read through the index beside it (DATA0.bin) and its entries reach kt_shaders as they are stored;
 DEAD OR ALIVE Xtreme 3 Scarlet's data_NN.lnk carries its index inside, and its compressed entries are inflated from their 0x10-aligned chunks (kt_lnk) first. No game files needed."""
+import io
 import os
 import struct
 import sys
@@ -8,6 +9,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'packer'))
@@ -39,6 +41,19 @@ def archive(blobs):
 PAYLOAD = bytes(range(256)) * 160 + b'tail'   # 40,964 bytes: two full chunks and a short one
 
 
+def sector_chunks(data):
+    chunks = [zlib.compress(data[i:i + 32768]) for i in range(0, len(data), 32768)]
+    return struct.pack('<I', len(data)) + b''.join(struct.pack('<I', len(c)) + c for c in chunks) + bytes(4)
+
+
+def sector_archive(blobs):
+    index, data = [], b''
+    for stored, n in blobs:
+        index.append(struct.pack('<QII', 1 + len(data) // 256, len(stored), n))
+        data += stored + bytes(-len(stored) & 255)
+    return (struct.pack('<4I', 0x77df9, len(index), 256, 0) + b''.join(index)).ljust(256, bytes(1)) + data
+
+
 class Linkdata(unittest.TestCase):
     def scan(self, path, rel):
         seen = []
@@ -48,6 +63,81 @@ class Linkdata(unittest.TestCase):
             for job in ss.linkdata_jobs(path, rel, parts=2) or []: ss.linkdata_shaders(job[0], job[1], job[2], [])
         finally: ss.kt_shaders = real
         return seen
+
+    def test_sector_streams(self):
+        inflate = ss.shader_readers.ssr_linkdata.inflate_sectors
+        for n in (1, 32767, 32768, 32769, 65536, 65537):
+            with self.subTest(n=n):
+                plain = b'x' * n
+                data = sector_chunks(plain)
+                self.assertEqual(inflate(data, n), plain)
+                self.assertIsNone(inflate(data, n + 1))
+                for bad in (data[:-1], data[:-4], data + b'x', data[:4] + bytes(4) + data[8:],
+                            data[:4] + b'\xff' * 4 + data[8:], data[:8] + bytes(2) + data[10:]):
+                    self.assertIsNone(inflate(bad, n))
+
+    def test_sector_block_boundaries(self):
+        inflate = ss.shader_readers.ssr_linkdata.inflate_sectors
+        def chunk(z): return struct.pack('<I', len(z)) + z
+        z = zlib.compress(b'a')
+        for n, body in ((1, chunk(z + z)), (1, chunk(z[:-1])), (1, chunk(z) * 2),
+                        (1, chunk(zlib.compress(bytes(1 << 20)))), (2, chunk(z)), (2, chunk(z) * 2),
+                        (32769, chunk(z) + chunk(zlib.compress(bytes(32768))))):
+            self.assertIsNone(inflate(struct.pack('<I', n) + body + bytes(4), n))
+
+    def test_sector_archive(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / 'LINKDATA_A.BIN'
+            p.write_bytes(sector_archive([(PAYLOAD, 0), (b'', 0), (b'\1' * 4, 0x01010101), (sector_chunks(PAYLOAD), len(PAYLOAD))]))
+            expected = [('/a#0', PAYLOAD), ('/a#3', PAYLOAD)]
+            self.assertEqual(self.scan(str(p), 'a'), expected)
+            with mock.patch.object(ss, 'SPOOL', 16):
+                self.assertEqual(self.scan(str(p), 'a'), expected)
+                class Direct(io.BytesIO):
+                    copies_on_fileno = True
+                    def fileno(self): raise AssertionError('would copy the whole archive')
+                data = p.read_bytes()
+                with mock.patch.object(ss, 'open', lambda *args: Direct(data)):
+                    self.assertEqual(self.scan(str(p), 'a'), expected)
+
+    def test_sector_g2s(self):
+        from test_split_stream import G2S_A
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / 'LINKDATA_PATCH_000.BIN'
+            plain = bytes(32749) + G2S_A   # the first GLSLC magic crosses a block boundary
+            p.write_bytes(sector_archive([(b'', 0), (sector_chunks(plain), len(plain))]))
+            jobs, files = ss.scan_jobs([(str(p), p.name)])
+            self.assertEqual(files, [])
+            keys = {k: v for job in jobs for k, v in ss.scan_file(job)[1].items()}
+            self.assertEqual(sorted(row[1] for row in keys.values()), ['ps', 'vs'])
+            self.assertTrue(all(row[0].startswith('/' + p.name + '#1#GLSLC@') for row in keys.values()))
+            with mock.patch.object(ss, 'map_sources', return_value=[]):
+                self.assertEqual(ss.scan_jobs([(str(p), p.name)], want=set()), ([], []))
+
+    def test_sector_blob(self):
+        # The BNSH probe in scan_blob looks up the decoded header in a table of byte strings.
+        plain = b'BNSH' + bytes(120)
+        data = ss.shader_readers.ssr_linkdata.inflate_sectors(sector_chunks(plain), len(plain))
+        self.assertIsInstance(data, bytes)
+        found = []
+        ss.kt_shaders(data, '/empty', found)
+        self.assertEqual(found, [])
+
+    def test_sector_index(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / 'LINKDATA.bin'
+            data = sector_archive([(b'raw', 0), (b'abcd', 0)])
+            def change(at, fmt, *values):
+                buf = bytearray(data); struct.pack_into(fmt, buf, at, *values); p.write_bytes(buf)
+                return ss.linkdata_entries(str(p))
+            for at in (0, 8, 12): self.assertIsNone(change(at, '<I', 99))
+            for count in (0, 0xffffffff):
+                with self.assertRaisesRegex(SystemExit, 'LINKDATA index'): change(4, '<I', count)
+            for row in ((0, 1, 0), (1, 1, 0), (2, 257, 0), (1 << 50, 1, 0), (2, 0, 1),
+                        (2, 4, 0x01010101), (2, 12, 1), (2, 40, 0xffffffff)):
+                with self.subTest(row=row), self.assertRaisesRegex(SystemExit, 'LINKDATA'): change(32, '<QII', *row)
+            p.write_bytes(sector_archive([(bytes(24), 1)]))
+            with self.assertRaisesRegex(SystemExit, 'entry 0 does not inflate'): self.scan(str(p), 'bad')
 
     def test_kt_lnk(self):
         self.assertEqual(ss.kt_lnk(lnk_chunks(PAYLOAD), len(PAYLOAD)), PAYLOAD)
