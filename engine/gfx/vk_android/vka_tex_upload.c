@@ -102,15 +102,16 @@ static int tbuf_rows_copy(vka_img *im, const tex_t *t, VkCommandBuffer cb, uint3
 }
 // A linear 2D texture of one level and layer whose pages the CPU wrote between byte lo and hi of its storage: only those rows again (Donkey Kong Bananza's glyph cache,
 // 1024x8192 R8: the whole 8 MB was deswizzled and copied each time a glyph was rasterized into it). 0 = not such a texture (the caller uploads all of it).
+// stamp: taken, and the pages protected, before lo and hi were looked up (vka_tex_prepare).
 // a buffer texture's rows (img_create_) the same way: one row of pitch bytes each, through tbuf_rows_copy (its last row ends at the storage's end)
-int upload_rows_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, size_t lo, size_t hi) {
+int upload_rows_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, size_t lo, size_t hi, uint64_t stamp) {
     const nvn_texdesc *d = &t->d; const vka_fmt *f = &im->f; int tbuf = d->target == NVN_TEXTURE_TARGET_BUFFER;   // tbuf (see above)
     if (!(im->is_video || tbuf || (d->flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET))) || im->levels > 1 || im->layers > 1 || im->depth > 1 || f->kind >= 3) return 0;
     uint32_t bx = (im->w + f->bw - 1) / f->bw, by = (im->h + f->bh - 1) / f->bh; size_t pitch = (size_t)bx * f->bpb, st = tbuf ? pitch : im->d.stride ? im->d.stride : nvn_tex_linear_stride(d, &t->L, pitch);
     if (st < pitch) return 0;
     uint32_t r0 = (uint32_t)(lo / st), r1 = (uint32_t)((hi + st - 1) / st); if (r1 > by) r1 = by;
     if (r0 >= r1) r0 = 0, r1 = by;
-    im->stamp = nvn_dirty_now(); nvn_dirty_protect(t->mem, t->L.size);   // stamp, protect, then read (upload_tracked)
+    im->stamp = stamp;
     img_edges_take(im);
     if (tbuf) { tbuf_rows_copy(im, t, cb, r0, r1, &g_rows_up); return 1; }   // tbuf (see above)
     vka_span s; if (!vka_scratch(pitch * (r1 - r0), 16, &s)) return 1;
@@ -125,7 +126,7 @@ int upload_rows_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, size_t 
 // (within lo..hi) are deswizzled and copied, runs of them through scratch memory, as upload_sparse_parts does. Splatoon Raiders keeps an 8192x8192 BC5 texture (85.3 MiB with its levels)
 // in memory beside data the CPU writes every frame: the whole texture was deswizzled and copied 9-10 times a frame (850 MB, 255 ms) for a few 64 KiB blocks. DM_VK_BANDS=0 = whole
 // texture again. 0 = not such a texture, or content the GPU has pending writes over (the caller uploads all of it)
-int upload_bands_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, size_t lo, size_t hi, uint64_t old) {
+int upload_bands_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, size_t lo, size_t hi, uint64_t old, uint64_t stamp) {
     const nvn_texdesc *d = &t->d; const vka_fmt *f = &im->f;
     if (!VKA_ENV("DM_VK_BANDS", 1) || im->vpool || im->m.z || im->is_video || vka_nan_on() || f->kind >= 3 || d->target == NVN_TEXTURE_TARGET_3D || d->target == NVN_TEXTURE_TARGET_BUFFER /* tbuf */ || im->depth > 1 ||
         (d->flags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET)) || im->L.size < (1u << 20)) return 0;
@@ -133,7 +134,7 @@ int upload_bands_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, size_t
     if (c) { free(c); return 0; }
     if ((c = unmapped_content(t))) { free(c); return 0; }
     im->gw_seen = seen;
-    im->stamp = nvn_dirty_now(); nvn_dirty_protect(t->mem, t->L.size);   // stamp, protect, then read (upload_tracked)
+    im->stamp = stamp;
     img_edges_take(im);
     uint64_t up = 0;
     uint8_t *bst = NULL; uint32_t bst_cap = 0;
@@ -566,21 +567,18 @@ static void sb_span(const vka_img *im, uintptr_t pa0, size_t lo, size_t hi, uint
     uintptr_t a = (uintptr_t)im->mem; *k0 = (uint32_t)((a + lo - pa0) / SB_PG); *k1 = (uint32_t)((a + hi - pa0 + SB_PG - 1) / SB_PG); if (*k1 > im->sb_np) *k1 = im->sb_np;
 }
 // 1 = every written page in [*lo, *hi) holds what the image holds: re-stamped, not uploaded. 0 = upload [*lo, *hi), narrowed to the changed pages when the hashes said
-// which (*st: the stamp taken before them, for same_note; 0 = none taken)
-int same_skip(vka_img *im, size_t *lo, size_t *hi, uint64_t *st) {
-    *st = 0;
+// which. st: the stamp, taken with the pages protected before lo and hi were looked up (vka_tex_prepare)
+int same_skip(vka_img *im, size_t *lo, size_t *hi, uint64_t st) {
     if (!im->sb_ok || !im->sb_ph) return 0;
     if (!same_ok(im)) { im->sb_ok = 0; return 0; }
     uintptr_t pa0; if (sb_pages(im, &pa0) != im->sb_np) { im->sb_ok = 0; return 0; }
     uint32_t k0, k1; sb_span(im, pa0, *lo, *hi, &k0, &k1);
-    uint64_t t = nvn_dirty_now(); nvn_dirty_protect(im->mem, im->L.size);   // stamp, protect, then read (upload_tracked)
     int64_t c0 = -1, c1 = -1;
     for (uint32_t k = k0; k < k1; k++) if (sb_page_written(im, pa0, k, im->stamp) && sb_hash_page(im, pa0, k) != im->sb_ph[k]) { if (c0 < 0) c0 = k; c1 = k + 1; }   // (an unwritten page holds the image's bytes)
-    if (nvn_dirty_since_span(im->span, im->mem, im->L.size, t)) return 0;   // written while hashed: all of it
-    *st = t;
+    if (nvn_dirty_since_span(im->span, im->mem, im->L.size, st)) return 0;   // written while hashed: all of it
     size_t was = *hi - *lo;
     if (c0 < 0) {
-        im->stamp = t; img_edges_take(im);
+        im->stamp = st; img_edges_take(im);
         uint64_t k = ++g_same_skips; g_same_bytes += was;
         if (k <= 4 || !(k & (k - 1))) VLOG("texture serial %llu %ux%u format %#x: its written pages (%#zx-%#zx) hold the same bytes as the image, not uploaded again (%llu so far, %.1f MB; DM_VK_REUP_SAME=0 turns this off)",
                                          (unsigned long long)im->serial, im->w, im->h, im->d.format, *lo, *hi, (unsigned long long)k, g_same_bytes / 1e6);
@@ -594,9 +592,8 @@ int same_skip(vka_img *im, size_t *lo, size_t *hi, uint64_t *st) {
     return 0;
 }
 // After a tracked re-upload that read [lo, hi) (the written range, or the part of it same_skip found changed: the rest held the image's bytes, and its hashes stand): those pages' hashes
-void same_note(vka_img *im, size_t lo, size_t hi, uint64_t st) {
+void same_note(vka_img *im, size_t lo, size_t hi) {
     if (!same_ok(im)) { im->sb_ok = 0; return; }
-    if (st && st < im->stamp) im->stamp = st;   // (a write after same_skip's check to a page the narrowed upload did not read: seen at the next check)
     uintptr_t pa0; uint32_t np = sb_pages(im, &pa0);
     if (np > SB_MAXPG) { im->sb_ok = 0; return; }
     if (!im->sb_ph || im->sb_np != np) { free(im->sb_ph); im->sb_ph = calloc(np, sizeof *im->sb_ph); im->sb_np = im->sb_ph ? np : 0; im->sb_ok = 0; if (!im->sb_ph) return; }

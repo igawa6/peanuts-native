@@ -27,4 +27,13 @@ static inline int vka_tc_sampled_content(int nvn2, unsigned texflags, unsigned p
     if (nvn2) return !(texflags & NVN_TEXTURE_FLAGS_COMPRESSIBLE);
     return has_data;
 }
+
+// Whether the CPU may write a tracked texture's storage again after its first upload (vka_tex.c storage_mode: if not, it is uploaded once). A virtual pool's addresses are not
+// the storage. CPU_NO_ACCESS only says that NVN gives the game no pointer (nvnMemoryPoolMap returns NULL): the pool is made on the game's own memory, which it can still write
+// through its own pointer. The CPU can do that in a linear texture, whose layout is plain rows: Catherine: Full Body's movie player writes each picture into one of three
+// LINEAR | IMAGE textures in a CPU_NO_ACCESS pool (flags 0xa1), and uploaded once they showed the movie's first three pictures in turn
+static inline int vka_tc_cpu_rewrites(unsigned texflags, unsigned poolflags) {
+    if (poolflags & NVN_MEMORY_POOL_FLAGS_VIRTUAL) return 0;
+    return !(poolflags & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS) || (texflags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET)) != 0;
+}
 #endif
