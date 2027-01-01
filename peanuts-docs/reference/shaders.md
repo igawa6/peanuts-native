@@ -239,6 +239,14 @@ Finding, keying and translating shaders (`packer/shader_split.py`, `dmsh_build.p
 - **Fix:** `shader_split.py` reads a file that starts with `BIG4` by its table (`ea_big_shaders`) and reads only the members named `.big` or `.fxo`, through EASF and chunkzip, down to the effects' GLSLC outputs (`ea_blob`); the other members (models, textures, sound: nearly all of the bytes) are not read. `eabig.py` holds the formats. An EASF member's key is not stored anywhere: `eabig.key_for` finds it in `main`'s code (the 8-byte key name compared with a 64-bit literal, then the `adrp` / `add` / `ldp` of the key) and keeps the candidate whose decryption matches the header's hash. `main()` gives the pool's workers `main`'s path through `DM_SPLIT_MAINS`. An EASF member whose name `main` has no key for is left out. `test_split_eabig.py` covers the table and chunkzip on synthetic archives; EASF needs a game's `main`.
 - **Found on:** FIFA 18 (`0100F7B002340000`, base game v0): 330 shaders (160 vertex, 160 pixel, 10 compute) from 189 effects in `data/fifarna/shader.big` and `shaderboot.big` inside `datax.big`.
 
+### Encrypted RomFS files in Splatoon 2
+
+- **Symptom:** 6 shaders the game asks for are not in the library (`not in the shader library`), and no file the split reads holds them. The files that end in the 8 bytes `nisasyst` look like noise.
+- **Cause:** Splatoon 2 keeps the gear an update brought before it was announced encrypted in its RomFS: AES-128-CBC with PKCS #7 padding, then `nisasyst`. The key and the IV are picked by sead's random generator, seeded with the CRC-32 of the file's RomFS path, out of a string of 256 hexadecimal digits in main.
+- **Fix:** `plain_blob` decrypts such a file (`packer/nisasyst.py`) before its other readers see it. The string is looked for in the dump's own main (`DM_SPLIT_MAINS`); no key is in the repository. A key counts only when the first block is a `Yaz0` or `SARC` header and the padding is right. The seed takes the file's own path: without the scan's `aoc/<index>/` or version folder. AES is uepak.py's (`_nxaes` off the Mac). A file that does not open stays as it is, with a `note:` line, and its shaders are left out: a profile whose map has them then refuses the split.
+- **Check:** `packer/tests/test_split_nisasyst.py` (made-up files and digits).
+- **Found on:** Splatoon 2 5.5.2 (`0100F8F0000A2000`): 8 of its 9 encrypted files open. `Pack/Mush.release.pack` does not, and no shader is known to be missing for it.
+
 ### Shader members of Yacht Club Games' YCD containers
 
 <!-- the YCD reader (ycd.py), first met on Mina the Hollower -->
