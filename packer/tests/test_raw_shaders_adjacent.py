@@ -224,6 +224,45 @@ class RawShaders(unittest.TestCase):
         self.assertEqual(struct.unpack_from('<I', out[0][3], 0x34)[0], 0x55555555)
         self.assertNotIn('[RED]', log)
 
+    # compute code without a header is checked by its length only, so every neighbour passes: the area that starts with an
+    # instruction bundle (a scheduling word with bit 63 clear, then three instructions) is the code (headerless_code)
+    BUNDLE = (0x0123456789abcdef, 0x8000000000000001, 0x8000000000000002, 0x8000000000000003)   # made-up words
+
+    def compute_image(self, nctl, code_at):
+        """A compute control section at CTL (its thread group at +0x748 filled) with headerless code at each offset of code_at; zeros elsewhere"""
+        d = bytearray(0x3000)
+        d[CTL:CTL + 4] = ss.CTL_MAGIC
+        struct.pack_into('<I', d, CTL + 0x20, nctl)
+        struct.pack_into('<I', d, CTL + 0x704, NRAW)
+        struct.pack_into('<3I', d, CTL + 0x748, 8, 8, 1)
+        for k in code_at: d[k:k + NRAW] = struct.pack('<4Q', *self.BUNDLE) * (NRAW // 32)
+        return bytes(d)
+
+    def test_headerless_compute_code_flush_after_the_control_section(self):
+        # the aligned neighbour lies 8 bytes into the code: its first word is an instruction, not a scheduling word
+        d = self.compute_image(0x848, [CTL + 0x848])
+        out, log = self.shaders(d)
+        self.assertEqual([(w, st) for w, st, _, _ in out], [(f'main#RAW@{CTL:#x}', 'cs')])
+        self.assertEqual(out[0][3], d[CTL + 0x848:CTL + 0x848 + NRAW])
+        self.assertNotIn('[RED]', log)
+
+    def test_headerless_compute_code_before_the_control_section(self):
+        d = self.compute_image(0x850, [CTL - NRAW])
+        out, log = self.shaders(d)
+        self.assertEqual([(st, code) for _, st, _, code in out], [('cs', d[CTL - NRAW:CTL])])
+        self.assertNotIn('[RED]', log)
+
+    def test_headerless_compute_code_on_both_sides_is_left_out(self):
+        # both start like code: which one the control section owns stays unknown
+        out, log = self.shaders(self.compute_image(0x850, [CTL - NRAW, CTL + 0x850]))
+        self.assertEqual(out, [])
+        self.assertIn('left out', log)
+
+    def test_headerless_compute_with_no_code_beside_it_is_left_out(self):
+        out, log = self.shaders(self.compute_image(0x850, []))
+        self.assertEqual(out, [])
+        self.assertIn('left out', log)
+
 
     #  Crysis Remastered keeps its engine shaders in main as CryEngine records ('Shader', {stage, code length, control length, rest}, code area,
     # control section); its compute code area has no header, so both neighbours pass the length check and the record names the one before (cry_record)
