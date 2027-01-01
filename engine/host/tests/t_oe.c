@@ -94,6 +94,9 @@ int main(void) {
     CHECK(h_oe_InactivityMode() == 2 && h_oe_InactivityExtQ(), "unsafe inactivity extension is mode 2");
     h_oe_InactivityExtSafe(0x100);
     CHECK(h_oe_InactivityMode() == 0 && !h_oe_InactivityExtQ(), "clearing the extension restores mode 0");
+    { unsigned char work[16], kept[16]; memset(work, 0xA5, sizeof work); memcpy(kept, work, sizeof work);
+      h_oe_EnableGameRec(work, sizeof work); h_oe_PauseGameRec(); h_oe_RestartGameRec();
+      CHECK(!h_oe_GameRecSupported() && !memcmp(work, kept, sizeof work), "SDK 3 gameplay recording: not supported, the work buffer stays the game's"); }
     CHECK(empty(), "empty queue at start: returns false and leaves the output alone");
     dm_focus_set(1); dm_set_opmode(1); CHECK(empty(), "same state sends no notification");
     dm_focus_set(3); CHECK(h_oe_GetFocus() == 3, "background state 3 can be queried before popping");

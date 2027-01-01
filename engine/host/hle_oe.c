@@ -223,6 +223,12 @@ HLE_FORCE("_ZN2nn2oe16DisableRecordingEv", "video recording switch; the host has
 // Silence the game's sound in system video captures (through am; FINAL FANTASY RESONANCE imports both): the host records nothing
 HLE_FORCE("_ZN2nn2oe13MuteRecordingEv", "mute the sound of system video recording; the host has no system recording", void, h_oe_MuteRec, void) {}
 HLE_FORCE("_ZN2nn2oe15UnmuteRecordingEv", "unmute the sound of system video recording; the host has no system recording", void, h_oe_UnmuteRec, void) {}
+// SDK 3's names for video capture, before EnableRecording. EnableGamePlayRecording hands its work buffer to am as transfer memory (svcCreateTransferMemory), then calls through the applet proxy,
+// which is never created here (oe::Initialize is taken over): Splatoon 2 (SDK 3.4.1, 96 MB buffer, main+0x3a3e28) read through 0 at sdk+0x14f778 in nnMain. The buffer stays the game's
+HLE_FORCE("_ZN2nn2oe23EnableGamePlayRecordingEPvm", "video recording switch with its work buffer (SDK 3, through am); the host has no system recording", void, h_oe_EnableGameRec, void *buf, size_t n) { (void)buf; (void)n; }
+HLE_FORCE("_ZN2nn2oe28IsGamePlayRecordingSupportedEv", "whether the system records video (SDK 3, through am): no", unsigned, h_oe_GameRecSupported, void) { return 0; }
+HLE_FORCE("_ZN2nn2oe22PauseGamePlayRecordingEv", "pause video recording (SDK 3, through am); the host has no system recording", void, h_oe_PauseGameRec, void) {}
+HLE_FORCE("_ZN2nn2oe24RestartGamePlayRecordingEv", "resume video recording (SDK 3, through am); the host has no system recording", void, h_oe_RestartGameRec, void) {}
 HLE_FORCE("_ZN2nn2oe16EnableScreenShotEv", "screenshot switch; the host has no system screenshot", void, h_oe_EnableShot, void) {}
 HLE_FORCE("_ZN2nn2oe17DisableScreenShotEv", "screenshot switch; the host has no system screenshot", void, h_oe_DisableShot, void) {}
 // Super Mario Odyssey: HOME button blocking around its own menus, screenshot orientation, and the auto-sleep query (all through am)
