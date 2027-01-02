@@ -9,22 +9,37 @@
 //   content): Switch 1 games ran with cleared images, and a reused pool slot's leftover bytes are not the new texture's content. Measured on FINAL FANTASY XII THE
 //   ZODIAC AGE's target rings (2026-11-20): a 128x128 RGBA8 texture in a CPU_CACHED | GPU_CACHED | COMPRESSIBLE pool, stored by the CPU before its first use,
 //   never flushed: the host made a zero image and every target circle and line drew transparent.
-// The exclusions: IMAGE, the two LINEAR flags and SPARSE have content rules of their own (their formats and uses: storage_mode and the entries above). COMPRESSIBLE
-// (UBWC: the GPU may store the texture compressed) keeps out on NVN2, as kartnative's rule has it; on NVN1 the data check is the evidence, so the flag stays out
-// only of NVN2: a texture the CPU fills holds plain texels, and one the GPU wrote is GPU content (gpu_image_over, and gpu_owned ends the tracking). FINAL FANTASY
-// XII flags its whole UI pool and these textures COMPRESSIBLE (pool flags 0xa4, texture flags 0x8).
+// The exclusions: the two LINEAR flags and SPARSE have content rules of their own (their formats and uses: storage_mode and the entries above). IMAGE keeps out
+// when the storage is empty (has_data == 0) on both NVN1 and NVN2 so unused shader storage images remain ST_ZERO; when the CPU has already filled non-zero texels
+// before a first sample and no GPU-written image overlaps the storage (Tears of the Kingdom DgnObj_FirePillar flame jets and 3D LUTs, #4404), it takes its storage
+// and stops tracking automatically via gpu_owned if the GPU writes it later. COMPRESSIBLE (UBWC: the GPU may store the texture compressed) keeps out on NVN2, as
+// kartnative's rule has it; on NVN1 the data check is the evidence, so the flag stays out only of NVN2: a texture the CPU fills holds plain texels, and one the GPU
+// wrote is GPU content (gpu_image_over, and gpu_owned ends the tracking). FINAL FANTASY XII flags its whole UI pool and these textures COMPRESSIBLE (pool flags 0xa4, texture flags 0x8).
 #ifndef VKA_TEXCONTENT_H
 #define VKA_TEXCONTENT_H
 #include "../nvn/include/nvn.h"
 
 // nvn2: a Switch 2 game's coherent NVN (vka_tex.c vka_nvn2). texflags: the texture's NVN_TEXTURE_FLAGS, poolflags: its pool's NVN_MEMORY_POOL_FLAGS (nvn.h).
 // has_layout: the texture carries a packaged layout; compressed_fmt: a block-compressed format (its own rule); fmt_kind: the format's class, 3 and up is depth /
-// stencil, never CPU content; sampled: the texture's first use is a sample; has_data: the storage holds non-zero bytes at that first use (NVN2 does not consult it)
+// stencil, never CPU content; sampled: the texture's first use is a sample; has_data: the storage holds non-zero bytes at that first use (NVN2 checks it for IMAGE only)
 static inline int vka_tc_sampled_content(int nvn2, unsigned texflags, unsigned poolflags, int has_layout, int compressed_fmt, int fmt_kind, int sampled, int has_data) {
     if (!sampled || has_layout || compressed_fmt || fmt_kind >= 3) return 0;
     if (poolflags & (NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS | NVN_MEMORY_POOL_FLAGS_VIRTUAL)) return 0;
-    if (texflags & (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET | NVN_TEXTURE_FLAGS_SPARSE)) return 0;
+    if (texflags & (NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET | NVN_TEXTURE_FLAGS_SPARSE)) return 0;
+    if (texflags & NVN_TEXTURE_FLAGS_IMAGE) {
+        if (!has_data) return 0;
+        return nvn2 ? !(texflags & NVN_TEXTURE_FLAGS_COMPRESSIBLE) : 1;
+    }
     if (nvn2) return !(texflags & NVN_TEXTURE_FLAGS_COMPRESSIBLE);
     return has_data;
+}
+
+// Block-compressed texture storage rule (vka_tex.c storage_mode): block-compressed formats cannot be written directly by shader imageStore; GPU BC/ASTC encoder writes
+// go through an uncompressed integer alias caught by gpu_over (gpu_image_over / tf_gpu_over), so NVN_TEXTURE_FLAGS_IMAGE alone does not exclude a block-compressed
+// texture whose storage has no overlapping GPU-written image (#4404).
+static inline int vka_tc_comp_storage(unsigned texflags, int comp, int gpu_over) {
+    if (!comp || (texflags & (NVN_TEXTURE_FLAGS_COMPRESSIBLE | NVN_TEXTURE_FLAGS_SPARSE))) return 0;
+    if ((texflags & NVN_TEXTURE_FLAGS_IMAGE) && gpu_over) return 0;
+    return 1;
 }
 #endif
