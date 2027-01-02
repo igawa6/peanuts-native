@@ -133,6 +133,13 @@ fn cry_record(d: &[u8], k: usize, n: usize, nctl: usize) -> bool {
         && w(d, k - 8) == Some(nctl)
 }
 
+/// Whether the `n` bytes at `k` start like compute code without a header (`headerless_code`), which is checked by its length
+/// only. Maxwell code is bundles of four u64: a scheduling word, bit 63 clear, and three instructions, none zero.
+fn starts_with_bundle(d: &[u8], k: usize, n: usize) -> bool {
+    let word = |i: usize| u64_le(d, k + 8 * i);
+    n >= 32 && word(0).is_some_and(|v| v >> 63 == 0) && (1..4).all(|i| word(i).is_some_and(|v| v != 0))
+}
+
 /// Takes main's loose control sections with their code areas. Runs after every other reader of this main: a control section
 /// one of them took (`ShaderCollector::main_took`) is left out.
 pub fn scan_loose(d: &[u8], label: &str, out: &mut ShaderCollector) -> Result<(), SplitError> {
@@ -225,6 +232,16 @@ pub fn scan_loose(d: &[u8], label: &str, out: &mut ShaderCollector) -> Result<()
         }
         if v.len() > 1 && v.iter().any(|(_, k)| cry_record(d, *k, n, nctl)) {
             v.retain(|(_, k)| cry_record(d, *k, n, nctl));
+        }
+        // several areas with no header: the one that starts like code, the one right at the control section's end included
+        let headed = |k: usize| d[k..].starts_with(&CS_MAGIC) || d[k..].starts_with(&GFX_MAGIC);
+        if v.len() > 1 && c & 3 == 0 {
+            if end & 15 != 0 {
+                v.extend(shader(ctl, end, n));
+            }
+            if !v.iter().any(|(_, k)| headed(*k)) {
+                v.retain(|(_, k)| starts_with_bundle(d, *k, n));
+            }
         }
         v.pop().filter(|_| v.is_empty())
     };
@@ -373,6 +390,34 @@ mod tests {
             let got = scan(&d, &mut ShaderCollector::new(SplitConfig::default()));
             assert_eq!(got.len(), want);
             assert!(got.iter().all(|(_, taken)| *taken == code));
+        }
+    }
+
+    #[test]
+    fn headerless_compute_code_is_told_from_the_bytes_beside_it() {
+        let n = 0x100;
+        let bundle = quads(&[0x0123_4567_89ab_cdef, 1 << 63 | 1, 1 << 63 | 2, 1 << 63 | 3]);
+        let code = bundle.repeat(n / bundle.len());
+        let c = 0x1000;
+        // the control length, where code lies, and the area taken; zeros elsewhere pass the length check too
+        for (nctl, code_at, want) in [
+            (0x848, vec![c + 0x848], Some(c + 0x848)),   // the aligned neighbour starts 8 bytes into the code
+            (0x850, vec![c - n], Some(c - n)),
+            (0x850, vec![c - n, c + 0x850], None),
+            (0x850, vec![], None),
+        ] {
+            let mut ctl = build_nvn_ctl(n as u32, Some([8, 8, 1]), 0, 1);
+            ctl.truncate(nctl);
+            put(&mut ctl, 0x20, &(nctl as u32).to_le_bytes());
+            let mut d = vec![0u8; 0x3000];
+            put(&mut d, c, &ctl);
+            for k in &code_at {
+                put(&mut d, *k, &code);
+            }
+            let got = scan(&d, &mut ShaderCollector::new(SplitConfig::default()));
+            let want: Vec<_> =
+                want.iter().map(|k| ("main#RAW@0x1000".to_string(), d[*k..k + n].to_vec())).collect();
+            assert_eq!(got, want, "{nctl:#x} {code_at:x?}");
         }
     }
 

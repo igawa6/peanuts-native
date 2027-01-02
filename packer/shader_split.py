@@ -2934,6 +2934,7 @@ def raw_shaders(d, label, known=()):
                 if chosen: break
         if not chosen and not found: found = flush_code(d, label, c, nctl, n, ctl)   # PEANUTS(upstream-candidate): neither neighbour passes (flush_code)
         if not chosen and len(found) > 1: found = [f for f in found if cry_record(d, f[2], n, nctl)] or found   #  a CryEngine record names its code area (cry_record)
+        if not chosen and len(found) > 1: found = headerless_code(found + flush_code(d, label, c, nctl, n, ctl))   # the checks cannot tell headerless compute areas apart
         if not chosen and len(found) != 1: found = []   # both neighbours pass the checks, so which one the control section owns stays unknown
         for st, code, k in found: out.append((f'{label}#RAW@{c:#x}', st, ctl, code)); taken += [(c, c + nctl), (k, k + n)]; why = None
         if why: print(f'[RED] {label} control section @{c:#x}: {why}; left out', flush=True)
@@ -2960,6 +2961,15 @@ def cry_record(d, k, n, nctl):
     out: shader 9ae3702d96f08163, which the game asked for at every run; without it objects, fire and characters vanished a second or two after the camera stopped.
     The record names the one before the control section"""
     return k >= 24 and d[k - 24:k - 16] == b'Shader\0\0' and struct.unpack_from('<II', d, k - 12) == (n, nctl)
+
+def headerless_code(found):
+    """The code areas among raw_shaders' candidates that start like compute code, when several pass the checks. Compute code without a header is checked by its
+    length only, so any bytes beside the control section pass (The Elder Scrolls V: Skyrim's main+0x20d0a60: data before it, its own code flush after it at main+0x20d12a8, and the aligned
+    neighbour 8 bytes into that code). Maxwell code is bundles of four u64, a scheduling word (bit 63 clear) and three instructions (none zero), so the first bundle tells the code's start from
+    data and from the middle of a bundle. A candidate with a header says itself what it is, so nothing is decided when there is one → found's entries that start with such a bundle"""
+    if any(code[:4] in (CS_MAGIC, GFX_MAGIC) for _, code, _ in found): return found
+    bundle = lambda code: struct.unpack_from('<4Q', code) if len(code) >= 32 else (1 << 63,)
+    return [f for f in found if not (w := bundle(f[1]))[0] >> 63 and all(w[1:])]
 
 def flush_code(d, label, c, nctl, n, ctl):
     """PEANUTS(upstream-candidate): the code area that starts exactly at the control section's end (c + its length, no 16-byte alignment), for raw_shaders when neither of its
