@@ -258,7 +258,12 @@ void vka_tf_flush(VkCommandBuffer cb) {
         for (uint64_t done = 0; done < g_pend[i].len;) {
             VkBuffer b; VkDeviceSize o; uint64_t k = vka_gpu_addr_run(g_pend[i].dst + done, g_pend[i].len - done, &b, &o);   // resolve virtual pool buffers
             if (!k) { VRED_ONCE("transform feedback: buffer at %#llx is not in placed guest RAM: its capture is dropped", (unsigned long long)(g_pend[i].dst + done)); break; }
-            VkBufferCopy c = {g_pend[i].off + done, o, k}; vk.vkCmdCopyBuffer(cb, g_ch[g_pend[i].ch].buf, b, 1, &c); done += k;
+            VkBufferCopy c = {g_pend[i].off + done, o, k};
+            vk.vkCmdCopyBuffer(cb, g_ch[g_pend[i].ch].buf, b, 1, &c);
+            // Capture bytes come from GPU staging. A buffer texture over the destination must
+            // see this write before the next draw, even when its row image is already cached.
+            vka_tex_gw_tbuf(g_pend[i].dst + done, k);
+            done += k;
         }
         g_ncopied++;
     }
