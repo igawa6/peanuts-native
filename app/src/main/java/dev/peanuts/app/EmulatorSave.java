@@ -21,34 +21,47 @@ final class EmulatorSave {
     /** How far below the picked folder a game's folder is looked for: nand/user/save/0000000000000000/&lt;user&gt;/&lt;title ID&gt; */
     static final int DEPTH = 6;
 
-    /** One user's save of the game inside the picked folder */
+    /** One user's save or Peanuts backup of the game inside the picked folder */
     static final class Found {
         final File dir;
         /** The emulator's name of the user's folder (32 hex digits), "" when the game's folder is not inside one */
         final String user;
+        /** Peanuts backup folder name (yyyyMMdd-HHmmss...) when this entry is a SaveStore backup, "" for a raw save folder */
+        final String backup;
+        /** Recorded Peanuts user name from the backup manifest, "" when absent */
+        final String who;
+        final boolean device;
         final int files;
         final long bytes, newest;
-        Found(File dir, String user, int files, long bytes, long newest) { this.dir = dir; this.user = user; this.files = files; this.bytes = bytes; this.newest = newest; }
+        Found(File dir, String user, int files, long bytes, long newest) { this(dir, user, "", "", false, files, bytes, newest); }
+        Found(File dir, String user, String backup, String who, boolean device, int files, long bytes, long newest) {
+            this.dir = dir; this.user = user; this.backup = backup; this.who = who; this.device = device;
+            this.files = files; this.bytes = bytes; this.newest = newest;
+        }
     }
 
     /** What the picked folder holds */
     static final class Look {
-        /** This game's save folders with a file in them, the newest first */
+        /** This game's save folders or Peanuts backups with a file in them, the newest first */
         final List<Found> found = new ArrayList<>();
         /** Folders of other title IDs on the way (other games' saves) */
         int others;
         /** This game's folders that are no user's save, so not offered: the device save (the all-zero user's) or an empty one */
         int unoffered;
+        /** True when every found entry is a Peanuts SaveStore backup */
+        boolean backups;
+        /** True when an empty Peanuts SaveStore backup was skipped */
+        boolean emptyBackup;
     }
 
     static boolean titleId(String n) { return n.matches("[0-9A-Fa-f]{16}") && !n.equals("0000000000000000"); }
 
     private static boolean user(String n) { return n.matches("[0-9A-Fa-f]{32}"); }
 
-    /** The folders of an emulator's tree that lead to the users' folders */
+    /** The folders of an emulator's tree or Peanuts' save-backups tree that lead to game folders */
     private static boolean way(String n) {
         String l = n.toLowerCase(Locale.ROOT);
-        return l.equals("nand") || l.equals("user") || l.equals("save") || l.equals("saves") || n.equals("0000000000000000") || user(n);
+        return l.equals("nand") || l.equals("user") || l.equals("save") || l.equals("saves") || l.equals("save-backups") || n.equals("0000000000000000") || user(n);
     }
 
     /** A folder or file of a tree that is listed where it is (the picked folder through the provider; a File in the JVM test) */
@@ -97,11 +110,26 @@ final class EmulatorSave {
         }
     }
 
+    /** Adds Peanuts backups (folder + sibling .manifest.tsv) directly inside dir; returns true when dir held at least one Peanuts backup */
+    private static boolean addBackups(File dir, Look out) {
+        List<SaveStore.Backup> list = SaveStore.list(dir);
+        if (list.isEmpty()) return false;
+        for (SaveStore.Backup b : list) {
+            if (b.files > 0) out.found.add(new Found(b.dir, "", b.name, b.who, b.device, b.files, b.bytes, 0));
+            else { out.unoffered++; out.emptyBackup = true; }
+        }
+        return true;
+    }
+
     static Look look(File from, String titleId) {
         Look out = new Look();
-        String n = from.getName();
-        walk(from, titleId, user(n) ? n : "", 0, out);   // a user's folder picked itself: its game folder is that user's (the all-zero user's: the device save)
-        out.found.sort((a, b) -> Long.compare(b.newest, a.newest));
+        if (!addBackups(from, out)) {
+            String n = from.getName();
+            walk(from, titleId, user(n) ? n : "", 0, out);   // a user's folder picked itself: its game folder is that user's (the all-zero user's: the device save)
+        }
+        out.found.sort((a, b) -> !a.backup.isEmpty() && !b.backup.isEmpty() ? b.backup.compareTo(a.backup) : Long.compare(b.newest, a.newest));
+        out.backups = !out.found.isEmpty();
+        for (Found f : out.found) if (f.backup.isEmpty()) { out.backups = false; break; }
         return out;
     }
 
@@ -112,6 +140,7 @@ final class EmulatorSave {
             if (!f.isDirectory()) continue;
             String n = f.getName();
             if (n.equalsIgnoreCase(titleId)) {
+                if (user.isEmpty() && addBackups(f, out)) continue;   // save-backups/<titleId>/ holds Peanuts backups (<stamp>/ + <stamp>.manifest.tsv), not a raw save
                 long[] s = new long[3];
                 measure(f, s);
                 if (s[0] > 0 && !user.matches("0{32}")) out.found.add(new Found(f, user, (int) s[0], s[1], s[2]));   // the all-zero user's folder is the device save
@@ -138,7 +167,8 @@ final class EmulatorSave {
     static String refuse(File from, Look look, String titleId) {
         if (!look.found.isEmpty() || look.others == 0 && look.unoffered == 0) return null;
         File[] l = from.listFiles();
-        if (l != null) for (File f : l) if (f.isFile()) return null;
+        if (l != null) for (File f : l) if (f.isFile() && !f.getName().endsWith(SaveStore.MANIFEST)) return null;
+        if (look.emptyBackup) return "the backup of this game (" + titleId + ") is empty: there was no save when it was made";
         String pick = ": pick the folder named " + titleId + ", in the emulator's folder of the user who played it";
         if (look.unoffered > 0) return "the folder holds this game's folder (" + titleId + ") only as the emulator's device save or empty, and no user's save of it" + pick;
         return "the folder holds the saves of " + look.others + " other game" + (look.others == 1 ? "" : "s") + " and none of this game (" + titleId + ")" + pick;
@@ -146,8 +176,19 @@ final class EmulatorSave {
 
     /** A row of the list the player picks from */
     static String label(Found f) {
+        if (!f.backup.isEmpty()) {
+            String who = f.who.isEmpty() ? "" : f.who + ", ";
+            return who + SaveStore.when(f.backup) + "\n" + f.files + (f.files == 1 ? " file, " : " files, ") + SaveStore.size(f.bytes)
+                    + (f.device ? " (with the device save)" : "");
+        }
         String who = f.user.isEmpty() ? "Save" : "User " + f.user.substring(0, 8).toUpperCase(Locale.ROOT) + "…";
         return who + "\n" + f.files + (f.files == 1 ? " file, " : " files, ") + SaveStore.size(f.bytes)
                 + (f.newest > 0 ? ", last saved " + new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(new Date(f.newest)) : "");
+    }
+
+    /** Sheet title when several saves or backups were found */
+    static String pickTitle(Look look, String gameName) {
+        return look.backups ? look.found.size() + " backups of " + gameName + ". Import which?"
+                : look.found.size() + " users have a save of " + gameName + ". Import which?";
     }
 }

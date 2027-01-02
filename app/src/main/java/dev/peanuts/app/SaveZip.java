@@ -176,26 +176,33 @@ final class SaveZip {
     }
 
     /**
-     * What Import restores from in an unpacked staging folder (see the class comment): a backup folder beside its manifest; else the one save folder at its top
-     * (with &lt;folder&gt;_device beside it); else the staging folder itself. A folder holding only main/ (and device/) is a backup copied without its manifest: it
-     * is laid out as &lt;save&gt; and &lt;save&gt;_device (renames inside stage)
+     * What Import restores from in an unpacked staging folder (see the class comment): a backup folder beside its manifest (at the top, or inside the one top
+     * folder when a game's backup folder was picked or zipped); else the one save folder at its top (with &lt;folder&gt;_device beside it); else the staging
+     * folder itself. A folder holding only main/ (and device/) is a backup copied without its manifest: it is laid out as &lt;save&gt; and &lt;save&gt;_device
+     * (renames inside stage)
      */
     static File importRoot(File stage) throws IOException {
+        File single = singleBackup(stage);
+        if (single != null) return single;
         List<File> top = list(stage);
-        List<File> manifests = new ArrayList<>(), dirs = new ArrayList<>();
-        for (File f : top) {
-            if (f.isFile() && f.getName().endsWith(SaveStore.MANIFEST)) manifests.add(f);
-            if (f.isDirectory()) dirs.add(f);
-        }
-        if (manifests.size() == 1) {
-            String n = manifests.get(0).getName();
-            File d = new File(stage, n.substring(0, n.length() - SaveStore.MANIFEST.length()));
-            if (d.isDirectory()) return d;
-        }
+        List<File> dirs = new ArrayList<>();
+        for (File f : top) if (f.isDirectory()) dirs.add(f);
         File from = stage;
         if (top.size() == 1 && dirs.size() == 1) from = dirs.get(0);
         else if (top.size() == 2 && dirs.size() == 2 && dirs.get(1).getName().equals(dirs.get(0).getName() + SaveStore.DEVICE_SUFFIX)) from = dirs.get(0);
+        single = singleBackup(from);
+        if (single != null) return single;
         return backupLayout(from);
+    }
+
+    /** When dir holds one Peanuts backup (one <name>.manifest.tsv beside its <name>/ folder), returns that backup folder; else null */
+    private static File singleBackup(File dir) {
+        List<File> manifests = new ArrayList<>();
+        for (File f : list(dir)) if (f.isFile() && f.getName().endsWith(SaveStore.MANIFEST)) manifests.add(f);
+        if (manifests.size() != 1) return null;
+        String n = manifests.get(0).getName();
+        File d = new File(dir, n.substring(0, n.length() - SaveStore.MANIFEST.length()));
+        return d.isDirectory() ? d : null;
     }
 
     /** A folder with only main/ (and device/): its parts moved out beside it as a save and its device save; anything else as it is */
