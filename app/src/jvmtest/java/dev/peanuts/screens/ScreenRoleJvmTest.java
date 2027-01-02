@@ -73,6 +73,17 @@ public final class ScreenRoleJvmTest {
         size(ScreenRole.tvSurface(1280, 720, true), null, "a 720p TV");
         size(ScreenRole.tvSurface(3840, 2160, false), null, "a device screen: the window's size");
         size(ScreenRole.tvSurface(2161, 1081, true), new int[] {2160, 1080}, "even width");
+        // Dual-screen handheld docked to an external TV (#4376): a cable display is a TV even with Swap screens on or small fallback DPI
+        check(ScreenRole.of(ScreenRole.EXTERNAL, false, true, 6.9, false, false, true), T, "Thor docked to 1080p TV with 320 dpi fallback (6.9 in)");
+        check(ScreenRole.of(ScreenRole.EXTERNAL, false, true, 0, true, false, true), T, "Thor docked to TV with Swap screens on");
+        check(ScreenRole.of(ScreenRole.EXTERNAL, false, true, 55, true, false, true), T, "Thor docked to 55 in TV with Swap screens on");
+        check(ScreenRole.of(ScreenRole.UNKNOWN, false, true, 6.9, false, false, true), T, "unknown type with maker on dual-screen handheld is TV");
+        check(ScreenRole.of(ScreenRole.INTERNAL, false, true, 4.5, true, false, true), D, "Thor Screen-2 stays DEVICE");
+        // Device screen selection always prefers INTERNAL over EXTERNAL even when presentation lists EXTERNAL first
+        check(ScreenRole.pickDevice(new int[] {ScreenRole.EXTERNAL, ScreenRole.INTERNAL}, new int[] {D, D}), 1, "built-in second screen beats external");
+        check(ScreenRole.pickDevice(new int[] {ScreenRole.EXTERNAL}, new int[] {D}), 0, "single-screen handheld still picks clip-on screen");
+        check(ScreenRole.pickDevice(new int[] {ScreenRole.EXTERNAL, ScreenRole.INTERNAL}, new int[] {T, D}), 1, "skips TV and picks built-in");
+        check(ScreenRole.pickDevice(new int[] {ScreenRole.EXTERNAL}, new int[] {T}), -1, "no device screen when only TV is connected");
         System.out.println("ok");
     }
 }

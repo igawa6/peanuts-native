@@ -35,15 +35,24 @@ public final class ScreenRole {
      * @param emulatorScreen the Android emulator's extra display, which stands in for a second built-in screen in development
      */
     static int of(int type, boolean isPrivate, boolean productInfo, double inches, boolean clipOnSetup, boolean emulatorScreen) {
+        return of(type, isPrivate, productInfo, inches, clipOnSetup, emulatorScreen, false);
+    }
+
+    /**
+     * Same as {@link #of(int, boolean, boolean, double, boolean, boolean)}, with {@code builtInSecond}: the device already has a second built-in screen
+     * (such as the AYN Thor's Screen-2), so a display on a cable is an external TV or monitor rather than a clip-on screen even with Swap screens on or a
+     * small fallback density (#4376).
+     */
+    static int of(int type, boolean isPrivate, boolean productInfo, double inches, boolean clipOnSetup, boolean emulatorScreen, boolean builtInSecond) {
         if (isPrivate) return NONE;
         switch (type) {
             case INTERNAL: return DEVICE;
-            case EXTERNAL: return byCable(inches, clipOnSetup);
+            case EXTERNAL: return builtInSecond ? TV : byCable(inches, clipOnSetup);
             case WIFI: case OVERLAY: return TV;   // Miracast and Smart View; an overlay is a simulated one (Developer options)
             case VIRTUAL: return emulatorScreen ? DEVICE : NONE;
             default:   // the type could not be read: what a public reading tells
                 if (!productInfo) return emulatorScreen ? DEVICE : NONE;   // a Wi-Fi TV or another app's display: not ours to fill
-                return byCable(inches, clipOnSetup);
+                return builtInSecond ? TV : byCable(inches, clipOnSetup);
         }
     }
 
@@ -61,6 +70,17 @@ public final class ScreenRole {
     private static int byCable(double inches, boolean clipOnSetup) {
         if (clipOnSetup) return DEVICE;
         return inches > 0 && inches <= CLIP_ON_MAX_INCHES ? DEVICE : TV;
+    }
+
+    /** Index of the preferred device screen among candidates (roles and types in presentation order): a built-in screen first, else the first DEVICE screen, or -1 */
+    static int pickDevice(int[] types, int[] roles) {
+        int fallback = -1;
+        for (int i = 0; i < roles.length; i++) {
+            if (roles[i] != DEVICE) continue;
+            if (types[i] == INTERNAL) return i;
+            if (fallback < 0) fallback = i;
+        }
+        return fallback;
     }
 
     /** The diagonal in inches from the size in pixels and the dots per inch on each axis; 0 when the dots per inch are not real (below 20, a missing EDID size) */
