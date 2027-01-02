@@ -1,11 +1,14 @@
-# The Nmpl engine's NMPL_NVN shader records (Village in the Shade): one stage each, 'NMPL_NVN', two bytes, 'SHADER', then u32 +0x14 control section offset
-# and +0x18 code area offset (from the record's start), +0x20 control length, +0x24 code length. They sit uncompressed in the .fxdat members of the engine's
-# FAFULLFS archives and are built into its renderer NRO, whose magic lies past the head: a .nro is opened by name, and a file without a record goes on
-# to the whole-file scan (None). A record names no partner stage, so every one is a program of one stage.
+# The Nmpl engine's NMPL_NVN shader records (Village in the Shade, Disgaea 7): one stage each, 'NMPL_NVN', two bytes, 'SHADER', then u32 +0x14 control section
+# offset and +0x18 code area offset (from the record's start), +0x20 control length, +0x24 code length. They sit uncompressed in the engine's data files and are built
+# into its renderer NRO. The files are members of its FAFULLFS archives (Village in the Shade: .fxdat) or loose in the RomFS (most of Disgaea 7's: effects .fxdat,
+# animations .fad, particles .fpd). The archives and .fxdat files have a magic ('NMPL_FX_SHADER', then a version); .fad and .fpd files start with small integers and an
+# NRO's magic lies past the head, so those three are opened by name. A file without a record (an animation without one, another game's file of that name) goes on to
+# the whole-file scan (None). A record names no partner stage, so every one is a program of one stage.
 # A reader of shader_split.py: shader_readers.py has the contract and the order
 import re
 
-MAGICS = ((0, b'FAFULLFS'),)
+MAGICS = ((0, b'FAFULLFS'), (0, b'NMPL_FX_SHADER'))
+NAMES = ('.nro', '.fad', '.fpd')   # no magic in the head
 JOB = None
 TAG = '#NMPL@'
 SINGLE_STAGE = (TAG,)
@@ -14,7 +17,7 @@ CHUNK = 1 << 24
 
 
 def takes(ss, path, rel, head, args):
-    return head[:8] == b'FAFULLFS' or rel.lower().endswith('.nro')
+    return any(head.startswith(m) for _, m in MAGICS) or rel.lower().endswith(NAMES)
 
 
 def records(ss, d, label):
