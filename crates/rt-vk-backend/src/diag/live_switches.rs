@@ -183,6 +183,7 @@ const LIVE: &[&str] = &[
     "DM_VK_UB_SLOT_MEMO",
     "DM_VK_ENC_BINDS",
     "DM_VK_TBUF_KEEP_PASS",
+    "DM_VK_STENCIL_STORE",
     "DM_VK_TABLE_PREMAKE", // a table's first textures made at the draw (vka_draw.c make_images)
     "DM_VK_DRAW",
     "DM_VK_STATS",

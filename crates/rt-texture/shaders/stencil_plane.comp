@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The stencil a game's shader stored into the storage of a compressible D24S8 texture, as one byte a texel in rows (rt-vk-backend texture/stencil_store.rs).
+#version 450
+layout(local_size_x = 64) in;
+layout(set = 0, binding = 0, std430) readonly buffer Tiled { uint words[]; } src;
+layout(set = 0, binding = 1, std430) writeonly buffer Linear { uint words[]; } dst;
+layout(push_constant) uniform Geometry {
+    uint srcWord, texW, texH, gobsX, tileH, outW, outH, pitchWords;
+} g;
+// Where a texel's stencil byte is: stencil_plane_at in src/stencil_plane.rs, which tests it
+uint stencil_plane_at(uint x, uint y, uint gobsX, uint tileH) {
+    uint gobY = y >> 3, gob = (((gobY >> tileH) * gobsX + (x >> 4)) << tileH) + (gobY & ((1u << tileH) - 1u));
+    return gob * 512u + ((x & 8u) << 5) + ((y & 4u) << 3) + ((x & 4u) << 2) + ((y & 3u) << 2) + (x & 3u);
+}
+uint stencil(uint x, uint y) {
+    uint at = stencil_plane_at(x, y, g.gobsX, g.tileH);
+    return (src.words[g.srcWord + (at >> 2)] >> ((at & 3u) << 3)) & 255u;
+}
+void main() {
+    uint word = gl_GlobalInvocationID.x, row = gl_GlobalInvocationID.y;
+    if (word >= g.pitchWords || row >= g.outH) return;
+    uint v = 0u;
+    // out*: the image's size, the texture's own unless the resolution scale made the image larger or smaller
+    for (uint i = 0u; i < 4u; i++) {
+        uint x = min(word * 4u + i, g.outW - 1u);
+        v |= stencil(x * g.texW / g.outW, row * g.texH / g.outH) << (i << 3);
+    }
+    dst.words[row * g.pitchWords + word] = v;
+}

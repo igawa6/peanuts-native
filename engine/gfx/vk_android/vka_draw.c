@@ -3804,6 +3804,7 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
         if (was == g_cb) g_disp_saved++;   // the one the dispatch before this one left: never recorded
     }
     vka_rw_point(g_cb, 'd', sh[5]->key, 0, 0);
+    pn_vkb_tex_stencil_stored(g_cb, (const PnVkbRes *)g_wk.r[5], g_wk.n[5]);
     if (vka_nan_on()) {   // DM_VK_NANSCAN: the storage images this dispatch wrote
         vka_img *ims[32]; int m = 0;
         for (int i = 0; i < g_wk.n[5] && m < 32; i++) if (g_wk.r[5][i].what == VKA_R_IMG && g_wk.r[5][i].tid && g_wk.r[5][i].desc != VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER /* PEANUTS: no image */) ims[m++] = vka_tex_id_img(g_wk.r[5][i].tid, g_cb);

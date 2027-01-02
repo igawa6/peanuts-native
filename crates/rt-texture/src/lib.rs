@@ -35,6 +35,7 @@
 //! - [`res_scale`]: the resolution scale: a scaled image's size, rectangles in its pixels, the shapes kept at 1x.
 //! - [`soft`]: images that start at a finer texture level than 0: soft textures and sparse ones.
 //! - [`alias_copies`]: copies of what the GPU wrote into the block-compressed images over the same storage.
+//! - [`stencil_plane`]: where the stencil lies in a depth-stencil texture's storage.
 //! - [`storage_alias`]: compute storage images read and written through two formats in one dispatch, and their copies.
 //! - [`texel_buffers`]: what a binding of a buffer texture reads (guest memory, the CPU's copy or the GPU's), and the
 //!   static ones. How its elements lie in an image is [`tbuf`]'s.
@@ -75,6 +76,7 @@ pub mod sampler;
 pub mod serial_map;
 pub mod soft;
 pub mod sparse;
+pub mod stencil_plane;
 pub mod storage_alias;
 pub mod tbuf;
 pub mod texel_buffers;
