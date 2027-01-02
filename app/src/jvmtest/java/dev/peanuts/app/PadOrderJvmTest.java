@@ -194,6 +194,20 @@ public final class PadOrderJvmTest {
         o.start(Arrays.asList(XIAOMI, GAMESIR));
         o.choose("d-uinput");
         check(h.player(3) == 0 && h.player(22) == 1 && o.plays(3), "a silent device chosen: player 1");
+
+        // Two identical Bluetooth controllers with the same name and shared descriptor (#4453): distinct players, and either can be chosen as Player 1
+        PadOrder.Pad nsl1 = new PadOrder.Pad(50, "d-nsl-shared", "NSLWirelessController", true, true, 0x057e);
+        PadOrder.Pad nsl2 = new PadOrder.Pad(51, "d-nsl-shared", "NSLWirelessController", true, true, 0x057e);
+        h = new Slots(); o = new PadOrder(h, "", false);
+        o.start(Arrays.asList(nsl1, nsl2));
+        check(h.player(50) == 0 && h.player(51) == 1, "two identical BT controllers get players 1 and 2");
+        o.choose(51, "d-nsl-shared");
+        check(h.player(51) == 0 && h.player(50) == 1 && o.first() == nsl2, "choosing the second identical controller by id swaps it to player 1");
+        o.choose(50, "d-nsl-shared");
+        check(h.player(50) == 0 && h.player(51) == 1 && o.first() == nsl1, "choosing the first identical controller by id swaps it back to player 1");
+        o.removed(50); h.owner[0] = -1;
+        o.connected(new PadOrder.Pad(52, "d-nsl-shared", "NSLWirelessController", true, true, 0x057e));
+        check(h.player(52) == 0 && h.player(51) == 1, "after chosen id disconnects, a reconnected pad with the saved descriptor takes player 1");
         System.out.println("ok");
     }
 }

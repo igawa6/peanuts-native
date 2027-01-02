@@ -846,8 +846,17 @@ final class SidePanel extends FrameLayout {
             names[0] = "Automatic";
             notes[0] = "A connected controller before the device's own";
             int at = 0;
-            for (int i = 0; i < pads.size(); i++) { names[i + 1] = pads.get(i).name; notes[i + 1] = ""; if (!chosen.isEmpty() && chosen.equals(pads.get(i).key)) at = i + 1; }
-            dev.peanuts.ingame.Pop.choose(act, "controller", "Player 1", names, notes, at, w -> { ga.choosePlayerOne(w == 0 ? "" : pads.get(w - 1).key); restyle(ID_ONE); });
+            for (int i = 0; i < pads.size(); i++) {
+                PadOrder.Pad p = pads.get(i);
+                names[i + 1] = p.name;
+                notes[i + 1] = one != null && one.id == p.id ? "Player 1 now" : "";
+                if (!chosen.isEmpty() && chosen.equals(p.key) && (at == 0 || one != null && one.id == p.id)) at = i + 1;
+            }
+            dev.peanuts.ingame.Pop.choose(act, "controller", "Player 1", names, notes, at, w -> {
+                if (w == 0) ga.choosePlayerOne(-1, "");
+                else ga.choosePlayerOne(pads.get(w - 1).id, pads.get(w - 1).key);
+                restyle(ID_ONE);
+            });
         }).sub(chosen.isEmpty() ? "Automatic" : null);
     }
 

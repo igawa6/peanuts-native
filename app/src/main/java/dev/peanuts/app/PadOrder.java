@@ -75,6 +75,7 @@ final class PadOrder {
     private final Map<Integer, Pad> pads = new LinkedHashMap<>();   // gamepad-like devices connected
     private final Set<Integer> playing = new LinkedHashSet<>();   // those that have a player
     private String chosen;
+    private int chosenId = -1;   // specific device id chosen when two identical controllers share a descriptor (#4453)
     private boolean tv;
     private final LongSupplier clock;   // milliseconds, only going forward
     private final Map<Integer, Long> used = new HashMap<>();   // each device's last press (clock)
@@ -82,6 +83,14 @@ final class PadOrder {
 
     PadOrder(Host host, String chosen, boolean tv) { this(host, chosen, tv, () -> System.nanoTime() / 1_000_000); }
     PadOrder(Host host, String chosen, boolean tv, LongSupplier clock) { this.host = host; this.chosen = chosen == null ? "" : chosen; this.tv = tv; this.clock = clock; }
+
+    /** Rank of p for this session: if a specific device id is chosen and still connected, only that id gets CHOSEN even when another pad shares its descriptor */
+    private int rankOf(Pad p) {
+        if (chosenId >= 0 && pads.containsKey(chosenId)) return p.id == chosenId ? CHOSEN : rank(p, "", tv);
+        return rank(p, chosen, tv);
+    }
+
+    private boolean atConnectOf(Pad p) { int r = rankOf(p); return r == CHOSEN || p.external && r != BUILT_IN; }
 
     /** A press of a device that plays (GameActivity's pad keys) */
     void used(int id) { used.put(id, clock.getAsLong()); }
@@ -96,26 +105,26 @@ final class PadOrder {
         tv = on;
         if (!on) return;
         if (!controller()) return;
-        for (Pad p : new ArrayList<>(pads.values())) if (rank(p, chosen, true) == BUILT_IN && playing.remove(p.id)) host.release(p.id);
-        choose(chosen);
+        for (Pad p : new ArrayList<>(pads.values())) if (rankOf(p) == BUILT_IN && playing.remove(p.id)) host.release(p.id);
+        choose(chosenId, chosen);
     }
 
     /** An external controller is connected (gamepad buttons and a stick) */
-    private boolean controller() { for (Pad p : pads.values()) if (rank(p, chosen, tv) == CONTROLLER) return true; return false; }
+    private boolean controller() { for (Pad p : pads.values()) if (rankOf(p) == CONTROLLER) return true; return false; }
 
     /** The first controller at a TV: the handheld's own controls, which played for want of one, let their player go to it, unless someone just pressed them */
     private void forFirstController() {
         long now = clock.getAsLong();
         for (Pad p : new ArrayList<>(pads.values())) {
             Long at = used.get(p.id);
-            if (rank(p, chosen, true) == BUILT_IN && (at == null || now - at >= USED_MS) && playing.remove(p.id)) host.release(p.id);
+            if (rankOf(p) == BUILT_IN && (at == null || now - at >= USED_MS) && playing.remove(p.id)) host.release(p.id);
         }
     }
 
     /** The devices connected at the start: best rank first, then by id */
     void start(List<Pad> list) {
         List<Pad> l = new ArrayList<>(list);
-        l.sort(Comparator.<Pad>comparingInt(p -> rank(p, chosen, tv)).thenComparingInt(p -> p.id));
+        l.sort(Comparator.<Pad>comparingInt(this::rankOf).thenComparingInt(p -> p.id));
         for (Pad p : l) connected(p);
     }
 
@@ -123,13 +132,13 @@ final class PadOrder {
      *  connected: there is nothing else to play with, and the on-screen controls stay hidden as before; the first controller then takes it (forFirstController) */
     boolean connected(Pad p) {
         if (pads.containsKey(p.id) && playing.contains(p.id)) return true;
-        boolean first = tv && rank(p, chosen, tv) == CONTROLLER && !controller();
+        boolean first = tv && rankOf(p) == CONTROLLER && !controller();
         pads.put(p.id, p);
         if (first) forFirstController();
-        return (atConnect(p, chosen, tv) || p.external && rank(p, chosen, tv) == BUILT_IN && !controller()) && join(p, false);
+        return (atConnectOf(p) || p.external && rankOf(p) == BUILT_IN && !controller()) && join(p, false);
     }
 
-    void removed(int id) { pads.remove(id); playing.remove(id); used.remove(id); }
+    void removed(int id) { pads.remove(id); playing.remove(id); used.remove(id); if (id == chosenId) chosenId = -1; }
 
     /** Whether the device's events go to the host: it has a player */
     boolean plays(int id) { return playing.contains(id); }
@@ -152,7 +161,7 @@ final class PadOrder {
     private void takeFirst(Pad p, boolean byInput) {
         if (host.player(p.id) == 0) return;
         Pad one = holderOfFirst();
-        int r1 = one == null ? Integer.MAX_VALUE : rank(one, chosen, tv), r = rank(p, chosen, tv);
+        int r1 = one == null ? Integer.MAX_VALUE : rankOf(one), r = rankOf(p);
         if (r1 > r || byInput && r1 >= BUILT_IN && r1 == r) host.first(p);
     }
 
@@ -168,12 +177,16 @@ final class PadOrder {
     Pad first() { return holderOfFirst(); }
 
     /** The Player 1 choice: a descriptor ("" = automatic). The chosen device, if it is connected, becomes player 1; automatic gives it to the best-ranked one */
-    void choose(String key) {
+    void choose(String key) { choose(-1, key); }
+
+    /** The Player 1 choice by specific device id and descriptor so identical controllers sharing a descriptor can swap Player 1 (#4453) */
+    void choose(int id, String key) {
         chosen = key == null ? "" : key;
+        chosenId = chosen.isEmpty() ? -1 : id;
         Pad best = null;
         for (Pad p : pads.values()) {
-            if (!playing.contains(p.id) && !atConnect(p, chosen, tv)) continue;
-            if (best == null || rank(p, chosen, tv) < rank(best, chosen, tv)) best = p;
+            if (!playing.contains(p.id) && !atConnectOf(p)) continue;
+            if (best == null || rankOf(p) < rankOf(best)) best = p;
         }
         if (best == null) return;
         if (!playing.contains(best.id)) join(best, false); else takeFirst(best, false);
