@@ -99,13 +99,17 @@ public final class Screens {
         return new ArrayList<>(all.values());
     }
 
-    /** The first valid screen of the device besides the default display and {@code not} (the AYN Thor's Screen-2); null when there is none */
+    /** The first valid screen of the device besides the default display and {@code not} (the AYN Thor's Screen-2); built-in screens first; null when there is none */
     public static Display deviceScreen(Context c, DisplayManager dm, int not) {
+        Display fallback = null;
         for (Display d : all(dm)) {
             int id = d.getDisplayId();
-            if (id != Display.DEFAULT_DISPLAY && id != not && d.isValid() && role(c, d) == ScreenRole.DEVICE) return d;
+            if (id != Display.DEFAULT_DISPLAY && id != not && d.isValid() && role(c, d) == ScreenRole.DEVICE) {
+                if (type(d) == ScreenRole.INTERNAL) return d;
+                if (fallback == null) fallback = d;
+            }
         }
-        return null;
+        return fallback;
     }
 
     /** The first valid TV or monitor besides display {@code not}; null when there is none */
@@ -133,14 +137,29 @@ public final class Screens {
     /** Whether the display is one of the device's own screens */
     public static boolean ownScreen(Context c, Display d) { return role(c, d) == ScreenRole.DEVICE; }
 
+    /** Whether the device has a real built-in second screen (such as the AYN Thor's Screen-2), so a cable display is a TV rather than a clip-on screen (#4376) */
+    private static boolean hasBuiltInSecond(Context c) {
+        try {
+            DisplayManager dm = (DisplayManager) c.getSystemService(Context.DISPLAY_SERVICE);
+            if (dm == null) return false;
+            for (Display d : all(dm)) {
+                if (d.getDisplayId() == Display.DEFAULT_DISPLAY || !d.isValid() || (d.getFlags() & Display.FLAG_PRIVATE) != 0) continue;
+                int t = type(d);
+                if (t == ScreenRole.INTERNAL && !copyOfDefault(c, d, t)) return true;
+            }
+        } catch (RuntimeException ignored) {}
+        return false;
+    }
+
     /** ScreenRole of a display; the default display is always the device's own */
     public static int role(Context c, Display d) {
         if (d == null) return ScreenRole.NONE;
         if (d.getDisplayId() == Display.DEFAULT_DISPLAY) return ScreenRole.DEVICE;
         int type = type(d);
         if (copyOfDefault(c, d, type)) return ScreenRole.NONE;
+        boolean builtInSecond = (type == ScreenRole.EXTERNAL || type == ScreenRole.UNKNOWN) && hasBuiltInSecond(c);
         return ScreenRole.of(type, (d.getFlags() & Display.FLAG_PRIVATE) != 0, productInfo(d) != null, inches(d),
-                PeanutsPrefs.swapScreens(c), type == ScreenRole.VIRTUAL || type == ScreenRole.UNKNOWN ? emulatorScreen(d) : false);
+                PeanutsPrefs.swapScreens(c), type == ScreenRole.VIRTUAL || type == ScreenRole.UNKNOWN ? emulatorScreen(d) : false, builtInSecond);
     }
 
     private static Method getType;
