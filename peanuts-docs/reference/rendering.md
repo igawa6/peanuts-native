@@ -239,6 +239,15 @@ The replay on Metal (`engine/gfx/nvn/nvn_mtl.m`) and the Vulkan and OpenGL layer
 - **Check:** on the AYN Thor in Three Houses' last battle of Cindered Shadows, moving the cursor between two tiles: the black blocks every few frames before, none with a sized storage buffer's stores counted on the system driver and on Turnip (Balemuni Apex v2), back at once when switched off live; 60 fps with GPU 7.3 ms a frame either way (#833, measured with that pull request's equivalent switch).
 - **Found on:** [Fire Emblem: Three Houses](../../games/010055D009F78000/README.md), [Hyrule Warriors: Age of Calamity](../../games/01002B00111A2000/README.md).
 
+### Buffer textures over a transform-feedback buffer the GPU writes (Android)
+
+<!-- an entry of this fork. -->
+- **Symptom:** (Android) lighting washes out to pale grey-purple with heavy speckling and temporal flicker on characters and the environment as soon as gameplay control starts, on both Turnip and the Qualcomm system driver, with no `[RED]` lines (`Hellblade: Senua's Sacrifice`, `010044500CF8E000`, `1.1.0`).
+- **Cause:** `vka_tf_flush()` (`engine/gfx/vk_android/vka_tf.c`) copies transform-feedback capture bytes from its Vulkan staging buffer into placed guest buffers via `vkCmdCopyBuffer()`, but did not register those destination ranges with the texture cache. Any read-only buffer texture mapped over those guest buffers kept sampling its stale CPU-uploaded row image instead of refreshing from GPU memory on the next draw.
+- **Fix:** call `vka_tex_gw_tbuf(g_pend[i].dst + done, k)` in `vka_tf_flush()` for each copied destination run so buffer textures over transform-feedback outputs take the existing pending GPU-write refresh path before sampling.
+- **Check:** `tests/test_tf_gw.py` compiles the production `vka_tf_flush()` block from `vka_tf.c` and checks empty flushes, split virtual-pool runs, dropped unmapped tails, and deferred barriers. On AYN Thor Max (TurnipZ v0.6.0, Hellblade: Senua's Sacrifice `1.1.0`): diagnostic readback dropped from 1,024/1,024 mismatched samples on both lighting buffer textures (bindings 263 and 265) to 0/1,024 mismatched elements across both bindings, and the gameplay washout, speckling, and flicker disappeared.
+- **Found on:** Hellblade: Senua's Sacrifice (`010044500CF8E000`, `1.1.0`) on AYN Thor Max (TurnipZ v0.6.0).
+
 ### Buffer textures read by 1D integer fetches (row wrap)
 
 - **Symptom:** `texture type mismatch: shader declares 2, texture is 9`; the slot read 0.
