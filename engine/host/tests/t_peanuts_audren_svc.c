@@ -1,6 +1,8 @@
 // the audio renderer service of an SDK with no renderer of its own (hle_audren_svc.c, with hle_sf.c), without a guest:
 //   - the mixer: a PCM16 voice through two submixes (mix 2 -> mix 1 -> the final mix 0) to the device sink: the submixes are added deepest first, so the voice
 //     reaches the output through both volume matrices; a voice whose channel count is absurd (0x80000000) plays silence and does not divide by zero;
+//   - a stereo PCM16 stream whose wave buffers say a size of 2 bytes a frame (what the service's check asks of it, whatever the channel count) plays all its frames in
+//     order at the output's rate (Disgaea 5 Complete's music); a PCM16 buffer whose end is past that size is refused, as the service refuses it;
 //   - a renderer opened on a plain session lives on the host session it moves to the client (sf_session_slot), answers there, and closes with it (its thread joined).
 // make GAME=<id> peanuts-audren-svc (x86 Linux, built as if for Android arm64 like the other peanuts tests)
 #include "../hle.h"
@@ -34,6 +36,47 @@ static void mix_set(rmix *m, int32_t id, int32_t dest, uint32_t nbuf, uint32_t o
     memset(m, 0, sizeof *m); m->use = 1; m->id = id; m->dest = dest; m->nbuf = nbuf; m->off = off; m->vol = vol;
 }
 
+// A stereo PCM16 stream as Disgaea 5 Complete's music plays (main+0x1eda48, main+0x1ec6b4): 48000 Hz, four wave buffers of `frames` frames, each refilled and appended
+// again when it is released, the size field 2 bytes a frame. Each frame of the stream holds its own number (left, and negated right), so the output tells which frame it is.
+enum { RAMP = 30000 };
+static void stream_fill(int16_t *d, int frames, int64_t *next) { for (int i = 0; i < frames; i++, (*next)++) { d[2 * i] = (int16_t)(*next % RAMP); d[2 * i + 1] = (int16_t)-(*next % RAMP); } }
+static void wb_put(uint8_t *vin, int k, const void *data, uint64_t size, int32_t start, int32_t end) {
+    uint8_t *w = vin + 0x60 + 0x38 * k; uint64_t a = (uint64_t)(uintptr_t)data;
+    memset(w, 0, 0x38); memcpy(w, &a, 8); memcpy(w + 8, &size, 8); memcpy(w + 0x10, &start, 4); memcpy(w + 0x14, &end, 4);
+}
+static void voice_put(uint8_t *vin, uint32_t rate, uint32_t nch) {   // a new PCM16 voice into the final mix, channel c with resource c, no wave buffer yet
+    float one = 1; int32_t dest = 0, res[6] = {0, 1, 2, 3, 4, 5};
+    memset(vin, 0, IN_VOICE); vin[8] = 1; vin[9] = 1; vin[0xb] = 2;
+    memcpy(vin + 0xc, &rate, 4); memcpy(vin + 0x18, &nch, 4); memcpy(vin + 0x1c, &one, 4); memcpy(vin + 0x20, &one, 4); memcpy(vin + 0x58, &dest, 4); memcpy(vin + 0x140, res, sizeof res);
+    for (int k = 0; k < WB; k++) vin[0x60 + 0x38 * k + 0x1a] = 1;
+}
+static void voice_sent(uint8_t *vin) { vin[8] = 0; for (int k = 0; k < WB; k++) vin[0x60 + 0x38 * k + 0x1a] = 1; }   // the client after it has read an update's output
+static void stream_test(ren_t *r, int frames) {
+    static int16_t data[WB][30720 * 2]; static uint8_t vin[IN_VOICE]; uint8_t vout[16]; int16_t out[FRAME_MAX * 2];
+    int64_t next = 0, last = -1, heard = 0; int jumps = 0, sides = 0, head = 0; uint32_t released = 0, done;
+    memset(&r->v[0], 0, sizeof r->v[0]); voice_put(vin, 48000, 2);
+    for (int k = 0; k < WB; k++) { stream_fill(data[k], frames, &next); wb_put(vin, k, data[k], (uint64_t)frames * 2, 0, frames); }
+    voice_update(r, 0, vin, vout); voice_sent(vin);
+    const int total = 48000 * 10 / 240;   // 10 s of output; the game polls every 15 ms or so
+    for (int f = 0; f < total; f++) {
+        int n = render_frame(r, out);
+        for (int j = 0; j < n; j++) {
+            int step = (int)(((out[2 * j] - (last < 0 ? -1 : last % RAMP)) % RAMP + RAMP) % RAMP);   // frames of the stream since the last one heard
+            if (step != 1) jumps++;
+            if (out[2 * j + 1] != -out[2 * j]) sides++;
+            last = (last < 0 ? -1 : last) + step; heard++;
+        }
+        if (f % 3) continue;
+        voice_update(r, 0, vin, vout); memcpy(&done, vout + 8, 4);
+        for (; released != done; released++, head = (head + 1) % WB) { stream_fill(data[head], frames, &next); wb_put(vin, head, data[head], (uint64_t)frames * 2, 0, frames); voice_update(r, 0, vin, vout); voice_sent(vin); }
+    }
+    double speed = (double)(last + 1) / (double)heard;
+    fprintf(stderr, "  stereo stream, wave buffers of %d frames and %d bytes: %.3f times the speed, %d jumps in 10 s\n", frames, frames * 2, speed, jumps);
+    CHECK(fabs(speed - 1) < 1e-6, "the stream plays at the output's rate");
+    CHECK(jumps == 0, "no frame of the stream is skipped or repeated");
+    CHECK(sides == 0, "left and right stay their own channels");
+}
+
 int main(void) {
     // ---- the mixer, on a renderer set up by hand ----
     ren_t *r = ren_new(0, 9, 1);
@@ -61,6 +104,30 @@ int main(void) {
     s->nch = 0x80000000u;
     n = render_frame(r, out);
     CHECK(n == 240, "a voice with channel count 0x80000000 renders a frame");
+
+    // ---- stereo PCM16 streams in the voice layout of the service, and the size check ----
+    r->nmix = 1; mix_set(&r->mix[0], 0, -1, 2, 0, 1.0f);
+    memset(r->res, 0, RES_MAX * sizeof *r->res); r->res[0][0] = 1; r->res[1][1] = 1;
+    stream_test(r, 30720);                                   // 640 ms: 32 Opus packets of 20 ms
+    stream_test(r, 1920);                                    // 40 ms: the music once its loop is decoded
+    static uint8_t vin[IN_VOICE]; uint8_t vout[16]; uint32_t done;
+    static const struct { uint32_t nch; uint64_t size; int32_t start, end; int plays; const char *what; } wbs[] = {
+        {1, 960, 0, 480, 1, "a mono buffer that fits its size plays"},
+        {2, 960, 0, 480, 1, "a stereo buffer of 2 bytes a frame plays"},
+        {2, 1920, 0, 480, 1, "a stereo buffer that gives its whole size plays"},
+        {1, 958, 0, 480, 0, "a mono buffer whose end is past its size is refused"},
+        {2, 958, 0, 480, 0, "a stereo buffer whose end is past its size is refused"},
+        {7, 960, 0, 480, 0, "a voice of more channels than a voice has plays nothing"},
+    };
+    for (size_t k = 0; k < sizeof wbs / sizeof *wbs; k++) {
+        static int16_t d[480 * 2]; for (int i = 0; i < 960; i++) d[i] = 8192;
+        memset(&r->v[0], 0, sizeof r->v[0]); voice_put(vin, 48000, wbs[k].nch); wb_put(vin, 0, d, wbs[k].size, wbs[k].start, wbs[k].end);
+        voice_update(r, 0, vin, vout); voice_sent(vin);
+        int heard = 0; for (int f = 0; f < 3; f++) { n = render_frame(r, out); for (int j = 0; j < n; j++) heard += out[2 * j] != 0; }
+        CHECK(heard == (wbs[k].plays ? 480 : 0), wbs[k].what);
+        voice_update(r, 0, vin, vout); memcpy(&done, vout + 8, 4);
+        CHECK(done == 1, "and its buffer comes back once");
+    }
     free(r->v); free(r->res); r->v = NULL; r->res = NULL; r->used = 0;
 
     // ---- a renderer opened on a plain session: it lives on the session it moves to the client ----

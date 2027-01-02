@@ -15,7 +15,8 @@
 //     +0x18 channels, +0x1c pitch, +0x20 volume, +0x24 two biquads (0xc each), +0x48 / +0x50 ADPCM coefficients (address, size), +0x58 destination mix id, +0x140 six channel resource
 //     ids, wave buffers from +0x60, 0x38 each: +0 address, +8 size, +0x10 start and +0x14 end sample, +0x18 loop, +0x19 end of stream, +0x1a sent to the server (the client sets it for
 //     every slot once it has read an output: a slot it has not marked is a buffer appended since), +0x20 / +0x28 ADPCM context address and size (six bytes: predictor and scale, two
-//     history samples);
+//     history samples). The size does not bound a PCM16 buffer's data: the service asks only that start and end x 2 bytes are within it, without the channel count, and the DSP
+//     then reads (end - start) x channels samples (VoiceInfo::UpdateWaveBuffer and DecodePcm16, read in SDK 19.3.13), so a game may say 2 bytes a frame for stereo;
 //   voice channel resource 0x70 (sdk+0x15f840): +0 id, +4 24 volumes (one per destination mix buffer), +0x64 in use;
 //   mix 0x930 (a copy of the SDK's MixInfo): +0 volume, +4 rate, +8 buffer count, +0xc in use, +0x10 id (the final mix 0), +0x24 24 × 24 volumes (source buffer × 0x60 + destination ×
 //     4), +0x924 destination mix id; there is no buffer offset in it: a mix's first buffer is the sum of the buffer counts of the mixes before it (the final mix first);
@@ -95,9 +96,11 @@ static ren_t *ren_new(int slot, unsigned obj, int kind) {
 }
 
 // ---------- decoding ----------
-static float pcm16_at(const rwb *w, unsigned nch, unsigned c, int64_t i) {
+static int pcm16_fits(const rwb *w, unsigned nch) {   // the service's own check of a PCM16 buffer: start and end against the size in samples, whatever the channel count
+    return nch <= 6 && w->start >= 0 && w->end >= 0 && (uint64_t)w->start * 2 <= w->size && (uint64_t)w->end * 2 <= w->size;
+}
+static float pcm16_at(const rwb *w, unsigned nch, unsigned c, int64_t i) {   // frame i, below the end sample of a buffer that fits
     uint64_t o = (uint64_t)i * nch + c;
-    if (i < 0 || (o + 1) * 2 > w->size) return 0;
     int16_t v; memcpy(&v, (const uint8_t *)(uintptr_t)w->addr + o * 2, 2);
     return (float)v * (1.0f / 32768.0f);
 }
@@ -112,9 +115,10 @@ static int adpcm_step(vstate *s, const rwb *w) {   // decodes sample s->dnext of
     return 1;
 }
 static float adpcm_at(const vstate *s, int64_t i) { return i == s->dnext - 1 ? s->d1 * (1.0f / 32768.0f) : i == s->dnext - 2 ? s->d0 * (1.0f / 32768.0f) : 0; }
-static int64_t wb_len(const vstate *s, const rwb *w) {   // samples of the buffer from its start sample, within its data
-    int64_t have = s->fmt == 6 ? (int64_t)(w->size / 8) * 14 : (int64_t)(w->size / (2 * (uint64_t)(s->nch ? s->nch : 1)));   // (64-bit: a channel count of 0x80000000 from the game made the 32-bit product 0, a division by zero)
-    int64_t e = w->end < have ? w->end : have;
+static int64_t wb_len(const vstate *s, const rwb *w) {   // samples of the buffer from its start sample; 0 for one that cannot be played
+    int64_t e = w->end;
+    if (s->fmt == 6) { int64_t have = (int64_t)(w->size / 8) * 14; if (e > have) e = have; }
+    else if (!pcm16_fits(w, s->nch)) return 0;   // (an absurd channel count from the game ends here too)
     return e > w->start ? e - w->start : 0;
 }
 static void wb_begin(vstate *s, const rwb *w, int restart) {   // a buffer starts, or loops
@@ -170,7 +174,7 @@ static void voice_render(ren_t *r, vstate *s, int n) {
             float a = adpcm_at(s, w->start + i0), b = adpcm_at(s, w->start + i1);
             r->tmp[0][j] = a + (b - a) * fr;
         } else for (unsigned c = 0; c < nch; c++) {
-            float a = pcm16_at(w, s->nch, c, w->start + i0), b = pcm16_at(w, s->nch, c, w->start + i1);
+            float a = pcm16_at(w, s->nch ? s->nch : 1, c, w->start + i0), b = pcm16_at(w, s->nch ? s->nch : 1, c, w->start + i1);
             r->tmp[c][j] = a + (b - a) * fr;
         }
         s->pos += step; s->pf += step; s->played = (uint64_t)s->pf;
@@ -343,8 +347,12 @@ static void voice_update(ren_t *r, int i, const uint8_t *vin, uint8_t *out) {
         memcpy(&w->addr, wb, 8); memcpy(&w->size, wb + 8, 8); memcpy(&w->start, wb + 0x10, 4); memcpy(&w->end, wb + 0x14, 4);
         memcpy(&w->ctx, wb + 0x20, 8); memcpy(&w->ctxsz, wb + 0x28, 8); w->loop = wb[0x18]; w->eos = wb[0x19];
         if (!w->addr && !w->size && w->end <= w->start) continue;   // an empty slot
-        if (w->addr && w->size && w->size <= DATA_MAX && w->start >= 0 && w->end > w->start && (s->fmt == 2 || s->fmt == 6)) { if (!s->valid[s->idx]) s->idx = (unsigned)k; s->valid[k] = 1; }
-        else s->consumed++;   // not playable (no data, an absurd size, a format not mixed): handed back at once
+        if (w->addr && w->size && w->size <= DATA_MAX && w->start >= 0 && w->end > w->start && (s->fmt == 6 || (s->fmt == 2 && pcm16_fits(w, s->nch)))) { if (!s->valid[s->idx]) s->idx = (unsigned)k; s->valid[k] = 1; }
+        else {
+            static int refused;   // (under r->mu; a few lines are enough)
+            if (s->fmt == 2 && w->addr && w->end > w->start && !pcm16_fits(w, s->nch) && refused < 4) { refused++; LOG("[RED] audren: voice %d: a PCM16 wave buffer of %u channels, %llu bytes, samples %d to %d ends past its size: refused, as the service does", i, s->nch, (unsigned long long)w->size, w->start, w->end); }
+            s->consumed++;
+        }   // not playable (no data, an absurd size, an end past a PCM16 buffer's size, a format not mixed): handed back at once
     }
     if (s->play == 1) {   // stopped: every buffer goes back, the count starts again
         for (int k = 0; k < WB; k++) if (s->valid[k]) { s->valid[k] = 0; s->consumed++; }
