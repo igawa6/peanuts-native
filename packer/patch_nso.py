@@ -80,6 +80,27 @@ bss = MOD.bss
 # Every jump between the patch area and the code is a B (±128 MB). A patch area appended after the image (with bss) cannot reach the code when it would start beyond 112 MB (leaving 16 MB for the patch area): Metroid Dread's main has about 1.8 GB of bss (the engine's static heap); Engage's main starts its patch area at about 103 MB and keeps it after the image.
 # The patch area then sits FRONT bytes before the module base (PATCH_OFF is negative), and the output file holds only text + ro + data (FILE_IMAGE_LEN) followed by the patch area; the loader supplies zero pages for bss and the key page (IMAGE_SIZE is the whole image).
 # The key page stays after bss (the patch area reaches it through ADRP, ±4 GB). Modules below the limit produce output byte-identical to before
+def two_front(back_off, env_front=0):
+    """Initial front patch area size for TWO: 16 MB while BACK_OFF still leaves 16 MB of headroom past SPLIT (keeps earlier TWO modules byte-identical),
+    otherwise shrunk so BACK_OFF reaches SPLIT (at least 64 KB; when the front stubs need more, the rerun sets DM_PATCH_FRONT to their measured size)."""
+    if env_front: return env_front
+    room = (0x10000000 - 0x100000 - 0x1000000 - back_off) & ~0xFFFF
+    return max(0x10000, min(0x1000000, room))
+
+def two_pick_back(a, split, patch_off, front_len, back_off, back_len):
+    """Whether a site at offset a in TWO layout emits into the back patch area: front below split; at or above split, back while the back cursor reaches a
+    with 1 MB margin, otherwise front while the effective front cursor (capped at -16 KB so pass 1 never pretends to reach past 128 MB) reaches a or is closer."""
+    if a < split: return False
+    back_dist = back_off + back_len - a
+    if back_dist <= 0x8000000 - 0x100000: return True
+    front_dist = a - min(patch_off + front_len, -0x4000)
+    return not (front_dist <= 0x8000000 - 0x100000 or front_dist < back_dist)
+
+def two_defer(a, split, patch_off, front_len, back_off, back_len):
+    """Whether a window or retry block emitted before sorted(kinds) falls in a TWO gap that neither the current front cursor nor the back cursor reaches
+    with 1 MB margin yet: defer it until sorted(kinds) has advanced the front cursor closer to base 0."""
+    return a >= split and back_off + back_len - a > 0x8000000 - 0x100000 and a - min(patch_off + front_len, -0x4000) > 0x8000000 - 0x100000
+
 NEAR_PATCH_OFF = ((((len(MOD.image) + bss + 0x3FFF) & ~0x3FFF) + 0x4000 + 0xFFFF) & ~0xFFFF)   # where an appended patch area would start (as in the else branch below)
 FAR, FRONT = NEAR_PATCH_OFF > 0x7000000, 0x2000000
 # A text segment that ends within 32 MB of the ±128 MB reach (Monster Hunter Rise: 125.3 MB of text) puts the patch area right before the base instead. Its stubs follow the sites in address
@@ -89,11 +110,9 @@ BIG_TEXT = FAR and MOD.text_end + FRONT > 0x8000000 - 0x10000
 # A text segment longer than the reach itself (EA SPORTS FC 27: 185.6 MB of text in main) leaves no gap before the base from which a B reaches its end, so the patch area is split in
 # two (TWO): the front area before the base takes the sites below SPLIT, the back area right after the image (after bss, the key page and the frame step page, at BACK_OFF) takes
 # the others. A site's stubs, and their branches back to it, stay in the area it belongs to; SPLIT keeps 1 MB of margin for a stub's exits past its site (a window's targets, a
-# switch's cases). The front area starts at 16 MB; when its sites need more, the rewriter runs again with exactly that size (DM_PATCH_FRONT), and B() checks every branch
+# switch's cases). The front area starts at 16 MB while BACK_OFF leaves room for the back area to reach SPLIT, or smaller when BACK_OFF is further out (Bloodstained 1.60: 239.9 MB);
+# when its sites need more, the rewriter runs again with exactly that size (DM_PATCH_FRONT), and B() checks every branch
 TWO = BIG_TEXT and MOD.text_end > 0x8000000 - 0x10000
-if TWO: FRONT = int(os.environ.get('DM_PATCH_FRONT', '0'), 0) or 0x1000000
-elif BIG_TEXT: FRONT = int(os.environ.get('DM_PATCH_FRONT', '0'), 0) or (0x8000000 - 0x10000 - MOD.text_end) & ~0xFFFF
-SPLIT = 0x8000000 - FRONT - 0x100000 if TWO else None
 IMG = MOD.image
 ORIG_TEXT = bytes(IMG[:MOD.text_end])   # the text as the file has it, before any cut or site: <name>.changed.tsv compares against it
 if not FAR: IMG.extend(bytes(bss))
@@ -102,13 +121,16 @@ RO_OFF, DATA_OFF = MOD.segments[1][0], MOD.segments[2][0]
 if FAR:
     FILE_IMAGE_LEN = (len(IMG) + 0x3FFF) & ~0x3FFF
     KEY_PAGE_OFF = (len(IMG) + bss + 0x3FFF) & ~0x3FFF
-    IMAGE_SIZE, PATCH_OFF = KEY_PAGE_OFF + 0x4000, -FRONT
     BACK_OFF = (KEY_PAGE_OFF + 0x8000 + 0xFFFF) & ~0xFFFF if TWO else 0   # after the key page and the frame step page FRAME_STEP may take
+    if TWO: FRONT = two_front(BACK_OFF, int(os.environ.get('DM_PATCH_FRONT', '0'), 0))
+    elif BIG_TEXT: FRONT = int(os.environ.get('DM_PATCH_FRONT', '0'), 0) or (0x8000000 - 0x10000 - MOD.text_end) & ~0xFFFF
+    IMAGE_SIZE, PATCH_OFF = KEY_PAGE_OFF + 0x4000, -FRONT
 else:
     KEY_PAGE_OFF = (len(IMG) + 0x3FFF) & ~0x3FFF
     IMG.extend(bytes(0x4000))
     PATCH_OFF = (len(IMG) + 0xFFFF) & ~0xFFFF
     IMAGE_SIZE = BACK_OFF = 0   # only the layout with the patch area before the base has them
+SPLIT = 0x8000000 - FRONT - 0x100000 if TWO else None
 
 # ---- Registered patches of particular builds, keyed by NSO build ID: dm/tools/sdk_patches.py (Nintendo SDK module builds, which several games can ship) and, for a game's own
 # modules (its profile's builds), dm/games/<id>/patches.tsv (the tables as data rows, nso_match.py read_patch_table; dm/games/README.md) and dm/games/<id>/patches.py (code:
@@ -422,9 +444,9 @@ md = Cs(CS_ARCH_ARM64, CS_MODE_ARM); md.detail = True
 patch = bytearray(); fix = []; gates = []; stats = {}
 patch_front, patch_back, PATCH_BASE = patch, bytearray(), PATCH_OFF   # the area emit() writes into and its offset: the front one unless TWO puts a site in the back one
 def use_area(a):
-    """Emit what follows into the patch area that reaches the code at offset a (TWO: the back area from SPLIT on)"""
+    """Emit what follows into the patch area that reaches the code at offset a (TWO: the back area from SPLIT on when it reaches a)"""
     global patch, PATCH_BASE
-    patch, PATCH_BASE = (patch_back, BACK_OFF) if TWO and a >= SPLIT else (patch_front, PATCH_OFF)
+    patch, PATCH_BASE = (patch_back, BACK_OFF) if TWO and two_pick_back(a, SPLIT, PATCH_OFF, len(patch_front), BACK_OFF, len(patch_back)) else (patch_front, PATCH_OFF)
 def stat(k): stats[k] = stats.get(k, 0) + 1
 def here(): return PATCH_BASE + len(patch)
 def emit(w, kind=None):
@@ -2250,10 +2272,17 @@ if scheduled_dispatches:
     print('scheduled offset jump tables: ' + ', '.join(f'{at:x}' for at in scheduled_dispatches))
 
 def put_branch(at, to): struct.pack_into('<I', IMG, at, B(at, to))
+deferred_windows, deferred_retries = [], []
 for wseg in windows:
-    use_area(wseg[0].address); st, lo, hi = site_window(wseg); stat('window'); put_branch(lo, st)
+    lo = wseg[0].address
+    if TWO and two_defer(lo, SPLIT, PATCH_OFF, len(patch_front), BACK_OFF, len(patch_back)):
+        deferred_windows.append(wseg); continue
+    use_area(lo); st, lo, hi = site_window(wseg); stat('window'); put_branch(lo, st)
 for parts in retries:
-    use_area(parts[0][0][0].address); st = site_retry_window(parts); stat('retry_window'); put_branch(parts[0][0][0].address, st)
+    lo = parts[0][0][0].address
+    if TWO and two_defer(lo, SPLIT, PATCH_OFF, len(patch_front), BACK_OFF, len(patch_back)):
+        deferred_retries.append(parts); continue
+    use_area(lo); st = site_retry_window(parts); stat('retry_window'); put_branch(lo, st)
 progress('sites')
 for n_site, a in enumerate(sorted(kinds)):
     if not n_site & 0x3FFF: progress('sites', n_site, len(kinds))
@@ -2281,6 +2310,10 @@ for n_site, a in enumerate(sorted(kinds)):
         assert arg != 18, f'{a:x} mrs x18, ctr_el0'
         struct.pack_into('<I', IMG, a, 0xD2A00080 | arg); stat(k); continue
     put_branch(a, st)
+for wseg in deferred_windows:
+    use_area(wseg[0].address); st, lo, hi = site_window(wseg); stat('window'); put_branch(lo, st)
+for parts in deferred_retries:
+    use_area(parts[0][0][0].address); st = site_retry_window(parts); stat('retry_window'); put_branch(parts[0][0][0].address, st)
 
 obs = list(PATCHES['OBS'].get(BUILD_ID, []))
 for off, oid, ow, why in obs:
@@ -2959,7 +2992,7 @@ if FAR:   # patch area before the base: file = text + ro + data (padded to 16K) 
             import subprocess; sys.exit(subprocess.call([sys.executable] + sys.argv, env=dict(os.environ, DM_PATCH_FRONT=hex(need))))
         os.execve(sys.executable, [sys.executable] + sys.argv, dict(os.environ, DM_PATCH_FRONT=hex(need)))
     assert len(patch) <= FRONT - 0x4000, f'patch area of {len(patch):#x} bytes does not fit in the {FRONT:#x} before the base'
-    if TWO:
+    if TWO and BACK_LEN:
         assert IMAGE_SIZE <= BACK_OFF, 'back patch area overlaps the key page or the frame step page'
         IMAGE_SIZE = BACK_OFF + BACK_LEN
         patch = patch + bytearray(-len(patch) & 0x3FFF) + patch_back + bytearray(BACK_LEN - len(patch_back))
@@ -2972,7 +3005,7 @@ with open(os.path.join(outdir, 'build_src.sha256'), 'w', encoding='utf-8', newli
 with open(P('fixups.tsv'), 'w', encoding='utf-8', newline='\n') as f:
     f.write(f'# PATCH_OFF\t{PATCH_OFF:#x}\n# KEY_PAGE_OFF\t{KEY_PAGE_OFF:#x}\n# KEY_PAGE_SIZE\t0x4000\n# TEXT_END\t{TEXT_END:#x}\n# RO_OFF\t{RO_OFF:#x}\n# DATA_OFF\t{DATA_OFF:#x}\n')
     if FAR: f.write(f'# IMAGE_SIZE\t{IMAGE_SIZE:#x}\n# FILE_IMAGE_LEN\t{FILE_IMAGE_LEN:#x}\n')   # patch area before the base (negative PATCH_OFF): whole image size, length of the image part of the file
-    if TWO: f.write(f'# BACK_OFF\t{BACK_OFF:#x}\n# BACK_LEN\t{BACK_LEN:#x}\n')   # the back patch area (TWO): its offset in the image, and its length, the last bytes of the file
+    if TWO and BACK_LEN: f.write(f'# BACK_OFF\t{BACK_OFF:#x}\n# BACK_LEN\t{BACK_LEN:#x}\n')   # the back patch area (TWO): its offset in the image, and its length, the last bytes of the file
     for k in KEY_INDEX: f.write(f'# KEY_{k}_IDX\t{KEY_INDEX[k]}\n')
     if TARGET == 'android': f.write('# TARGET_ANDROID\t1\n')   # the slot base of Targets above: an Apple host refuses this module, an Android host every other
     if FS_STATE_OFF and USE_FS_STATE:
