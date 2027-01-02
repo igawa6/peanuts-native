@@ -827,6 +827,10 @@ final class SidePanel extends FrameLayout {
             k.slider(0, "contrast", "Opacity", "How strongly the buttons cover the game.", 90, t.opacityPct() - 10, i -> i + 10 + "%", i -> t.opacityPct(i + 10));
             int lo = dev.peanuts.touch.ControllerSettings.SIZE_LO;
             k.slider(0, "resize", "Size", "All buttons at once.", dev.peanuts.touch.ControllerSettings.SIZE_HI - lo, t.sizePct() - lo, i -> i + lo + "%", i -> t.sizePct(i + lo));
+            if (t.isSwipeRight()) {
+                k.slider(0, "motion", "Swipe sensitivity (horizontal)", "Horizontal camera turn speed for right-stick swipes. Changes now.", 275, t.swipeSensXPct() - 25, i -> (i + 25) + "%", i -> t.swipeSensXPct(i + 25));
+                k.slider(0, "motion", "Swipe sensitivity (vertical)", "Vertical camera pitch speed for right-stick swipes. Changes now.", 275, t.swipeSensYPct() - 25, i -> (i + 25) + "%", i -> t.swipeSensYPct(i + 25));
+            }
             k.open(0, "edit", "Edit layout", "Move, resize and hide each button over the game.", "", t::startEditLayout);
         }
         k.toggle(0, "log", "Log over the game", "The newest lines of the game's log, for a bug report.", TouchControls.showLog(act), on -> TouchControls.showLog(act, on));

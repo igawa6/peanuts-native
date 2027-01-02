@@ -102,6 +102,102 @@ public final class StickFloatJvmTest {
         // two events with one time stamp: no division by zero, never past full tilt
         v = StickFloat.swipe(1, 0, 0, 100, 1);
         check(v[0] > 0 && v[0] <= 1, "no time between two events (" + v[0] + ")");
+        // SwipeTracker v6: zero-jelly response, Android clock-offset immunity, short-nudge deadzone clearance, fast-swipe acceleration, 2D reversal, zero beat aliasing
+        StickFloat.SwipeTracker st = new StickFloat.SwipeTracker();
+        float[] out = new float[2];
+        // Short gentle nudge immediately clears host + Switch game deadzone (>0.24) on frame 0
+        st.start(5, 0, 100, 116, 20, 140);
+        check(st.tick(116, 140, 1f, out) && out[0] > 0.24f && out[0] < 0.60f && out[1] == 0, "short nudge clears game deadzone on frame 0 (" + out[0] + ")");
+        st.release();
+        check(!st.active(), "lift stops immediately with zero self-turning");
+        // Stationary thumb with +/-0.35 px capacitive tremor stays dead still (0.0)
+        st.start(0.3f, -0.3f, 500, 140); st.tick(500, 140, 1f, out);
+        float maxTremor = 0;
+        for (int i = 1; i <= 20; i++) {
+            float sign = (i & 1) == 0 ? 1f : -1f;
+            st.feed(0.30f * sign, -0.30f * sign, 500 + i * 8L);
+            st.tick(500 + i * 8L, 140, 1f, out);
+            maxTremor = Math.max(maxTremor, (float) Math.hypot(out[0], out[1]));
+        }
+        check(maxTremor < 0.05f, "stationary capacitive tremor stays silent (" + maxTremor + ")");
+        st.release();
+        // Smooth steady pan with horizontal arc stabilization + immunity to a single late packet + Android +16 ms clock lag, then crisp pause stop
+        st.start(2.4f, -0.24f, 1000, 1016, 16, 140); st.tick(1016, 140, 1f, out);
+        float prev = out[0];
+        for (int i = 1; i <= 10; i++) {
+            long ev = 1000 + i * 8L, wall = ev + 16;
+            if (i != 6) st.feed(i == 7 ? 4.8f : 2.4f, i == 7 ? -0.48f : -0.24f, ev, wall);
+            check(st.tick(wall, 140, 1f, out), "steady pan active at tick " + i);
+            if (i == 6) check(Math.abs(out[0] - prev) < 0.02f, "single late packet glides without dip (" + out[0] + " vs " + prev + ")");
+            check(Math.abs(out[1]) < out[0] * 0.08f, "horizontal pan suppresses accidental vertical arc (" + out[0] + ", " + out[1] + ")");
+            prev = out[0];
+        }
+        int stopTicks = 0;
+        while (st.tick(1096 + (++stopTicks) * 16L, 140, 1f, out) && stopTicks < 8) {}
+        check(stopTicks <= 5 && !st.active() && out[0] == 0, "thumb pause on glass stops crisply in " + stopTicks + " ticks");
+        // Fast-swipe acceleration under realistic Android +16 ms clock offset: calm pan (~0.45) rockets to >0.95 in 16 ms
+        st.start(2.4f, 0, 1500, 1516, 16, 140); st.tick(1516, 140, 1f, out);
+        for (int i = 1; i <= 12; i++) { long ev = 1500 + i * 8L; st.feed(2.4f, 0, ev, ev + 16); st.tick(ev + 16, 140, 1f, out); }
+        float calmOut = out[0];
+        for (int i = 13; i <= 15; i++) { long ev = 1500 + i * 8L; st.feed(7.0f, 0, ev, ev + 16); st.tick(ev + 16, 140, 1f, out); }
+        float fastOut = out[0];
+        check(calmOut > 0.35f && calmOut < 0.58f && fastOut > 0.92f, "fast swipe accelerates immediately under +16ms clock lag (" + calmOut + " -> " + fastOut + ")");
+        st.release();
+        // Sharp back-and-forth reversal inside 22 ms window (+15 px right then -15 px left) never cancels to zero
+        st.start(5, 0, 1900, 1916, 12, 140); st.tick(1916, 140, 1f, out);
+        st.feed(5, 0, 1904, 1920); st.feed(5, 0, 1908, 1924); st.tick(1924, 140, 1f, out);
+        st.feed(-5, 0, 1912, 1928); st.feed(-5, 0, 1916, 1932);
+        check(st.tick(1932, 140, 1f, out) && out[0] < -0.50f, "sharp opposite swipe inside window flips immediately without cancellation (" + out[0] + ")");
+        st.release();
+        // Mid-swipe reversal turns around cleanly without snap-jerk
+        st.start(3.6f, 0, 2000, 140); st.tick(2000, 140, 1f, out);
+        for (int i = 1; i <= 8; i++) { st.feed(3.6f, 0, 2000 + i * 8L); st.tick(2000 + i * 8L, 140, 1f, out); }
+        st.feed(-3.6f, 0, 2072); st.tick(2072, 140, 1f, out);
+        st.feed(-3.6f, 0, 2080); st.tick(2080, 140, 1f, out);
+        st.feed(-3.6f, 0, 2088);
+        check(st.tick(2088, 140, 1f, out) && out[0] < 0, "reversal flips direction cleanly (" + out[0] + ")");
+        st.release();
+        // Independent horizontal vs vertical swipe sensitivity
+        st.start(3f, -3f, 2200, 140); st.tick(2200, 140, 2f, 0.5f, out);
+        for (int i = 1; i <= 12; i++) { st.feed(3f, -3f, 2200 + i * 8L); st.tick(2200 + i * 8L, 140, 2f, 0.5f, out); }
+        check(out[0] > 0.85f && out[1] < 0.30f, "high horizontal / low vertical sensitivity (" + out[0] + ", " + out[1] + ")");
+        st.release();
+        st.start(3f, -3f, 2350, 140); st.tick(2350, 140, 0.5f, 2f, out);
+        for (int i = 1; i <= 12; i++) { st.feed(3f, -3f, 2350 + i * 8L); st.tick(2350 + i * 8L, 140, 0.5f, 2f, out); }
+        check(out[1] > 0.80f && out[0] < 0.40f, "low horizontal / high vertical sensitivity (" + out[0] + ", " + out[1] + ")");
+        st.release();
+        // 45-deg diagonal look stays completely free (preserving SWIPE_Y_RATIO = 0.78)
+        st.start(2.8f, -2.8f, 2500, 140); st.tick(2500, 140, 1f, out);
+        for (int i = 1; i <= 12; i++) { st.feed(2.8f, -2.8f, 2500 + i * 8L); st.tick(2500 + i * 8L, 140, 1f, out); }
+        check(out[0] > 0.30f && Math.abs(out[1] / out[0] - StickFloat.SWIPE_Y_RATIO) < 0.03f, "45-deg diagonal aim stays pure (" + out[0] + ", " + out[1] + ")");
+        st.release();
+        // 180 Hz touch IC vs 60 Hz VSync beat-frequency anti-aliasing under +16 ms clock lag: steady-state ripple < 0.01
+        st.start(2, 0, 3000, 3016, 16, 140); st.tick(3016, 140, 1f, out);
+        double tt = 3000, vt = 3016, lx = 0; float lo = 1, hi = 0;
+        for (int f = 0; f < 16; f++) {
+            vt += 16.667;
+            while (tt + 5.556 <= vt - 16) { tt += 5.556; double nx = (tt - 3000) * 0.35; long ev = Math.round(tt); st.feed((float) (nx - lx), 0, ev, ev + 16); lx = nx; }
+            check(st.tick(Math.round(vt), 140, 1f, out), "180Hz pan active");
+            if (f >= 6) { if (out[0] < lo) lo = out[0]; if (out[0] > hi) hi = out[0]; }
+        }
+        check(hi - lo < 0.01f, "180Hz/60Hz beat aliasing ripple under 0.01 (" + lo + ".." + hi + ")");
+        // Universal physical invariance: identical 120 dp/s finger swipe yields identical stick tilt across tablet (1.5x/60Hz), 1080p (2.75x/240Hz), and 1440p (3.5x/180Hz)
+        float[] densities = {1.5f, 2.0f, 2.75f, 3.5f};
+        int[] touchHz = {60, 120, 240, 180}, dispHz = {60, 90, 120, 144};
+        float minDev = 1f, maxDev = 0f;
+        for (int d = 0; d < densities.length; d++) {
+            float dens = densities[d], rpx = StickFloat.SWIPE_REF_DP * dens, pxPerMs = 0.12f * dens;
+            st.start(pxPerMs * 16f, 0, 4000, 4016, 16, rpx); st.tick(4016, rpx, 1f, out);
+            double tc = 4000, vc = 4016, lastX = 0, tStep = 1000.0 / touchHz[d], vStep = 1000.0 / dispHz[d];
+            while (vc < 4320) {
+                vc += vStep;
+                while (tc + tStep <= vc - 16) { tc += tStep; double nx = (tc - 4000) * pxPerMs; long ev = Math.round(tc); st.feed((float) (nx - lastX), 0, ev, ev + 16); lastX = nx; }
+                st.tick(Math.round(vc), rpx, 1f, out);
+            }
+            if (out[0] < minDev) minDev = out[0];
+            if (out[0] > maxDev) maxDev = out[0];
+        }
+        check(maxDev - minDev < 0.02f && minDev > 0.40f, "universal DPI/Hz invariance across devices (" + minDev + ".." + maxDev + ")");
         System.out.println("ok");
     }
 }

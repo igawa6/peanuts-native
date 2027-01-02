@@ -36,7 +36,7 @@ public final class ControllerSettings {
      *  touch, Size, Opacity, Fit to screen, Vibrate, Vibration and its strength (PressFeel), Touch beside the buttons, Left stick, Right stick, its inverted
      *  directions, Swipe sensitivity and Skin */
     public static final String[] PER_GAME = {"mode", "button", "hide_after", "scale", "opacity", "fit", "haptics", PressFeel.FEEL, PressFeel.OWN, PressFeel.STRENGTH,
-            "beside", "stick_l", "stick_r", "invert_y", "invert_x", "swipe", "skin"};
+            "beside", "stick_l", "stick_r", "invert_y", "invert_x", "swipe_x", "swipe_y", "swipe", "skin"};
 
     /** A setting's pref for one game ("<key>@<title ID>"), or for every game without a title ID */
     public static String gameKey(String key, String titleId) { return titleId == null ? key : key + "@" + titleId; }
