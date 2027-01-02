@@ -246,6 +246,7 @@ void gpb_reg_image(int id, const tex_t *t, const view_t *v);   // RegisterImage 
 // textures written by WriteTexels (recorded by serial): the replay layer treats them like packaged textures, uploaded from guest memory and re-uploaded on dirty pages
 void gpb_tex_cpu_written(const tex_t *t);
 void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src, size_t row, size_t img);
+void gpb_tex_write_picture(const tex_t *t, const NVNcopyRegion *r, const uint8_t *src, size_t row);   // a movie picture into level 0: ordered as the SDK's GPU draw, so it lands on GPU content too
 // nvn_texture.c: a texture tex_flush_upload / tex_dirty_upload registered and has not resolved yet; GPU copies written into the destination texture's storage as well (see there)
 int nvn_ft_tracked(uint64_t serial);
 // Texture follow (Android vka_texfollow.h, DM_VK_TEX_FOLLOW; vka_tex.c): its mode (0 off, 1 on with profile keys in force, 2 on and

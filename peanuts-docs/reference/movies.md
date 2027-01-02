@@ -238,6 +238,14 @@ A decoder hands out as many outputs as it has slots, and while every slot is tak
 - **Fix** (`hle_movie.c`, `md_out_tex`): for BGRX8, BGRA8 and their sRGB forms (NVN formats 0x99 to 0x9C), the picture goes through a per-decoder copy with red and blue swapped. The slot's own picture stays RGBA, as a slot can be read twice.
 - **Found on:** [TRIANGLE STRATEGY](../../games/0100CC80140F8000/README.md) (the title screen's background movies; BGRA8).
 
+### A native-texture movie into a texture the GPU has written
+
+- **Symptom:** a native-texture movie never shows: its texture keeps what it held before the movie, while the decoder keeps handing out pictures and the game presents frames. The log has `GetOutputBuffer index N → texture P (…)` lines and no `[vk] region write serial …` line for that texture, and no red line.
+- **Cause:** the game makes the movie's texture with initial data, a buffer → texture copy, so the replay's image is GPU content (`gpu_owned`) before the first picture. The host writes each picture on the CPU, and `gpb_tex_write_region` leaves a CPU write out once the GPU has written the image. On the Switch the SDK's consumer draws the picture into the texture on the GPU, after that copy, so the picture is the texture's content.
+- **Fix** (`vka_tex_sync.c`, `gpb_tex_write_picture`): `nvn_host_write_texture` hands a picture to the replay as a write of its own, which is queued and copied into the image whatever wrote it before; the image stays GPU content. The game's own `WriteTexels` keeps the old rule. A picture for an image that takes no region copy (a scaled one) says so with a `[RED]` line.
+- **Check:** `packer/tests/test_vka_write_region.py` (case 9) runs the real queue: a picture lands on a GPU-written image, also when the GPU's write is recorded between the picture and its copy, and a `WriteTexels` does not. On a Retroid Pocket 6 (Adreno 740, Android 13, a custom Turnip build, driver ID 18) the movies play: 3,444 re-uploads in about 6,300 frames, 0 before; frame time p50 33.3 ms and 0 `[RED]` lines before and after. With Qualcomm's own driver (512.676.53) on the same phone they play too, 0 `[RED]` lines.
+- **Found on:** S.T.A.L.K.E.R.: Shadow of Chornobyl (01004A001E32E000, no profile here; X-Ray Engine, SDK 18.3.2, `type 1 output 3 mode 2`, RGBA8 in a `CPU_NO_ACCESS` pool), in a log of about 6,900 frames with several hundred decoded pictures and no region write.
+
 ## Demuxers and codecs
 
 ### `movie::Extractor` runs natively

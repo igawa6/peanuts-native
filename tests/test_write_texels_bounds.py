@@ -23,7 +23,7 @@ PRELUDE = r'''
 #include "nvn.h"
 #include "../tex/nvn_deswizzle.h"
 
-static int g_red, g_written;
+static int g_red, g_written, g_picture;
 #define LOG(fmt, ...) ((void)fprintf(stderr, fmt "\n", ##__VA_ARGS__))
 #define ONCE_LOG(fmt, ...) (g_red++, LOG(fmt, ##__VA_ARGS__))
 #define die(...) abort()
@@ -37,6 +37,7 @@ static void gpb_tex_cpu_written(const tex_t *t) { (void)t; g_written++; }
 static void gpb_tex_write_region(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, const uint8_t *src, size_t row, size_t img) {
     (void)t; (void)level; (void)layer0; (void)r; (void)src; (void)row; (void)img; g_written++;
 }
+static void gpb_tex_write_picture(const tex_t *t, const NVNcopyRegion *r, const uint8_t *src, size_t row) { (void)t; (void)r; (void)src; (void)row; g_written++; g_picture++; }
 static int plat_mem_read(uint64_t a, void *out, size_t n) { (void)a; (void)out; (void)n; return 0; }
 '''
 
@@ -53,14 +54,14 @@ static uint8_t g_src[1 << 16];
 static void refused(tex_t *t, NVNcopyRegion r) {
     uint8_t *before = malloc(t->L.size); memcpy(before, t->mem, t->L.size);
     g_red = g_written = 0;
-    write_texels(t, NULL, &r, g_src, 0, 0);
+    write_texels(t, NULL, &r, g_src, 0, 0, 0);
     if (g_red != 1 || g_written || memcmp(before, t->mem, t->L.size)) { fprintf(stderr, "not refused: red %d written %d\n", g_red, g_written); exit(2); }
     free(before);
 }
 // The block at (bx, by) of slice z of level 0 holds the first bytes of g_src
 static void holds(tex_t *t, NVNcopyRegion r, uint32_t bx, uint32_t by, uint32_t z) {
     g_red = 0;
-    write_texels(t, NULL, &r, g_src, 0, 0);
+    write_texels(t, NULL, &r, g_src, 0, 0, 0);
     int bw, bh, bpb = nvn_fmt_bpb(t->d.format, &bw, &bh);
     size_t lp = (t->d.width + bw - 1) / bw * bpb, lr = (t->d.height + bh - 1) / bh;
     uint8_t *lin = calloc(lp * lr * (t->d.depth ? t->d.depth : 1), 1);
@@ -89,6 +90,9 @@ int main(int argc, char **argv) {
         tex_t *t = make(1, NVN_FORMAT_RGBA8, 16, 16, 1);
         g_red = g_written = 0;
         if (nvn_host_write_texture(t, g_src, 16, 16, 16 * 4, NULL, NULL) != NVN_FORMAT_RGBA8 || g_red || !g_written) { fprintf(stderr, "not written\n"); exit(3); }
+        if (!g_picture) { fprintf(stderr, "the decoder's picture went to the replay as a CPU write, which a GPU-written texture drops\n"); exit(4); }
+        g_picture = 0; NVNcopyRegion r = {0, 0, 0, 16, 16, 1}; write_texels(t, NULL, &r, g_src, 0, 0, 0);
+        if (g_picture) { fprintf(stderr, "the game's WriteTexels went to the replay as a picture\n"); exit(5); }
     } else { fprintf(stderr, "unknown case %s\n", c); return 1; }
     return 0;
 }

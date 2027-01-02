@@ -972,7 +972,7 @@ int main(void) {
                 nvn_swizzle(&tt->d, 0, (unsigned)z, lin, lp, want); (void)lr;
                 NVNtextureView vw; P(nvnTextureViewSetDefaults)(&vw); P(nvnTextureViewSetLayers)(&vw, z, 1);
                 NVNcopyRegion rg = {x, y, 0, w, h, 1};
-                write_texels(tt, cs[c].layers > 1 ? (const view_t *)&vw : NULL, &rg, src, 0, 0);
+                write_texels(tt, cs[c].layers > 1 ? (const view_t *)&vw : NULL, &rg, src, 0, 0, 0);
                 n++; if (memcmp(want, wtmem, tt->L.size)) bad++;
             }
             P(nvnTextureFinalize)(&t);
