@@ -209,7 +209,9 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
         fit = p.getBoolean(own(p, "fit"), ControllerSettings.FIT);
         hideAfter = p.getInt(own(p, "hide_after"), ControllerSettings.HIDE_AFTER);
         beside = p.getBoolean(own(p, "beside"), ControllerSettings.BESIDE);
-        swipeSens = p.getFloat(own(p, "swipe"), ControllerSettings.SWIPE);
+        float swipeLegacy = p.getFloat(own(p, "swipe"), ControllerSettings.SWIPE);
+        swipeSensX = p.getFloat(own(p, "swipe_x"), swipeLegacy);
+        swipeSensY = p.getFloat(own(p, "swipe_y"), swipeLegacy);
         roomy = p.getBoolean("large_size", true);
         invert = ControllerSettings.invert(p.getBoolean(own(p, "invert_x"), ControllerSettings.INVERT), p.getBoolean(own(p, "invert_y"), ControllerSettings.INVERT));
         painter.skin = Skins.load(getContext(), p.getString(own(p, "skin"), ""));   // "": the default look; a skin that cannot be read draws as none
@@ -326,12 +328,16 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
     }
     private final int[] smode = new int[2];   // each stick's mode on this screen (StickFloat.FIXED ...), from its layout
     private String sticksRead = "";   // Settings' Left stick / Right stick as the last layout used them (a screen without a layout)
-    private float swipeSens = ControllerSettings.SWIPE;
+    private float swipeSensX = ControllerSettings.SWIPE, swipeSensY = ControllerSettings.SWIPE;
     private int invert;   // Invert right stick, the host's bits: it turns the stick over for the game, the drawn one follows the thumb
-    // Swipe: where its finger was at its last event, the stick's radius, and what brings the stick back to its centre once the finger rests
-    private final float[] swX = new float[2], swY = new float[2], floatR = new float[2];
-    private final long[] swT = new long[2];   // Swipe: when the finger was last at swX, swY (event time)
-    private final Runnable[] rest = {() -> restStick(0), () -> restStick(1)};
+    // Swipe: smooth displacement-accumulating camera tracker with dedicated synthetic host pointers (SWIPE_ID + s)
+    private static final int SWIPE_ID = 80;
+    private final StickFloat.SwipeTracker[] swipeTrack = {new StickFloat.SwipeTracker(), new StickFloat.SwipeTracker()};
+    private final float[] swX = new float[2], swY = new float[2], floatR = new float[2], swipeCx = new float[2], swipeCy = new float[2], swipeOut = new float[2];
+    private final boolean[] swipeDown = new boolean[2], swipeTicking = new boolean[2];
+    private final long[] swipeStartWallMs = new long[2];
+    private final Runnable[] swipeTick = {() -> tickSwipe(0), () -> tickSwipe(1)};
+    private final Runnable[] swipeRelease = {() -> stopSwipe(0), () -> stopSwipe(1)};
     private final boolean[] tiltSaid = new boolean[2];   // the log has a floated stick's first tilt (once per touch)
     // Floating: the pointer on each stick (0 left, 1 right; -1 none) and what its touches are shifted by for the host (the parked stick's centre − where it came down)
     private final int[] floatId = {-1, -1};
@@ -358,6 +364,7 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
 
     private void apply() {
         stopTimed();
+        stopSwipe(0); stopSwipe(1);
         if (input) Native.touchControlsEnable(active() && !editing);   // off: every touch in the picture is the game's touchscreen
         scheduleHide();
         Arrays.fill(pressed, 0); Arrays.fill(prev, 0); Arrays.fill(sticks, 0);
@@ -410,7 +417,7 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
         timedDown = want;
     }
 
-    @Override protected void onDetachedFromWindow() { stopTimed(); super.onDetachedFromWindow(); }
+    @Override protected void onDetachedFromWindow() { stopTimed(); stopSwipe(0); stopSwipe(1); super.onDetachedFromWindow(); }
 
     /** Home or Capture under a touch (the nearest within 1.2 radii), or a timed button it is on and on no other control more; -1 for none */
     private int ownHit(float x, float y) {
@@ -1336,27 +1343,58 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
         int w = getWidth(), h = getHeight();
         for (int s = 0; s < 2; s++) if (floatId[s] == id) {   // a floating stick's pointer: to the host as if it came down on the stick's centre
             boolean up = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP;
+            boolean isSwipe = smode[s] == StickFloat.SWIPE;
             if (waitT[s] >= 0) {
-                int st = StickFloat.settle(x - waitX[s], y - waitY[s], t - waitT[s], up, ViewConfiguration.get(getContext()).getScaledTouchSlop(), ViewConfiguration.getLongPressTimeout());
+                float density = getResources().getDisplayMetrics().density;
+                float slop = isSwipe ? Math.max(4f, StickFloat.SWIPE_SLOP_DP * density) : ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                int st = StickFloat.settle(x - waitX[s], y - waitY[s], t - waitT[s], up, slop, ViewConfiguration.getLongPressTimeout());
                 if (st == StickFloat.WAIT) return;
                 long held = t - waitT[s];
-                swT[s] = waitT[s]; waitT[s] = -1;
+                waitT[s] = -1;
                 if (st != StickFloat.FLOAT) {   // lifted before it moved: a tap where it came down goes to the game's touchscreen, a rested thumb to nothing
                     floatId[s] = -1; invalidate();   // drawn back home
                     if (st == StickFloat.TAP && input) tap(s, waitX[s] / w, waitY[s] / h, held);
                     return;
                 }
+                if (isSwipe) {
+                    swipeCx[s] = waitX[s] + floatDx[s]; swipeCy[s] = waitY[s] + floatDy[s];
+                    float ix = x - waitX[s], iy = y - waitY[s], im = (float) Math.hypot(ix, iy);
+                    float maxInit = Math.max(10f, StickFloat.SWIPE_INIT_MAX_DP * density);
+                    if (im > maxInit) { ix *= maxInit / im; iy *= maxInit / im; }
+                    swX[s] = x; swY[s] = y;
+                    long wall = android.os.SystemClock.uptimeMillis();
+                    float refPx = Math.max(36f, StickFloat.SWIPE_REF_DP * density);
+                    swipeStartWallMs[s] = wall;
+                    swipeTrack[s].start(ix, iy, t, wall, held, refPx);
+                    pushSwipe(s, wall);
+                    if (up) { floatId[s] = -1; releaseSwipe(s); }
+                    return;
+                }
                 give(MotionEvent.ACTION_POINTER_DOWN, id, (waitX[s] + floatDx[s]) / w, (waitY[s] + floatDy[s]) / h, major / h);   // it moved: the stick, from its centre
                 swX[s] = waitX[s]; swY[s] = waitY[s];
             }
-            if (smode[s] == StickFloat.SWIPE) {   // the finger's speed tilts it, not its place; full tilt at 0.8 radii (input_map.c STICK_FULL)
-                if (!up && x == swX[s] && y == swY[s]) return;   // another finger's event (a MOVE holds every finger): the stick stays as it is, or rests
-                float[] v = up ? new float[2] : StickFloat.swipe(x - swX[s], y - swY[s], t - swT[s], floatR[s], swipeSens);
-                swX[s] = x; swY[s] = y; swT[s] = t;
-                x = waitX[s] + floatDx[s] + v[0] * 0.8f * floatR[s]; y = waitY[s] + floatDy[s] - v[1] * 0.8f * floatR[s];
-                removeCallbacks(rest[s]);
-                if (!up) postDelayed(rest[s], StickFloat.SWIPE_REST_MS);
-            } else { x += floatDx[s]; y += floatDy[s]; }
+            if (isSwipe) {   // VSync-locked crisp velocity swipe with zero coasting / self-turning on lift
+                if (up) {
+                    floatId[s] = -1;
+                    releaseSwipe(s);
+                    return;
+                }
+                float dx = x - swX[s], dy = y - swY[s];
+                if (dx == 0 && dy == 0) return;   // another finger's MOVE event: leave swipe tracker untouched
+                swX[s] = x; swY[s] = y;
+                long wall = android.os.SystemClock.uptimeMillis();
+                boolean waking = !swipeTrack[s].active();
+                swipeTrack[s].feed(dx, dy, t, wall);
+                if (waking) {
+                    swipeStartWallMs[s] = wall;
+                    pushSwipe(s, wall);
+                } else if (!swipeTicking[s]) {
+                    swipeTicking[s] = true;
+                    postOnAnimation(swipeTick[s]);
+                }
+                return;
+            }
+            x += floatDx[s]; y += floatDy[s];
             if (up) { floatId[s] = -1; invalidate(); }   // drawn back home
         }
         give(action, id, x / w, y / h, major / h);   // with the contact size (input_map.c: Contact area)
@@ -1368,11 +1406,66 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
         else if (tried != null) tried.touch(action, id, x, y, size);
     }
 
-    /** Swipe: the finger rested SWIPE_REST_MS, the stick goes back to its centre */
-    private void restStick(int s) {
-        if (floatId[s] < 0 || waitT[s] >= 0) return;
-        give(MotionEvent.ACTION_MOVE, floatId[s], (waitX[s] + floatDx[s]) / getWidth(), (waitY[s] + floatDy[s]) / getHeight(), 0);   // no contact size: the stick back at its centre
-        if (tried != null) poll();   // Try draws it
+    /** Finger lifted from Swipe: stop immediately (0 ms) on normal swipes; only hold ultra-short nudges (< 36 ms) so a 30 FPS game sees at least 1 frame. */
+    private void releaseSwipe(int s) {
+        long rem = swipeDown[s] && swipeStartWallMs[s] > 0
+                ? StickFloat.SWIPE_MIN_HOLD_MS - (android.os.SystemClock.uptimeMillis() - swipeStartWallMs[s]) : 0;
+        if (rem > 0) {
+            removeCallbacks(swipeTick[s]);
+            swipeTicking[s] = false;
+            swipeTrack[s].release();
+            removeCallbacks(swipeRelease[s]);
+            postDelayed(swipeRelease[s], rem);
+        } else {
+            stopSwipe(s);
+        }
+    }
+
+    /** Stop swipe ticker and release its synthetic host pointer immediately (zero coasting / self-turning). */
+    private void stopSwipe(int s) {
+        removeCallbacks(swipeTick[s]);
+        removeCallbacks(swipeRelease[s]);
+        swipeTicking[s] = false;
+        swipeStartWallMs[s] = 0;
+        swipeTrack[s].release();
+        if (swipeDown[s]) {
+            swipeDown[s] = false;
+            int w = getWidth(), h = getHeight();
+            if (w > 0 && h > 0) give(MotionEvent.ACTION_POINTER_UP, SWIPE_ID + s, swipeCx[s] / w, swipeCy[s] / h, 0);
+            if (tried != null) poll();
+        }
+    }
+
+    /** Advance SwipeTracker once per VSync and send smooth stick deflection through synthetic pointer SWIPE_ID + s. */
+    private void pushSwipe(int s, long nowMs) {
+        int w = getWidth(), h = getHeight();
+        if (w <= 0 || h <= 0) return;
+        boolean fingerDown = floatId[s] >= 0 && waitT[s] < 0;
+        if (!fingerDown) { stopSwipe(s); return; }
+        float refPx = Math.max(36f, StickFloat.SWIPE_REF_DP * getResources().getDisplayMetrics().density);
+        boolean more = swipeTrack[s].tick(nowMs, refPx, swipeSensX, swipeSensY, swipeOut);
+        if (more) {
+            if (!swipeDown[s]) {
+                swipeDown[s] = true;
+                give(MotionEvent.ACTION_POINTER_DOWN, SWIPE_ID + s, swipeCx[s] / w, swipeCy[s] / h, 0);
+            }
+            float px = swipeCx[s] + swipeOut[0] * 0.802f * floatR[s];
+            float py = swipeCy[s] - swipeOut[1] * 0.802f * floatR[s];
+            give(MotionEvent.ACTION_MOVE, SWIPE_ID + s, px / w, py / h, 0);
+            if (!swipeTicking[s]) { swipeTicking[s] = true; postOnAnimation(swipeTick[s]); }
+        } else {
+            removeCallbacks(swipeTick[s]);
+            swipeTicking[s] = false;
+            if (swipeDown[s]) {
+                give(MotionEvent.ACTION_MOVE, SWIPE_ID + s, swipeCx[s] / w, swipeCy[s] / h, 0);
+            }
+        }
+        if (tried != null) poll();
+    }
+
+    private void tickSwipe(int s) {
+        swipeTicking[s] = false;
+        pushSwipe(s, android.os.SystemClock.uptimeMillis());
     }
 
     // a waiting touch that turned out a tap (send): pressed now and let go as long after as the finger was down, as Fixed would have sent it (a press and a release in
@@ -1442,7 +1535,9 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
                         ? StickFloat.pick(n, kind, stick, cx, cy, r, floatId, e.getX(i), e.getY(i), smode, getWidth() / 2f) : -1;
                 if (fs >= 0 && onPicture(e.getX(i), e.getY(i)) && StickFloat.hit(n, kind, cx, cy, r, e.getX(i), e.getY(i)) != fs) fs = -1;   // on the picture: only a stick put there (the host has it parked)
                 if (fs >= 0) {
-                    int s = stick[fs]; floatId[s] = id; floatDx[s] = cx[fs] - PARK * getWidth() - e.getX(i); floatDy[s] = cy[fs] - e.getY(i); floatR[s] = r[fs];   // onto the parked stick
+                    int s = stick[fs];
+                    if (smode[s] == StickFloat.SWIPE) stopSwipe(s);   // touch-down catches and stops any in-flight nudge hold immediately
+                    floatId[s] = id; floatDx[s] = cx[fs] - PARK * getWidth() - e.getX(i); floatDy[s] = cy[fs] - e.getY(i); floatR[s] = r[fs];   // onto the parked stick
                     waitX[s] = e.getX(i); waitY[s] = e.getY(i); waitT[s] = e.getEventTime();   // sent once it moves or lifts (send)
                     invalidate();   // drawn under the thumb now, in this frame, not only once it moves
                     break;
@@ -1451,9 +1546,38 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
                 send(act, id, e.getX(i), e.getY(i), e.getEventTime(), e.getTouchMajor(i));
                 break;
             }
-            case MotionEvent.ACTION_MOVE:
-                for (int i = 0; i < e.getPointerCount(); i++) if (e.getPointerId(i) != toggleId && !dropped.contains(e.getPointerId(i)) && !ownPtr.containsKey(e.getPointerId(i))) send(act, e.getPointerId(i), e.getX(i), e.getY(i), e.getEventTime(), e.getTouchMajor(i));
+            case MotionEvent.ACTION_MOVE: {
+                boolean sent = false;
+                int hist = e.getHistorySize();
+                long wall = hist > 0 ? android.os.SystemClock.uptimeMillis() : 0;
+                for (int i = 0; i < e.getPointerCount(); i++) {
+                    int pid = e.getPointerId(i);
+                    if (pid == toggleId || dropped.contains(pid) || ownPtr.containsKey(pid)) continue;
+                    int sw = (floatId[0] == pid && smode[0] == StickFloat.SWIPE && waitT[0] < 0) ? 0
+                            : (floatId[1] == pid && smode[1] == StickFloat.SWIPE && waitT[1] < 0) ? 1 : -1;
+                    boolean wokeHist = false;
+                    if (sw >= 0 && hist > 0) {
+                        boolean wasActive = swipeTrack[sw].active();
+                        for (int h = 0; h < hist; h++) {
+                            float hx = e.getHistoricalX(i, h), hy = e.getHistoricalY(i, h);
+                            float hdx = hx - swX[sw], hdy = hy - swY[sw];
+                            if (hdx != 0 || hdy != 0) {
+                                swX[sw] = hx; swY[sw] = hy;
+                                swipeTrack[sw].feed(hdx, hdy, e.getHistoricalEventTime(h), wall);
+                            }
+                        }
+                        if (!wasActive && swipeTrack[sw].active()) {
+                            swipeStartWallMs[sw] = wall;
+                            wokeHist = true;
+                        }
+                    }
+                    send(act, pid, e.getX(i), e.getY(i), e.getEventTime(), e.getTouchMajor(i));
+                    if (wokeHist) pushSwipe(sw, wall);
+                    if (sw < 0) sent = true;
+                }
+                if (!sent) return true;
                 break;
+            }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP: {
                 int i = e.getActionIndex(), id = e.getPointerId(i);
@@ -1482,6 +1606,7 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
             }
             case MotionEvent.ACTION_CANCEL:
                 dropped.clear(); ownPtr.clear(); Arrays.fill(held, false); stopTimed();
+                stopSwipe(0); stopSwipe(1);
                 toggleId = -1;
                 removeCallbacks(longPress);
                 Arrays.fill(floatId, -1); invalidate();   // a floated stick goes back home, also at zero tilt
@@ -1715,6 +1840,11 @@ final class TouchControls extends View implements dev.peanuts.companion.ArrangeS
     void opacityPct(int v) { opacity = v / 100f; invalidate(); save(true, false); }
     int sizePct() { return Math.round(scale * 100); }
     void sizePct(int v) { scale = v / 100f; relayout(); save(false, true); }
+    boolean isSwipeRight() { return smode[1] == StickFloat.SWIPE; }
+    int swipeSensXPct() { return Math.max(25, Math.min(300, Math.round(swipeSensX * 100))); }
+    void swipeSensXPct(int v) { swipeSensX = Math.max(25, Math.min(300, v)) / 100f; prefs().edit().putFloat(ControllerSettings.gameKey("swipe_x", titleId), swipeSensX).commit(); }
+    int swipeSensYPct() { return Math.max(25, Math.min(300, Math.round(swipeSensY * 100))); }
+    void swipeSensYPct(int v) { swipeSensY = Math.max(25, Math.min(300, v)) / 100f; prefs().edit().putFloat(ControllerSettings.gameKey("swipe_y", titleId), swipeSensY).commit(); }
     static void showLog(Context c, boolean on) { Prefs.open(c, "touch_controls").edit().putBoolean("log", on).commit(); }
 
     /** Whether GameActivity keeps the newest log lines over the picture once the game draws (off by default; the settings dialog's last box) */

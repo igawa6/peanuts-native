@@ -173,7 +173,9 @@ public final class TouchPage extends Activity {
         feel.addView(stickRow(true));
         feel.addView(toggle("controller", "Invert right stick up / down", "Up looks down in games", "invert_y", ControllerSettings.INVERT).view);
         feel.addView(toggle("controller", "Invert right stick left / right", "Left looks right in games", "invert_x", ControllerSettings.INVERT).view);
-        feel.addView(slider("motion", "Swipe sensitivity", "swipe", ControllerSettings.SWIPE, 25, 300));
+        float swipeLegacy = prefs().getFloat(r("swipe"), ControllerSettings.SWIPE);
+        feel.addView(slider("motion", "Swipe sensitivity (horizontal)", "swipe_x", swipeLegacy, 25, 300));
+        feel.addView(slider("motion", "Swipe sensitivity (vertical)", "swipe_y", swipeLegacy, 25, 300));
 
         if (titleId != null) {   // a game's page: its own settings go, every game's stay
             LinearLayout reset = card(content, "This game");
