@@ -42,6 +42,14 @@ int main(void) {
     // a CPU_UNCACHED pool is CPU-writable: the fill's conditions (a flush, data) stay in storage_mode, not here
     CHECK(vka_tc_sampled_content(0, OK_T, NVN_MEMORY_POOL_FLAGS_CPU_UNCACHED, 0, 0, 1, 1, 1) == 1, "a CPU_UNCACHED pool's texture with data was kept out");
 
+    // which tracked textures follow the CPU's later writes (storage_mode uploads the others once)
+    const unsigned CATHERINE_P = NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS | NVN_MEMORY_POOL_FLAGS_GPU_CACHED | NVN_MEMORY_POOL_FLAGS_COMPRESSIBLE;   // 0xa1
+    CHECK(vka_tc_cpu_rewrites(NVN_TEXTURE_FLAGS_LINEAR | NVN_TEXTURE_FLAGS_IMAGE, CATHERINE_P) == 1, "a linear movie texture in a CPU_NO_ACCESS pool is uploaded once (Catherine: Full Body's cutscenes repeat their first pictures)");
+    CHECK(vka_tc_cpu_rewrites(NVN_TEXTURE_FLAGS_LINEAR_RENDER_TARGET, CATHERINE_P) == 1, "a LINEAR_RENDER_TARGET texture in a CPU_NO_ACCESS pool is uploaded once");
+    CHECK(vka_tc_cpu_rewrites(OK_T, CATHERINE_P) == 0, "a block-linear texture in a CPU_NO_ACCESS pool is write-protected for writes that do not come");
+    CHECK(vka_tc_cpu_rewrites(OK_T, OK_P) == 1, "a block-linear texture in a CPU-accessible pool is uploaded once");
+    CHECK(vka_tc_cpu_rewrites(NVN_TEXTURE_FLAGS_LINEAR, NVN_MEMORY_POOL_FLAGS_VIRTUAL) == 0, "a linear texture of a virtual pool is tracked by its addresses, which are not its storage");
+
     printf("t_android_texcontent: %s\n", fails ? "FAILED" : "ok");
     return fails != 0;
 }

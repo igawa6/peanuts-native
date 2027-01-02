@@ -149,13 +149,13 @@ uint64_t mem_hash(const uint8_t *p, uint64_t n);
 int img_edges_clean(vka_img *im);
 void upload_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb);
 void upload_fill(vka_img *im, const tex_t *t, VkCommandBuffer cb);
-int upload_rows_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, size_t lo, size_t hi);
-int upload_bands_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, size_t lo, size_t hi, uint64_t old);
+int upload_rows_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, size_t lo, size_t hi, uint64_t stamp);
+int upload_bands_tracked(vka_img *im, const tex_t *t, VkCommandBuffer cb, size_t lo, size_t hi, uint64_t old, uint64_t stamp);
 void upload_sparse(vka_img *im, VkCommandBuffer cb, int all);
 void sparse_bind(vka_img *im, VkCommandBuffer cb, int all);
 void upload(vka_img *im, const tex_t *t, VkCommandBuffer cb);
-int same_skip(vka_img *im, size_t *lo, size_t *hi, uint64_t *st);
-void same_note(vka_img *im, size_t lo, size_t hi, uint64_t st);
+int same_skip(vka_img *im, size_t *lo, size_t *hi, uint64_t st);
+void same_note(vka_img *im, size_t lo, size_t hi);
 void reup_note(vka_img *im, size_t lo, size_t hi);
 void reup_print(void);
 // vka_tex_sync.c

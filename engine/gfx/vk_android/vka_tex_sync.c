@@ -801,17 +801,20 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // image retirement
             if (!nvn_dirty_since_span(im->span, im->mem, size, im->stamp)) continue;
             if (img_edges_clean(im)) continue;
             if (im->tf && tf_skip_locked(im)) continue;   // (texture follow: a GPU write over the storage since its last upload wins)
+            // Stamp, protect, then look for the written part. The uploads below keep this stamp: with one taken after the bounds, a page written in between, outside [lo, hi), counted as
+            // uploaded though nothing had copied it (Catherine: Full Body's movies, whose next picture the CPU writes during this scan: strips of an older picture)
+            uint64_t st = nvn_dirty_now(); nvn_dirty_protect(im->mem, size);
             size_t lo, hi;
             if (!nvn_dirty_bounds_since(im->span, im->mem, size, im->stamp, &lo, &hi)) continue;
             reup_note(im, lo, hi);   // DM_VK_REUP_LOG
-            uint64_t sst; if (same_skip(im, &lo, &hi, &sst)) continue;   // DM_VK_REUP_SAME (may narrow [lo, hi) to the changed pages)
+            if (same_skip(im, &lo, &hi, st)) continue;   // DM_VK_REUP_SAME (may narrow [lo, hi) to the changed pages)
             tex_t t = {0}; t.serial = im->serial; t.d = im->d; t.L = im->L; t.mem = (uint8_t *)im->mem;
             if (wbf) { uint64_t k = ++g_wbf_up; if (k <= 4 || !(k & (k - 1))) VLOG("texture serial %llu %ux%u format %#x: the CPU wrote it after its copy-back, its written part uploaded (%llu so far; %llu scans waited for a copy-back)",
                                                                          (unsigned long long)im->serial, im->w, im->h, im->d.format, (unsigned long long)k, (unsigned long long)g_wbf_waits); }
             int rows = VKA_ENV("DM_VK_ROWS", 1);
-            if (rows && upload_rows_tracked(im, &t, cb, lo, hi)) { same_note(im, lo, hi, sst); continue; }   // same_note (DM_VK_REUP_SAME)
-            if (upload_bands_tracked(im, &t, cb, lo, hi, im->stamp)) { same_note(im, lo, hi, sst); if (g_reup++ < 8) VLOG("texture serial %llu %ux%u format %#x: the bands of its storage that changed re-uploaded", (unsigned long long)im->serial, im->w, im->h, im->d.format); continue; }
-            upload_tracked(im, &t, cb); same_note(im, lo, hi, sst);
+            if (rows && upload_rows_tracked(im, &t, cb, lo, hi, st)) { same_note(im, lo, hi); continue; }   // same_note (DM_VK_REUP_SAME)
+            if (upload_bands_tracked(im, &t, cb, lo, hi, im->stamp, st)) { same_note(im, lo, hi); if (g_reup++ < 8) VLOG("texture serial %llu %ux%u format %#x: the bands of its storage that changed re-uploaded", (unsigned long long)im->serial, im->w, im->h, im->d.format); continue; }
+            upload_tracked(im, &t, cb); same_note(im, lo, hi);
             if (g_reup++ < 8) VLOG("texture serial %llu %ux%u format %#x flags %#x target %d: its storage changed, re-uploaded", (unsigned long long)im->serial, im->w, im->h, im->d.format, im->d.flags, im->d.target);
         }
     }

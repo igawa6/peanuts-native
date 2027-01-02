@@ -365,6 +365,14 @@ A decoder hands out as many outputs as it has slots, and while every slot is tak
 
 ## Movie players
 
+### A CRI movie repeats its first pictures while the sound plays on (Android)
+
+- **Symptom:** (Android) a cutscene shows its first few pictures in turn, as a flicker, for its whole length; the sound and the decoder run on and the log has no `[RED]` line. With only the first cause fixed, the movie plays with strips of an older picture in it.
+- **Cause:** two faults in how the Vulkan replay follows a texture the CPU writes. (1) CRI Sofdec2 converts each picture on the CPU into one of three linear textures (1920x1088, format `0x25`, flags `LINEAR | IMAGE`) in a `CPU_NO_ACCESS` pool. `storage_mode` took that pool flag to mean that no CPU write could follow (except in memory it knew as a video decoder's) and uploaded each of the three once. The flag only means that NVN gives the game no pointer: the pool lies on the game's own memory, which it still writes through its own pointer. Metal makes a linear texture on the pool buffer itself, so the Mac showed the movie. (2) `vka_tex_prepare` looked up the written range first, and the upload functions took the new stamp and write-protected the pages afterwards. A row the player wrote in between, outside that range, counted as uploaded though nothing had copied it.
+- **Fix:** `vka_tc_cpu_rewrites` (`vka_texcontent.h`): a linear texture follows the CPU's writes in every pool but a virtual one; a block-linear texture in a `CPU_NO_ACCESS` pool is still uploaded once. `vka_tex_prepare` takes the stamp and protects the pages before it looks up the range, and the uploads of a part keep that stamp; an upload of the whole texture takes its own and then reads all of it.
+- **Check:** `engine/host/tests/t_android_texcontent.c` (which textures follow later writes). No unit test covers the order of the stamp and the range. On a phone: `DM_MOVIE_TRACE=1` with `DM_VK_REUP_LOG=1000` counts the decoder's pictures beside the textures found written again (before `DM_VK_REUP_SAME` leaves out unchanged ones): 704 `GetOutputBuffer` calls and none before. `DM_VK_ROWS=0` (whole textures) hides the strips of the second cause.
+- **Found on:** [Catherine: Full Body](../../games/0100BF00112C0000/README.md) (1.0.1a, CRI Sofdec2, H.264): the opening movie and the first story movie, on an Adreno 829 and an Adreno 722.
+
 ### Unity's video planes and checking the movie path
 
 - Unity's `Hidden/VideoDecode` samples luma as `.w` of an `R8` texture with the swizzle `(0, 0, 0, R)` (Unity's Alpha8) and chroma from an `RG8` texture at half size; both are CPU-written block-linear textures ([nvn-objects.md](nvn-objects.md)).
