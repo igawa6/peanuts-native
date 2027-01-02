@@ -150,6 +150,54 @@ public final class EmulatorSaveJvmTest {
         // a user's save beside the device save and an empty folder of the game: the user's is offered, nothing refused
         l = EmulatorSave.look(new File(t, "tree"), BOTW);
         check(l.found.size() == 1 && l.unoffered == 1 && EmulatorSave.refuse(new File(t, "tree"), l, BOTW) == null, "a user's save beside an empty folder: offered");
+        check(EmulatorSave.pickTitle(EmulatorSave.look(new File(t, "tree"), TOTK), "Tears").equals("2 users have a save of Tears. Import which?"), "emulator users picker title");
+
+        // Peanuts' own save-backups tree (<Switch2>/save-backups/<titleId>/<stamp>/ + <stamp>.manifest.tsv, issue #4334):
+        // importing save-backups/ or <Switch2>/ or save-backups/<titleId>/ must find the verified backups, never restore the manifest and stamp/main tree raw
+        File srcSave = new File(t, "peanuts/saves/" + TOTK);
+        write(new File(srcSave, "slot0.sav"), "v1", 0);
+        write(new File(SaveStore.device(srcSave), "dev.bin"), "d1", 0);
+        File backupsRoot = new File(t, "peanuts/Switch2/save-backups");
+        File totkBackups = new File(backupsRoot, TOTK);
+        SaveStore.backup(srcSave, totkBackups, "20261230-101010");
+        write(new File(srcSave, "slot0.sav"), "v2", 0);
+        SaveStore.backup(srcSave, totkBackups, "20261231-120000");
+        File otherSave = new File(t, "peanuts/saves/" + BOTW);
+        write(new File(otherSave, "botw.sav"), "b", 0);
+        SaveStore.backup(otherSave, new File(backupsRoot, BOTW), "20261231-090000");
+
+        // narrow copy from <Switch2>/ and from save-backups/ copies only this game's backups, never other games'
+        for (File top : new File[] {new File(t, "peanuts/Switch2"), backupsRoot}) {
+            sc = EmulatorSave.scan(new FileNode(top), TOTK);
+            check(sc.found.size() == 1 && sc.narrow(), "save-backups scan narrows from " + top.getName());
+            File ncBack = narrow(top, new File(t, "peanuts/narrow-" + top.getName()), TOTK);
+            l = EmulatorSave.look(ncBack, TOTK);
+            check(l.backups && l.found.size() == 2 && l.found.get(0).backup.equals("20261231-120000") && l.found.get(1).backup.equals("20261230-101010"),
+                    "both Peanuts backups found newest first from " + top.getName() + ": " + l.found.size());
+            check(l.found.get(0).device && EmulatorSave.label(l.found.get(0)).contains("2026-12-31 12:00:00") && EmulatorSave.label(l.found.get(0)).contains("(with the device save)"),
+                    "backup label: " + EmulatorSave.label(l.found.get(0)));
+            check(EmulatorSave.pickTitle(l, "Tears").equals("2 backups of Tears. Import which?"), "backup picker title: " + EmulatorSave.pickTitle(l, "Tears"));
+        }
+        // picking save-backups/<titleId>/ directly with multiple backups finds them newest first and restores the real save files (not manifest/main/)
+        l = EmulatorSave.look(totkBackups, TOTK);
+        check(l.backups && l.found.size() == 2 && l.found.get(0).backup.equals("20261231-120000"), "direct game backup folder finds both backups");
+        File restored = new File(t, "peanuts/restored/" + TOTK);
+        SaveStore.restore(l.found.get(0).dir, restored, new File(t, "peanuts/restored-backups"), "20270101-010101");
+        check(new String(Files.readAllBytes(new File(restored, "slot0.sav").toPath()), StandardCharsets.UTF_8).equals("v2")
+                && new String(Files.readAllBytes(new File(SaveStore.device(restored), "dev.bin").toPath()), StandardCharsets.UTF_8).equals("d1")
+                && !new File(restored, "20261231-120000").exists(), "restoring found backup restores actual save and device files");
+        // save-backups/ without this game: refused
+        l = EmulatorSave.look(backupsRoot, "0100000000010000");
+        check(l.found.isEmpty() && EmulatorSave.refuse(backupsRoot, l, "0100000000010000") != null, "save-backups without this game is refused");
+        // a Peanuts backup folder holding only an empty backup: refused (manifest file does not mask refusal)
+        File emptySrc = new File(t, "peanuts/empty-save/" + TOTK);
+        emptySrc.mkdirs();
+        File emptyBackups = new File(t, "peanuts/empty-backups/" + TOTK);
+        SaveStore.backup(emptySrc, emptyBackups, "20261231-080000");
+        l = EmulatorSave.look(emptyBackups, TOTK);
+        why = EmulatorSave.refuse(emptyBackups, l, TOTK);
+        check(l.found.isEmpty() && why != null && why.contains("empty"), "empty Peanuts backup is refused: " + why);
+
         System.out.println("PASS " + n);
     }
 }

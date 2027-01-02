@@ -117,6 +117,15 @@ public final class SaveZipJvmTest {
         } catch (IOException e) {
             check(e.getMessage().contains("does not match its manifest") && read(new File(other, "user/slot0.bin")).equals("slot zero"), "a damaged backup is refused, the save unchanged: " + e.getMessage());
         }
+        // a game's backup folder picked or zipped with one backup inside (<titleId>/<stamp>.manifest.tsv + <titleId>/<stamp>/main/...): unwraps to the backup folder
+        File stage3 = new File(t, "rt/stage3");
+        SaveZip.unpack(new ByteArrayInputStream(zip), new File(stage3, "040074A01BF12000"));
+        File fromWrapped = SaveZip.importRoot(stage3);
+        check(fromWrapped.equals(new File(stage3, "040074A01BF12000/20261108-101010")), "a wrapped single backup: its folder, beside its manifest " + fromWrapped);
+        File other2 = new File(t, "rt/other2/040074A01BF12000");
+        SaveStore.restore(fromWrapped, other2, new File(t, "rt/other2-backups"), "20261108-131313");
+        check(read(new File(other2, "user/slot0.bin")).equals("slot zero") && read(new File(SaveStore.device(other2), "device.bin")).equals("device"),
+                "restored from a wrapped game backup folder, with the device save");
     }
 
     static void unpacking(File t) throws IOException {
