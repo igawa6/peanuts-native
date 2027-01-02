@@ -99,6 +99,7 @@ public final class ControllersActivity extends Activity implements InputManager.
     // the set-up
     private SetupSteps wizard;
     private String wizardKey;      // the controller being set up (its descriptor): it keeps the set-up even if it moves to another player
+    private int wizardId = -1;     // its Android device id, preferred over wizardKey when two identical controllers share a descriptor (#4453)
     private String wizardName, wizardDrawing;   // its name and drawing, still shown while it is away
     private TextView wizardPrompt, wizardCount, wizardNote;
     private View wizardBar;
@@ -214,8 +215,11 @@ public final class ControllersActivity extends Activity implements InputManager.
             order(this, all);
             for (int i = 0; i < all.size(); i++) { if (i < slots.length) slots[i] = all.get(i); else spare.add(all.get(i)); }
         }
+        int wasId = was == null ? -1 : was.getId();
+        boolean kept = false;
+        if (wasId >= 0) for (int p = 0; p < slots.length; p++) if (slots[p] != null && slots[p].getId() == wasId) { player = p; kept = true; break; }
         String wasDesc = was == null ? null : was.getDescriptor();
-        if (wasDesc != null) for (int p = 0; p < slots.length; p++) if (slots[p] != null && wasDesc.equals(slots[p].getDescriptor())) player = p;   // the same controller stays shown
+        if (!kept && wasDesc != null) for (int p = 0; p < slots.length; p++) if (slots[p] != null && wasDesc.equals(slots[p].getDescriptor())) { player = p; break; }   // the same controller stays shown
     }
 
     /** Settings' picture for the page: player 1's controller as it looks (the generic pad with none) */
@@ -316,6 +320,10 @@ public final class ControllersActivity extends Activity implements InputManager.
     /** The controller the set-up runs for, null while it is away */
     private InputDevice wizardDevice() {
         if (wizardKey == null) return null;
+        if (wizardId >= 0) {
+            InputDevice byId = InputDevice.getDevice(wizardId);
+            if (byId != null && wizardKey.equals(byId.getDescriptor())) return byId;
+        }
         for (int id : im.getInputDeviceIds()) { InputDevice d = InputDevice.getDevice(id); if (d != null && wizardKey.equals(d.getDescriptor())) return d; }
         return null;
     }
@@ -346,7 +354,7 @@ public final class ControllersActivity extends Activity implements InputManager.
 
     private void render() {
         if ((mode == BUTTONS || mode == STICKS || mode == TEST) && shown() == null || mode == DONE && wizardDevice() == null) mode = PAGE;
-        if (mode != WIZARD && mode != DONE) { wizard = null; wizardKey = null; }
+        if (mode != WIZARD && mode != DONE) { wizard = null; wizardKey = null; wizardId = -1; }
         views.clear();
         hints.clear();
         doneCapValues.clear();
@@ -1044,6 +1052,7 @@ public final class ControllersActivity extends Activity implements InputManager.
         wizard = new SetupSteps();
         wizardDrawing = PadView.kind(PadPrefs.kind(d));
         wizard.thor = wizardDrawing.equals("thor");
+        wizardId = d.getId();
         wizardKey = d.getDescriptor();
         wizardName = name(d);
         capture = null;
@@ -1182,7 +1191,7 @@ public final class ControllersActivity extends Activity implements InputManager.
         return "Hold B for two seconds to stop.";
     }
 
-    private void quitWizard() { wizard = null; wizardKey = null; mode = PAGE; render(); }
+    private void quitWizard() { wizard = null; wizardKey = null; wizardId = -1; mode = PAGE; render(); }
 
     private void finishWizard() {
         InputDevice d = wizardDevice();

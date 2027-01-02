@@ -1340,10 +1340,13 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     java.util.List<PadOrder.Pad> gamepads() { return order != null ? order.known() : java.util.Collections.emptyList(); }
     PadOrder.Pad playerOne() { return order != null ? order.first() : null; }
     /** Player 1: this device from now on and at later starts (a descriptor; "" = automatic, PadOrder) */
-    void choosePlayerOne(String key) {
+    void choosePlayerOne(String key) { choosePlayerOne(-1, key); }
+
+    /** Player 1 by specific device id and descriptor so identical controllers sharing a descriptor can swap Player 1 (#4453) */
+    void choosePlayerOne(int id, String key) {
         Prefs.padFirst(this, key);
         if (order == null) return;
-        order.choose(key);
+        order.choose(id, key);
         PadOrder.Pad one = order.first();
         Native.note("input: player 1 " + (key.isEmpty() ? "automatic" : "chosen") + " (the in-game panel): " + (one != null ? one.name : "no gamepad"));
     }
