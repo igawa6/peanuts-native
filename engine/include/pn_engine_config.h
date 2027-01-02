@@ -1822,6 +1822,10 @@ typedef struct PnLiveControls {
      */
     PN_ATOMIC(bool) b2t_mirror;
     /**
+     * `DM_VK_STENCIL_STORE`: carry the stencil a dispatch stored into a depth-stencil texture's storage into its image (default `true`).
+     */
+    PN_ATOMIC(bool) stencil_store;
+    /**
      * `DM_VK_IMG_IDLE_WB`: opt-in two-phase idle GPU-written texture write-back before eviction (default `false`).
      */
     PN_ATOMIC(bool) img_idle_wb;

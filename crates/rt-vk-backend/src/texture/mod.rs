@@ -34,6 +34,7 @@ mod scale_marks;
 mod scratch;
 mod slot;
 mod starved;
+mod stencil_store;
 #[cfg(unix)]
 #[path = "../diag/tex_bench.rs"]
 pub mod tex_bench;
@@ -69,6 +70,7 @@ pub use registry::*;
 pub use samplers::*;
 pub(crate) use scale_marks::stalled as scale_changes_stalled;
 pub(crate) use scratch::{key_ahead, vertex_format};
+pub use stencil_store::*;
 pub use tiled_wb::*;
 pub use upload::*;
 pub use view_formats::*;

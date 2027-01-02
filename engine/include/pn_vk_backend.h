@@ -10490,6 +10490,16 @@ const void *pn_vkb_scratch_depth(void *cmd,
                                  bool keep);
 
 /**
+ * The dispatch recorded into `cmd` had the `n` bindings `res`: the stencil it stored through a storage buffer into a depth-stencil
+ * texture's storage, into the texture's image (`DM_VK_STENCIL_STORE`).
+ *
+ * # Safety
+ * `cmd` is being recorded by this thread, outside a render pass; the caller does not hold the cache's lock. `res` holds `n`
+ * bindings, none where that is not above 0.
+ */
+void pn_vkb_tex_stencil_stored(void *cmd, const struct PnVkbRes *res, int n);
+
+/**
  * Rendered levels whose storage another thread is giving back, so that the GPU has no address for it: read back and written by the
  * CPU, before the submission that rendered them ends. The levels written, by bit.
  *

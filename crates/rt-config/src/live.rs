@@ -541,6 +541,8 @@ pub struct PnLiveControls {
     pub nanscan_dump_active: AtomicBool,
     /// `DM_VK_B2T_MIRROR`: mirror whole-level B2T copies into block-linear storage (default `true`).
     pub b2t_mirror: AtomicBool,
+    /// `DM_VK_STENCIL_STORE`: carry the stencil a dispatch stored into a depth-stencil texture's storage into its image (default `true`).
+    pub stencil_store: AtomicBool,
     /// `DM_VK_IMG_IDLE_WB`: opt-in two-phase idle GPU-written texture write-back before eviction (default `false`).
     pub img_idle_wb: AtomicBool,
     /// `DM_VK_VPOOL_SPILL`: opt-in lossless async unlinked-file spill and restore of resting virtual-pool color targets (default `false`).
@@ -901,6 +903,7 @@ impl PnLiveControls {
             eager_tex: AtomicBool::new(false),
             nanscan_dump_active: AtomicBool::new(false),
             b2t_mirror: AtomicBool::new(true),
+            stencil_store: AtomicBool::new(true),
             img_idle_wb: AtomicBool::new(false),
             vpool_spill: AtomicBool::new(false),
             memu_arg_align: AtomicBool::new(true),
@@ -1729,6 +1732,9 @@ impl PnLiveControls {
             "DM_VK_B2T_MIRROR" => {
                 self.b2t_mirror.store(v.and_then(parse_c_bool).unwrap_or(true), Ordering::Release);
             }
+            "DM_VK_STENCIL_STORE" => {
+                self.stencil_store.store(v.and_then(parse_c_bool).unwrap_or(true), Ordering::Release);
+            }
             "DM_VK_TILED_WB" => {
                 self.tiled_wb.store(v.and_then(parse_c_i32).unwrap_or(1), Ordering::Release);
             }
@@ -2213,6 +2219,7 @@ pub const ALL_LIVE_KEYS: &[&str] = &[
     "DM_VK_NANSCAN_DUMP",
     "DM_VK_IMG_DEAD",
     "DM_VK_B2T_MIRROR",
+    "DM_VK_STENCIL_STORE",
     "DM_VK_TILED_WB",
     "DM_VK_CUBE_VIEW_FIX",
     "DM_VK_IMG_UPGRADE",

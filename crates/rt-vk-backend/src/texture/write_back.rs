@@ -236,7 +236,7 @@ impl Tex {
     }
 
     /// The GPU wrote `im`: `level` of it as a colour target, `part` of it, or all.
-    unsafe fn gpu_wrote(
+    pub(super) unsafe fn gpu_wrote(
         &self,
         c: *mut PnTexCache,
         im: *mut PnTexImg,

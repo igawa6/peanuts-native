@@ -69,7 +69,7 @@ impl Tex {
     }
 
     /// Everything before done and seen by everything after.
-    fn full_barrier(&self, cmd: Handle, line: u32) {
+    pub(super) fn full_barrier(&self, cmd: Handle, line: u32) {
         // SAFETY: a command buffer being recorded.
         unsafe { (self.host.barrier)(cmd, c"tiled_wb.rs".as_ptr(), line as i32) }
     }
