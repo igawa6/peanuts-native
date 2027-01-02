@@ -9,7 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil  # PEANUTS(upstream-candidate): locate the SPIR-V validators.
+import shutil
 import struct
 import subprocess
 import sys
@@ -70,7 +70,6 @@ def shader(*parts):
 
 @unittest.skipUnless(os.environ.get('DMSH_TEST_XLATE'), 'set DMSH_TEST_XLATE to the offline translator')
 class QueryType(unittest.TestCase):
-    # PEANUTS(upstream-candidate): validate the generated module as well as its reflection.
     def translate_module(self, code, tex=None, **answers):
         with tempfile.TemporaryDirectory(prefix='txq_type_') as d:
             work = Path(d); (work / 'k.bin').write_bytes(code)
