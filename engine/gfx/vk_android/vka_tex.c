@@ -615,11 +615,14 @@ int tf_skip_locked(vka_img *im) {
 }
 static int storage_sampled_content(const tex_t *t, const vka_fmt *f, unsigned pf, int sampled, const uint8_t *c) {
     int n2 = vka_nvn2();   // (vka_nvn2: captures too)
-    // has_data 1: the header's NVN2 arm ignores it (coherent memory is tracked from zeros too, and reading the storage here would cost every texture made);
-    // the NVN1 arm's data check is the mem_any below, at the first use only (vka_texcontent.h)
+    int img_flag = (t->d.flags & NVN_TEXTURE_FLAGS_IMAGE) != 0;
+    // has_data 1: the header's NVN2 arm ignores it for plain textures (coherent memory is tracked from zeros too, and reading the storage here would cost every texture made);
+    // NVN1 and IMAGE-flagged textures require non-zero storage via mem_any_mapped below, at the first use only (vka_texcontent.h)
     if (!t->pool || !vka_tc_sampled_content(n2, t->d.flags, pf, t->has_layout, compressed(f), f->kind, sampled, 1)) return 0;
-    if (!n2 && !mem_any_mapped(c, t)) return 0;
-    return !gpu_image_over(t->mem);
+    if ((!n2 || img_flag) && !mem_any_mapped(c, t)) return 0;
+    if (gpu_image_over(t->mem)) return 0;
+    if (img_flag && tf_gpu_over(t->mem, t->L.size, NULL)) return 0;
+    return 1;
 }
 static uint64_t g_nvn2_first[2];   // textures taken from their storage at a first sample (storage_sampled_content): [0] with data, [1] storage all zero (tracked from zeros, NVN2 only)
 
@@ -656,7 +659,7 @@ static int storage_mode(const tex_t *t, const uint8_t *c, const vka_fmt *f, int 
     else if (linear && t->pool) want = ST_TRACK;
     else if (d->target == NVN_TEXTURE_TARGET_BUFFER && t->pool) want = ST_TRACK;   // a buffer texture's rows (img_create_): its elements as the CPU writes them, like a linear texture's rows
     else if (is_vid) want = ST_TRACK;
-    else if (comp && !(d->flags & (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_COMPRESSIBLE | NVN_TEXTURE_FLAGS_SPARSE))
+    else if (vka_tc_comp_storage(d->flags, comp, (d->flags & NVN_TEXTURE_FLAGS_IMAGE) ? (gpu_image_over(t->mem) || tf_gpu_over(t->mem, t->L.size, NULL)) : 0)
              && (mem_any_mapped(c, t) || ((dirty_first || follow_first) && (by_df = 1)))) want = ST_TRACK;   // dirty_first, a block-compressed texture still empty at its first use (follow_first: the follow rule's)
     // a SPARSE texture outside a sparse pool (those returned above) is plain storage that the CPU fills: Unreal Engine 4 streams its levels into
     // CPU_UNCACHED pools (flags 0xe2) and samples the texture before they arrive, in storage that held another object's bytes or zeros. Taken once (ST_FILL, or ST_ZERO when empty),
