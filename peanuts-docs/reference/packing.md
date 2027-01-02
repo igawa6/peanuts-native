@@ -823,3 +823,9 @@
 - **Fix:** `PackService` takes a profile in another form as none (`GenericProfile.usable`), so the build goes on and writes the new one.
 - **Check:** `tests/test_generic_profile_install.py`, `tests/test_pnk_importer.py`. On an AYN Thor both games below failed this way and built with the fix.
 - **Found on:** XCOM 2 (`0100D0B00FB74001`) and War of the Chosen (`0100D0B00FB74002`), from local kits. Applies to every game that only a .pnk kit adds.
+### Nested game files missing from the Android library
+
+- **Symptom:** a game under multiple collection folders is missing after Rescan.
+- **Cause:** the library stopped after two subfolders even in game, update and DLC folders. Walking every folder without a limit can make a scan expensive and expose temporary builds.
+- **Fix:** `LibraryWalk` searches up to 12 levels and stops with a log warning if a root needs more than 4,096 subfolders. Build folders get a separate two-level scan, even inside another root. This keeps the incremental check's temporary games under `Tests` out of the library.
+- **Found on:** synthetic Android library trees in `tests/test_library_walk.py` on the JVM. Phone timing is pending.
